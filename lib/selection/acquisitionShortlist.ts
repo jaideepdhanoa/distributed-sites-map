@@ -21,7 +21,8 @@ export function acquisitionReview(review: OpportunitySite | undefined, site: Sit
   const available = !site.listing_removed && !site.pendingDrop && !site.suggested_drop &&
     !/seller availability/i.test(site.chargingHold ?? "") &&
     site.stage_group !== "dropped" && !/dropped|off[ -]?market/i.test(site.stage ?? "");
-  const qualifies = available && purchaseRoutes.has(review.primary.route) && diligenceLayout(site.charging?.preliminary, true);
+  const screened=site.charging?.utility;
+  const qualifies = available && purchaseRoutes.has(review.primary.route) && (screened ? screened.terms==="purchase" && screened.qualifying>=4 : diligenceLayout(site.charging?.preliminary, true));
   if (!qualifies && review.primary.disposition !== "Shortlist") return review;
   return {...review, primary:{...review.primary, disposition:qualifies ? "Shortlist" : "Investigate", rank:null}};
 }

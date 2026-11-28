@@ -84,7 +84,7 @@ export default function MapSitePreview(props: PreviewProps) {
       {!showingPower && evidence?.kind !== "layout" && props.signedIn && !listing && !site?.land_only && powerDeal?.kind === "pipeline" && <SpaceOptions key={powerDeal.deal_id} site={powerDeal.deal_id} compact onOpen={() => onOpen("space-options")} />}
       {!showingPower && props.signedIn && powerDeal?.charging && !site?.land_only && <section className="charging-preview">
         <strong>Charging economics</strong><span>{powerDeal.charging.merit.action === "Suggest drop" ? "Set this charging case aside" : powerDeal.charging.merit.action}</span>
-        <p>{cost.amount == null ? cost.value : cost.value + " / charge"}
+        <p>{powerDeal.charging.utility ? <ChargingLink site={powerDeal.deal_id} basis="utility">{cost.value} / charge</ChargingLink> : cost.amount == null ? cost.value : cost.value + " / charge"}
           {depot?.amount!=null && " · $"+depot.amount.toFixed(2)+" "+depot.label}</p>
         {powerDeal.charging.merit.downsideGap!=null && <small>Downside gap ${powerDeal.charging.merit.downsideGap.toFixed(2)} per charge</small>}
         <small>{cost.basis}</small>

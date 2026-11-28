@@ -411,7 +411,7 @@ export default function PipelineList({
   }, [activeLayout, mapArea, rows, sheetColumns, visible,signedIn,financeOpen,finEvidence,finCarry]);
   const coverage = params.get("chargeCoverage") || "";
   const matches = (row:PipelineRow, key:string) => row.deal.kind === "pipeline" &&
-    (key === "parity" ? !!row.screen?.estimate && "layouts" in row.screen.estimate && !row.screen.estimate.layouts[0].ledger.hypothetical &&
+    (key === "parity" ? row.screen?.utility ? row.screen.utility.qualifying>0 : !!row.screen?.estimate && "layouts" in row.screen.estimate && !row.screen.estimate.layouts[0].ledger.hypothetical &&
       row.screen.cost.amount != null && row.screen.proxy != null && row.screen.cost.amount <= row.screen.proxy : row.screen?.group === key || listSpace(row.deal.chargingSpace,row.deal.charging,row.screen?.estimate).group === key);
   const ordered = signedIn && Object.hasOwn(coverageLabels,coverage) ? scopedRows.filter(row=>matches(row, coverage)) : scopedRows;
   const detailRow = costPanel && costPanel !== "assumptions" ? ordered.find(row=>row.deal.deal_id === costPanel) : undefined;
@@ -573,7 +573,7 @@ export default function PipelineList({
       <div><span className="only-desktop">Median asking</span><span className="only-mobile">Median asking</span><strong title={summary.medianAsking == null ? "Not on file" : undefined}>{summary.medianAsking == null ? "—" : fullMoney(summary.medianAsking)}</strong><small>{summary.withAsking} of {summary.count} reported</small></div>
       {signedIn && <div><span>Acquisition shortlist</span><strong>{ordered.filter(({deal}) => matchingOption(deal.opportunityReview, "Shortlist", "")).length}</strong>
         <a className="text-link" onClick={() => rememberReviewPosition(listScroller(), "", picked)} href={reviewLink("/selection-review", {scope, disposition:"Shortlist"}, origin)}>Review shortlisted sites</a></div>}
-      {signedIn && <><div><span>Cost per charge · base to +50% utility</span>{coverageLinks(["parity","priced","conditional","scenario","pending"])}</div>
+      {signedIn && <><div><span>Cost per charge · utility estimates</span>{coverageLinks(["parity","priced","conditional","scenario","pending"])}</div>
         <div><span>Charging layouts</span>{coverageLinks(["positive","zero","unmeasured"])}</div></>}
     </ShortlistSummary>
   );
@@ -693,7 +693,7 @@ export default function PipelineList({
                 </label>
               ),
               secondaryAction:signedIn && row.deal.kind==="pipeline" && <div className="pipeline-dialog-actions">
-                {row.screen?.estimate ? <button type="button" className="text-link" onClick={()=>setCostPanel(id)}>View calculation</button>
+                {row.screen?.utility || row.deal.charging?.parcelGap && !row.screen?.estimate ? <ChargingLink site={id} basis="utility">Inspect layout estimate</ChargingLink> : row.screen?.estimate ? <button type="button" className="text-link" onClick={()=>setCostPanel(id)}>View calculation</button>
                   : row.deal.charging && <ChargingLink site={id} revision={row.deal.charging.selected}>View charging case</ChargingLink>}
                 {onFinancials && <button type="button" className="text-link" onClick={()=>onFinancials(id)}>Financials</button>}</div>,
               onOpen: () => onOpen(id),
@@ -728,7 +728,7 @@ export default function PipelineList({
             if (!screen) return "—";
             const label = listCostLabel(screen, row.deal.charging);
             return <span className="pipeline-measure">
-              {screen.estimate ? <button type="button" className="text-link" onClick={ev=>{ev.stopPropagation();setCostPanel(id);}}>{listCostFigures(screen)}</button>
+              {screen.utility || row.deal.charging?.parcelGap && !screen.estimate ? <ChargingLink site={id} basis="utility">{screen.cost.value}</ChargingLink> : screen.estimate ? <button type="button" className="text-link" onClick={ev=>{ev.stopPropagation();setCostPanel(id);}}>{listCostFigures(screen)}</button>
                 : row.deal.charging ? <ChargingLink site={id} revision={row.deal.charging.selected}>{screen.cost.value}</ChargingLink> : screen.cost.value}
               {label && <small>{label}</small>}
             </span>;

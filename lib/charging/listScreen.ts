@@ -15,8 +15,10 @@ export function listScreen(d: DealProps, assumptions = defaultListAssumptions) {
   const c = d.charging;
   const original = pipelineCost(c);
   const originalGroup = original.amount == null ? "pending" : "priced";
-  const result = (cost:typeof original, group:string, estimate?:PreliminaryCost, proxy?:number|null) =>
-    ({cost, group, estimate, proxy});
+  const result = (cost:typeof original, group:string, estimate?:PreliminaryCost, proxy?:number|null, utility?:NonNullable<DealProps["charging"]>["utility"]) =>
+    ({cost, group, estimate, proxy, utility});
+  if(c?.parcelGap && !assumptions.assumeFit)return result(original,"pending");
+  if(c?.utility && !hasListChanges(assumptions,false))return result(original,c.utility.conditional || c.utility.assumed?"conditional":"priced",c.preliminary,c.utility.target,c.utility);
   const assessed = c?.preliminary && "layouts" in c.preliminary;
   if (!c || (c.stale && !assessed) || (!assessed && !c.stale && c.selected && c.result.siteCost != null)) return result(original, originalGroup, c && !c.stale && c.result.siteCost == null ? c.preliminary : undefined);
   const a = d.purchase?.assumptions ?? c.screenAssumptions;
@@ -40,12 +42,14 @@ export function listScreen(d: DealProps, assumptions = defaultListAssumptions) {
 /** Label each price in compact list rows and mobile cards. */
 export function listCostFigures(screen:ReturnType<typeof listScreen>) {
   const layout = screen.estimate && "layouts" in screen.estimate ? screen.estimate.layouts[0] : undefined;
+  if(screen.utility)return screen.cost.value;
   return layout ? amounts(layout.base.perCharge,2)+" base · "+amounts(layout.downside.perCharge,2)+" higher utility" : screen.cost.value;
 }
 
 /** Brief qualifiers for scanning. The calculation keeps the complete evidence and conditions. */
 export function listCostLabel(screen: ReturnType<typeof listScreen>, charging?: DealProps["charging"]) {
   const layout = screen.estimate && "layouts" in screen.estimate ? screen.estimate.layouts[0] : undefined;
+  if(screen.utility)return (screen.utility.assumed?"Assumed footprint · ":"")+(screen.utility.qualifying || !screen.utility.drawn?"":"Above depot cost · ")+"Utility estimated";
   if (layout?.ledger.hypothetical) return layout.stalls + " assumed stalls";
   if (layout) {
     const labels = [];

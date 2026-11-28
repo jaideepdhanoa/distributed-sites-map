@@ -26,19 +26,20 @@ export default function ShortlistCard({ row, review, option, origin }:Props) {
   const cost = pipelineCost(charging);
   const fit = displayedFit(row.chargingSpace,charging);
   const alternatives = [review.primary, ...review.alternatives].filter(other => other.route !== option.route);
+  const u=charging?.utility;
   const layout = diligenceLayout(charging?.preliminary, true);
   const recordUrl = row.hasRecord || row.mapped ? reviewLink("/",{site:row.id,city:row.city,funnel:"pipeline",sheet:"full"},origin) : undefined;
-  const ledgerUrl = explanationUrl(row.id, undefined, origin)+"&basis=screen"+(layout?.mixId ? "&layout="+encodeURIComponent(layout.mixId) : "");
+  const ledgerUrl = u ? explanationUrl(row.id,undefined,origin)+"&basis=utility" : explanationUrl(row.id, undefined, origin)+"&basis=screen"+(layout?.mixId ? "&layout="+encodeURIComponent(layout.mixId) : "");
   return <article aria-labelledby={"title-"+row.id} className="shortlist-card">
     <header className="shortlist-summary">
       <div className="shortlist-identity"><h2 id={"title-"+row.id}>{recordUrl ? <a href={recordUrl}>{row.name}</a> : row.name}</h2>
         <small>{marketNames[row.city] ?? row.city}{layout?.ledger.validation ? " · Conditional estimate" : ""}</small>
       </div>
       {row.financeVisible && <dl className="shortlist-metrics">
-        <div><dt>Stalls</dt><dd>{layout?.stalls ?? fit?.count ?? "—"}</dd></div>
-        <div><dt>Base{layout && <> · {compact(layout.base.upgrade)} utility</>}</dt><dd>
-          {layout ? <a className="text-link" href={ledgerUrl}>{amounts(layout.base.perCharge,2)}</a> : cost.value}</dd></div>
-        <div><dt>Higher utility{layout && <> · {compact(layout.downside.upgrade)}</>}</dt><dd>{layout ? amounts(layout.downside.perCharge,2) : "—"}</dd></div>
+        <div><dt>Stalls</dt><dd>{u?.stalls ?? layout?.stalls ?? fit?.count ?? "—"}</dd></div>
+        <div><dt>{u?"Central":"Base"}{u ? " · "+compact(u.central)+" utility" : layout && <> · {compact(layout.base.upgrade)} utility</>}</dt><dd>
+          {u ? <a className="text-link" href={ledgerUrl}>{amounts(u.price,2)}</a> : layout ? <a className="text-link" href={ledgerUrl}>{amounts(layout.base.perCharge,2)}</a> : cost.value}</dd></div>
+        <div><dt>Higher utility{u ? " · "+compact(u.high) : layout && <> · {compact(layout.downside.upgrade)}</>}</dt><dd>{u ? amounts(u.highPrice,2) : layout ? amounts(layout.downside.perCharge,2) : "—"}</dd></div>
       </dl>}
     </header>
     <details className="disclosure shortlist-detail"><summary className="disclosure">Site details</summary>
@@ -53,9 +54,9 @@ export default function ShortlistCard({ row, review, option, origin }:Props) {
       {row.financeVisible && <dl className="shortlist-figures">
         <div><dt>Asking price</dt><dd>{row.asking || "Price needs confirmation"}</dd></div>
         <div><dt>Charging spaces</dt><dd>{fit?.value || row.option || "Needs measurement"}{fit?.basis && <small>{fit.basis}</small>}</dd></div>
-        <div><dt>Site cost per charge</dt><dd>{layout ? <a className="text-link" href={ledgerUrl}>{amounts(layout.base.perCharge,2)} base</a> : charging
+        <div><dt>Site cost per charge</dt><dd>{u ? <a className="text-link" href={ledgerUrl}>{amounts(u.price,2)} central</a> : layout ? <a className="text-link" href={ledgerUrl}>{amounts(layout.base.perCharge,2)} base</a> : charging
           ? <ChargingLink site={row.id} basis={screenBasis(charging)} revision={charging.selected} returnTo={origin}>{cost.value}</ChargingLink>
-          : cost.value}<small>{layout ? layout.condition : cost.basis}</small></dd></div>
+          : cost.value}<small>{u ? u.condition : layout ? layout.condition : cost.basis}</small></dd></div>
       </dl>}
       {row.financeVisible && <DiligenceLayout site={row.id} charging={charging}/>}
       <p className="shortlist-next"><b>Next check</b> {option.next}</p>

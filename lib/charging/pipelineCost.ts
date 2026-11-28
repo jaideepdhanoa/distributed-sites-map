@@ -24,6 +24,9 @@ export function costRange(layout: LayoutCost, stalls?:number) {
 
 /** The count displayed alongside a price comes from the case supplying that price. */
 export function displayedFit(fit?:PipelineFit, c?:ChargingSummary, estimate:PreliminaryCost|undefined=c?.preliminary):PipelineFit|undefined {
+  if(c?.parcelGap && (!estimate || estimate===c.preliminary))return {value:"Parcel needed",count:null,basis:c.parcelGap.next};
+  const u=c?.utility;
+  if(u && estimate===c?.preliminary)return {...fit,count:u.stalls,value:u.stalls+(u.assumed?" assumed stalls":" stalls"),basis:u.condition};
   const lead=estimate && "layouts" in estimate ? estimate.layouts[0] : undefined;
   if(!lead && c?.selected && !c.stale && c.result.siteCost!=null && c.selectedStalls!=null)
     return {count:c.selectedStalls,value:c.selectedStalls+" spaces",basis:"Selected case · "+c.name+
@@ -38,10 +41,12 @@ export function displayedFit(fit?:PipelineFit, c?:ChargingSummary, estimate:Prel
 
 /** Summary links open the priced layout that supplied the headline. */
 export function screenBasis(c?:ChargingSummary) {
+  if(c?.utility || c?.parcelGap || (c?.grid && !c.selected))return "utility";
   return c?.preliminary && "layouts" in c.preliminary ? "screen" : undefined;
 }
 
 export function displayedDepot(c:ChargingSummary) {
+  if(c.utility)return {amount:c.utility.target,label:"Workbook depot proxy"};
   const screen=screenBasis(c) && c.preliminary && "layouts" in c.preliminary ? c.preliminary.layouts[0] : undefined;
   return screen ? {amount:screen.ledger?.proxy??c.screenDepot??null,label:"Workbook depot proxy"} :
     {amount:c.stale?null:c.result.depot,label:c.comparator==="local"?"Local depot":"Workbook depot proxy"};
@@ -49,6 +54,9 @@ export function displayedDepot(c:ChargingSummary) {
 
 export function pipelineCost(charging?: ChargingSummary) {
   if (!charging) return { value: "No charging case", basis: "", amount: null };
+  if(charging.parcelGap)return {value:"Parcel needed",basis:charging.parcelGap.next,amount:null};
+  const u=charging.utility;
+  if(u)return {value:amounts(u.price,2),amount:u.price,basis:[u.stalls+" stalls",u.assumed?"Assumed footprint":u.qualifying?"At depot cost":u.drawn?"Above depot cost":"Fit needs confirmation",u.basis].join(" · ")};
   if (charging.stale && !screenBasis(charging)) return { value: "Needs recalculation", basis: "Site inputs have changed", amount: null };
   const amount = charging.result.siteCost;
   if (!screenBasis(charging) && !charging.stale && amount != null && (charging.selected || !charging.preliminary)) {

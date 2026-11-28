@@ -1,5 +1,6 @@
 "use client";
 
+import { ChargingLink } from "./ChargingLink";
 import { useEffect, useRef, useState } from "react";
 import { canCloseProposal } from "@/lib/actions/proposalAccess";
 import { quietActionsFetch } from "@/lib/actions/quiet";
@@ -207,6 +208,7 @@ export default function FinancialsPanel({
         <h3>Financials</h3>
         <button ref={closeRef} type="button" className="close" aria-label="Close financials" onClick={onClose}><span aria-hidden="true">×</span></button>
       </header>
+      {/^PIPE-(LAS|PHX|MIA)-/.test(dealId) && <ChargingLink site={dealId} basis="utility">Inspect charging layout and cost</ChargingLink>}
       <p className="fin-headline" data-testid="financials-headline">
         <strong>{shownAmount(panel.headline.text, "Not asked yet")}</strong>
         {panel.headline.metric ? <span className="fin-metric">{panel.headline.metric}</span> : null}

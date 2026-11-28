@@ -4,6 +4,11 @@ import { amounts } from "@/lib/charging/model";
 import { costRange } from "@/lib/charging/pipelineCost";
 
 export function DiligenceLayout({site,charging}:{site:string;charging?:ChargingSummary}) {
+  if(charging?.utility){
+    const u=charging.utility;
+    return <p className="layer-meta">{u.qualifying} drawn stalls meet depot cost at the central utility estimate. {" "}
+      <a className="text-link" href={"/charging?"+new URLSearchParams({site,view:"explain",basis:"utility"})}>Compare layouts</a></p>;
+  }
   const layout=diligenceLayout(charging?.preliminary);
   if(!layout) return null;
   const query=new URLSearchParams({site,view:"explain",basis:"screen"});

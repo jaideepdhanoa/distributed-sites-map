@@ -1,3 +1,5 @@
+import { utilityEvidence, utilityHeadline, parcelGap, type UtilityEvidence, type UtilityHeadline } from "./utility";
+import type { SiteProps } from "../types";
 import { preliminaryCost, type PreliminaryCost, type ScreenTenure } from "./preliminary";
 import type { PurchaseAssumptions } from "../purchaseReview";
 import { displayedDepot, pipelineCost } from "./pipelineCost";
@@ -6,8 +8,8 @@ import { paidScreen } from "./reference";
 import type { DealProps } from "../types";
 import { amounts,calculate,initialCase,verifiedZeroFit,modelVersion,type Result,type SavedCase } from "./model";
 
-export type ChargingSummary = {selectedMix?:string;selectedStalls?:number|null;screenTenure?:ScreenTenure;screenAssumptions?: PurchaseAssumptions;preliminary?: PreliminaryCost;energyScope?:ReturnType<typeof initialCase>["energyScope"];merit:Merit;screen:ReturnType<typeof paidScreen>;screenDepot:number|null;name:string;sourceRevision:string;stale:boolean;result:Result;selected:string|null;term:"purchase"|"lease";comparator:"workbook"|"local"};
-export function summarize(deal:DealProps,sourceRevision:string,active?:SavedCase, assumptions: PurchaseAssumptions | undefined = deal.purchase?.assumptions):ChargingSummary {
+export type ChargingSummary = {utility?:UtilityHeadline; grid?:UtilityEvidence; parcelGap?:ReturnType<typeof parcelGap>;selectedMix?:string;selectedStalls?:number|null;screenTenure?:ScreenTenure;screenAssumptions?: PurchaseAssumptions;preliminary?: PreliminaryCost;energyScope?:ReturnType<typeof initialCase>["energyScope"];merit:Merit;screen:ReturnType<typeof paidScreen>;screenDepot:number|null;name:string;sourceRevision:string;stale:boolean;result:Result;selected:string|null;term:"purchase"|"lease";comparator:"workbook"|"local"};
+export function summarize(deal:DealProps,sourceRevision:string,active?:SavedCase, assumptions: PurchaseAssumptions | undefined = deal.purchase?.assumptions, linked?:SiteProps):ChargingSummary {
   const stale=!!active && (active.sourceRevision!==sourceRevision || active.model!==modelVersion);
   const preliminary=active && !stale && verifiedZeroFit(active.inputs)
     ? {reason:"No charging stalls fit the verified site-wide review. Submit the finding for drop approval."}
@@ -18,7 +20,9 @@ export function summarize(deal:DealProps,sourceRevision:string,active?:SavedCase
   const fit=inputs.values.stalls;
   const supported=screen.filter(s=>fit!=null && s.stalls<=fit).sort((a,b)=>b.stalls-a.stalls)[0];
   const merit=siteMerit(deal,inputs,!!active,stale,!!supported && supported.downside>=0);
-  return {selectedMix:active?.inputs.mixId,selectedStalls:active?.inputs.values.stalls,screenTenure:active && !stale ? {rights:inputs.rights, terms:inputs.terms, values:{rent:inputs.values.rent}} : undefined,screenAssumptions:deal.purchase ? undefined : assumptions,preliminary,energyScope:inputs.energyScope,merit,screen,screenDepot:a?.hub && a.charging?.charges?a.hub/a.charging.charges:null,name:active?.name??"Moove staffed · planning",sourceRevision,selected:active?active.id+":"+active.revision:null,
+  const acquisition=deal.opportunityReview && ["Operating acquisition","Offered acquisition","Property only","Site lead"].includes(deal.opportunityReview.primary.route);
+  const grid=acquisition?utilityEvidence(deal,linked):undefined;
+  return {grid,utility:grid?utilityHeadline(preliminary,grid):undefined,parcelGap:acquisition?parcelGap(deal,preliminary):undefined,selectedMix:active?.inputs.mixId,selectedStalls:active?.inputs.values.stalls,screenTenure:active && !stale ? {rights:inputs.rights, terms:inputs.terms, values:{rent:inputs.values.rent}} : undefined,screenAssumptions:deal.purchase ? undefined : assumptions,preliminary,energyScope:inputs.energyScope,merit,screen,screenDepot:a?.hub && a.charging?.charges?a.hub/a.charging.charges:null,name:active?.name??"Moove staffed · planning",sourceRevision,selected:active?active.id+":"+active.revision:null,
     stale,result:active?.result??calculate(inputs),term:inputs.terms,comparator:inputs.comparator};
 }
 export function filedScreenLabel(screen:ReturnType<typeof paidScreen>) {

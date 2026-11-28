@@ -1,7 +1,8 @@
 import { acquisitionReview } from "@/lib/selection/acquisitionShortlist";
 import type { ActionRole } from "@/lib/actions/roles";
 import { NextResponse } from "next/server";
-import type { DealProps } from "@/lib/types";
+import { catalogPowerRecords } from "@/lib/powerLinkIndex";
+import type { DealProps, SiteProps } from "@/lib/types";
 import { actionsEnabled, withSql } from "@/lib/actions/db";
 import { createHash } from "node:crypto";
 import { assessedLayouts } from "@/lib/spaces/assessmentLoad";
@@ -28,7 +29,7 @@ import { withPricing } from "@/lib/pricingLoad";
 import { overlayHeldStages } from "@/lib/changes/heldStage";
 import { overlayDealStages, readDeals } from "@/lib/changes/read";
 import { overlayStageFile } from "@/lib/stageOverlayLoad";
-import { omitProtectedDeals } from "@/lib/protectedSite";
+import { omitProtectedDeals, omitProtectedSites } from "@/lib/protectedSite";
 import { withSuggestedDrops } from "@/lib/suggestedDrop";
 import { redactGmailPayload } from "@/lib/displayText";
 import { overlayDealChips } from "@/lib/tags/read";
@@ -76,6 +77,8 @@ export async function loadMapDeals(role: ActionRole, includePurchase = true) {
       site.frame, site.zones])).digest("hex").slice(0,12);
     return [site.id, { revision, zones: zones.map(zone => zone.label), stalls:zones.map(zone=>{const fit=checkSpaceFit(zone,site.frame);return ["interior","footprint","measure"].includes(fit.check)?null:fit.inside?.[0]??null;}) }] as const;
   }) : []);
+  const universe=allowed ? readGeneratedOptional("sites.geojson") as {features:{properties:SiteProps}[]}|undefined : undefined;
+  const powerLinks=universe && catalogPowerRecords(omitProtectedSites(universe.features).map(f=>f.properties),features.map(f=>f.properties as DealProps));
   const enriched = features.map(feature => {
     const d = feature.properties as DealProps;
     const inputs = purchase?.sites[d.deal_id];
@@ -98,7 +101,7 @@ export async function loadMapDeals(role: ActionRole, includePurchase = true) {
     if (active && !/^dropped/i.test(d.stage || "") && record.opportunityReview?.primary.disposition === "Suggest drop") {
       record.suggested_drop = record.opportunityReview.primary.rationale;
     }
-    if(active && ["MIA","PHX","LAS"].includes(d.city) && !selection?.[d.deal_id]?.land) record.charging=summarize(record,sourceRevision(record,purchase?.assumptions),saved?.get(d.deal_id),purchase?.assumptions);
+    if(active && ["MIA","PHX","LAS"].includes(d.city) && !selection?.[d.deal_id]?.land) record.charging=summarize(record,sourceRevision(record,purchase?.assumptions),saved?.get(d.deal_id),purchase?.assumptions,powerLinks?.siteFor(record));
     if (active) record.opportunityReview = acquisitionReview(record.opportunityReview, record);
     return {...feature,properties:record};
   });

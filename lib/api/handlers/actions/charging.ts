@@ -1,3 +1,5 @@
+import { utilityHistory,utilityRevision,utilitySaveSchema,saveUtility } from "@/lib/charging/utilityStore";
+import { utilityEvidence,utilityLayouts } from "@/lib/charging/utility";
 import { acquisitionReview } from "@/lib/selection/acquisitionShortlist";
 import { openActions,isResponse,jsonOk,jsonError,runWrite } from "@/lib/actions/http";
 import { isSession,requireUser } from "@/lib/guard";
@@ -43,18 +45,31 @@ export async function GET(request:Request) {
   if(!canReadFinancials(session.actionRole))return jsonError("Financial access required.",403);
   const site=await siteFor(request,session.actionRole);
   if(!site)return jsonError("Site unavailable.",404);
+  const snapshot=utilitySnapshot(site);
+  let utilities:Awaited<ReturnType<typeof utilityHistory>>={history:[],saved:undefined};
   let history=null;
   let screens:Awaited<ReturnType<typeof screenHistory>>=[];
   if(actionsEnabled()){
-    try {[history,screens]=await withSql(async sql=>[await caseHistory(sql,site.deal_id),await screenHistory(sql,site.deal_id)] as const);}catch { /* A draft stays available when shared storage is offline. */ }
+    try {[history,screens,utilities]=await withSql(async sql=>[await caseHistory(sql,site.deal_id),await screenHistory(sql,site.deal_id),await utilityHistory(sql,site.deal_id,new URL(request.url).searchParams.get("utilityCase"))] as const);}catch { /* A draft stays available when shared storage is offline. */ }
   }
-  return jsonOk({site,reviewer:session.u,source:site.charging?.sourceRevision??sourceRevision(site),history,screens,canWrite:session.actionRole!=="viewer" && history!==null});
+  return jsonOk({site,utilities,utilitySource:utilityRevision(snapshot),reviewer:session.u,source:site.charging?.sourceRevision??sourceRevision(site),history,screens,canWrite:session.actionRole!=="viewer" && history!==null});
+}
+function utilitySnapshot(site:DealProps) {
+  return {layouts:utilityLayouts(site.charging?.preliminary),evidence:site.charging?.grid??utilityEvidence(site)};
 }
 export async function POST(request:Request) {
   const session=await openActions("contributor");
   if(isResponse(session))return session;
   if(!canReadFinancials(session.actionRole))return jsonError("Financial access required.",403);
   const body=await request.json().catch(()=>null);
+  if(body?.kind==="utility"){
+    const parsed=utilitySaveSchema.safeParse(body);
+    if(!parsed.success)return jsonError("Review the utility trial inputs.",400);
+    const site=await siteFor(request,session.actionRole);
+    if(!site?.charging?.grid)return jsonError("Site unavailable.",404);
+    const saved=await runWrite(session,{action:"charging.screen",targetId:site.deal_id},sql=>saveUtility(sql,site.deal_id,session.u,parsed.data,utilitySnapshot(site)));
+    return isResponse(saved)?saved:jsonOk({saved});
+  }
   const parsed=body?.kind==="screen" ? screenSaveSchema.safeParse(body) : saveSchema.safeParse(body);
   if(!parsed.success)return jsonError(parsed.error.issues[0]?.message||"Invalid scenario.",400);
   const site=await siteFor(request,session.actionRole);

@@ -37,6 +37,12 @@ export function acquisitionPrice(d: PriceSite) {
   function add(value: number | null | undefined, kind: PriceKind, label: string, origin: PriceFact["origin"],
     url?: string | null, date?: string | null, validation = "") {
     if (value == null || !Number.isFinite(value) || value < 0) return;
+    // A workbook may repeat the modeled share of a package in an asking-price cell.
+    // Keep the reviewed meaning of that amount when the same site row is mirrored.
+    if (origin === "workbook" || origin === "record" || (origin === "research" && research?.basis === "Workbook asking price")) {
+      const reviewed = facts.find(f => f.origin === "planning" && f.value === value);
+      if (reviewed) kind = reviewed.kind;
+    }
     if (unavailable && (kind === "property" || kind === "restricted" || kind === "package")) kind = "withdrawn";
     facts.push({value, kind, label, origin, source: listingHref(url) || null, date:date || null, validation});
   }

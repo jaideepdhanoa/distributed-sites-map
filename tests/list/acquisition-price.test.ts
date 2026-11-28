@@ -45,6 +45,12 @@ test("historical sales, removed offers and allocations do not enter asking-price
   assert.equal(summaryOf([past,watch,allocation]).withAsking,0);
   assert.match(askingView(past).text,/Current ask unknown.*Last sale.*300,000/);
   assert.match(askingView(watch).text,/Last advertised/);
+  const mirrored = {...allocation, asking_price:100000, selectionResearch:{
+    quote:100000,basis:"Workbook asking price",scope:"Workbook reports real estate included",source:url,
+  } as DealProps["selectionResearch"]};
+  assert.equal(acquisitionPrice(mirrored).conflict,false);
+  assert.equal(acquisitionPrice(mirrored).primary?.value,200000);
+  assert.equal(acquisitionPrice(mirrored).comparable,null);
   const preliminary = preliminaryCost(allocation,assumptions);
   assert.ok("layouts" in preliminary);
   assert.equal(preliminary.price,100000);

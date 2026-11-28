@@ -1,0 +1,107 @@
+import { mapPower } from "../mapPower";
+import { annualRecovery } from "./model";
+import type { DealProps, SiteProps } from "../types";
+import type { PreliminaryCost } from "./preliminary";
+
+export const profiles = {"Managed 15%":170, "Unmanaged":200, "Managed 10%":180, "Managed 20%":160, "Ledger 171":171} as const;
+export type Profile = keyof typeof profiles;
+export type CostEvidence = {status:"assumed"|"quoted"|"measured"; source?:string; date?:string};
+export type LayoutTrial = {
+  controlsEvidence?:CostEvidence; conversionEvidence?:CostEvidence; lostEvidence?:CostEvidence;
+  profile?:Profile; cap?:number; controls?:number; fees?:number; conversion?:number; lost?:number;
+  method?:"quote"|"route"; minKW?:number; maxKW?:number; source?:string; date?:string; scope?:string;
+  quoteLow?:number; quoteHigh?:number; overhead?:number; underground?:number; equipmentLow?:number; equipmentHigh?:number;
+  share?:number; credit?:number; otherLow?:number; otherHigh?:number;
+};
+export type UtilityTrial = {profile:Profile; spare?:number; spareSource?:string; spareDate?:string;
+  controls?:number; fees?:number; controlsEvidence?:CostEvidence; overrides:Record<string,LayoutTrial>};
+export const defaultUtilityTrial:UtilityTrial = {profile:"Managed 15%", overrides:{}};
+
+export function utilityEvidence(deal:DealProps, linked?:SiteProps) {
+  const power=mapPower(deal,linked);
+  const known=power.service.find(s=>s.available!=null && s.date && !power.differing);
+  const conflict=(key:"frontage"|"nearby"|"horizon")=>new Set(power.street.map(s=>s[key]).filter(v=>v!=null && v!=="")).size>1;
+  return {power,utility:linked?.serving_utility || "", spare:known?.available!=null?known.available*1000:null,
+    frontage:power.street.find(s=>s.frontage!=null)?.frontage??null, nearby:power.street.find(s=>s.nearby!=null)?.nearby??null,
+    conflict:conflict("frontage") || conflict("nearby") || conflict("horizon")};
+}
+export type UtilityEvidence=ReturnType<typeof utilityEvidence>;
+export function utilityLayouts(estimate?:PreliminaryCost) {
+  if (!estimate || !("layouts" in estimate)) return [];
+  return estimate.layouts.map((layout,index)=>{
+    const {ledger,base}=layout, v=ledger.inputs;
+    const drawn=!!(layout.mixId || layout.parcel) && !ledger.hypothetical;
+    const annualFactor=annualRecovery(v.rate/100,v.years)+v.tax/100;
+    return {key:String(index), mix:layout.mixId, name:layout.condition.split(". ")[0], condition:layout.condition,
+      areas:layout.parts?.map(p=>p.stalls+" × "+p.area).join(" + "), drawn, assumed:!!ledger.hypothetical,
+      stalls:layout.stalls, terms:ledger.terms, price:v.price, priceBasis:ledger.priceBasis, priceSource:ledger.source, priceDate:ledger.date,
+      validation:ledger.validation, cashBasis:ledger.cashBasis, target:ledger.proxy??null, sessions:base.sessions, annualFactor,
+      annualWithoutUtility:base.annualCost-base.upgrade*annualFactor};
+  });
+}
+export type UtilityLayout=ReturnType<typeof utilityLayouts>[number];
+type Grid = Pick<UtilityEvidence,"spare"|"frontage"|"nearby"|"conflict">;
+const finite=(n:unknown):n is number=>typeof n==="number" && Number.isFinite(n) && n>=0;
+const ordered=(low?:number,high?:number)=>finite(low) && finite(high) && high>=low;
+
+export function priceLayout(layout:UtilityLayout,grid:Grid,trial:UtilityTrial) {
+  const t=trial.overrides[layout.key]??{}, profile=t.profile??trial.profile;
+  const peak=t.cap??layout.stalls*profiles[profile];
+  const managed=t.cap!=null || profile!=="Unmanaged";
+  const spare=finite(trial.spare) && trial.spareSource?.trim() && trial.spareDate ? trial.spare:grid.spare;
+  const extra=Math.max(0,peak-(spare??0));
+  const feeder=grid.conflict?"Conflicting records":grid.frontage!=null && grid.frontage*1000>=extra?"Frontage indicated":
+    grid.nearby!=null && grid.nearby*1000>=extra?"Nearby indicated":
+    grid.frontage!=null && grid.nearby!=null?"Both below request":"Incomplete forecast";
+  const scoped=!!(t.source?.trim() && t.date && t.scope?.trim() && ordered(t.minKW,t.maxKW) && peak>=t.minKW! && peak<=t.maxKW!);
+  const large=peak>2500 || feeder==="Both below request";
+  let basis=large?"Larger-service estimate":"Small-service estimate", low=large?1500000:500000, high=large?3000000:1500000;
+  let applied=false;
+  if(spare!=null && extra===0) {basis="Existing service";low=0;high=0;}
+  if(scoped && t.method==="quote" && ordered(t.quoteLow,t.quoteHigh)) {
+    basis="Written net quote";low=t.quoteLow!;high=t.quoteHigh!;applied=true;
+  } else if(scoped && t.method==="route" && finite(t.overhead) && finite(t.underground) &&
+    ordered(t.equipmentLow,t.equipmentHigh) && finite(t.share) && t.share<=100 && ordered(t.otherLow,t.otherHigh)) {
+    const route=(oh:number,ug:number,equipment:number,other:number)=>
+      Math.max(0,(t.overhead!*oh+t.underground!*ug+equipment)*t.share!/100-(t.credit??0))+other;
+    basis="Routed estimate";low=route(150,500,t.equipmentLow!,t.otherLow!);high=route(250,900,t.equipmentHigh!,t.otherHigh!);applied=true;
+  }
+  const central=(low+high)/2;
+  const controls=managed?(t.controls??trial.controls??0):0, fees=managed?(t.fees??trial.fees??0):0;
+  const fixed=layout.annualWithoutUtility+(controls+(t.conversion??0))*layout.annualFactor+fees+(t.lost??0);
+  const price=(utility:number)=>(fixed+utility*layout.annualFactor)/layout.sessions;
+  const annualBudget=layout.target==null?null:layout.target*layout.sessions-fixed;
+  return {layout,profile,peak,extra,spare,feeder,basis,low,central,high,controls,fees,
+    priceCentral:price(central),priceHigh:price(high),priceFree:price(0),
+    ceiling:annualBudget==null || layout.annualFactor<=0?null:annualBudget/layout.annualFactor,
+    remaining:annualBudget==null?null:annualBudget-high*layout.annualFactor,
+    evidenceSkipped:!!t.method && !applied};
+}
+export type PricedLayout=ReturnType<typeof priceLayout>;
+export function compareUtility(layouts:UtilityLayout[],grid:Grid,trial=defaultUtilityTrial) {
+  const rows=layouts.map(l=>priceLayout(l,grid,trial));
+  function winner(field:"priceCentral"|"priceHigh") {
+    return rows.filter(r=>r.layout.drawn && r.layout.target!=null && r[field]<=r.layout.target)
+      .sort((a,b)=>b.layout.stalls-a.layout.stalls || a[field]-b[field])[0];
+  }
+  const central=winner("priceCentral"), higher=winner("priceHigh");
+  const reference=central??[...rows].sort((a,b)=>a.priceCentral-b.priceCentral)[0];
+  return {rows,central,higher,reference};
+}
+export function utilityHeadline(estimate:PreliminaryCost,evidence:UtilityEvidence) {
+  const {central,higher,reference:r}=compareUtility(utilityLayouts(estimate),evidence);
+  if(!r) return undefined;
+  return {stalls:r.layout.stalls,qualifying:central?.layout.stalls??0,higherQualifying:higher?.layout.stalls??0,
+    key:r.layout.key,terms:r.layout.terms,assumed:r.layout.assumed,drawn:r.layout.drawn,conditional:!!r.layout.validation,
+    target:r.layout.target,price:r.priceCentral,highPrice:r.priceHigh,central:r.central,high:r.high,peak:r.peak,
+    basis:r.basis,condition:r.layout.name};
+}
+export type UtilityHeadline=NonNullable<ReturnType<typeof utilityHeadline>>;
+export function parcelGap(site:DealProps,estimate:PreliminaryCost) {
+  const coverage=site.opportunityReview?.coverage;
+  if(!("reason" in estimate) || !site.opportunityReview || site.chargingSpace?.count===0 ||
+    /unavailable|verified site-wide|outside|service offer/i.test(estimate.reason)) return undefined;
+  const location=[site.address,site.opportunityReview.name,site.opportunityReview.primary.rationale,site.chargingSpace?.basis,coverage?.countyStatus,coverage?.county].filter(Boolean).join(" ");
+  if(!/address to come|address (?:is )?(?:withheld|needed|unknown|unconfirmed)|needs (?:an? )?(?:address|parcel)|without a confirmed (?:street )?address|parcel (?:needed|unknown|cannot be identified)|no (?:confirmed|verified) (?:address|parcel)|unlocated|withheld.*address/i.test(location)) return undefined;
+  return {reason:"Address or parcel needed", detail:site.chargingSpace?.basis, next:site.opportunityReview.primary.next};
+}

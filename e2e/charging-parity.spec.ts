@@ -141,8 +141,12 @@ test("open released charging assumptions from the portfolio",async({page})=>{
   if(record!.charging?.selected)params.set("case",record!.charging.selected);
   await page.goto("/charging?"+params);
   if(record!.charging?.selected)await expect(page.getByLabel("Work on a case")).toHaveValue(record!.charging.selected);
-  await expect(page.getByRole("region",{name:/^(Cost per charge explanation|Preliminary site cost)$/}).first()).toBeVisible();
-  await expect(page.getByRole("region",{name:"Charging economics editor"})).toBeVisible();
+  if(!record!.charging?.selected && record!.charging?.utility){
+    await expect(page.getByRole("region",{name:"Charging layout comparison"})).toBeVisible();
+  } else {
+    await expect(page.getByRole("region",{name:/^(Cost per charge explanation|Preliminary site cost)$/}).first()).toBeVisible();
+    await expect(page.getByRole("region",{name:"Charging economics editor"})).toBeVisible();
+  }
 });
 
 test("explain a preliminary range with a conditional aisle on desktop and phone", async ({page}, info) => {
@@ -358,4 +362,41 @@ test("switch conditional price and fit assumptions without drawing stalls",async
   await expect(panel).toContainText("Assumed layout");
   await mkdir("review-shots",{recursive:true});
   await panel.getByRole("region",{name:"Stall configuration"}).screenshot({path:"review-shots/"+info.project.name+"-conditional-pricing.png",animations:"disabled"});
+});
+
+test("inspect utility pricing, change the profile and trace a scoped quote",async({page},info)=>{
+  const a={horizon:10,demand:10,hub:4000000,capital:0,closing:0,charging:{charges:100000,perPost:20,ports:2,
+    unitBuild:10000,upgrade:1000000,attendant:5000,fixed:2000,insurance:1000,perCharger:500,tax:.01}} as PurchaseAssumptions;
+  const site={deal_id:"PIPE-PHX-9997",name:"Example service yard",kind:"pipeline",asking_price:500000,
+    purchase:{inputs:{ownership:"Yes"},assumptions:a},chargingSpace:{count:10,value:"10 stalls",layouts:[
+      {mixId:"parking",stalls:10,condition:"Parking row",system:true},{mixId:"bays",stalls:14,condition:"Parking and spare bays",system:true}]}} as DealProps;
+  const {utilityEvidence,utilityHeadline}=await import("../lib/charging/utility");
+  const estimate=preliminaryCost(site,a),grid=utilityEvidence(site);
+  site.charging={preliminary:estimate,grid,utility:utilityHeadline(estimate,grid),result:{siteCost:null}} as NonNullable<DealProps["charging"]>;
+  await page.route("**/api/actions/charging?site=*",route=>route.fulfill({json:{site,source:"example",utilitySource:"a".repeat(24),history:[],canWrite:true}}));
+  await page.goto("/charging?site="+site.deal_id+"&view=explain&basis=utility");
+  const panel=page.getByRole("region",{name:"Charging layout comparison"});
+  await expect(panel.getByRole("heading",{name:"Compare layouts"})).toBeVisible();
+  await panel.getByLabel("Site charging profile").selectOption("Unmanaged");
+  await expect(panel.getByText("2.8 MW",{exact:true})).toBeVisible();
+  await panel.getByRole("button",{name:"14 stalls · Parking and spare bays"}).click();
+  await panel.getByText("Edit this layout",{exact:true}).click();
+  await panel.getByLabel("Connection cost evidence").selectOption("quote");
+  await panel.getByLabel("Valid from charging kW").fill("2200");
+  await panel.getByLabel("Valid through charging kW").fill("2500");
+  await panel.getByLabel("Source or document").fill("Illustrative utility response");
+  await panel.getByLabel("Date issued").fill("2026-10-01");
+  await panel.getByLabel("Connection point and work covered").fill("Service entrance and equipment");
+  await panel.getByLabel("Net quote, lower ($)").fill("250000");
+  await panel.getByLabel("Net quote, higher ($)").fill("350000");
+  await expect(panel.getByRole("status")).toContainText("Using larger-service estimate");
+  await panel.getByLabel("Site charging profile").selectOption("Managed 15%");
+  await expect(panel.getByText("Written net quote · lower to higher")).toBeVisible();
+  await expect(panel.getByText("$300,000",{exact:true})).toBeVisible();
+  await panel.getByText("Edit this layout",{exact:true}).click();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+  expect(await panel.locator("td").evaluateAll(cells=>cells.every(c=>c.getBoundingClientRect().right<=innerWidth+1))).toBe(true);
+  await page.getByRole("heading",{name:"Example service yard"}).scrollIntoViewIfNeeded();
+  await mkdir("review-shots",{recursive:true});
+  await page.screenshot({path:"review-shots/"+info.project.name+"-utility-comparison.png"});
 });

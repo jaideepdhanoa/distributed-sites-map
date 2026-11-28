@@ -71,7 +71,7 @@ function SelectionList() {
   const showFiled = !check && !params.get("stalls") && !params.get("charging") && !investment;
   const shortlist = decision === "Shortlist";
   const droppedView = decision === "Dropped";
-  const baseCost = (row:SelectionRow) => (shortlist ? diligenceLayout(row.charging?.preliminary,true)?.base.perCharge : undefined) ?? pipelineCost(row.charging).amount ?? Infinity;
+  const baseCost = (row:SelectionRow) => row.charging?.utility?.price ?? (shortlist ? diligenceLayout(row.charging?.preliminary,true)?.base.perCharge : undefined) ?? pipelineCost(row.charging).amount ?? Infinity;
   const scoped = rows.filter(r => evidenceMatches(r.review) && (!investment || sequence.has(r.id)) && matchesPlace(r,r.name + " " + (r.review?.name || "")) && matchesDecision(r.review) && (!check || r.priority === check) &&
     (!params.get("stalls") || r.chargingSpace?.layouts?.some(c=>c.stalls===Number(params.get("stalls")))) &&
     (!params.get("charging") || r.charging?.merit.action===params.get("charging"))).sort((a,b)=>{

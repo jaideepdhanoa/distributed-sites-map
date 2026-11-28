@@ -124,7 +124,7 @@ Alert mail goes to app accounts through Resend. Brokers and sellers are not mail
 
 ## Migrations
 
-SQL files live in `db/migrations/` and sort by filename (`001_actions.sql` through `035_chatgpt_stage_guard.sql`). `lib/actions/migrate.ts` runs each pending file in its own transaction and records the filename in `schema_migrations`.
+SQL files live in `db/migrations/` and sort by filename (`001_actions.sql` through `036_charging_cases.sql` at the November operating review). `lib/actions/migrate.ts` runs each pending file in its own transaction and records the filename in `schema_migrations`.
 
 | Path | What it does |
 | --- | --- |
@@ -229,25 +229,29 @@ Set in both Vercel Production and GitHub repository variables: `CHANGES_API_ENAB
 
 Workflow-only flags, set by the workflow file rather than stored as env: `ALLOW_PRODUCTION_MIGRATE`, `ALLOW_PRODUCTION_CAPTURE_IMPORT`, `ALLOW_CLOSE_DROPPED_PROPOSALS`, `ALLOW_DRAIN_AGENT_FEED`, `CONFIRM`, `WORKBOOK_MIRROR_DRY_RUN`.
 
-## Other agents
+## Recurring site operations
 
-| Who | Owns |
-| --- | --- |
-| Muse | Broker comms, capture, and the related data entry. The workbook logs this agent as Torque. Write token actor is `muse`. |
-| Indie | Schema, sync, mirror, verification, and code. Write token actor is `indie`. |
-| ChatGPT / Codex | Code across that full scope, including schema, sync, and verification. The app attributes authorized capture and maintenance writes to `chatgpt`. 24 Nov 2026: Jaideep does not require an Indie review. Open the PR and merge it when CI is green. |
+| Owner | Trigger and output | Completion evidence |
+| --- | --- | --- |
+| Muse (Torque) | Page-verified listing, changed offer, new reply, package or returned evidence. Own the intake record, commercial source and broker thread. Coordinate the existing alert, scan, inbox and chase jobs. | Source reference and time, permanent site ID or unresolved lead, fields changed, read-back version, and one next request or reopening trigger. Only Muse routinely acknowledges the agent feed. |
+| Grok (Indie) | A capture is ready for independent review, or a morning, Wednesday or Thursday review is due. Verify parcel, photos, fit, power and source-period financials. Reconcile the commercial route, current system screen and selected revision in the brief. | Verified evidence or a specific discrepancy, with its receiver and next check. Keep the secondary feed review read-only apart from attributable recommendation drafts. |
+| ChatGPT | Schema, app or source publication changes. Own implementation, sync, mirror, release checks and recurring checks for missed publications, stale selected cases and unassigned priority work. | Production revision and workflow run, source-to-app readback, discrepancy owner and recovery checkpoint. Another agent can cover a named batch after an explicit handoff. |
 
-Data entry stays with the agent that owns the row. Muse still writes capture, P&L, and conflicts. Do not take a row someone else is writing.
+Use the individual bearer for attribution. Capture-import rows retain their provenance line. The HTTP write uses its source, receipt and returned version. The agent inbox also accepts its shared credential. Posting, approving, rejecting, resolving and assigning on behalf of a human use the signed-in routes. The historical workbook names Torque and Indie identify Muse and Grok respectively.
 
-Coordinate on the workbook Run Log and in the PR description. One writer per row. Record provenance: every change sends `source`. Capture-import rows keep a `provenance` line; the HTTP API does not set that field (`lib/changes/schema.ts`). After a write, use the returned id and version, and read the row back before the next edit. For an NDA that read is `GET /api/data/nda`.
+**New site.** Inspect the actual listing in the current pass. Match the listing, parcel, site, Universe record and prior thread before minting. Keep withheld-address leads in their registered intake path until identity is resolved. Use the current capture rule for a listed operating business or a census-only shop. Respect the land pause and quarantined records. Mint through the authorized API. Follow the existing parcel, photos, market context and typed power checks. Where a source is missing, record the precise check, responsible lane and trigger. Do not fill a missing value with zero.
 
-The feed (`GET /api/agent/inbox`) accepts the three individual write credentials or the shared inbox credential. `CRON_SECRET` is not accepted. Muse reads the capture feed and writes drafts. ChatGPT can read both feeds, write drafts, and acknowledge rows. Posting, approving, rejecting, resolving, and assigning stay on the signed-in routes.
+**Existing site.** Match the new observation to the site, transaction and affected layout or statement period. Record the source, observation time, units, scope and prior value. A package needs a period, page and recast. A price needs the assets or rights it buys. A utility quote needs the load, party paying, work covered and validity date. Read back the source write. Re-evaluate only affected routes and layouts, retain saved cases, and inspect whether the selected case is stale. Resolve an evidence request after the new source answers its question. A new price or withdrawal may change the screening shortlist automatically. Site stages follow the separate authorized decision path.
+
+**Request and handoff.** Reuse the signed-in evidence request for the same site/deal, measure, period and basis. For a route or layout-specific question include the exact scope in the request. Reuse the existing thread or record a separately scoped question. Check the private Run Log before a handoff. Record the source reference, old and new decision basis, receipt/version, current stage, next action, owner or proposed owner, and due date or external trigger. An offered alternative, an assigned task and a confirmed visit are different records.
+
+**Retry and reconciliation.** Reuse the same idempotency key for an identical batch. On a version conflict, read the canonical row, compare both sources and rebase the intended change or log a conflict. On partial failure across Drive, the app and the register, resume from the last verified write. Re-read the signed-in record and current Selection Review after publication. A successful job can skip individual steps. Check the opportunity verification and mirror step outcomes or the relevant cached evidence before marking the release checked.
 
 ## Where the rest of the context lives
 
 Jaideep shares Google Drive directly. Do not put Drive folder ids or links in this repo.
 
-- The Agent Operating Manual, v1.4, on Google Drive.
+- The current Agent Operating Manual in the project’s private acquisition folder. Start with the recurring site operations and role handoffs at the front.
 - The Pipeline workbook tabs: Pipeline, Land Sites, Activity, Comms Log, Run Log, Rules & Decisions, Task Board.
 - The R-### rules on Rules & Decisions. The code cites R-097 (drops), R-101 (timestamps), R-102 (P&L lines), and R-108 (land freeze). The sheet is the list.
 

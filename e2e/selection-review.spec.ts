@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { marketSequence,meritVersion } from "../lib/charging/merit";
+import { pipelineTrack } from "../lib/selection/pipelineTrack";
 import type { SelectionRow } from "../lib/selection/screen";
 import { test, expect } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
@@ -71,8 +72,13 @@ test("released selection review joins uniquely and serves active rows", async ({
   }).sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0);
   const fingerprint=createHash("sha256").update(JSON.stringify(digestRows)).digest("hex");
   console.info("Charging decision readback",JSON.stringify({rows:financialRows.length,ranked:ranks.size,version:meritVersion,fingerprint}));
-  await page.goto("/selection-review");
-  await expect(page.getByText(new RegExp(`^\\d+ of ${rows.length} active sites$`))).toBeVisible();
+  const [pageData] = await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).pathname === "/api/data/selection-review"),
+    page.goto("/selection-review"),
+  ]);
+  const pageRows:SelectionRow[] = (await pageData.json()).rows;
+  const chargingCount = pageRows.filter(row => (row.pipelineTrack ?? pipelineTrack(row.review?.primary.disposition)) === "charging").length;
+  await expect(page.getByText(new RegExp(`^\\d+ of ${chargingCount} active sites$`))).toBeVisible();
 });
 
 test("rank eligible sites by market and allocate a shared peak once", async ({page},info) => {

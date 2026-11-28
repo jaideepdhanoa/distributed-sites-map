@@ -6,8 +6,10 @@ import { activeCases } from "./store";
 export function sourceRevision(d:DealProps, assumptions=d.purchase?.assumptions ?? d.charging?.screenAssumptions) {
   // Existing revisions already include the research, workbook and planning inputs. Add
   // only price provenance or availability that those inputs did not capture.
-  const ask = acquisitionPrice(d).primary;
+  const prices = acquisitionPrice(d);
+  const ask = prices.primary;
   const extra = [
+    ...(prices.conflict && prices.facts.some(f => f.origin === "planning") ? ["reviewed-purchase-scope"] : []),
     ...(ask?.origin === "record" && (ask.source || d.asking_price_source) ? [ask.source, d.asking_price_source] : []),
     ...(["Off-market prospect","Archive listing","Watch availability","Dropped"].includes(d.opportunityReview?.primary.disposition ?? "") ? [d.opportunityReview!.primary.disposition] : []),
   ];

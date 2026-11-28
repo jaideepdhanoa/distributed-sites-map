@@ -30,11 +30,14 @@ export function planningPriceCases(d:DealProps, selected?:ScreenTenure,
   const prices = acquisitionPrice(d);
   const explicit = prices.facts.filter(f => f.origin === "planning");
   if (!explicit.length && /bundle|business.only|no real estate|leasehold|archived offering/i.test(d.selectionResearch?.scope ?? "")) return [];
-  const candidates = explicit.length ? [...explicit, ...(prices.conflict ? prices.unique : [])] : prices.unique;
+  // The review identifies which assets a purchase case can fund. A cheaper amount in another
+  // record can refer to the business alone and cannot add a property-purchase case.
+  const candidates = explicit.length ? explicit : prices.unique;
   const quotes = candidates.filter((f,i) => f.value > 0 && candidates.findIndex(other => other.value === f.value) === i);
   return quotes.map(f => ({
     value:f.value, label:f.label, source:f.source, date:f.date, assumedFit, layouts,
     validation:[...gates, prices.conflict ? "The recorded prices disagree." : "",
+      prices.conflict && explicit.length ? "Only the reviewed purchase terms are modeled." : "",
       f.validation || "Confirm the purchase price, included real estate and charging rights."].filter(Boolean).join(" "),
   }));
 }

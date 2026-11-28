@@ -91,11 +91,13 @@ test("released selection review joins uniquely and serves active rows", async ({
     const offer=row.charging?.offerCase;
     if (!offer || offer.tier==="at-ask") return true;
     const point=offer.tier==="lower-utility"?offer.low:offer.central;
-    return !row.pendingDrop && offer.stalls>=4 && offer.ask!=null && offer.ask>0 && offer.offer!=null &&
+    return offer.stalls>=4 && offer.ask!=null && offer.ask>0 && offer.offer!=null &&
       !!point && offer.offer<=offer.ask && offer.offer/offer.ask>=0.65-1e-12 && offer.offer<=point.ceiling+1e-6;
   })).toBe(true);
   const cards=page.locator(".shortlist-results > li");
   await expect(page.getByText(new RegExp(`^${shortlisted.length} shortlisted`))).toBeVisible();
+  await expect(cards.getByText("Conditional shortlist",{exact:true})).toHaveCount(shortlisted.filter(row=>row.review?.shortlistConcern).length);
+  expect(shortlisted.every(row=>!row.pendingDrop || Boolean(row.review?.shortlistConcern))).toBe(true);
   const renderedIds=await cards.evaluateAll(elements=>elements.map(el=>el.id));
   expect(renderedIds.length===shortlisted.length && shortlisted.every(row=>renderedIds.includes(row.id))).toBe(true);
 });
@@ -172,7 +174,7 @@ test("shortlisted visit shows the charging decision and its parallel diligence w
   const row = {id:"PIPE-LAS-9001",city:"LAS",name:"Example service yard",stage:"Desk screen",mapped:false,
     priority:"Check space",section:"Operating",financeVisible:true,asking:"$120,000 · Example offer",pendingDrop:true,
     chargingSpace:{value:"0 spaces",basis:"Up to three with the shared aisle",count:0},
-    review:{name:"Example service yard",primary,alternatives:[],visitPlan,coverage},
+    review:{name:"Example service yard",shortlistConcern:"Check the shared aisle.",primary,alternatives:[],visitPlan,coverage},
     charging:{merit:{action:"Review for closure",next:"Review the original outdoor layout.",netValue:null},
       name:"Screen",result:{siteCost:null},screen:[],selected:null}};
   await page.route("**/api/data/selection-review",route=>route.fulfill({json:{rows:[row],hasInputs:true,mismatches:0}}));
@@ -278,7 +280,8 @@ test("compare asking prices and offers across utility budgets", async ({page}, i
     };
     return {id:"PIPE-PHX-"+(9400+index), city:"PHX", stage:"Financial screen", name,
       hasRecord:true,financeVisible:true,pipelineTrack:"charging",
-      review:{name,primary:{route:"Operating acquisition",disposition:"Shortlist",rank:null,
+      pendingDrop:index===1,
+      review:{name,shortlistConcern:index===1 ? "Confirm the service drive is wide enough." : undefined,primary:{route:"Operating acquisition",disposition:"Shortlist",rank:null,
         next:"Check the service entrance.",rationale:"Confirm the available parking row."},alternatives:[]},
       charging:{offerCase,sourceRevision:"synthetic-shortlist",screen:[],result:{},merit:{},
         utility:{key:"0",stalls:4,qualifying:tier==="at-ask"?4:0,price:central+6,central:1_000_000,high:1_500_000,highPrice:central+8}},
@@ -296,6 +299,10 @@ test("compare asking prices and offers across utility budgets", async ({page}, i
   await expect(cards.first()).toHaveAccessibleName(sites[0].name);
   await expect(cards.nth(1)).toHaveAccessibleName(sites[1].name);
   const negotiated=page.getByRole("article",{name:sites[1].name});
+  await expect(page.getByText("4 shortlisted (1 conditional) · 4 active pipeline sites")).toBeVisible();
+  await expect(negotiated.getByText("Conditional shortlist",{exact:true})).toBeVisible();
+  await expect(negotiated.getByText(/Confirm the service drive is wide enough/).first()).toBeVisible();
+  await expect(negotiated.getByRole("link",{name:"Review concern"})).toHaveAttribute("href",/panel=discussion/);
   const summary=negotiated.locator("header");
   await expect(summary).toContainText("Needs a price cut");
   await expect(summary).toContainText("30% below ask");

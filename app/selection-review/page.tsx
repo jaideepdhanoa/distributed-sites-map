@@ -95,6 +95,7 @@ function SelectionList() {
         order === "earlier" ? (b.charging?.result.earlyMin??-1)-(a.charging?.result.earlyMin??-1) : 0;
       return priority || (scope && order !== "market" ? scope.get(a.id)! - scope.get(b.id)! : 0) || (order === "attention" ? diligenceOrder(a.charging?.merit,b.charging?.merit) : 0) || a.city.localeCompare(b.city) || a.name.localeCompare(b.name);
     });
+  const conditionalCount = shortlist ? scoped.filter(row => row.review?.shortlistConcern).length : 0;
   const droppedCount = scoped.length + (showFiled ? filed.length : 0);
   const guidance = <>
     {data?.registerUrl && <p><a className="text-link" href={data.registerUrl} target="_blank" rel="noreferrer">Open the team’s review register</a> to file new evidence, assign the next check or revise a decision.</p>}
@@ -113,7 +114,7 @@ function SelectionList() {
   return <main ref={pane} className={shortlist ? "space-review-page shortlist-page" : "space-review-page"}>
     <a className="text-link" href={back}>← Pipeline list</a>
     {shortlist ? <header className="shortlist-intro"><h1>Acquisition shortlist</h1>
-      <p>Available sites need at least four drawn stalls. We include sites that match depot cost at current terms or with a price cut of up to {MAX_ACQUISITION_DISCOUNT*100}%. Some also need the utility upgrade to come in at the low estimate.</p>
+      <p>Available sites need at least four drawn stalls. We include sites that match depot cost at current terms or with a price cut of up to {MAX_ACQUISITION_DISCOUNT*100}%. Some also need the utility upgrade to come in at the low estimate. A qualifying site with an open drop recommendation stays on the shortlist for review.</p>
       <details className="disclosure"><summary className="disclosure">How we calculate the offer</summary>
         <p>We test the central utility estimate first. A site can also qualify at the low end of its upgrade estimate. In the default order, those sites follow the ones that work at the central estimate.</p>
         <p>Max offer is the highest price we can pay, up to the asking price, and still match the depot cost per charge. Open a site’s details to compare offers at different upgrade costs for the same layout. If the asking price needs confirmation, we show the price assumed in the model.</p>
@@ -153,7 +154,7 @@ function SelectionList() {
     {scope && <p className="inherited-scope">Limited to the sites from your pipeline list. <button type="button" className="text-link" onClick={()=>setReviewFilter("scope","")}>Show all active sites</button></p>}
     {!data && !error && <p role="status">Loading pipeline…</p>}
     {error && <p role="alert">Pipeline could not be loaded. <button className="text-link" onClick={()=>setAttempt(a=>a+1)}>Retry</button></p>}
-    {data && <><p aria-live="polite">{droppedView ? `${droppedCount} ${droppedCount === 1 ? "site" : "sites"} with a dropped opportunity` : shortlist ? scoped.length+" shortlisted · "+rows.length+" active pipeline sites" : serviceView ? `${scoped.length} parked service opportunities` : `${scoped.length} of ${rows.length} active sites`}</p>
+    {data && <><p aria-live="polite">{droppedView ? `${droppedCount} ${droppedCount === 1 ? "site" : "sites"} with a dropped opportunity` : shortlist ? scoped.length+" shortlisted"+(conditionalCount ? " ("+conditionalCount+" conditional)" : "")+" · "+rows.length+" active pipeline sites" : serviceView ? `${scoped.length} parked service opportunities` : `${scoped.length} of ${rows.length} active sites`}</p>
       {!data.hasInputs && <p>Workbook screen pending. Some unlocated sites use their dated assessment cohort.</p>}
       {!shortlist && dataDetails}
       {!scoped.length && !(droppedView && showFiled && filed.length) && <p>{investment?"No current site case qualifies for investment ranking in this view.":"No sites match these filters."}</p>}

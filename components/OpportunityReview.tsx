@@ -32,6 +32,7 @@ export function RecordRecommendation({review, active, charging}: RecommendationP
         <p><b>{offerStatus(offer)}</b> · {offer.stalls} stalls · {compactMoney((offer.tier === "lower-utility" ? offer.low : offer.central)!.upgrade)} utility upgrade</p>
         <dl className="record-offer-terms"><AcquisitionOfferTerms offer={offer}/></dl>
       </>}
+      {active && review.shortlistConcern && <p><b>Conditional shortlist</b> · {review.shortlistConcern}</p>}
       {visit && <p>{visit.reason}</p>}
       {primary.dropReason && <p><b>Reason</b> · {primary.dropReason}</p>}
       <p className="recommended-next"><b>{visit ? "Visit decision" : ["Dropped","Archive listing","Outside mandate","Watch availability","Off-market prospect"].includes(primary.disposition) ? "Reconsider when" : "Next step"}</b> {nextDecision(review, primary)}</p>

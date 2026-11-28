@@ -7,6 +7,7 @@ import SiteCoverageReview from "./SiteCoverageReview";
 import type { SelectionRow } from "@/lib/selection/screen";
 import type { Opportunity, OpportunitySite } from "@/lib/selection/opportunity";
 import { offeredTransaction } from "@/lib/selection/opportunityDisplay";
+import { previewAtWord } from "@/lib/displayText";
 import { reviewLink } from "@/lib/reviewNavigation";
 import { displayedFit, pipelineCost, screenBasis } from "@/lib/charging/pipelineCost";
 import { amounts } from "@/lib/charging/model";
@@ -80,6 +81,9 @@ export default function ShortlistCard({ row, review, option, origin }:Props) {
         <div><dt>Higher utility{u ? " · "+compact(u.high) : layout && <> · {compact(layout.downside.upgrade)}</>}</dt><dd>{u ? amounts(u.highPrice,2) : layout ? amounts(layout.downside.perCharge,2) : "—"}</dd></div>
       </dl>}
     </header>
+    {review.shortlistConcern && <p className="shortlist-open-review"><b>Conditional shortlist</b> · {previewAtWord(review.shortlistConcern,150).preview}
+      {recordUrl && <> · <a className="text-link" href={reviewLink("/",{site:row.id,city:row.city,funnel:"pipeline",panel:"discussion",sheet:"full"},origin)}>Review concern</a></>}
+    </p>}
     <details className="disclosure shortlist-detail"><summary className="disclosure">Site details</summary>
       <p>{offeredTransaction(option, option.route === review.primary.route ? row.research?.scope : undefined)}
         {recordUrl && <> · <a className="text-link" href={recordUrl}>Open site record →</a></>}</p>
@@ -89,7 +93,7 @@ export default function ShortlistCard({ row, review, option, origin }:Props) {
         <p><b>Why visit?</b> {plan?.reason ?? option.rationale}</p></div>
         <div className="shortlist-owner"><small>Decision owner</small><span>{option.owner ?? "Unassigned"}{option.revisitOn && <> · Review <time dateTime={option.revisitOn}>{option.revisitOn}</time></>}</span>
         </div></div>
-      {row.pendingDrop && <p><b>Drop proposal awaiting approval.</b> Review the proposal before arranging a visit.</p>}
+      {review.shortlistConcern && <p><b>{row.pendingDrop ? "Drop proposal awaiting approval." : "Open question."}</b> {review.shortlistConcern}</p>}
       {row.financeVisible && !offer && <dl className="shortlist-figures">
         <div><dt>Asking price</dt><dd>{row.asking || "Price needs confirmation"}</dd></div>
         <div><dt>Charging spaces</dt><dd>{fit?.value || row.option || "Needs measurement"}{fit?.basis && <small>{fit.basis}</small>}</dd></div>

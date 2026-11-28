@@ -52,11 +52,12 @@ export async function loadMapDeals(role: ActionRole, includePurchase = true) {
   const [saved, pendingDrops] = await Promise.all([
     allowed ? selectedCases() : null,
     allowed && actionsEnabled() ? withSql(async sql => {
-      const {rows} = await sql.query<{target_kind:string; target_id:string}>(
-        `SELECT DISTINCT target_kind, target_id FROM suggestions
+      const {rows} = await sql.query<{target_kind:string; target_id:string; reason:string}>(
+        `SELECT DISTINCT ON (target_kind, target_id) target_kind, target_id, reason FROM suggestions
          WHERE field_name = 'proposed_next_step' AND detail = 'knock_off'
-           AND status = 'open' AND done_at IS NULL`);
-      return new Set(rows.map(r => r.target_kind + ":" + r.target_id));
+           AND status = 'open' AND done_at IS NULL
+         ORDER BY target_kind, target_id, created_at DESC, id DESC`);
+      return new Map(rows.map(r => [r.target_kind + ":" + r.target_id, r.reason]));
     }).catch(() => undefined) : undefined,
   ]);
   const reviews = opportunityRegister()?.sites;
@@ -94,9 +95,10 @@ export async function loadMapDeals(role: ActionRole, includePurchase = true) {
     const statementCoverage = !captured ? "unavailable" : captured.has(d.deal_id) || captured.has(d.universe_id || "") ? "present" : "empty";
     const chargingSpace = pipelineFit(current, row, outlines.reviewsAvailable, inputs?.fit ?? d.bays_that_fit);
     chargingSpace.revision = layouts.get(d.deal_id)?.revision ?? row?.revision;
-    const pendingDrop = active && pendingDrops
-      ? pendingDrops.has("deal:" + d.deal_id) || Boolean(d.universe_id && pendingDrops.has("site:" + d.universe_id)) : undefined;
-    const record:DealProps={...d,pipelineTrack:track,pendingDrop,chargingSpace,chargingHold:chargingHold(selection?.[d.deal_id]),screening,statementCoverage,opportunityReview:reviewAtStage(reviews?.[d.deal_id], d.stage, d.decision_reason || d.chips?.find(c => c.family === "drop_reason")?.label),selectionResearch:research?.get(d.deal_id),...(inputs && purchase ? {purchase:{inputs,assumptions:purchase.assumptions,
+    const pendingDropReason = active && pendingDrops
+      ? pendingDrops.get("deal:" + d.deal_id) ?? pendingDrops.get("site:" + d.universe_id) : undefined;
+    const pendingDrop = active && pendingDrops ? pendingDropReason !== undefined : undefined;
+    const record:DealProps={...d,pipelineTrack:track,pendingDrop,pendingDropReason,chargingSpace,chargingHold:chargingHold(selection?.[d.deal_id]),screening,statementCoverage,opportunityReview:reviewAtStage(reviews?.[d.deal_id], d.stage, d.decision_reason || d.chips?.find(c => c.family === "drop_reason")?.label),selectionResearch:research?.get(d.deal_id),...(inputs && purchase ? {purchase:{inputs,assumptions:purchase.assumptions,
       layout:layouts.get(d.deal_id)}} : {})};
     if (active && !/^dropped/i.test(d.stage || "") && record.opportunityReview?.primary.disposition === "Suggest drop") {
       record.suggested_drop = record.opportunityReview.primary.rationale;

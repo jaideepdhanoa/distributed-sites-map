@@ -46,7 +46,7 @@ const fileSchema = z.object({
   version: z.literal(1), register: z.url().regex(/^https:\/\/docs\.google\.com\/spreadsheets\/d\/[\w-]+\/edit$/).nullable(),
   sites: z.record(z.string().regex(/^PIPE-[A-Z]{3}-\d{4,}$/).refine(id => !isExcludedSite(id)), siteSchema),
 });
-export type OpportunitySite = z.infer<typeof siteSchema>;
+export type OpportunitySite = z.infer<typeof siteSchema> & { shortlistConcern?: string };
 export type Opportunity = z.infer<typeof optionSchema>;
 export type FiledReview = { id: string; city: string; stage: string; hasRecord?: boolean; decisionReason?: string; review: OpportunitySite };
 

@@ -63,6 +63,7 @@
 .shortlist-card .shortlist-with-offer { grid-template-columns:minmax(0,1fr) minmax(380px,1.25fr); }
 .shortlist-offer-metrics { grid-template-columns:1fr 1fr 1.18fr; align-items:start; }
 .shortlist-offer-metrics dd { font-size:1.04rem; }
+.shortlist-open-review { margin:.4rem 0; color:#654618; font-size:.86rem; }
 .shortlist-offer-detail { margin:.9rem 0; }
 .shortlist-offer-detail h3 { margin:.4rem 0; font-size:1.05rem; }
 .shortlist-offer-detail p { margin:.3rem 0; }

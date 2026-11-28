@@ -10,20 +10,21 @@ type Site = Partial<Pick<DealProps,"asking_price" | "selectionResearch" | "purch
   stage?: string | null;
   stage_group?: string | null;
   pendingDrop?: boolean;
+  pendingDropReason?: string;
   suggested_drop?: string | null;
   listing_removed?: boolean;
   chargingHold?: string;
 };
 
 const purchaseRoutes = new Set(["Operating acquisition", "Offered acquisition", "Property only", "Site lead"]);
-const openDecisions = new Set(["Investigate", "Shortlist", "Reserve", "Hold"]);
+const openDecisions = new Set(["Investigate", "Shortlist", "Reserve", "Hold", "Suggest drop"]);
 
 /** Derive current diligence membership while retaining the register's evidence and visit plan. */
 export function acquisitionReview(review: OpportunitySite | undefined, site: Site): OpportunitySite | undefined {
   if (!review || !openDecisions.has(review.primary.disposition)) return review;
   const prices = acquisitionPrice({...site, opportunityReview:review});
   const availabilityBlocked = prices.conflict || prices.primary?.kind === "historical" || prices.primary?.kind === "withdrawn";
-  const available = !availabilityBlocked && !site.listing_removed && !site.pendingDrop && !site.suggested_drop &&
+  const available = !availabilityBlocked && !site.listing_removed &&
     !/seller availability/i.test(site.chargingHold ?? "") &&
     site.stage_group !== "dropped" && !/dropped|off[ -]?market/i.test(site.stage ?? "");
   const screened=site.charging?.utility;
@@ -37,5 +38,10 @@ export function acquisitionReview(review: OpportunitySite | undefined, site: Sit
   const qualifies = available && purchaseRoutes.has(review.primary.route) &&
     ((offer && offer.ask === prices.comparable) || priorScreen);
   if (!qualifies && review.primary.disposition !== "Shortlist") return review;
-  return {...review, primary:{...review.primary, disposition:qualifies ? "Shortlist" : "Investigate", rank:null}};
+  const {dropReason, ...primary} = review.primary;
+  const concern = site.pendingDropReason || (primary.disposition === "Suggest drop" && (dropReason || primary.rationale))
+    || site.suggested_drop || (site.pendingDrop && "Drop proposal awaiting review");
+  const {shortlistConcern: _previousConcern, ...source} = review;
+  return {...source, ...(qualifies && concern ? {shortlistConcern:concern} : {}),
+    primary:{...primary, disposition:qualifies ? "Shortlist" : "Investigate", rank:null}};
 }

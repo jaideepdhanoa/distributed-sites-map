@@ -111,9 +111,9 @@ export function UtilityComparison({snapshot,site,title,source,canWrite,saved,his
   return <section className="utility-inspect" aria-label="Charging layout comparison">{header}
     {saved && <p><b>{saved.name}</b> · Saved by {saved.author} on {new Date(saved.at).toLocaleDateString()}.
       {source!==saved.sourceRevision && " The site evidence has changed since this trial was saved."} <a className="text-link" href={viewUrl(site,"utility")}>Open current estimate</a></p>}
-    <div className="utility-result" aria-live="polite"><span className="eyebrow">Stalls at depot cost</span>
+    <div className="utility-result" aria-live="polite"><span className="eyebrow">Stalls at depot cost · modeled property terms</span>
       <h3>{chosen?chosen.layout.stalls+" stalls · "+money(chosen.priceCentral)+"/charge":target==null?"Depot benchmark needed":layouts.some(l=>l.drawn)?"No drawn layout meets depot cost":"Footprint needs confirmation"}</h3>
-      <p>At the modeled property terms. {chosen?chosen.layout.name+". ":""}{target!=null && "Depot benchmark "+money(target)+"/charge. "}
+      <p>{chosen?chosen.layout.name+". ":""}{target!=null && "Depot benchmark "+money(target)+"/charge. "}
         {high?"At the higher utility estimate, "+high.layout.stalls+" stalls qualify at "+money(high.priceHigh)+"/charge.": "No drawn layout qualifies at the higher estimate."}</p></div>
     <PurchaseUtilityTrial key={row.layout.key} row={row} asking={asking} expanded={initialOfferKey===row.layout.key}
       lower={lowerUtilityOffer && initialOfferKey===row.layout.key}/>

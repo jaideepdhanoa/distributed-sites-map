@@ -312,4 +312,34 @@ test("compare asking prices and offers across utility budgets", async ({page}, i
   expect(params.get("layoutKey")).toBe("1");
   expect(params.get("offer")).toBe("1");
   expect(params.get("offerSource")).toBe("synthetic-shortlist");
+  // The four-stall default and the eight-stall offer must open different layouts.
+  const selected=rows[3];
+  const layouts=[{stalls:4,condition:"Four spaces at the entrance",cost:27},
+    {stalls:8,condition:selected.charging.offerCase.condition,cost:sites[3].central}].map(({stalls,condition,cost},i)=>({
+    stalls,condition,mixId:"parking-"+i,base:{perCharge:cost,upgrade:1_000_000,annualCost:cost*25_000,sessions:25_000},
+    ledger:{terms:"purchase",proxy:20,priceBasis:"Current property asking price",inputs:{price:ask,years:10,rate:0,tax:0,closing:0}},
+  }));
+  const site={deal_id:selected.id,name:selected.name,kind:"pipeline",asking_price:ask,
+    charging:{...selected.charging,preliminary:{layouts},grid:{power:{street:[],service:[],load:[],distances:[]},
+      spare:null,frontage:null,nearby:null,conflict:false}}};
+  await page.route("**/api/actions/charging?site="+selected.id,r=>r.fulfill({
+    json:{site,source:"synthetic-shortlist",utilitySource:"a".repeat(24),history:[],screens:[],canWrite:false},
+  }));
+  await comparison.getByRole("link",{name:"Test price and upgrade cost"}).click();
+  const panel=page.getByRole("region",{name:"Charging layout comparison"});
+  const trial=panel.locator(".utility-offer-trial");
+  await expect(trial).toContainText("8 stalls");
+  const price=trial.getByLabel("Trial purchase price ($)",{exact:true});
+  const upgrade=trial.getByLabel("Trial utility upgrade ($)",{exact:true});
+  await expect(price).toBeVisible();
+  expect(Math.abs(Number(await price.inputValue())-1_600_000)).toBeLessThanOrEqual(1);
+  await expect(upgrade).toHaveValue("500000");
+  const trialCost=trial.locator(".utility-ledger > div").filter({hasText:"Cost per charge at these terms"});
+  await expect(trialCost).toContainText("$20.00");
+  await price.fill("1500000");
+  await expect(trialCost).toContainText("$19.60");
+  await expect(trial.locator(".utility-ledger > div").filter({hasText:"Highest utility spend"})).toContainText("$600,000");
+  await upgrade.fill("600000");
+  await expect(trialCost).toContainText("$20.00");
+  await trial.screenshot({path:"review-shots/"+info.project.name+"-offer-utility-trial.png",animations:"disabled"});
 });

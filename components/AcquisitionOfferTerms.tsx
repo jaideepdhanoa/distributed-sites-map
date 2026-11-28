@@ -23,11 +23,13 @@ export function offerStatus(offer:AcquisitionOfferCase) {
 }
 
 export function AcquisitionOfferTerms({offer, href}:{offer:AcquisitionOfferCase;href?:string}) {
+  const ceiling=offer.offer ?? offer.central.ceiling;
+  const label=offer.ask==null ? "Modeled ceiling" : "Max offer";
   return <>
     <div><dt>{offer.ask == null ? "Modeled price" : "Asking price"}</dt>
       <dd title={amounts(offer.ask ?? offer.modeledPrice)}>{compactMoney(offer.ask ?? offer.modeledPrice)}</dd></div>
-    <div><dt>Max offer</dt><dd title={offer.offer == null ? undefined : amounts(Math.floor(offer.offer))}>
-      {offer.offer == null ? "Awaiting ask" : href ? <a className="text-link" href={href} aria-label={"Test max offer of "+amounts(Math.floor(offer.offer))}>{compactOffer(offer.offer)}</a> : compactOffer(offer.offer)}</dd>
+    <div><dt>{label}</dt><dd title={amounts(Math.floor(ceiling))}>
+      {href ? <a className="text-link" href={href} aria-label={"Test "+label.toLowerCase()+" of "+amounts(Math.floor(ceiling))}>{compactOffer(ceiling)}</a> : compactOffer(ceiling)}</dd>
       {offer.discount != null && offer.discount > 0 && <small>{discountLabel(offer.discount)}</small>}</div>
   </>;
 }

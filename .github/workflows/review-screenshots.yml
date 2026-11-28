@@ -107,6 +107,7 @@ jobs:
         run: |
           if [[ "$HAS_PREVIEW_ACCESS" != "true" ]]; then
             npx playwright test e2e/pipeline-overview.spec.ts
+            npx playwright test e2e/selection-review.spec.ts --grep "compare asking prices and offers"
           else
             npx playwright test e2e/map-journey.spec.ts e2e/layout-options.spec.ts e2e/selection-review.spec.ts e2e/purchase-review.spec.ts e2e/charging-parity.spec.ts e2e/acquisition-navigation.spec.ts e2e/pipeline-overview.spec.ts
           fi

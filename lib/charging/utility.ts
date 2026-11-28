@@ -31,15 +31,18 @@ export function utilityLayouts(estimate?:PreliminaryCost) {
   return estimate.layouts.map((layout,index)=>{
     const {ledger,base}=layout, v=ledger.inputs;
     const drawn=!!(layout.mixId || layout.parcel) && !ledger.hypothetical;
-    const annualFactor=annualRecovery(v.rate/100,v.years)+v.tax/100;
+    const recovery=annualRecovery(v.rate/100,v.years);
+    const annualFactor=recovery+v.tax/100;
     return {key:String(index), mix:layout.mixId, name:layout.condition.split(". ")[0], condition:layout.condition,
       areas:layout.parts?.map(p=>p.stalls+" × "+p.area).join(" + "), drawn, assumed:!!ledger.hypothetical,
       stalls:layout.stalls, terms:ledger.terms, price:v.price, priceBasis:ledger.priceBasis, priceSource:ledger.source, priceDate:ledger.date,
-      validation:ledger.validation, cashBasis:ledger.cashBasis, target:ledger.proxy??null, sessions:base.sessions, annualFactor,
+      validation:ledger.validation, cashBasis:ledger.cashBasis, target:ledger.proxy??null, sessions:base.sessions, annualFactor, purchaseFactor:recovery*(1+v.closing/100),
       annualWithoutUtility:base.annualCost-base.upgrade*annualFactor};
   });
 }
-export type UtilityLayout=ReturnType<typeof utilityLayouts>[number];
+type CurrentUtilityLayout=ReturnType<typeof utilityLayouts>[number];
+// Earlier immutable utility snapshots do not contain the purchase carrying cost.
+export type UtilityLayout=Omit<CurrentUtilityLayout,"purchaseFactor"> & {purchaseFactor?:number};
 type Grid = Pick<UtilityEvidence,"spare"|"frontage"|"nearby"|"conflict">;
 const finite=(n:unknown):n is number=>typeof n==="number" && Number.isFinite(n) && n>=0;
 const ordered=(low?:number,high?:number)=>finite(low) && finite(high) && high>=low;
@@ -88,8 +91,9 @@ export function compareUtility(layouts:UtilityLayout[],grid:Grid,trial=defaultUt
   const reference=central??[...rows].sort((a,b)=>a.priceCentral-b.priceCentral)[0];
   return {rows,central,higher,reference};
 }
-export function utilityHeadline(estimate:PreliminaryCost,evidence:UtilityEvidence) {
-  const {central,higher,reference:r}=compareUtility(utilityLayouts(estimate),evidence);
+export function utilityHeadline(estimate:PreliminaryCost,evidence:UtilityEvidence,
+  comparison=compareUtility(utilityLayouts(estimate),evidence)) {
+  const {central,higher,reference:r}=comparison;
   if(!r) return undefined;
   return {stalls:r.layout.stalls,qualifying:central?.layout.stalls??0,higherQualifying:higher?.layout.stalls??0,
     key:r.layout.key,terms:r.layout.terms,assumed:r.layout.assumed,drawn:r.layout.drawn,conditional:!!r.layout.validation,

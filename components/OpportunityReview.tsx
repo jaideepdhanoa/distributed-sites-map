@@ -1,3 +1,4 @@
+import { AcquisitionOfferTerms, compactMoney, offerStatus } from "./AcquisitionOfferTerms";
 import SiteCoverageReview from "./SiteCoverageReview";
 import "./opportunity-review.css";
 import type { Opportunity, OpportunitySite } from "@/lib/selection/opportunity";
@@ -18,14 +19,19 @@ export function Evidence({option}:{option:Opportunity}) {
 
 type RecommendationProps = { review: OpportunitySite; active?: boolean; charging?: ChargingSummary };
 
-export function RecordRecommendation({review, active}: RecommendationProps) {
+export function RecordRecommendation({review, active, charging}: RecommendationProps) {
   const primary = review.primary;
   const visit = active && primary.disposition === "Shortlist" ? review.visitPlan : undefined;
+  const offer = active && primary.disposition === "Shortlist" ? charging?.offerCase : undefined;
   return <section className="acquisition-brief" aria-label="Opportunity register recommendation">
     <div className="recommendation-body">
       <small className="recommendation-label">Opportunity register recommendation{primary.rank != null && " · All markets"}</small>
       <h3>{recommendation(primary)}</h3>
       {primary.route !== "Site lead" && <small>{primary.route}</small>}
+      {offer && <>
+        <p><b>{offerStatus(offer)}</b> · {offer.stalls} stalls · {compactMoney((offer.tier === "lower-utility" ? offer.low : offer.central)!.upgrade)} utility upgrade</p>
+        <dl className="record-offer-terms"><AcquisitionOfferTerms offer={offer}/></dl>
+      </>}
       {visit && <p>{visit.reason}</p>}
       {primary.dropReason && <p><b>Reason</b> · {primary.dropReason}</p>}
       <p className="recommended-next"><b>{visit ? "Visit decision" : ["Dropped","Archive listing","Outside mandate","Watch availability","Off-market prospect"].includes(primary.disposition) ? "Reconsider when" : "Next step"}</b> {nextDecision(review, primary)}</p>

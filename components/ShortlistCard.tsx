@@ -1,3 +1,5 @@
+import { AcquisitionOfferTerms, compactMoney as compact, offerStatus } from "./AcquisitionOfferTerms";
+import type { AcquisitionOfferCase } from "@/lib/charging/acquisitionOffer";
 import { diligenceLayout } from "@/lib/charging/diligenceLayout";
 import { explanationUrl } from "@/lib/charging/evidence";
 import { DiligenceLayout } from "./DiligenceLayout";
@@ -17,8 +19,25 @@ import SelectionResearch from "./SelectionResearch";
 type Props = { row: SelectionRow; review: OpportunitySite; option: Opportunity; origin: string };
 const marketNames:Record<string,string> = {LAS:"Las Vegas", MIA:"Miami", PHX:"Phoenix"};
 
-const currency = new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",notation:"compact",maximumFractionDigits:2});
-const compact = (value:number) => currency.format(value);
+function OfferComparison({offer,href}:{offer:AcquisitionOfferCase;href:string}) {
+  const points = [
+    ...(offer.low && offer.low.upgrade < offer.central.upgrade ? [{label:"Low",point:offer.low}] : []),
+    {label:"Central",point:offer.central},
+    ...(offer.high.upgrade > offer.central.upgrade ? [{label:"High",point:offer.high}] : [])
+  ];
+  return <section className="shortlist-offer-detail" aria-label="Offer by utility cost">
+    <h3>What we can offer</h3>
+    <p>{offer.stalls} stalls · {offer.condition} · Depot cost {amounts(offer.target,2)} per charge</p>
+    <table><thead><tr><th scope="col">Utility upgrade</th><th scope="col">{offer.ask == null ? "At modeled price" : "At ask"} / charge</th>
+      <th scope="col">{offer.ask == null ? "Break-even price" : "Max offer"}</th></tr></thead>
+      <tbody>{points.map(({label,point})=><tr key={label}>
+        <th scope="row">{label} · {compact(point.upgrade)}</th><td>{amounts(point.atAsk,2)}</td>
+        <td>{point.ceiling <= 0 ? "No positive price" : amounts(Math.floor(Math.min(point.ceiling, offer.ask ?? Infinity)))}</td>
+      </tr>)}</tbody></table>
+    <small>{offer.utilityBasis}{offer.priceBasis && " · "+offer.priceBasis}</small>
+    <a className="text-link" href={href}>Test price and upgrade cost</a>
+  </section>;
+}
 
 export default function ShortlistCard({ row, review, option, origin }:Props) {
   const plan = option.route === review.primary.route ? review.visitPlan : undefined;
@@ -27,15 +46,34 @@ export default function ShortlistCard({ row, review, option, origin }:Props) {
   const fit = displayedFit(row.chargingSpace,charging);
   const alternatives = [review.primary, ...review.alternatives].filter(other => other.route !== option.route);
   const u=charging?.utility;
-  const layout = diligenceLayout(charging?.preliminary, true);
+  const offer = charging?.offerCase;
+  const estimate = charging?.preliminary;
+  const layout = offer && estimate && "layouts" in estimate ? estimate.layouts[Number(offer.key)] : diligenceLayout(estimate, true);
+  const point = offer?.tier === "lower-utility" && offer.low ? offer.low : offer?.central;
+  const utilityLabel = offer?.tier === "lower-utility" ? "Low" : "Central";
   const recordUrl = row.hasRecord || row.mapped ? reviewLink("/",{site:row.id,city:row.city,funnel:"pipeline",sheet:"full"},origin) : undefined;
-  const ledgerUrl = u ? explanationUrl(row.id,undefined,origin)+"&basis=utility" : explanationUrl(row.id, undefined, origin)+"&basis=screen"+(layout?.mixId ? "&layout="+encodeURIComponent(layout.mixId) : "");
+  const params = new URLSearchParams({basis:u ? "utility" : "screen"});
+  if (offer) {
+    params.set("layoutKey",offer.key);
+    params.set("offer","1");
+    params.set("offerSource",charging.sourceRevision);
+  }
+  if (!u && layout) {
+    params.set("layout",layout.mixId || layout.condition);
+  }
+  const ledgerUrl = explanationUrl(row.id,undefined,origin)+"&"+params;
   return <article aria-labelledby={"title-"+row.id} className="shortlist-card">
-    <header className="shortlist-summary">
+    <header className={"shortlist-summary"+(offer ? " shortlist-with-offer" : "")}>
       <div className="shortlist-identity"><h2 id={"title-"+row.id}>{recordUrl ? <a href={recordUrl}>{row.name}</a> : row.name}</h2>
-        <small>{marketNames[row.city] ?? row.city}{layout?.ledger.validation ? " · Conditional estimate" : ""}</small>
+        <small>{marketNames[row.city] ?? row.city}{offer && <> · {offer.stalls} stalls</>}{layout?.ledger.validation ? " · Confirm terms" : ""}</small>
+        {offer && row.financeVisible && <strong className={"shortlist-terms-status "+offer.tier}>{offerStatus(offer)}</strong>}
       </div>
-      {row.financeVisible && <dl className="shortlist-metrics">
+      {offer && point && row.financeVisible ? <dl className="shortlist-metrics shortlist-offer-metrics">
+        <AcquisitionOfferTerms offer={offer} href={ledgerUrl}/>
+        <div><dt>{offer.ask == null ? "Modeled" : "At ask"} / charge</dt>
+          <dd>{amounts(point.atAsk,2)}</dd>
+          <small>{utilityLabel} · {compact(point.upgrade)} upgrade</small></div>
+      </dl> : row.financeVisible && <dl className="shortlist-metrics">
         <div><dt>Stalls</dt><dd>{u?.stalls ?? layout?.stalls ?? fit?.count ?? "—"}</dd></div>
         <div><dt>{u?"Central":"Base"}{u ? " · "+compact(u.central)+" utility" : layout && <> · {compact(layout.base.upgrade)} utility</>}</dt><dd>
           {u ? <a className="text-link" href={ledgerUrl}>{amounts(u.price,2)}</a> : layout ? <a className="text-link" href={ledgerUrl}>{amounts(layout.base.perCharge,2)}</a> : cost.value}</dd></div>
@@ -45,20 +83,21 @@ export default function ShortlistCard({ row, review, option, origin }:Props) {
     <details className="disclosure shortlist-detail"><summary className="disclosure">Site details</summary>
       <p>{offeredTransaction(option, option.route === review.primary.route ? row.research?.scope : undefined)}
         {recordUrl && <> · <a className="text-link" href={recordUrl}>Open site record →</a></>}</p>
+    {row.financeVisible && offer && <OfferComparison offer={offer} href={ledgerUrl}/>}
     <div className="visit-decision shortlist-visit" aria-label="Visit decision">
       <div className="shortlist-judgment"><div><small>Visit decision</small><h3>{plan?.decision ?? "Review the next check"}</h3>
         <p><b>Why visit?</b> {plan?.reason ?? option.rationale}</p></div>
         <div className="shortlist-owner"><small>Decision owner</small><span>{option.owner ?? "Unassigned"}{option.revisitOn && <> · Review <time dateTime={option.revisitOn}>{option.revisitOn}</time></>}</span>
         </div></div>
       {row.pendingDrop && <p><b>Drop proposal awaiting approval.</b> Review the proposal before arranging a visit.</p>}
-      {row.financeVisible && <dl className="shortlist-figures">
+      {row.financeVisible && !offer && <dl className="shortlist-figures">
         <div><dt>Asking price</dt><dd>{row.asking || "Price needs confirmation"}</dd></div>
         <div><dt>Charging spaces</dt><dd>{fit?.value || row.option || "Needs measurement"}{fit?.basis && <small>{fit.basis}</small>}</dd></div>
         <div><dt>Site cost per charge</dt><dd>{u ? <a className="text-link" href={ledgerUrl}>{amounts(u.price,2)} central</a> : layout ? <a className="text-link" href={ledgerUrl}>{amounts(layout.base.perCharge,2)} base</a> : charging
           ? <ChargingLink site={row.id} basis={screenBasis(charging)} revision={charging.selected} returnTo={origin}>{cost.value}</ChargingLink>
           : cost.value}<small>{u ? u.condition : layout ? layout.condition : cost.basis}</small></dd></div>
       </dl>}
-      {row.financeVisible && <DiligenceLayout site={row.id} charging={charging}/>}
+      {row.financeVisible && !offer && <DiligenceLayout site={row.id} charging={charging}/>}
       <p className="shortlist-next"><b>Next check</b> {option.next}</p>
       {plan && <VisitActions plan={plan} charging={charging}/>}
     </div>

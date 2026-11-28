@@ -1,5 +1,6 @@
 import { acquisitionPrice } from "./acquisitionPrice";
 import type { DealProps } from "../types";
+import { headlineLayout } from "../charging/headlineLayout";
 import { diligenceLayout } from "../charging/diligenceLayout";
 import type { ChargingSummary } from "../charging/summary";
 import type { OpportunitySite } from "./opportunity";
@@ -26,7 +27,15 @@ export function acquisitionReview(review: OpportunitySite | undefined, site: Sit
     !/seller availability/i.test(site.chargingHold ?? "") &&
     site.stage_group !== "dropped" && !/dropped|off[ -]?market/i.test(site.stage ?? "");
   const screened=site.charging?.utility;
-  const qualifies = available && purchaseRoutes.has(review.primary.route) && (screened ? screened.terms==="purchase" && screened.qualifying>=4 : diligenceLayout(site.charging?.preliminary, true));
+  const offer = site.charging?.offerCase;
+  const preliminary = site.charging?.preliminary;
+  const priorLayout = screened
+    ? screened.terms === "purchase" && screened.qualifying >= 4 && headlineLayout(preliminary, screened.key)
+    : diligenceLayout(preliminary, true);
+  // Older records can still qualify at their filed price, without a seller discount.
+  const priorScreen = priorLayout && (prices.comparable == null || priorLayout.ledger.inputs?.price === prices.comparable);
+  const qualifies = available && purchaseRoutes.has(review.primary.route) &&
+    ((offer && offer.ask === prices.comparable) || priorScreen);
   if (!qualifies && review.primary.disposition !== "Shortlist") return review;
   return {...review, primary:{...review.primary, disposition:qualifies ? "Shortlist" : "Investigate", rank:null}};
 }

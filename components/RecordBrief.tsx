@@ -92,7 +92,7 @@ export default function RecordBrief({ target, pnl, power, snapshot, ...input }: 
   return (
     <section className="record-brief" aria-label="Screening decision">
       {input.signedIn && input.deal?.pendingDrop && <p><b>Drop proposal awaiting approval.</b> <button className="text-link" type="button" onClick={() => chooseRecordTab("discussion")}>Review in Diligence</button></p>}
-      {opportunity ? <RecordRecommendation review={opportunity} active={active}/> :
+      {opportunity ? <RecordRecommendation review={opportunity} active={active} charging={input.deal?.charging}/> :
         <section className="screening-lead">
           <div className="brief-decision"><h3>Screening brief</h3>{!input.deal && <span>{status}</span>}</div>
           {reason && reason !== status && <p>{reason}</p>}

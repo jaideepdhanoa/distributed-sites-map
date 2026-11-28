@@ -40,7 +40,7 @@ For future workflow changes, update the affected shared manual, rule and playboo
 
 ### Intake and repeat reviews
 
-At intake, match the permanent site ID, address and offered parcel. Keep one primary opportunity per site and a separate row for each alternative offer. Capture the reason, the decision-changing check or reopening trigger, and the source and date. Record who owns the decision or leave ownership visibly open.
+At intake, match the permanent site ID, address and offered parcel. Keep one primary opportunity per site. The current parser accepts one row per route type at a site. A second offer using the same route type stays in the dated private source records with its scope and a link from the current review until the register supports permanent offer IDs. Capture the reason, the decision-changing check or reopening trigger, and the source and date. Record who owns the decision or leave ownership visibly open.
 
 On a new seller reply, layout, financial case or approved stage, revisit the affected offer. Keep conditional layout capacity and displaced operations tied to their specific footprint. A cost screen at an assumed number of stalls belongs with its assumptions. Put older estimates in the supporting information. Check the proposal queue before treating a drop as pending. Preserve any actual approval and its history.
 

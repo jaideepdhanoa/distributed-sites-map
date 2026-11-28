@@ -1,9 +1,10 @@
+import { acquisitionPrice } from "../selection/acquisitionPrice";
 import type {DealProps} from "../types";
 import type {ChargingFootprint} from "../spaces/pipelineFit";
 import type {ListAssumptions, ScreenTenure} from "./preliminary";
 
 export type PlanningPrice = {
-  value:number; label:string; validation:string; source?:string|null; layouts:ChargingFootprint[]; assumedFit:boolean;
+  value:number; label:string; validation:string; source?:string|null; date?:string|null; layouts:ChargingFootprint[]; assumedFit:boolean;
 };
 
 /** Evidence for a possible purchase may support a cost sensitivity before it supports a comparable offer. */
@@ -26,22 +27,14 @@ export function planningPriceCases(d:DealProps, selected?:ScreenTenure,
   const wait=option.disposition==="Watch availability" || d.listing_removed || Boolean(d.chargingHold && /seller availability/i.test(d.chargingHold));
   const gates=[wait ? "Only if the property becomes available on these terms." : "", assumedFit ?
     (fitInputs.length ? [...new Set(fitInputs.map(p=>p.validation))].join(" ") : "Confirm the assumed stalls, independent drive aisle and access on the parcel.") : ""].filter(Boolean);
-  const research=d.selectionResearch;
-  const explicit=hints.filter(p=>p.kind==="Price");
-  type Quote={value:number;label:string;validation:string;source?:string|null};
-  const quotes:Quote[]=[...explicit];
-  if (!quotes.length) {
-    // Package and business-only offers require an explicit allocation or property-inclusive test.
-    if (/bundle|business.only|no real estate|leasehold|archived offering/i.test(research?.scope??"")) return [];
-    const validation=["Confirm the purchase price, included real estate and charging rights.",research?.check || option.next].filter(Boolean).join(" ");
-    const add=(value:number|null|undefined,label:string,source?:string|null)=>{
-      if(value!=null && Number.isFinite(value) && value>0 && !quotes.some(p=>p.value===value)) quotes.push({value,label,validation,source});
-    };
-    add(research?.quote,"Research price",research?.source);
-    add(d.asking_price,"Pipeline asking price",option.evidence);
-    add(d.purchase?.inputs.ask,"Workbook asking price",option.evidence);
-    quotes.sort((a,b)=>b.value-a.value);
-    if(quotes.length>1) for(const quote of quotes) quote.validation="The recorded prices disagree. "+quote.validation;
-  }
-  return quotes.map(q=>({...q,assumedFit,layouts,validation:[...gates,q.validation].join(" ")}));
+  const prices = acquisitionPrice(d);
+  const explicit = prices.facts.filter(f => f.origin === "planning");
+  if (!explicit.length && /bundle|business.only|no real estate|leasehold|archived offering/i.test(d.selectionResearch?.scope ?? "")) return [];
+  const candidates = explicit.length ? [...explicit, ...(prices.conflict ? prices.unique : [])] : prices.unique;
+  const quotes = candidates.filter((f,i) => f.value > 0 && candidates.findIndex(other => other.value === f.value) === i);
+  return quotes.map(f => ({
+    value:f.value, label:f.label, source:f.source, date:f.date, assumedFit, layouts,
+    validation:[...gates, prices.conflict ? "The recorded prices disagree." : "",
+      f.validation || "Confirm the purchase price, included real estate and charging rights."].filter(Boolean).join(" "),
+  }));
 }

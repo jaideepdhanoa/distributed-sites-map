@@ -1,5 +1,6 @@
 "use client";
 
+import { askingView } from "@/lib/selection/acquisitionPrice";
 import type { PowerRecords } from "@/lib/powerLinkIndex";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
@@ -137,7 +138,7 @@ export default function KeyStrip({
 }) {
   const cash = cashTile(deal);
   const acres = deal.land_acres != null ? `${deal.land_acres} ac` : "—";
-  const askingText = sheetMoney(deal.asking_price, deal.asking_price_display);
+  const asking = askingView(deal);
   const cashView = deal.stated_cash_flow != null || deal.stated_cash_flow_display
     ? { text: sheetMoney(deal.stated_cash_flow, deal.stated_cash_flow_display), title: sheetMoney(deal.stated_cash_flow, deal.stated_cash_flow_display) }
     : { text: cash.value || "—", title: cash.value || "—" };
@@ -253,7 +254,7 @@ export default function KeyStrip({
               )}
             </article>
           ) : null}
-          <Metric icon={Wallet} label="Asking" value={signedIn ? askingText : "—"} title={signedIn ? askingText : "—"} note={signedIn ? (shownPriceSource(deal) || "") : ""} basis={signedIn && deal.asking_price_display ? "Broker-stated" : ""} />
+          <Metric icon={Wallet} label="Asking" value={signedIn ? asking.amount : "—"} title={signedIn ? asking.detail : "—"} note={signedIn ? asking.label : ""} />
           {trafficValue ? <Metric icon={Wallet} label="Nearest traffic" value={trafficValue} note={trafficNote} /> : null}
           {deal.trade_aadt_max != null ? <Metric icon={Wallet} label="Max traffic" value={Math.round(deal.trade_aadt_max).toLocaleString()} note="Workbook trade area" /> : null}
           {population ? <Metric icon={Wallet} label="3-mile population" value={population.replace("3-mile population ", "")} /> : null}

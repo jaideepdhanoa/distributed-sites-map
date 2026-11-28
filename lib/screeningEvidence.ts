@@ -1,3 +1,4 @@
+import { askingView } from "@/lib/selection/acquisitionPrice";
 import { currentScreen } from "./selection/screen";
 import { cashTile, sheetMoney, acresText, spareLandSqft, universeTrafficLine, workbookTrafficLine } from "./keyNumbers";
 import { nextStepText, stageTitle, statusOf } from "./labels";
@@ -45,7 +46,10 @@ export function screeningEvidence({ site, deal, listing, signedIn }: RecordInput
   else if (site?.lot_ac != null) add("Parcel size", acresText(site.lot_ac), site.lot_ac_source);
   else if (listing) add("Parcel size", acresText(listing.acres), "Listing");
   if (signedIn) {
-    if (deal && (present(deal.asking_price_display) || deal.asking_price != null)) add("Asking price", sheetMoney(deal.asking_price,deal.asking_price_display), deal.asking_price_source);
+    if (deal) {
+      const ask = askingView(deal);
+      add("Asking price", ask.amount, ask.label);
+    }
     else if (site && (present(site.asking_price_display) || site.asking_price != null)) add("Asking price", sheetMoney(site.asking_price,site.asking_price_display), site.asking_price_source, site.asking_price_date);
     else add("Asking price", listing?.asking_price_display, listing?.asking_price_source);
   }

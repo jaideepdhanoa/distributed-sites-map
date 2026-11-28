@@ -34,6 +34,8 @@ const coverageSchema = z.object({
 }).refine(row => new Set(row.cases.map(c => c.stalls)).size === row.cases.length);
 export type SiteCoverage = z.infer<typeof coverageSchema>;
 const planningInput = z.object({
+  priceKind: z.enum(["property","restricted","package","historical","withdrawn","scenario"]).optional(),
+  asOf: z.iso.date().optional(),
   kind: z.enum(["Stalls", "Price"]), label: text.max(120), value: z.number().positive().finite(),
   validation: text, source: link,
 }).refine(row => row.kind !== "Stalls" || (Number.isInteger(row.value) && row.value <= 200));

@@ -1,3 +1,4 @@
+import { acquisitionPrice } from "../selection/acquisitionPrice";
 import type { DealProps } from "../types";
 
 export const modelVersion = "site-parity/1";
@@ -40,8 +41,9 @@ export type Inputs = {
 export const keys = Object.keys(fields) as Key[];
 export type Assumptions = Partial<Record<"charges"|"unitBuild"|"attendant"|"perPost"|"kw"|"fixed"|"insurance"|"perCharger"|"ports"|"upgrade"|"tax"|"hostHours"|"escalation",number|null>>;
 export const amounts = (n:number|null, digits = 0) => n == null ? "Unknown" : n.toLocaleString("en-US",{style:"currency",currency:"USD",minimumFractionDigits:digits,maximumFractionDigits:digits});
-export function initialCase(d: Pick<DealProps,"purchase"|"selectionResearch"|"asking_price"|"bays_that_fit"|"chargingSpace"|"charging">, preferred?:import("./preliminary").LayoutCost):Inputs {
+export function initialCase(d: Partial<DealProps>, preferred?:import("./preliminary").LayoutCost):Inputs {
   const w=d.purchase?.inputs, a=d.purchase?.assumptions, ref=a?.charging;
+  const prices = acquisitionPrice(d);
   const values = Object.fromEntries(keys.map(k=>[k,null])) as Inputs["values"];
   const assessed=d.chargingSpace;
   const priced=d.charging?.preliminary;
@@ -51,7 +53,7 @@ export function initialCase(d: Pick<DealProps,"purchase"|"selectionResearch"|"as
   Object.assign(values,{stalls, days:365, hostWeek:0,hostEnd:0,ownWeek:24,ownEnd:24,weekdayHours:24,weekendHours:24,
     hostFee:0, posts:stalls!=null && ref?.perPost ? Math.ceil(stalls/ref.perPost) : null,
     wage:ref?.attendant!=null ? ref.attendant/(365*24) : null, charger:ref?.kw ?? null,
-    conversion:mix?.conversionCost??0,interruption:0,loss:mix?.lostAnnualCash??0, ask:d.selectionResearch ? d.selectionResearch.quote : d.asking_price ?? w?.ask ?? null,
+    conversion:mix?.conversionCost??0,interruption:0,loss:mix?.lostAnnualCash??0, ask:prices.comparable ?? (!prices.conflict && prices.primary?.kind === "restricted" && !/business only|leasehold/i.test(d.selectionResearch?.scope ?? "") ? prices.primary.value : null),
     cash:w?.cash ?? null,assetCap:w?.landCap ?? null,build:ref?.unitBuild!=null && stalls!=null ? stalls*ref.unitBuild : null,
     tax:ref?.tax!=null ? ref.tax*100:null,rate:a?.capital!=null ? a.capital*100:null,closing:a?.closing!=null ? a.closing*100:null,
     years:a?.horizon ?? null, depot:a?.hub!=null && ref?.charges ? a.hub/ref.charges : null});
@@ -63,14 +65,18 @@ export function initialCase(d: Pick<DealProps,"purchase"|"selectionResearch"|"as
     evidence[key]={status:"assumed",source:planning?"Planning assumption":key==="ask" && d.selectionResearch ? d.selectionResearch.basis : "Workbook screening input",date:planning?"":(key==="ask"?d.selectionResearch?.reviewedOn:"") || w?.checked || ""};
   }
   if (assessed && stalls!=null) evidence.stalls={status:"assumed",source:mix?.condition.split(". ")[0] ?? assessed.basis.slice(0,400),date:""};
-  const research=d.selectionResearch;
-  if(research?.quote!=null && research.source && research.reviewedOn && /^public (whole-property ask|quote\b)/i.test(research.basis)){
-    evidence.ask={status:"quoted",source:research.basis,url:research.source,date:research.reviewedOn};
+  const ledger = source?.ledger;
+  if (values.ask != null) {
+    const fact = prices.primary;
+    const matched = fact?.value === values.ask && (!ledger || ledger.priceBasis === fact?.label);
+    evidence.ask = {
+      status:matched && fact && (fact.origin === "planning" || (fact.origin === "research" && /^Public /i.test(d.selectionResearch?.basis ?? ""))) && fact.source && fact.date && ["property","restricted"].includes(fact.kind) ? "quoted" : "assumed",
+      source:(ledger?.priceBasis || fact?.label || "Purchase assumption").slice(0,400),
+      url:((ledger ? ledger.source : fact?.source) || "").startsWith("https://") ? (ledger ? ledger.source : fact?.source) || undefined : undefined,
+      date:(ledger ? ledger.date : fact?.date) || "",
+    };
   }
-  if(source?.ledger.validation){
-    evidence.ask={status:"assumed",source:source.ledger.priceBasis.slice(0,400),url:source.ledger.source??undefined,date:""};
-    if(source.ledger.hypothetical) evidence.stalls={status:"assumed",source:source.condition.slice(0,400),date:""};
-  }
+  if (source?.ledger.hypothetical) evidence.stalls={status:"assumed",source:source.condition.slice(0,400),date:""};
   return {values,evidence,sourceValues:{},mixId:mix?.mixId,layout:mix?.condition.split(". ")[0] ?? (assessed ? assessed.basis.slice(0,240) : "Workbook footprint"),rights:"unknown",rightsSource:"",rightsDate:"",comparable:false,sensitivityPct:10,terms:source?.ledger.terms??"purchase",comparator:"workbook",energyScope:"excluded",openEarly:"",openLate:"",depotDate:"",allOptionsReviewed:false,peakDay:"weekday",temporaryEnd:"",temporarySource:""};
 }
 export const decisions=["Evidence needed","Verify a condition","Reprice","Advance diligence","Suggest drop"] as const;

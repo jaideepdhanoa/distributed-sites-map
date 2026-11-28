@@ -1,5 +1,6 @@
 "use client";
 
+import { acquisitionPrice, askingView } from "@/lib/selection/acquisitionPrice";
 import { compareAttention, matchingOption } from "@/lib/selection/opportunity";
 import { recommendation } from "@/lib/selection/opportunityDisplay";
 import { listScreen, listSpace, hasListChanges, listCostLabel, listCostFigures } from "@/lib/charging/listScreen";
@@ -24,10 +25,8 @@ import {
   cashFlowListLabel,
   cashTile,
   checkedShort,
-  compactMoney,
   depotLine,
   fullMoney,
-  sheetMoney,
   capacitySummary,
   listScoreText,
   factsForDeal,
@@ -42,7 +41,7 @@ import { basisBadge } from "@/lib/pricing";
 import { storedScoreView } from "@/lib/scoreDisplay";
 import { marketBucket } from "@/lib/counts";
 import { stripPlace, stripStats, stripTip, type StripDirection, type StripStats } from "@/lib/rangeStrip";
-import { displayAddress, folderHref, listingHref, shownBroker, shownFirm, shownPriceSource } from "@/lib/format";
+import { displayAddress, folderHref, listingHref, shownBroker, shownFirm } from "@/lib/format";
 import { NEAR_TIP, contactDate, serviceAreaChip, serviceAreaColumn, serviceAreaShort } from "@/lib/cardStatus";
 import { dealCategory } from "@/lib/categories";
 import { cardNdaLabel } from "@/lib/nda";
@@ -102,16 +101,11 @@ function scoreInput(row: PipelineRow) {
   };
 }
 
-function priceQualifier(deal: DealProps) {
-  return deal.listing_removed || ["Watch availability", "Archive listing"].includes(deal.opportunityReview?.primary.disposition ?? "")
-    ? "last advertised" : "asking";
-}
-
 function phoneFacts(row: PipelineRow, signedIn: boolean): string[] {
   const deal = row.deal;
-  const asking = signedIn && deal.asking_price != null ? `${compactMoney(deal.asking_price)} ${priceQualifier(deal)}` : "";
-  const party = shownFirm(deal) || shownBroker(deal) || shownPriceSource(deal);
-  return [asking, party].map(phoneFact).filter(Boolean);
+  const ask = signedIn ? askingView(deal) : null;
+  const party = shownFirm(deal) || shownBroker(deal);
+  return [ask?.text ?? "", party === ask?.label ? "" : party].map(phoneFact).filter(Boolean);
 }
 
 function dealChips(deal: DealProps, signedIn: boolean) {
@@ -149,12 +143,7 @@ function cell(row: PipelineRow, id: PipelineColumnId, signedIn: boolean) {
     if (view.status === "provisional") return `Provisional ${listScoreText(view.summed)}`;
     return listScoreText(view.chip);
   }
-  if (id === "asking") {
-    if (!signedIn) return "—";
-    if (deal.asking_price == null && !deal.asking_price_display) return "—";
-    const source = shownPriceSource(deal);
-    return [sheetMoney(deal.asking_price, deal.asking_price_display), priceQualifier(deal) === "last advertised" ? "Last advertised" : "", source].filter(Boolean).join(" · ");
-  }
+  if (id === "asking") return signedIn ? askingView(deal).text : "—";
   if (id === "acres") return acresText(deal.land_acres) || "—";
   if (id === "perAcre") return signedIn ? (deal.price_per_acre_display || "—") : "—";
   if (id === "openLand") {
@@ -223,7 +212,7 @@ function sortValue(row: PipelineRow, id: PipelineColumnId, signedIn: boolean) {
   if (id === "spaces") return signedIn ? listSpace(deal.chargingSpace,deal.charging,row.screen?.estimate).count : null;
   if (id === "chargeCost") return signedIn ? (row.screen ?? listScreen(deal)).cost.amount : null;
   if (id === "merit") return deal.charging?.merit.order ?? null;
-  if (id === "asking") return signedIn ? deal.asking_price : null;
+  if (id === "asking") return signedIn ? acquisitionPrice(deal).comparable : null;
   if (id === "score") return typeof deal.score === "number" ? deal.score : null;
   if (id === "acres") return deal.land_acres;
   if (id === "perAcre") return signedIn ? deal.price_per_acre : null;
@@ -428,7 +417,7 @@ export default function PipelineList({
   },[ordered.length,origin,phone]);
   const summary = useMemo(() => summaryOf(ordered.map((row) => row.deal)), [ordered]);
   const strips = useMemo(() => ({
-    asking: stripStats(ordered.map((row) => (signedIn ? row.deal.asking_price : null))),
+    asking: stripStats(ordered.map((row) => (signedIn ? acquisitionPrice(row.deal).comparable : null))),
     acres: stripStats(ordered.map((row) => row.deal.land_acres)),
     perAcre: stripStats(ordered.map((row) => (signedIn ? row.deal.price_per_acre : null))),
     openLand: stripStats(ordered.map((row) => (openLandMeasured(row.deal.open_land_sqft, row.deal.open_land_basis) ? row.deal.open_land_sqft : null))),
@@ -570,7 +559,7 @@ export default function PipelineList({
   }
   const summaryBar = (
     <ShortlistSummary noun="pipeline" title={title} count={ordered.length} commonStage={commonStage}>
-      <div><span className="only-desktop">Median asking</span><span className="only-mobile">Median asking</span><strong title={summary.medianAsking == null ? "Not on file" : undefined}>{summary.medianAsking == null ? "—" : fullMoney(summary.medianAsking)}</strong><small>{summary.withAsking} of {summary.count} reported</small></div>
+      <div><span className="only-desktop">Median asking</span><span className="only-mobile">Median asking</span><strong title={summary.medianAsking == null ? "Not on file" : undefined}>{summary.medianAsking == null ? "—" : fullMoney(summary.medianAsking)}</strong><small>{summary.withAsking} of {summary.count} comparable asks</small></div>
       {signedIn && <div><span>Acquisition shortlist</span><strong>{ordered.filter(({deal}) => matchingOption(deal.opportunityReview, "Shortlist", "")).length}</strong>
         <a className="text-link" onClick={() => rememberReviewPosition(listScroller(), "", picked)} href={reviewLink("/selection-review", {scope, disposition:"Shortlist"}, origin)}>Review shortlisted sites</a></div>}
       {signedIn && <><div><span>Cost per charge · utility estimates</span>{coverageLinks(["parity","priced","conditional","scenario","pending"])}</div>
@@ -944,23 +933,22 @@ function NumberCell({
 
 function AskingCell({ deal, stats, onBroker, signedIn }: { deal: DealProps; stats: StripStats | null; onBroker?: (name: string) => void; signedIn: boolean }) {
   if (!signedIn) return <span>—</span>;
-  if (deal.asking_price == null && !deal.asking_price_display) return <span title="Price needs confirmation">—</span>;
-  const price = sheetMoney(deal.asking_price, deal.asking_price_display);
-  const source = shownPriceSource(deal);
-  const listing = listingHref(deal.listing_url);
+  const fact = askingView(deal);
+  const source = fact.label;
+  const listing = fact.url;
   const party = shownBroker(deal) || shownFirm(deal);
-  const full = source ? `${price} · ${source}` : price;
+  const full = fact.detail;
   const sourceNode = !source ? null : listing ? (
     <a className="text-link" href={listing} target="_blank" rel="noopener noreferrer" title={`${full}. Opens the listing`} onClick={(event) => event.stopPropagation()}>{source} · Open listing ↗</a>
-  ) : party && onBroker ? (
+  ) : party && party === source && onBroker ? (
     <button type="button" className="text-link" title={`${full}. Filters the list to this broker`} onClick={(event) => { event.stopPropagation(); onBroker(party); }}>See {source} sites · All markets</button>
   ) : (
     source
   );
   return (
     <span className="metric">
-      <span className="metric-label" title={full}>{price}{priceQualifier(deal) === "last advertised" && <small> Last advertised</small>}{sourceNode ? <> · {sourceNode}</> : null}</span>
-      <Strip value={deal.asking_price} stats={stats} format={fullMoney} />
+      <span className="metric-label" title={full}>{fact.amount}{sourceNode ? <> · {sourceNode}</> : null}</span>
+      <Strip value={fact.comparable} stats={stats} format={fullMoney} />
     </span>
   );
 }

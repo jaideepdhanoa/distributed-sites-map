@@ -6,6 +6,7 @@ const savings = z.object({
   base: z.number().finite(), stress: z.number().finite(),
 });
 const site = z.object({
+  reviewedOn: z.iso.date().optional(),
   priority: z.string().min(1).max(160), check: z.string().min(1).max(1500),
   scope: z.string().min(1).max(200), note: z.string().min(1).max(1800),
   quote: z.number().finite().positive().nullable(), basis: z.string().min(1).max(200),
@@ -18,5 +19,5 @@ const file = z.object({
 export type SelectionResearch = z.infer<typeof site> & { reviewedOn: string };
 export function parseResearch(value: unknown): Map<string,SelectionResearch> {
   const parsed = file.parse(value);
-  return new Map(Object.entries(parsed.sites).map(([id,row]) => [id,{...row,reviewedOn:parsed.reviewedOn}]));
+  return new Map(Object.entries(parsed.sites).map(([id,row]) => [id,{...row,reviewedOn:row.reviewedOn ?? parsed.reviewedOn}]));
 }

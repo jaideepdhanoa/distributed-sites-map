@@ -1,5 +1,6 @@
 "use client";
 
+import { askingView } from "@/lib/selection/acquisitionPrice";
 import { useState, type ReactNode } from "react";
 import { flexRender } from "@tanstack/react-table";
 import {
@@ -232,8 +233,8 @@ const dealColumns: LegacyColumnDef<DealProps>[] = [
   },
   { id: "firm", accessorFn: (row) => shownFirm(row), header: "Firm" },
   { id: "broker", accessorFn: (row) => shownBroker(row), header: "Broker" },
-  { accessorKey: "asking_price_display", header: "Asking" },
-  { id: "asking_source", accessorFn: (row) => shownPriceSource(row), header: "Asking source" },
+  { id: "asking_price_display", accessorFn: (row) => askingView(row).text, header: "Asking" },
+  { id: "asking_source", accessorFn: (row) => askingView(row).label, header: "Asking source" },
   { id: "acres", accessorFn: (row) => row.land_acres, header: "Acres" },
   { id: "per_acre", accessorFn: (row) => row.price_per_acre_display, header: "Per acre" },
   { id: "open_land", accessorFn: (row) => row.open_land_sqft, header: "Open land" },
@@ -323,7 +324,7 @@ export function DealTable({
           <li key={row.deal_id}>
             <button type="button" className={row.deal_id === selectedId ? "list-row on" : "list-row"} onClick={() => onSelect(row.deal_id)}>
               <strong>{row.name || row.address || row.deal_id}</strong>
-              <span>{stageDetail(row.stage, row.stage_group)}{row.asking_price_display ? ` · ${row.asking_price_display}` : ""}</span>
+              <span>{stageDetail(row.stage, row.stage_group)} · {askingView(row).text}</span>
               {(() => {
                 const chips = chipsForDeal({ ...row }, true);
                 const nda = chips.find((chip) => chip.family === "nda" && chip.code !== "not_required");

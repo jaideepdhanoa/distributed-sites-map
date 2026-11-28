@@ -1,6 +1,5 @@
+import { askingView } from "@/lib/selection/acquisitionPrice";
 import { acquisitionReview } from "@/lib/selection/acquisitionShortlist";
-import { sheetMoney } from "@/lib/keyNumbers";
-import { shownPriceSource } from "@/lib/format";
 import { NextResponse } from "next/server";
 import { isSession, privateHeaders, requireUser } from "@/lib/guard";
 import { canReadFinancials } from "@/lib/agent/access";
@@ -74,8 +73,7 @@ export async function loadSelectionReview(role:ActionRole) {
     const extra=financeVisible && !mapped.has(id)?await unmappedChargingSite(id,stage,offMapCatalog):null;
     const charging=financeVisible ? (p as unknown as DealProps).charging ?? (extra?summarize(extra,sourceRevision(extra,assumptions),active?.get(id),assumptions):undefined) : undefined;
     const priced = mapped.has(id) ? deal : extra;
-    const asking = financeVisible && priced && (priced.asking_price != null || priced.asking_price_display)
-      ? [sheetMoney(priced.asking_price, priced.asking_price_display), shownPriceSource(priced)].filter(Boolean).join(" · ") : undefined;
+    const asking = financeVisible && priced ? askingView(priced).text : undefined;
     rows.push({id,pipelineTrack:pipelineTrack(opportunities?.sites[id]?.primary.disposition),charging,asking,chargingSpace:financeVisible ? priced?.chargingSpace : undefined,
       pendingDrop:financeVisible ? deal.pendingDrop : undefined,review:deal.opportunityReview ?? acquisitionReview(register?.sites[id], {...extra, stage, charging}),city,name:String(p.name || p.address || register?.sites[id]?.name || id),mapped:Boolean(mapped.get(id)?.geometry),hasRecord:mapped.has(id),stage,mirrorStage:input?.stage || "",
       research:evidence?.get(id),priority,instruction,geometry:!a && typeof input?.recorded === "number" ? input.recorded+" stalls in the workbook" : view.baseline,option:summary.fit || view.finding || view.focus,assessed:Boolean(a),evidenceDate:a?.reviewedOn || "",

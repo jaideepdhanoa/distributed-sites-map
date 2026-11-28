@@ -1,3 +1,4 @@
+import { acquisitionPrice, askingView } from "@/lib/selection/acquisitionPrice";
 import type { DealProps } from "@/lib/types";
 import { basisBadge } from "@/lib/pricing";
 
@@ -9,7 +10,7 @@ function Mark({ badge, reason }: { badge?: string; reason?: string }) {
 }
 
 function AskingSplit({ deal }: { deal: DealProps }) {
-  const asking = deal.asking_price;
+  const asking = acquisitionPrice(deal).comparable;
   const land = deal.land_estimate;
   if (asking == null || asking <= 0 || land == null) return null;
   const landPct = Math.max(0, Math.min(100, (land / asking) * 100));
@@ -35,7 +36,7 @@ export default function PricingSection({ deal }: { deal: DealProps }) {
   const businessValue = shown(deal.business_value_display);
   return (
     <section data-testid="pricing">
-      <h4>Asking price</h4><strong className="price-lead">{deal.asking_price_display || deal.asking_price?.toLocaleString("en-US",{style:"currency",currency:"USD",maximumFractionDigits:0}) || "Not on file"}</strong>
+      <h4>Asking price</h4><strong className="price-lead">{askingView(deal).text}</strong>
       <AskingSplit deal={deal} />
       <div className="metrics">
         <article data-financial-measure="Land estimate">

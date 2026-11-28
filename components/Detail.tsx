@@ -1,3 +1,4 @@
+import { askingView } from "@/lib/selection/acquisitionPrice";
 import type { PowerRecords } from "@/lib/powerLinkIndex";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { DealProps, SiteProps, UnscreenedProps } from "@/lib/types";
@@ -219,9 +220,7 @@ function SiteSnapshot({ site, deal, signedIn, tiles, pending }: {
   const cash = deal && cashTile(deal);
   const revenue = deal && revenueTile(deal);
   const showIncome = signedIn && cash && !cash.hidden;
-  const hasDealAsk = deal?.asking_price_display || deal?.asking_price != null;
-  const terms = hasDealAsk ? deal : site;
-  const ask = sheetMoney(terms?.asking_price, terms?.asking_price_display);
+  const ask = deal ? askingView(deal).text : sheetMoney(site?.asking_price, site?.asking_price_display);
   const statementLabel = tiles?.cash.note.split(" · ")[0];
   const cashLabel = statementLabel || deal?.cash_flow_label || "Cash flow";
   const cashNote = tiles ? tiles.cash.note.replace(cashLabel + " · ", "") : [cash?.note, basisBadge(deal?.earnings_basis) || basisBadge(cash?.basis)].filter(Boolean).join(" · ");
@@ -921,8 +920,7 @@ export function DealDetail({
               <div className="kv">
                 <span data-evidence="asking">Asking price</span>
                 <div>
-                  {signedIn ? (deal.asking_price_display || "—") : "—"}
-                  {signedIn && shownPriceSource(deal) ? ` · ${shownPriceSource(deal)}` : ""}
+                  {signedIn ? askingView(deal).text : "—"}
                 </div>
                 <span data-evidence="per-acre">Per acre</span>
                 <div>{signedIn && deal.price_per_acre != null ? fullMoney(deal.price_per_acre) : "—"}</div>

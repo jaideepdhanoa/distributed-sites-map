@@ -1,3 +1,4 @@
+import { acquisitionPrice, askingView } from "@/lib/selection/acquisitionPrice";
 import { nextDecision, offeredTransaction, recommendation } from "./selection/opportunityDisplay";
 import { currentScreen } from "./selection/screen";
 import { comparisonPower } from "./mapPower";
@@ -57,6 +58,13 @@ function powerRows(deal?: DealProps, site?: SiteProps): CompareRow[] {
   ];
 }
 
+function askingRow(deal: DealProps, signedIn: boolean): CompareRow {
+  if (!signedIn) return {label:"Asking", key:null, value:MISSING};
+  const prices = acquisitionPrice(deal);
+  return {label:"Asking", key:prices.conflict ? "Conflict" : prices.primary?.value ?? null,
+    basis:prices.conflict ? "Conflict" : prices.primary?.kind, value:askingView(deal).text};
+}
+
 export function dealRows(deal: DealProps, sites: SiteProps[], signedIn: boolean, powerSite?: SiteProps | null): CompareRow[] {
   const linked = sites.find((site) => site.site_id === deal.universe_id);
   const cash = cashTile(deal);
@@ -69,7 +77,7 @@ export function dealRows(deal: DealProps, sites: SiteProps[], signedIn: boolean,
     { label: "Stage", value: shown(stageDetail(deal.stage, deal.stage_group)) },
     ...(signedIn ? [{ label: "NDA", key: deal.nda_status || (deal.nda_id ? "Unknown" : "Not required"), value: ndaChip(deal) }] : []),
     ...(deal.suggested_drop && deal.stage_group !== "dropped" ? [{ label: "Suggested drop", key: "Proposed", value: deal.suggested_drop }] : []),
-    { label: "Asking", key: signedIn ? deal.asking_price ?? deal.asking_price_display : null, value: signedIn ? withEvidence(sheetMoney(deal.asking_price, deal.asking_price_display), shownPriceSource(deal)) : MISSING },
+    askingRow(deal, signedIn),
     { label: "Earlier workbook stalls", value: deal.bays_that_fit != null ? String(Math.round(deal.bays_that_fit)) : MISSING },
     ...marketComparisonRows(marketEvidence(deal,linked)),
     { label: "Land", key: deal.land_acres, value: shown(acresText(deal.land_acres)) },
@@ -102,7 +110,7 @@ function pricingRows(deal: DealProps, signedIn: boolean): CompareRow[] {
   const multiple = deal.business_multiple_display && deal.business_multiple_display !== MISSING
     ? deal.business_multiple_display : deal.business_multiple != null ? deal.business_multiple.toFixed(1) + "x" : MISSING;
   const land = deal.land_estimate;
-  const asking = deal.asking_price;
+  const asking = acquisitionPrice(deal).comparable;
   const split = asking != null && asking > 0 && land != null
     ? `Land ${Math.round((Math.max(0, Math.min(land, asking)) / asking) * 100)}% · Business ${Math.round((Math.max(0, asking - land) / asking) * 100)}%`
     : "—";
@@ -134,7 +142,7 @@ export function siteRows(site: SiteProps, deals: DealProps[], signedIn: boolean,
     { label: "Address", value: shown(displayAddress(site.address)) },
     { label: "Stage", value: shown(site.pipeline_stage || "Universe") },
     ...(signedIn && linked ? [{ label: "NDA", key: linked.nda_status || (linked.nda_id ? "Unknown" : "Not required"), value: ndaChip(linked) }] : []),
-    { label: "Asking", key: signedIn ? site.asking_price ?? site.asking_price_display : null, value: signedIn ? withEvidence(sheetMoney(site.asking_price, site.asking_price_display), site.asking_price_source) : MISSING },
+    linked ? askingRow(linked, signedIn) : { label: "Asking", key: signedIn ? site.asking_price ?? site.asking_price_display : null, value: signedIn ? withEvidence(sheetMoney(site.asking_price, site.asking_price_display), site.asking_price_source) : MISSING },
     { label: "Earlier workbook stalls", value: linked?.bays_that_fit != null ? String(Math.round(linked.bays_that_fit)) : MISSING },
     ...marketComparisonRows(marketEvidence(linked,site)),
     { label: "Land", key: site.parcel_acres ?? site.lot_ac, value: shown(acres) },
@@ -209,7 +217,7 @@ export function comparisonMeasures(columns: ComparisonColumn[]) {
     const available = recorded.length;
     const keys = recorded.map(comparisonKey);
     const missing = cells.filter((cell, index) => values[index] === MISSING ||
-      (["Site cost per charge","Charging spaces"].includes(label) && cell?.key === null)).length;
+      (["Site cost per charge","Charging spaces","Asking"].includes(label) && cell?.key === null)).length;
     const section = sectionFor(label);
     const differentBasis = new Set(recorded.map(cell => cell?.basis?.trim().toLowerCase() || "")).size > 1;
     const kind = section === "Record details" || label === "Next check" ? "detail"

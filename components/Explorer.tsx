@@ -1,5 +1,6 @@
 "use client";
 
+import { askingView } from "@/lib/selection/acquisitionPrice";
 import { PIN_SPLIT_ZOOM } from "@/lib/mapClusters";
 import dynamic from "next/dynamic";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -1936,7 +1937,7 @@ export default function Explorer() {
 
   function dealRow(deal: DealProps): ListRow {
     const linked = deal.universe_id ? siteById.get(deal.universe_id) : undefined;
-    const price = deal.asking_price_display ? `${deal.asking_price_display}${deal.asking_price_source ? ` · ${deal.asking_price_source}` : ""}` : "";
+    const price = askingView(deal).text;
     return {
       id: deal.deal_id,
       site: deal.name || deal.address || deal.deal_id,

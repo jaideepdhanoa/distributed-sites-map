@@ -105,7 +105,7 @@ function phoneFacts(row: PipelineRow, signedIn: boolean): string[] {
   const deal = row.deal;
   const ask = signedIn ? askingView(deal) : null;
   const party = shownFirm(deal) || shownBroker(deal);
-  return [ask?.text ?? "", party === ask?.label ? "" : party].map(phoneFact).filter(Boolean);
+  return [ask?.amount ?? "", ask?.label ?? "", party === ask?.label ? "" : party].map(phoneFact).filter(Boolean);
 }
 
 function dealChips(deal: DealProps, signedIn: boolean) {

@@ -38,7 +38,8 @@ export function summarize(deal:DealProps,sourceRevision:string,active?:SavedCase
   } else if (fitReview && merit.action==="Evidence needed") {
     merit.next=fitReview.next;
   }
-  const result = pricedInputs === inputs && active ? active.result : calculate(pricedInputs);
+  const workingResult = pricedInputs === inputs && active ? active.result : calculate(pricedInputs);
+  const result = fitReview ? {...workingResult,decision:fitReview.status === "insufficient" ? "Suggest drop" as const : "Evidence needed" as const,next:fitReview.next} : workingResult;
   return {fitReview,grid,utility,offerCase,parcelGap:acquisition?parcelGap(deal,preliminary):undefined,selectedMix:active?.inputs.mixId,selectedStalls:active?.inputs.values.stalls,screenTenure:active && !stale ? {rights:inputs.rights, terms:inputs.terms, values:{rent:inputs.values.rent}} : undefined,screenAssumptions:deal.purchase ? undefined : assumptions,preliminary,energyScope:inputs.energyScope,merit,screen,screenDepot:a?.hub && a.charging?.charges?a.hub/a.charging.charges:null,name:active?.name??"Moove staffed · planning",sourceRevision,selected:active?active.id+":"+active.revision:null,
     stale,result,term:inputs.terms,comparator:inputs.comparator};
 }

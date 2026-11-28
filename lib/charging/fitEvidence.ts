@@ -3,7 +3,8 @@ import type { Inputs } from "./model";
 
 export function verifiedStalls(c?: Inputs) {
   const proof = c?.evidence.stalls;
-  return proof?.status === "verified" && proof.date && proof.source.trim() ? c?.values.stalls ?? null : null;
+  const count = c?.values.stalls;
+  return count != null && Number.isInteger(count) && count >= 0 && proof?.status === "verified" && proof.date && proof.source.trim() ? count : null;
 }
 
 export function measuredLayouts(d: DealProps) {

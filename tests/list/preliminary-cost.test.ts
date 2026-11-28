@@ -305,7 +305,12 @@ test("site pricing distinguishes missing dimensions, a single tested area and a 
   assert.equal(pricingFitReview(site,inputs),undefined);
   inputs.siteMaximumStalls=3;
   assert.equal(pricingFitReview(site,inputs)?.status,"insufficient");
-  const charging={...pending,fitReview:pricingFitReview(site,inputs)};
+  const selected = {id:"case",revision:1,name:"Reviewed",sourceRevision:"revision",model:"site-parity/1",inputs,result:{siteCost:6}} as import("../../lib/charging/model").SavedCase;
+  const charging=summarize(site,"revision",selected,assumptions);
+  assert.equal(charging.result.siteCost,null);
+  assert.equal(charging.result.decision,"Suggest drop");
+  assert.equal(charging.merit.action,"Suggest drop");
+  assert.equal(summarize(site,"changed",selected,assumptions).fitReview?.status,"unmeasured");
   const review=acquisitionReview(site.opportunityReview,{...site,charging});
   assert.equal(review?.primary.disposition,"Suggest drop");
   assert.equal(review?.primary.dropReason,"Lot too small");

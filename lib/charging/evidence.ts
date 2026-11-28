@@ -12,7 +12,7 @@ export function trialValue(input:Inputs,key:Key,value:number|null):Inputs {
   const sourceValues={...input.sourceValues};
   const follows=value===source.value;
   if(follows)delete sourceValues[key];else sourceValues[key]=source;
-  return {...input,values:{...input.values,[key]:value},sourceValues,
+  return {...input,...(key==="stalls" ? {siteMaximumStalls:undefined} : {}),values:{...input.values,[key]:value},sourceValues,
     evidence:{...input.evidence,[key]:follows?source.evidence:{...planning}},
     comparable:["depot","years","energy","efficiency","rate"].includes(key)?false:input.comparable};
 }

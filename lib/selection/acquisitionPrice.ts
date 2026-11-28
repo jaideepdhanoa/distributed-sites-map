@@ -1,5 +1,5 @@
-import { headlineLayout } from "../charging/headlineLayout";
-import { shownPriceSource, listingHref } from "../format";
+import { headlineLayout } from "../charging/headlineLayout.ts";
+import { shownPriceSource, listingHref } from "../format.ts";
 import type { DealProps } from "../types";
 
 export type PriceKind = "property" | "restricted" | "package" | "historical" | "withdrawn" | "scenario";

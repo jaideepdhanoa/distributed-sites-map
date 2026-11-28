@@ -1,4 +1,4 @@
-import { acquisitionPrice } from "@/lib/selection/acquisitionPrice";
+import { acquisitionPrice } from "./selection/acquisitionPrice.ts";
 import { financialEvidence } from "./purchaseReview.ts";
 import { basisBadge } from "./pricing.ts";
 import { packageOnFile } from "./pnl/package.ts";

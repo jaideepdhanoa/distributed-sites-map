@@ -107,7 +107,7 @@ test("phone cards keep gaps between the stage and the facts", async ({ page }, i
       bareMissing: /Not on file/.test(node.textContent || ""),
       summaryHeight: summary?.getBoundingClientRect().height || 0,
       firstCardVisible: node.getBoundingClientRect().bottom <= innerHeight,
-      showsCoverage: Boolean(summary?.textContent?.includes("reported")),
+      showsCoverage: /\d+ of \d+ comparable asks/.test(summary?.textContent || ""),
       oneRow: tops.length > 1 && Math.max(...tops) - Math.min(...tops) < 4,
       clipped: Boolean(summary && tiles.some((box) => box.right > (summary.getBoundingClientRect().right + 1))),
     };

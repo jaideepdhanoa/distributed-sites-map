@@ -73,6 +73,7 @@ test("filter layouts and reprice the pipeline from the list", async ({page}, inf
       chargingSpace:i ? {value:"0 spaces",count:0,basis:"Parking",layouts:[{stalls:4,condition:"Parking with shared aisle access"}]}
         : {value:"Needs measurement",count:null,basis:"Measure the bays"},
       charging:{name:"Sample case",merit:{action:"Evidence needed",order:5,next:"Measure the site."},
+        fitReview:i ? undefined : {status:"unmeasured",count:null,next:"Measure the bays"},
         result:{siteCost:i ? 8 : null,missing:[]},selected:i ? "sample:1" : null,stale:false,screen:[],energyScope:"excluded",
         preliminary:{reason:"Measure the bays"}}
     }}));
@@ -92,25 +93,16 @@ test("filter layouts and reprice the pipeline from the list", async ({page}, inf
   if (phone) await list.getByRole("button",{name:"Figures",exact:true}).click();
   await list.getByRole("button",{name:"Cost assumptions",exact:true}).click();
   const dialog=page.getByRole("dialog");
-  await dialog.getByLabel("Test an assumed footprint").check();
+  await expect(dialog.getByLabel("Test an assumed footprint")).toHaveCount(0);
   await dialog.getByLabel("Utility upgrade ($)").fill("120000");
   await mkdir("review-shots",{recursive:true});
   await dialog.screenshot({path:`review-shots/${info.project.name}-pipeline-assumptions.png`});
   await dialog.getByRole("button",{name:"Apply to list"}).click();
   await expect(rows.first()).toContainText("Sample selected case");
-  await expect(rows.last()).toContainText("$9.05");
+  await expect(rows.last()).toContainText("Stall count unverified");
   await page.reload();
-  await expect(rows.last()).toContainText("$9.05");
-  await (phone ? rows.last().getByRole("button",{name:"View calculation"}) : rows.last().getByRole("button",{name:/\$9\.05/})).click();
-  await expect(dialog).toContainText("What if this footprint fits?");
-
-  await expect(dialog).toContainText("6,000 annual charges");
-  await page.route("**/api/actions/charging?site=*",r=>r.fulfill({json:{site:deals[0].properties,history:[],source:"sample",canWrite:false}}));
-  await dialog.getByRole("link",{name:"Open unit economics ledger"}).click();
-  const ledger=page.getByRole("region",{name:"Preliminary site cost"});
-  await expect(ledger.locator(".screen-result")).toContainText("$9.05");
-  await expect(ledger).toContainText("6,000 annual charges");
-  await page.getByRole("link",{name:/Back to site review/}).click();
+  await expect(rows.last()).toContainText("Stall count unverified");
+  await expect(rows.last()).not.toContainText("$9.05");
   await list.getByRole("button",{name:"Cost assumptions · edited"}).click();
   await dialog.getByRole("button",{name:"Restore defaults"}).click();
   await expect(rows.getByText("If 6 spaces fit",{exact:false})).toHaveCount(0);

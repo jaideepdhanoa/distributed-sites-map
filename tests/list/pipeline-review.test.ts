@@ -44,7 +44,7 @@ test("site costs keep zero, missing figures, hypothetical network cases and stal
   assert.match(pipelineCost(incomplete).basis,/Available power/);
   const example = pipelineCost({...incomplete,screenDepot:10,screen:[{stalls:4,base:.1,downside:0}]});
   assert.equal(example.amount,null);
-  assert.match(example.basis,/Network example: \$9.00\/charge at 4 assumed spaces/);
+  assert.doesNotMatch(example.basis,/\$/);
 });
 
 test("a conditional one-to-three-stall layout is counted below the four-stall screening threshold", () => {

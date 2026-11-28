@@ -25,6 +25,7 @@ export function costRange(layout: LayoutCost, stalls?:number) {
 /** The count displayed alongside a price comes from the case supplying that price. */
 export function displayedFit(fit?:PipelineFit, c?:ChargingSummary, estimate:PreliminaryCost|undefined=c?.preliminary):PipelineFit|undefined {
   if(c?.parcelGap && (!estimate || estimate===c.preliminary))return {value:"Parcel needed",count:null,basis:c.parcelGap.next};
+  if (c?.fitReview) return {count:c.fitReview.count, value:c.fitReview.status === "insufficient" ? c.fitReview.count+" stalls site-wide" : "Stall count unverified", basis:c.fitReview.next};
   const u=c?.utility;
   if(u && estimate===c?.preliminary)return {...fit,count:u.stalls,value:u.stalls+(u.assumed?" assumed stalls":" stalls"),basis:u.condition};
   const lead=estimate && "layouts" in estimate ? estimate.layouts[0] : undefined;
@@ -41,7 +42,7 @@ export function displayedFit(fit?:PipelineFit, c?:ChargingSummary, estimate:Prel
 
 /** Summary links open the priced layout that supplied the headline. */
 export function screenBasis(c?:ChargingSummary) {
-  if(c?.utility || c?.parcelGap || (c?.grid && !c.selected))return "utility";
+  if(c?.fitReview || c?.utility || c?.parcelGap || (c?.grid && !c.selected))return "utility";
   return c?.preliminary && "layouts" in c.preliminary ? "screen" : undefined;
 }
 
@@ -55,6 +56,7 @@ export function displayedDepot(c:ChargingSummary) {
 export function pipelineCost(charging?: ChargingSummary) {
   if (!charging) return { value: "No charging case", basis: "", amount: null };
   if(charging.parcelGap)return {value:"Parcel needed",basis:charging.parcelGap.next,amount:null};
+  if (charging.fitReview) return {value:charging.fitReview.status === "insufficient" ? "Too little space" : "Stall count unverified", basis:charging.fitReview.next, amount:null};
   const u=charging.utility;
   if(u)return {value:amounts(u.price,2),amount:u.price,basis:[u.stalls+" stalls",u.assumed?"Assumed footprint":u.qualifying?"At depot cost":u.target==null?"Depot benchmark needed":u.drawn?"Above depot cost":"Fit needs confirmation",u.basis].join(" · ")};
   if (charging.stale && !screenBasis(charging)) return { value: "Needs recalculation", basis: "Site inputs have changed", amount: null };
@@ -72,10 +74,5 @@ export function pipelineCost(charging?: ChargingSummary) {
     return {value:"Not estimated", basis:charging.preliminary.reason, amount:null};
   }
   const missing = charging.result.missing?.[0];
-  const example = charging.screen?.find(scenario => scenario.stalls === 4);
-  if (example && charging.screenDepot != null) {
-    const estimate = amounts(charging.screenDepot * (1 - example.base), 2);
-    return { value: "Site cost pending", basis: (missing ? "Needed: " + missing + ". " : "") + "Network example: " + estimate + "/charge at 4 assumed spaces, excluding electricity", amount: null };
-  }
   return { value: "Not calculated", basis: missing ? "Needed: " + missing : "Check site inputs and completed charges", amount: null };
 }

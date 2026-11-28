@@ -21,7 +21,7 @@ const inputs=z.strictObject({
   sourceValues:z.partialRecord(key,z.strictObject({value:z.number().finite().nullable(),evidence})).optional(),
   mixId:z.string().max(100).optional(),layout:z.string().min(1).max(240),rights:z.enum(["unknown","controlled","unavailable"]),rightsSource:z.string().max(400),rightsDate:date,
   comparable:z.boolean(),sensitivityPct:z.number().finite().min(1).max(100),terms:z.enum(["purchase","lease"]),comparator:z.enum(["workbook","local"]),energyScope:z.enum(["included","excluded"]),
-  openEarly:date,openLate:date,depotDate:date,allOptionsReviewed:z.boolean(),peakDay:z.enum(["weekday","weekend"]),temporaryEnd:date,temporarySource:z.string().max(400),
+  openEarly:date,openLate:date,depotDate:date,allOptionsReviewed:z.boolean(),siteMaximumStalls:z.number().int().min(0).max(200).optional(),peakDay:z.enum(["weekday","weekend"]),temporaryEnd:date,temporarySource:z.string().max(400),
 }).refine(c=>Object.entries(c.sourceValues??{}).every(([name,source])=>{
   const k=name as Key;
   return (source.value===null || (source.value>=fields[k].min && source.value<=fields[k].max && (k!=="stalls" || Number.isInteger(source.value)))) &&

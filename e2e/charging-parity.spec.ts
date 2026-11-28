@@ -29,6 +29,7 @@ test("edit, save, reopen and compare a charging case",async({page},info)=>{
     demand:5,peak:6,peakCover:6,shortfall:55,posts:1,wage:24,build:600000,upgrade:80000,cash:50000,fixed:25000,
     tax:1,rate:10,closing:2,years:10,depot:12});
   inputs.values.conversion=18000;
+  inputs.evidence.stalls={status:"verified",source:"Measured example plan and aisle",date:"2026-11-01"};
   inputs.openEarly="2027-03-01";inputs.openLate="2027-04-01";inputs.depotDate="2027-08-01";
   inputs.comparator="local";inputs.rights="controlled";inputs.rightsSource="Illustrative site plan";inputs.rightsDate="2026-11-01";
   const original:SavedCase={id:"00000000-0000-4000-8000-000000000099",revision:1,author:"Example reviewer",
@@ -356,28 +357,23 @@ test("open released charging combinations at equal utilization",async({page})=>{
 });
 
 
-test("switch conditional price and fit assumptions without drawing stalls",async({page},info)=>{
+test("show the evidence request when purchase prices exist without a footprint",async({page},info)=>{
   const assumptions={horizon:10,demand:10,hub:1000000,capital:0,closing:.1,charging:{charges:100000,perPost:3,ports:2,
     unitBuild:10000,upgrade:20000,attendant:12000,fixed:2000,insurance:1000,perCharger:500,tax:.01}} as PurchaseAssumptions;
   const site={deal_id:"PIPE-PHX-9997",name:"Example repair premises",kind:"pipeline",asking_price:160000,
     selectionResearch:{quote:140000,basis:"Public whole-property ask",scope:"Property",check:"Measure the bay openings."},
     chargingSpace:{count:null,value:"Needs measurement",basis:"Verify vehicle access"},
     opportunityReview:{primary:{route:"Property only",disposition:"Investigate"},coverage:{countyStatus:"Address matched",cases:[]}}} as unknown as DealProps;
-  site.charging={preliminary:preliminaryCost(site,assumptions),result:{siteCost:null},stale:false} as NonNullable<DealProps["charging"]>;
-  await page.route("**/api/actions/charging?site=*",route=>route.fulfill({json:{site,history:[],screens:[],source:"aaaaaaaaaaaaaaaaaaaaaaaa",canWrite:false}}));
-  await page.goto("/charging?site="+site.deal_id+"&view=explain&basis=screen");
-  const panel=page.getByRole("region",{name:"Preliminary site cost"});
-  const choices=panel.locator(".layout-choices button");
-  await expect(choices).toHaveCount(4);
-  await expect(choices.first()).toContainText("$140,000");
-  const alternate=choices.filter({hasText:"$160,000"}).first();
-  await alternate.click();
-  await expect(alternate).toHaveAttribute("aria-pressed","true");
-  await choices.first().click();
-  await expect(panel).toContainText("recorded prices disagree");
-  await expect(panel).toContainText("Assumed layout");
+  const {summarize} = await import("../lib/charging/summary");
+  site.charging=summarize(site,"a".repeat(24),undefined,assumptions);
+  await page.route("**/api/actions/charging?site=*",route=>route.fulfill({json:{site,history:[],screens:[],source:"a".repeat(24),canWrite:false}}));
+  await page.goto("/charging?site="+site.deal_id+"&view=explain");
+  const panel=page.locator(".utility-inspect");
+  await expect(panel.getByRole("heading",{name:"Layout estimate pending"})).toBeVisible();
+  await expect(panel).toContainText("Verify vehicle access");
+  await expect(panel).not.toContainText("$");
   await mkdir("review-shots",{recursive:true});
-  await panel.getByRole("region",{name:"Stall configuration"}).screenshot({path:"review-shots/"+info.project.name+"-conditional-pricing.png",animations:"disabled"});
+  await panel.screenshot({path:"review-shots/"+info.project.name+"-space-evidence-request.png",animations:"disabled"});
 });
 
 test("inspect utility pricing, change the profile and trace a scoped quote",async({page},info)=>{

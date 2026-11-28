@@ -1,3 +1,4 @@
+import { caseWithSpaceEvidence, pricingFitReview, type FitReview } from "./fitEvidence";
 import { headlineLayout } from "./headlineLayout";
 import { acquisitionPrice } from "../selection/acquisitionPrice";
 import { acquisitionOffer, legacyAcquisitionOffer, type AcquisitionOfferCase } from "./acquisitionOffer";
@@ -9,13 +10,14 @@ import { displayedDepot, pipelineCost } from "./pipelineCost";
 import { siteMerit,type Merit } from "./merit";
 import { paidScreen } from "./reference";
 import type { DealProps } from "../types";
-import { amounts,calculate,initialCase,verifiedZeroFit,modelVersion,type Result,type SavedCase } from "./model";
+import { amounts,calculate,initialCase,modelVersion,type Result,type SavedCase } from "./model";
 
-export type ChargingSummary = {offerCase?:AcquisitionOfferCase; utility?:UtilityHeadline; grid?:UtilityEvidence; parcelGap?:ReturnType<typeof parcelGap>;selectedMix?:string;selectedStalls?:number|null;screenTenure?:ScreenTenure;screenAssumptions?: PurchaseAssumptions;preliminary?: PreliminaryCost;energyScope?:ReturnType<typeof initialCase>["energyScope"];merit:Merit;screen:ReturnType<typeof paidScreen>;screenDepot:number|null;name:string;sourceRevision:string;stale:boolean;result:Result;selected:string|null;term:"purchase"|"lease";comparator:"workbook"|"local"};
+export type ChargingSummary = {fitReview?:FitReview;offerCase?:AcquisitionOfferCase; utility?:UtilityHeadline; grid?:UtilityEvidence; parcelGap?:ReturnType<typeof parcelGap>;selectedMix?:string;selectedStalls?:number|null;screenTenure?:ScreenTenure;screenAssumptions?: PurchaseAssumptions;preliminary?: PreliminaryCost;energyScope?:ReturnType<typeof initialCase>["energyScope"];merit:Merit;screen:ReturnType<typeof paidScreen>;screenDepot:number|null;name:string;sourceRevision:string;stale:boolean;result:Result;selected:string|null;term:"purchase"|"lease";comparator:"workbook"|"local"};
 export function summarize(deal:DealProps,sourceRevision:string,active?:SavedCase, assumptions: PurchaseAssumptions | undefined = deal.purchase?.assumptions, linked?:SiteProps):ChargingSummary {
   const stale=!!active && (active.sourceRevision!==sourceRevision || active.model!==modelVersion);
-  const preliminary=active && !stale && verifiedZeroFit(active.inputs)
-    ? {reason:"No charging stalls fit the verified site-wide review. Submit the finding for drop approval."}
+  const fitReview = deal.kind === "pipeline" && !/dropped|off[ -]?market/i.test(deal.stage ?? "") && !["Dropped","Outside mandate","Off-market prospect","Archive listing","Service diligence"].includes(deal.opportunityReview?.primary.disposition ?? "") ? pricingFitReview(deal, stale ? undefined : active?.inputs) : undefined;
+  const preliminary = fitReview
+    ? {reason:fitReview.next}
     : preliminaryCost(deal,assumptions,stale ? undefined : active?.inputs);
   const acquisition=deal.opportunityReview && ["Operating acquisition","Offered acquisition","Property only","Site lead"].includes(deal.opportunityReview.primary.route);
   const grid=acquisition?utilityEvidence(deal,linked):undefined;
@@ -25,15 +27,23 @@ export function summarize(deal:DealProps,sourceRevision:string,active?:SavedCase
   const offerCase=comparison ? acquisitionOffer(comparison.rows,ask) : legacyAcquisitionOffer(preliminary,ask);
   const inputs=active?.inputs ?? initialCase(deal,headlineLayout(preliminary,utility?.key));
   const a=deal.purchase?.assumptions;
-  const screen=paidScreen(deal);
+  const screen=fitReview ? [] : paidScreen(deal);
   const fit=inputs.values.stalls;
   const supported=screen.filter(s=>fit!=null && s.stalls<=fit).sort((a,b)=>b.stalls-a.stalls)[0];
-  const merit=siteMerit(deal,inputs,!!active,stale,!!supported && supported.downside>=0);
-  return {grid,utility,offerCase,parcelGap:acquisition?parcelGap(deal,preliminary):undefined,selectedMix:active?.inputs.mixId,selectedStalls:active?.inputs.values.stalls,screenTenure:active && !stale ? {rights:inputs.rights, terms:inputs.terms, values:{rent:inputs.values.rent}} : undefined,screenAssumptions:deal.purchase ? undefined : assumptions,preliminary,energyScope:inputs.energyScope,merit,screen,screenDepot:a?.hub && a.charging?.charges?a.hub/a.charging.charges:null,name:active?.name??"Moove staffed · planning",sourceRevision,selected:active?active.id+":"+active.revision:null,
-    stale,result:active?.result??calculate(inputs),term:inputs.terms,comparator:inputs.comparator};
+  const pricedInputs = fitReview ? {...inputs,values:{...inputs.values,stalls:null}} :
+    active ? caseWithSpaceEvidence(deal,inputs) : inputs;
+  const merit=siteMerit(deal,pricedInputs,!!active,stale,!!supported && supported.downside>=0);
+  if (fitReview?.status === "insufficient") {
+    merit.action="Suggest drop"; merit.order=7; merit.next=fitReview.next;
+  } else if (fitReview && merit.action==="Evidence needed") {
+    merit.next=fitReview.next;
+  }
+  const result = pricedInputs === inputs && active ? active.result : calculate(pricedInputs);
+  return {fitReview,grid,utility,offerCase,parcelGap:acquisition?parcelGap(deal,preliminary):undefined,selectedMix:active?.inputs.mixId,selectedStalls:active?.inputs.values.stalls,screenTenure:active && !stale ? {rights:inputs.rights, terms:inputs.terms, values:{rent:inputs.values.rent}} : undefined,screenAssumptions:deal.purchase ? undefined : assumptions,preliminary,energyScope:inputs.energyScope,merit,screen,screenDepot:a?.hub && a.charging?.charges?a.hub/a.charging.charges:null,name:active?.name??"Moove staffed · planning",sourceRevision,selected:active?active.id+":"+active.revision:null,
+    stale,result,term:inputs.terms,comparator:inputs.comparator};
 }
 export function filedScreenLabel(screen:ReturnType<typeof paidScreen>) {
-  if(!screen.length)return "Comparable filed price needed for the layout screen.";
+  if(!screen.length)return "";
   const first=[...screen].sort((a,b)=>a.stalls-b.stalls).find(c=>c.downside>=0);
   return first?"Paid Moove coverage reaches depot parity in the filed downside at "+first.stalls+" hypothetical stalls. Confirm a usable footprint.":"Every filed stall count exceeds depot cost under the paid Moove downside.";
 }

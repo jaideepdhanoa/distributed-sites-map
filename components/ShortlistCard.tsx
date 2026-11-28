@@ -101,7 +101,7 @@ export default function ShortlistCard({ row, review, option, origin }:Props) {
       <p className="shortlist-next"><b>Next check</b> {option.next}</p>
       {plan && <VisitActions plan={plan} charging={charging}/>}
     </div>
-    {review.coverage && <SiteCoverageReview evidence={review.coverage}/>}
+    {review.coverage && <SiteCoverageReview evidence={review.coverage} fitReview={charging?.fitReview}/>}
     <details className="disclosure shortlist-evidence"><summary className="disclosure">Site evidence and economics</summary>
       <p>{option.route} · {row.stage} · {row.id}</p>
       <Evidence option={option}/>
@@ -110,11 +110,11 @@ export default function ShortlistCard({ row, review, option, origin }:Props) {
       {row.assessed && <a className="text-link" href={reviewLink("/space-review",{site:row.id,panel:"space-options"},origin)}>Review layout evidence{row.evidenceDate && " · "+row.evidenceDate}</a>}
       {row.quickLube && row.priority !== "Screen fleet service" && <p>Check retained lifts and fleet-service rights separately.</p>}
       {row.mirrorStage && row.stage !== row.mirrorStage && <p>Workbook stage · {row.mirrorStage}</p>}
-      {row.financeVisible && <p>{row.readiness} · Workbook base savings {row.amount == null ? "unmodeled" : (100*row.amount).toFixed(1)+"%"}</p>}
+      {row.financeVisible && !charging?.fitReview && <p>{row.readiness} · Workbook base savings {row.amount == null ? "unmodeled" : (100*row.amount).toFixed(1)+"%"}</p>}
       {charging && <><h4>Charging case · {charging.name}</h4><p><b>{charging.merit.action === "Suggest drop" ? "Set this charging case aside" : charging.merit.action}</b></p><p>{charging.merit.next}</p>
         <p>{cost.value}{cost.amount != null && "/charge"} · {cost.basis}{!charging.stale && charging.merit.netValue != null && " · Standalone downside network value "+amounts(charging.merit.netValue)}</p>
         {!charging.selected && <p>{filedScreenLabel(charging.screen)}</p>}<ChargingLink site={row.id} revision={charging.selected} returnTo={origin}/></>}
-      {row.research && <SelectionResearch row={row.research}/>}
+      {row.research && <SelectionResearch row={row.research} fitReview={charging?.fitReview}/>}
     </details>
     </details>
   </article>;

@@ -102,7 +102,7 @@ export default function RecordBrief({ target, pnl, power, snapshot, ...input }: 
       {snapshot}
       <h3 className="record-sources-heading">Evidence and sources</h3>
       {opportunity && <RecommendationSources review={opportunity} active={active} charging={input.deal?.charging}/>}
-      {opportunity && opportunity.coverage && <SiteCoverageReview evidence={opportunity.coverage}/>}
+      {opportunity && opportunity.coverage && <SiteCoverageReview evidence={opportunity.coverage} fitReview={input.deal?.charging?.fitReview}/>}
       <details className="disclosure"><summary className="disclosure">Screening facts and follow-up</summary>{supporting}</details>
       {target && input.signedIn && <RecordFinding key={target.kind + target.id} kind={target.kind} id={target.id} source={source} review={review} />}
     </section>

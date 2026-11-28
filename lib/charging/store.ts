@@ -1,3 +1,4 @@
+import { caseWithSpaceEvidence } from "./fitEvidence";
 import { utilityVersion } from "./utilityStore";
 import { screenVersion } from "./screenStore";
 import type { DealProps } from "../types";
@@ -45,7 +46,8 @@ export async function saveCase(sql:Sql,site:string,who:string,d:SaveRequest,deal
         const recorded=new Set((await caseHistory(sql,site)).flatMap(row=>observations(row.inputs)));
         if(carried.some(item=>!recorded.has(item)))throw new InputError("The source reviewer does not match a recorded observation.",400);
       }
-      const result={...calculate(d.inputs),...(deal?{network:networkReference(deal,d.inputs)}:{})};
+      const priced = deal ? caseWithSpaceEvidence(deal,d.inputs) : d.inputs;
+      const result={...calculate(priced),...(deal?{network:networkReference(deal,priced)}:{})};
       await sql.query(`INSERT INTO charging_case_revisions (site_id,case_id,revision,request_id,name,author,model_version,source_revision,inputs,result,selection_intent,expected_selection)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10::jsonb,$11,$12)`,
         [site,d.id,d.base+1,d.requestId,d.name,who,modelVersion,d.sourceRevision,JSON.stringify(d.inputs),JSON.stringify(result),d.select,d.expectedSelection]);

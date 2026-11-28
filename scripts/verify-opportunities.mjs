@@ -86,7 +86,9 @@ if (!existsSync(path)) throw Error("The generated opportunity register is missin
         const raw = opportunity.reviewAtStage(review, stage || "", reason);
         return activeRows.has(id) ? shortlist.acquisitionReview(raw,mapDeals.get(id) ?? activeRows.get(id)) : raw;
       }
-      verified = projectionsMatch && editorsMatch && new Set(rows.map(r => r.id)).size === rows.length &&
+      verified = live.every(r => !r.charging?.preliminary?.layouts?.some(l => l.ledger.hypothetical) &&
+        (!r.charging?.fitReview || (!r.charging.utility && !r.charging.offerCase && r.charging.result.siteCost == null))) &&
+        projectionsMatch && editorsMatch && new Set(rows.map(r => r.id)).size === rows.length &&
         actual.size === count && registerUrl === expected.register &&
         Object.entries(expected.sites).every(([id, site]) => isDeepStrictEqual(projected(id, site, actual.get(id)?.stage, actual.get(id)?.decisionReason),actual.get(id)?.review)) &&
         features.every(({properties:p}) => p.kind !== "pipeline" || isDeepStrictEqual(projected(p.deal_id,expected.sites[p.deal_id], p.stage, p.decision_reason || p.chips?.find(c => c.family === "drop_reason")?.label),p.opportunityReview));

@@ -37,7 +37,7 @@ export type Inputs = {
   sourceValues?:Partial<Record<Key,{value:number|null;evidence:Evidence}>>;
   mixId?:string; layout:string; rights:"unknown"|"controlled"|"unavailable"; rightsSource:string; rightsDate:string;
   comparable:boolean; sensitivityPct:number; terms:"purchase"|"lease"; comparator:"workbook"|"local"; energyScope:"excluded"|"included";
-  openEarly:string; openLate:string; depotDate:string; allOptionsReviewed:boolean; peakDay:"weekday"|"weekend"; temporaryEnd:string; temporarySource:string;
+  openEarly:string; openLate:string; depotDate:string; allOptionsReviewed:boolean; siteMaximumStalls?:number; peakDay:"weekday"|"weekend"; temporaryEnd:string; temporarySource:string;
 };
 export const keys = Object.keys(fields) as Key[];
 export type Assumptions = Partial<Record<"charges"|"unitBuild"|"attendant"|"perPost"|"kw"|"fixed"|"insurance"|"perCharger"|"ports"|"upgrade"|"tax"|"hostHours"|"escalation",number|null>>;

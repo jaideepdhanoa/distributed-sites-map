@@ -1,4 +1,5 @@
 "use client";
+import { caseWithSpaceEvidence, verifiedStalls, pricingFitReview } from "@/lib/charging/fitEvidence";
 import { acquisitionPrice } from "@/lib/selection/acquisitionPrice";
 import { UtilityComparison } from "./UtilityComparison";
 import { utilityEvidence,utilityLayouts } from "@/lib/charging/utility";
@@ -54,14 +55,14 @@ export function ChargingEditor({site,revision,explain=false,screenId,basis,layou
   if ((basis==="utility" || basis==="screen") && offerLayoutKey != null && (!c?.offerCase || c.offerCase.key!==offerLayoutKey || (offerSource && offerSource!==c.sourceRevision))) {
     return <p role="status">The shortlist terms for this layout have changed. {inspectLink}</p>;
   }
-  if(utilityCase || basis==="utility" || (explain && !basis && !screenId && !revision && (c?.utility || c?.parcelGap)))return <UtilityComparison
+  if(utilityCase || basis==="utility" || (explain && !basis && !screenId && !revision && (c?.utility || c?.parcelGap || c?.fitReview)))return <UtilityComparison
     key={[site,utilityCase,offerLayoutKey].join(":")} site={site}
     asking={utilityCase ? null : acquisitionPrice(payload.site).comparable} initialOfferKey={offerLayoutKey}
     lowerUtilityOffer={offerLayoutKey!=null && c?.offerCase?.tier==="lower-utility"} title={payload.site.opportunityReview?.name||payload.site.name||site}
     snapshot={{layouts:utilityLayouts(c?.preliminary),evidence:c?.grid??utilityEvidence(payload.site)}} source={payload.utilitySource}
     canWrite={payload.canWrite} saved={payload.utilities?.saved} history={payload.utilities?.history??[]}
     reason={[c?.parcelGap?.reason,c?.parcelGap?.detail|| (c?.preliminary && "reason" in c.preliminary?c.preliminary.reason:"")].filter(Boolean).join(" · ")}
-    next={payload.site.opportunityReview?.primary.next}/>;
+    next={c?.fitReview ? undefined : payload.site.opportunityReview?.primary.next}/>;
   const listTrial=basis==="list"?readListTrial(window.location.hash):undefined;
   if(listTrial===null)return <p role="status">These list assumptions are unavailable. <a className="text-link" href={explanationUrl(site)}>Open current estimate</a></p>;
   const estimate=listTrial?listScreen(payload.site,listTrial).estimate:c?.preliminary;
@@ -113,15 +114,17 @@ function Editor({data,reload,revision,explain,updateHistory}:{updateHistory:(row
   const [reviewed,setReviewed]=useState(false);
   const request=useRef<{body:string;requestId:string;id:string}|null>(null);
   const trace:CalculationTrace={annual:[],throughput:[],hours:null,perHour:null,total:null};
-  const current=calculate(draft,trace), compare=history.find(r=>keyOf(r)===other);
-  const screen=paidScreen(site),drivers=diligenceDrivers(draft,current);
+  const fitReview = pricingFitReview(site,draft);
+  const pricedDraft = caseWithSpaceEvidence(site,draft);
+  const current=calculate(pricedDraft,trace), compare=history.find(r=>keyOf(r)===other);
+  const screen=fitReview ? [] : paidScreen(site),drivers=diligenceDrivers(draft,current);
   const savedReference=parent?.result.network;
   const originalInputs=!!parent && JSON.stringify(draft)===JSON.stringify(parent.inputs);
-  const reference=originalInputs && savedReference!==undefined?savedReference:networkReference(site,draft);
+  const reference=fitReview ? null : originalInputs && savedReference!==undefined?savedReference:networkReference(site,pricedDraft);
   const referenceBasis=originalInputs && savedReference!==undefined?"Filed reference saved with this revision":"Using the current filed network inputs";
   const layout=site.purchase?.layout;
   const stale=!!parent && (parent.sourceRevision!==data.source || parent.model!==modelVersion);
-  const merit=siteMerit(site,draft,true,stale && !reviewed,false);
+  const merit=siteMerit(site,pricedDraft,true,stale && !reviewed,false);
   const later=parent && history.find(row=>row.id===parent.id && row.revision>parent.revision);
   const updatedSources=parent && later?keys.filter(k=>JSON.stringify(sourceValue(parent.inputs,k))!==JSON.stringify(sourceValue(later.inputs,k))):[];
   function edit(next:Inputs){setDraft(next);setStatus("");}
@@ -172,7 +175,7 @@ function Editor({data,reload,revision,explain,updateHistory}:{updateHistory:(row
     for(const k of ["stalls","build","posts","loss","conversion","interruption"] as Key[])delete evidence[k];
     const sourceValues={...draft.sourceValues};
     for(const k of ["stalls","build","posts","loss","conversion","interruption"] as Key[])delete sourceValues[k];
-    edit({...draft,ranking:undefined,sourceValues,mixId:mix?.mixId,layout:mix?.condition.split(". ")[0]??label,rights:"unknown",rightsSource:"",rightsDate:"",allOptionsReviewed:false,values,evidence});
+    edit({...draft,ranking:undefined,sourceValues,mixId:mix?.mixId,layout:mix?.condition.split(". ")[0]??label,rights:"unknown",rightsSource:"",rightsDate:"",allOptionsReviewed:false,siteMaximumStalls:undefined,values,evidence});
   }
   function field(key:Key){
     const meta=fields[key],src=sourceValue(draft,key),e=src.evidence,val=draft.values[key],overridden=!!draft.sourceValues?.[key];
@@ -249,8 +252,9 @@ function Editor({data,reload,revision,explain,updateHistory}:{updateHistory:(row
         edit(next);setReviewed(true);
       }}>Refresh inherited inputs from current evidence</button>
       <label><input className="check" type="checkbox" checked={reviewed} onChange={e=>setReviewed(e.target.checked)}/> Reviewed current evidence for the next revision</label></div>}
-    {explaining?<ChargingExplanation key={parent?keyOf(parent):"draft"} draft={draft} seed={seed} trace={trace} result={current} reference={reference} referenceBasis={referenceBasis} priorNetwork={trial?networkReference(site,trial.inputs)?.cost??null:null}
-      baseline={trial?calculate(trial.inputs):current} trial={!!trial} onTrial={tryValue} reset={()=>{if(trial){edit(trial.inputs);setName(trial.name);setTrial(null);}}}
+    {fitReview && <p className="purchase-check">{fitReview.next}</p>}
+    {explaining?<ChargingExplanation key={parent?keyOf(parent):"draft"} draft={draft} seed={seed} trace={trace} result={current} reference={reference} referenceBasis={referenceBasis} priorNetwork={trial && !fitReview?networkReference(site,trial.inputs)?.cost??null:null}
+      baseline={trial && !fitReview?calculate(trial.inputs):current} trial={!!trial} onTrial={tryValue} reset={()=>{if(trial){edit(trial.inputs);setName(trial.name);setTrial(null);}}}
       stale={stale} legacy={!!parent && !parent.inputs.sourceValues} author={parent?.author}
       reviewSource={key=>{setSourceField(key);setExplaining(false);}}/>:<>
     <dl className="purchase-ledger charging-metrics" aria-live="polite">
@@ -261,7 +265,7 @@ function Editor({data,reload,revision,explain,updateHistory}:{updateHistory:(row
       {metric(draft.terms==="lease"?"Monthly rent at parity":"Purchase price at parity",current.annualGap>0?"Fails even at zero":amounts(current.ceiling),compare?amounts(otherResult!.ceiling):undefined)}
     </dl>
     <p className="purchase-check"><strong>{merit.action}</strong> · {merit.next}</p>
-    {!parent && <p className="charging-screen">{filedScreenLabel(screen)}</p>}
+    {!parent && !fitReview && <p className="charging-screen">{filedScreenLabel(screen)}</p>}
     {site.selectionResearch?.check && <p>Filed site check · {site.selectionResearch.check}</p>}
     <details className="disclosure"><summary className="disclosure">Throughput, offer and cash details</summary>
       <dl className="purchase-ledger">{metric("Site cost per delivered kWh",amounts(current.perKwh,2))}
@@ -302,6 +306,7 @@ function Editor({data,reload,revision,explain,updateHistory}:{updateHistory:(row
       <label>Rights evidence<input className="field" value={draft.rightsSource} maxLength={400} onChange={e=>edit({...draft,rightsSource:e.target.value})}/></label>
       <label>Rights evidence date<input className="field" type="date" value={draft.rightsDate} onChange={e=>edit({...draft,rightsDate:e.target.value})}/></label>
     </div>
+    {draft.terms==="purchase" && verifiedStalls(draft)!=null && draft.values.stalls! < 4 && <label><input type="checkbox" className="check" checked={draft.siteMaximumStalls===draft.values.stalls} onChange={e=>edit({...draft,siteMaximumStalls:e.target.checked ? draft.values.stalls! : undefined})}/> The dated space review confirms this is the maximum across the entire site, including parking, spare land and conversions</label>}
     {(draft.rights!=="unknown" || draft.values.stalls===0) && <label><input type="checkbox" className="check" checked={draft.allOptionsReviewed} onChange={e=>edit({...draft,allOptionsReviewed:e.target.checked})}/> All credible layouts and attainable terms reviewed</label>}
     <div className="charging-controls">{quick.filter(k=>!(k==="ask" && draft.terms==="lease") && !(k==="rent" && draft.terms==="purchase")).map(field)}</div>
     {groups.map(group=><details className="disclosure" key={group}><summary className="disclosure">{group}</summary><div className="charging-controls">

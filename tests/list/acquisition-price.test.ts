@@ -71,3 +71,17 @@ test("disputed positive asking prices remain visible with both amounts and no si
   assert.equal(askingView(d).comparable,null);
   assert.equal(askingView({...d,asking_price:450000}).comparable,450000);
 });
+
+
+test("a business-only figure cannot undercut the reviewed acquisition terms", () => {
+  const d = {...site([input("Indicated land and business package",400000)]), asking_price:200000,
+    selectionResearch:{scope:"Workbook offering; verify conveyed rights",basis:"Workbook asking price",quote:200000} as DealProps["selectionResearch"]};
+  assert.equal(acquisitionPrice(d).conflict,true);
+  const preliminary=preliminaryCost(d,assumptions);
+  assert.ok("layouts" in preliminary);
+  assert.ok(preliminary.layouts.every(l => l.ledger.inputs.price === 400000));
+  assert.match(preliminary.layouts[0].ledger.validation!,/Only the reviewed purchase terms/);
+  const priced={...d,charging:{preliminary} as DealProps["charging"]};
+  assert.equal(initialCase(priced).values.ask,400000);
+  assert.match(askingView(priced).text,/400,000.*200,000.*Model uses \$400,000/);
+});

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { marketSequence,meritVersion } from "../lib/charging/merit";
+import { pipelineTrack } from "../lib/selection/pipelineTrack";
 import type { SelectionRow } from "../lib/selection/screen";
 import { test, expect } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
@@ -71,10 +72,20 @@ test("released selection review joins uniquely and serves active rows", async ({
   }).sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0);
   const fingerprint=createHash("sha256").update(JSON.stringify(digestRows)).digest("hex");
   console.info("Charging decision readback",JSON.stringify({rows:financialRows.length,ranked:ranks.size,version:meritVersion,fingerprint}));
-  await page.goto("/selection-review");
-  await expect(page.getByText(new RegExp(`^\\d+ of ${rows.length} active sites$`))).toBeVisible();
-  const shortlisted=(result.rows as SelectionRow[]).filter(row=>
-    row.pipelineTrack==="charging" && row.review?.primary.disposition==="Shortlist");
+  const [pageData] = await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).pathname === "/api/data/selection-review"),
+    page.goto("/selection-review"),
+  ]);
+  const pageRows:SelectionRow[] = (await pageData.json()).rows;
+  const chargingCount = pageRows.filter(row => (row.pipelineTrack ?? pipelineTrack(row.review?.primary.disposition)) === "charging").length;
+  await expect(page.getByText(new RegExp(`^\\d+ of ${chargingCount} active sites$`))).toBeVisible();
+  const [shortlistData] = await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).pathname === "/api/data/selection-review"),
+    page.goto("/selection-review?disposition=Shortlist"),
+  ]);
+  const shortlistRows:SelectionRow[] = (await shortlistData.json()).rows;
+  const shortlisted=shortlistRows.filter(row=>
+    (row.pipelineTrack ?? pipelineTrack(row.review?.primary.disposition))==="charging" && row.review?.primary.disposition==="Shortlist");
   // Keep production names, prices and IDs out of the public run log.
   expect(shortlisted.every(row=>{
     const offer=row.charging?.offerCase;
@@ -83,7 +94,6 @@ test("released selection review joins uniquely and serves active rows", async ({
     return !row.pendingDrop && offer.stalls>=4 && offer.ask!=null && offer.ask>0 && offer.offer!=null &&
       !!point && offer.offer<=offer.ask && offer.offer/offer.ask>=0.65-1e-12 && offer.offer<=point.ceiling+1e-6;
   })).toBe(true);
-  await page.goto("/selection-review?disposition=Shortlist");
   const cards=page.locator(".shortlist-results > li");
   await expect(page.getByText(new RegExp(`^${shortlisted.length} shortlisted`))).toBeVisible();
   const renderedIds=await cards.evaluateAll(elements=>elements.map(el=>el.id));

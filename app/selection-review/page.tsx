@@ -117,6 +117,7 @@ function SelectionList() {
       <details className="disclosure"><summary className="disclosure">How we calculate the offer</summary>
         <p>We test the central utility estimate first. A site can also qualify at the low end of its upgrade estimate. In the default order, those sites follow the ones that work at the central estimate.</p>
         <p>Max offer is the highest price we can pay, up to the asking price, and still match the depot cost per charge. Open a site’s details to compare offers at different upgrade costs for the same layout. If the asking price needs confirmation, we show the price assumed in the model.</p>
+        <p>Each utility estimate uses the same layout, stall count and operating assumptions. The site and depot costs both exclude electricity and utility demand charges.</p>
       </details>
     </header> : <><h1>Selection review</h1><p>Choose the next diligence check. Investment approval requires verified site rights, usable space, power, retained cash flow and network benefit.</p></>}
     {!shortlist && guidance}

@@ -288,6 +288,11 @@ test("compare asking prices and offers across utility budgets", async ({page}, i
   await page.goto("/selection-review?disposition=Shortlist");
   const cards=page.locator("article.shortlist-card");
   await expect(cards).toHaveCount(4);
+  const calculation=page.getByText("How we calculate the offer",{exact:true});
+  await calculation.click();
+  await expect(page.getByText(/Each utility estimate uses the same layout, stall count and operating assumptions/)).toBeVisible();
+  await expect(page.getByText(/both exclude electricity and utility demand charges/)).toBeVisible();
+  await calculation.click();
   await expect(cards.first()).toHaveAccessibleName(sites[0].name);
   await expect(cards.nth(1)).toHaveAccessibleName(sites[1].name);
   const negotiated=page.getByRole("article",{name:sites[1].name});

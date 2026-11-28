@@ -52,6 +52,7 @@ if (!existsSync(path)) throw Error("The generated opportunity register is missin
         return source===row.charging.sourceRevision && site.charging?.selected===row.charging.selected &&
           isDeepStrictEqual(site.chargingSpace,row.chargingSpace) && isDeepStrictEqual(site.charging?.preliminary,row.charging.preliminary);
       }))).every(Boolean);
+      const acquisitionShortlist = live.filter(row => row.review?.primary.disposition === "Shortlist");
       coverage = {
         drawnChargingSites:live.filter(r=>r.chargingSpace?.layouts?.some(l=>l.system)).length,
         pricedChargingSites:live.filter(r=>r.charging?.preliminary?.layouts?.length).length,
@@ -64,8 +65,11 @@ if (!existsSync(path)) throw Error("The generated opportunity register is missin
         activeWithoutReview: rows.filter(r => !r.review).length,
         activeWithNextDecision: rows.filter(r => r.review?.primary.next?.trim()).length,
         activeSites: rows.filter(r=>r.pipelineTrack==="charging").length,
-        activeShortlist: rows.filter(r => r.review?.primary.disposition === "Shortlist").length,
-        shortlistVisitPlans: rows.filter(r => r.review?.primary.disposition === "Shortlist" && r.review.visitPlan).length,
+        activeShortlist: acquisitionShortlist.length,
+        shortlistVisitPlans: acquisitionShortlist.filter(row => row.review.visitPlan).length,
+        shortlistWithoutRecordedOwner: acquisitionShortlist.filter(row => !row.review.primary.owner).length,
+        shortlistWithoutRevisitDate: acquisitionShortlist.filter(row => !row.review.primary.revisitOn).length,
+        staleSelectedChargingCases: live.filter(row => row.charging?.selected && row.charging.stale).length,
         serviceDiligence: rows.filter(r => r.review?.primary.disposition === "Service diligence").length,
         recommendedDrops: rows.filter(r => r.review?.primary.disposition === "Suggest drop").length,
         filedOutsideActive: filed?.length,

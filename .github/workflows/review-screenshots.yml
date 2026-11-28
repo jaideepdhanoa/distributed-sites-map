@@ -70,7 +70,7 @@ jobs:
           done
           export E2E_BASE_URL=http://localhost:3456
           npx playwright test e2e/review-shots.spec.ts e2e/map-journey.spec.ts e2e/layout-options.spec.ts e2e/selection-review.spec.ts e2e/purchase-review.spec.ts e2e/charging-parity.spec.ts e2e/acquisition-navigation.spec.ts e2e/pipeline-overview.spec.ts
-      - if: steps.gate.outputs.run == 'true' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && env.HAS_PREVIEW_ACCESS == 'true'
+      - if: steps.gate.outputs.run == 'true' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         name: Find the Vercel preview for this commit
         id: preview
         env:
@@ -80,7 +80,15 @@ jobs:
           for attempt in {1..6}; do
             comment=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" --jq '.[] | select(.user.login == "vercel[bot]") | .body')
             if [[ "$comment" =~ (https://distributed-sites-map-git-[a-z0-9-]+-jaideepdhanoas-projects\.vercel\.app)[/\?\)[:space:]] ]]; then
-              echo "url=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+              preview_url=${BASH_REMATCH[1]}
+              if [[ "$HAS_PREVIEW_ACCESS" != "true" ]]; then
+                status=$(curl -sS -o /dev/null -w '%{http_code}' "$preview_url/login")
+                if [[ "$status" != 200 ]]; then
+                  echo "The preview sign-in page is protected. Retaining the local walkthrough."
+                  exit 0
+                fi
+              fi
+              echo "url=$preview_url" >> "$GITHUB_OUTPUT"
               exit 0
             fi
             sleep 10
@@ -96,7 +104,12 @@ jobs:
           E2E_USERNAME: ${{ secrets.E2E_USERNAME }}
           E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
-        run: npx playwright test e2e/map-journey.spec.ts e2e/layout-options.spec.ts e2e/selection-review.spec.ts e2e/purchase-review.spec.ts e2e/charging-parity.spec.ts e2e/acquisition-navigation.spec.ts e2e/pipeline-overview.spec.ts
+        run: |
+          if [[ "$HAS_PREVIEW_ACCESS" != "true" ]]; then
+            npx playwright test e2e/pipeline-overview.spec.ts
+          else
+            npx playwright test e2e/map-journey.spec.ts e2e/layout-options.spec.ts e2e/selection-review.spec.ts e2e/purchase-review.spec.ts e2e/charging-parity.spec.ts e2e/acquisition-navigation.spec.ts e2e/pipeline-overview.spec.ts
+          fi
       - if: steps.gate.outputs.run == 'true' && github.event_name == 'push'
         name: Walk the released map on desktop and phone
         env:

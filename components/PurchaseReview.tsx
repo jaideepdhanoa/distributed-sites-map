@@ -1,4 +1,5 @@
 "use client";
+import { acquisitionPrice, askingView } from "@/lib/selection/acquisitionPrice";
 import { useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { DealProps } from "@/lib/types";
@@ -41,12 +42,12 @@ export default function PurchaseReview({deal,pnl,power}:{deal:DealProps;pnl:Retu
   const standaloneEarnings = w?.normalized ?? w?.ebitda;
   const earningsLabel = w?.normalized!=null ? "Normalized EBITDA" : "Workbook EBITDA";
   const revenue = w?.revenue ?? deal.stated_revenue;
-  const ask = deal.asking_price ?? w?.ask;
+  const ask = acquisitionPrice(deal).comparable;
   const leadLabel = annual!=null ? "Retained annual cash" : claim!=null ? claimLabel : standaloneEarnings!=null ? earningsLabel : revenue!=null ? "Reported revenue" : ask!=null ? "Asking price" : "Operating cash";
   const leadNote = annual!=null ? [scenario.basis==="normalized" ? "Normalized EBITDA" : "Workbook EBITDA", linePeriod, "modeled per year"] :
     claim!=null ? [deal.earnings_period || "Period unconfirmed", deal.earnings_basis || w?.status || "Source basis unconfirmed"] :
     standaloneEarnings!=null ? [w?.periods?.[w?.normalized!=null?"normalized":"ebitda"] || "Period unconfirmed","Annual cash calculation pending"] :
-    revenue!=null ? [w?.periods?.revenue || deal.revenue_period || "Period unconfirmed", deal.revenue_basis || "Revenue only"] : ["Annual operating cash pending"];
+    revenue!=null ? [w?.periods?.revenue || deal.revenue_period || "Period unconfirmed", deal.revenue_basis || "Revenue only"] : ask != null ? [askingView(deal).label] : ["Annual operating cash pending"];
   const layout=layoutName(deal,scenario);
   const { service,frontage } = comparisonPower(power ? power.deal : deal,power?.site);
   const changed=layout==="Footprint changed";

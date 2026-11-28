@@ -1,5 +1,6 @@
 "use client";
 
+import { askingView } from "@/lib/selection/acquisitionPrice";
 import { actionColors } from "@/lib/charging/merit";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { GeoJSONSource, Map, Marker, NavigationControl, setWorkerUrl, type ExpressionSpecification, type MapLayerMouseEvent, type MapMouseEvent, type StyleSpecification } from "maplibre-gl";
@@ -1505,7 +1506,7 @@ export default function MapView(props: Props) {
       }));
       const dealFeatures = props.deals.filter((feature) => feature.geometry).map((feature) => ({
         ...feature,
-        properties: { ...publicDeal(feature.properties), ...(feature.properties.charging?.merit ? {merit_action:feature.properties.charging.merit.action} : {}), pin_kind: "deal" },
+        properties: { ...publicDeal(feature.properties), ...(props.signedIn ? {asking_price_display:askingView(feature.properties).text} : {}), ...(feature.properties.charging?.merit ? {merit_action:feature.properties.charging.merit.action} : {}), pin_kind: "deal" },
       }));
       const metric = props.marketMetric;
       (map.getSource("sites") as GeoJSONSource).setData({ type: "FeatureCollection", features: metric ? [] : siteFeatures });
@@ -1762,7 +1763,7 @@ export default function MapView(props: Props) {
       cancel = true;
       map.off("idle", push);
     };
-  }, [mapGeneration, props.sites, props.deals, props.areas, props.depots, props.parcels, props.offMarket, props.unscreened, props.selectedId, props.groupPins, props.pinLabel, props.shortlistPoints, props.fitAll, props.scopeOpen, props.preserveCamera, props.mapScope, props.previewName, props.marketMetric, props.marketRows, props.washRing, props.washPoints, props.gridFeatures, props.queueIds, focusToken, reviewToken, props.focusLng, props.focusLat, props.focusZoom, props.reviewFocus]);
+  }, [mapGeneration, props.signedIn, props.sites, props.deals, props.areas, props.depots, props.parcels, props.offMarket, props.unscreened, props.selectedId, props.groupPins, props.pinLabel, props.shortlistPoints, props.fitAll, props.scopeOpen, props.preserveCamera, props.mapScope, props.previewName, props.marketMetric, props.marketRows, props.washRing, props.washPoints, props.gridFeatures, props.queueIds, focusToken, reviewToken, props.focusLng, props.focusLat, props.focusZoom, props.reviewFocus]);
 
   useEffect(() => {
     const map = mapRef.current;

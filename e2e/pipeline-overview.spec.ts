@@ -11,7 +11,9 @@ test("pipeline shows ranked opportunities, charging figures and a compact header
       stage:i === 1 ? "2 Financial screen" : "1 Desk screen", stage_group:i === 1 ? "financial" : "desk",
       business_type:i === 1 ? "Car wash" : "Auto repair", score:52, service_area_class:"Inside",
       asking_price:1000000+i*200000, asking_price_display:i === 0 ? "$1,000,000" : i === 1 ? "$1,200,000" : "$1,400,000",
-      opportunityReview:{name,primary,alternatives:[]}, chargingSpace: i === 2
+      ...(i === 0 ? {asking_price:null,asking_price_display:null} : {}),
+      opportunityReview:{name,primary,alternatives:[],planningInputs:i === 0 ? [{kind:"Price",priceKind:"property",
+        label:"Broker flyer",value:1000000,validation:"Confirm availability.",source:"https://example.org/flyer"}] : []}, chargingSpace: i === 2
         ? {value:"Needs measurement",basis:"Measure the inside of the service bays",count:null}
         : {value:i ? "2–4 spaces" : "4–6 spaces",basis:i ? "Vacuum row outline estimate" : "Parking outline estimate",count:i ? 2 : 4},
       charging:{name:"Illustrative case",merit:{action:"Evidence needed",next:"Measure the site.",order:5},energyScope:"included",
@@ -30,6 +32,9 @@ test("pipeline shows ranked opportunities, charging figures and a compact header
   await expect(rows.first()).toContainText("Example service garage");
   await expect(rows.first()).toContainText("4–6 spaces");
   await expect(rows.first()).toContainText("$7.25");
+  await expect(rows.first()).toContainText("$1,000,000");
+  await expect(rows.first()).toContainText("Broker flyer");
+  await expect(rows.last()).toContainText("Last advertised");
   await expect(rows.last()).toContainText("Wait for availability");
   await expect(rows.first()).not.toContainText("Confirm the asking price and when");
   if (!phone) {

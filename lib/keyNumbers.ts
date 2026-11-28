@@ -1,3 +1,4 @@
+import { acquisitionPrice } from "./selection/acquisitionPrice.ts";
 import { financialEvidence } from "./purchaseReview.ts";
 import { basisBadge } from "./pricing.ts";
 import { packageOnFile } from "./pnl/package.ts";
@@ -482,7 +483,7 @@ export function depotLine(miles?: number | null, hasPin = true) {
 
 export function pillText(deal: DealProps, mode: PinLabel) {
   if (mode === "financials") return financialEvidence(deal)==="Not applicable" ? "" : financialEvidence(deal);
-  if (mode === "asking") return compactMoney(deal.asking_price);
+  if (mode === "asking") return compactMoney(acquisitionPrice(deal).comparable);
   if (mode === "acres") {
     const acres = deal.land_acres;
     if (typeof acres !== "number" || !Number.isFinite(acres) || acres < 0 || acres > 500) return "";
@@ -553,7 +554,7 @@ function within(value: number | null | undefined, min: number | null, max: numbe
 }
 
 export function inRange(deal: DealProps, filter: RangeFilter) {
-  return within(deal.asking_price, filter.askMin, filter.askMax)
+  return within(acquisitionPrice(deal).comparable, filter.askMin, filter.askMax)
     && within(deal.land_acres, filter.acMin, filter.acMax)
     && within(deal.price_per_acre, filter.paMin, filter.paMax)
     && within(deal.open_land_sqft, filter.olMin, filter.olMax);
@@ -572,7 +573,7 @@ function median(values: number[]) {
 }
 
 export function summaryOf(deals: DealProps[]) {
-  const asking = deals.map((deal) => deal.asking_price).filter((value): value is number => value != null);
+  const asking = deals.map((deal) => acquisitionPrice(deal).comparable).filter((value): value is number => value != null);
   const acres = deals.map((deal) => deal.land_acres).filter((value): value is number => value != null);
   const perAcre = deals.map((deal) => deal.price_per_acre).filter((value): value is number => value != null);
   return {

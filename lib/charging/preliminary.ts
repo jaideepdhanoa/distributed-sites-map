@@ -1,3 +1,4 @@
+import { acquisitionPrice } from "../selection/acquisitionPrice";
 import { planningPriceCases, type PlanningPrice } from "./planningInputs";
 import type { DealProps } from "../types";
 import type { PurchaseAssumptions } from "../purchaseReview";
@@ -26,7 +27,8 @@ function costCase(d: DealProps, a?: PurchaseAssumptions, selected?: ScreenTenure
   trial?: Trial, planning?: PlanningPrice): PreliminaryCost {
   const option = d.opportunityReview?.primary;
   if (d.kind === "land" || option?.disposition === "Outside mandate") return { reason: "Outside the current charging acquisition scope" };
-  if (!planning && (d.listing_removed || ["Watch availability", "Archive listing", "Dropped", "Off-market prospect"].includes(option?.disposition ?? ""))) {
+  if (["Dropped","Off-market prospect","Archive listing"].includes(option?.disposition ?? "") || d.stage_group === "dropped" || /^dropped\b/i.test(d.stage ?? "")) return {reason:"No active acquisition offering"};
+  if (!planning && (d.listing_removed || option?.disposition === "Watch availability")) {
     return { reason: "Confirm the property is available and obtain current terms" };
   }
   if (trial?.hypothetical && option?.disposition === "Suggest drop") return {reason:"Review the disposition before testing a new charging layout"};
@@ -38,6 +40,9 @@ function costCase(d: DealProps, a?: PurchaseAssumptions, selected?: ScreenTenure
   }
   const research = d.selectionResearch;
   const w = d.purchase?.inputs;
+  const prices = acquisitionPrice(d);
+  const offer = prices.primary;
+  const explicitTerms = prices.facts.some(f => f.origin === "planning");
   const wholeProperty = research ? research.basis === "Public whole-property ask" ||
     (research.basis === "Workbook asking price" && /real estate included/i.test(research.scope)) : /^yes$/i.test(w?.ownership ?? "");
   // A filed sensitivity can have explicit test terms while the actual offer still needs confirmation.
@@ -50,9 +55,10 @@ function costCase(d: DealProps, a?: PurchaseAssumptions, selected?: ScreenTenure
     ? d.opportunityReview?.coverage?.cases.find(c => c.stalls === trial.assumptions.stalls && c.price != null && c.base != null)
     : parcelTerms;
   const price = planning?.value ?? filed?.price ?? (lease ? selected?.terms === "lease" && selected.rights === "controlled" ? selected.values.rent : null
-    : wholeProperty ? (research ? research.quote : d.asking_price ?? w?.ask) : null);
-  if (!planning && parcelTerms && wholeProperty && research?.quote != null && Math.abs(research.quote - parcelTerms.price!) > 1) return {reason:"Reconcile the filed test price and current property terms"};
-  if (!planning && !lease && research?.quote != null && d.asking_price != null && d.asking_price > 0 && Math.abs(research.quote - d.asking_price) > 1) {
+    : wholeProperty ? prices.comparable : null);
+  if (!planning && !lease && explicitTerms) return {reason:"Use the reviewed purchase terms for this offering"};
+  if (!planning && filed?.price != null && prices.comparable != null && Math.abs(prices.comparable - filed.price) > 1) return {reason:"Reconcile the filed test price and current property terms"};
+  if (!planning && !lease && prices.conflict) {
     return {reason:"Reconcile the two asking prices and confirm which assets are included"};
   }
   if (price == null || !Number.isFinite(price) || price <= 0) return { reason: lease
@@ -76,7 +82,7 @@ function costCase(d: DealProps, a?: PurchaseAssumptions, selected?: ScreenTenure
   const cash = trial?.assumptions.creditCash === false ? Math.min(0, credited ?? 0) : credited ?? 0;
   const upgrade = trial?.assumptions.upgrade ?? c.upgrade;
   const terms=lease ? "lease" : "purchase";
-  const priceBasis=planning?.label ?? (filed ? "Filed test price · confirm the offering" : lease ? "Selected charging lease" : research?.basis || "Workbook property ask");
+  const priceBasis=planning?.label ?? (filed ? "Filed test price · confirm the offering" : lease ? "Selected charging lease" : offer?.label || "Workbook property ask");
   const cashBasis=lossProxy!=null ? "Negative normalized EBITDA used as a proxy until operating cash is verified" : planning ? (credited && credited<0 ? "Recorded operating loss included" : "No positive business income credited pending validation") : trial?.assumptions.creditCash===false && (credited??0)>0 ? "Credit removed in list trial" : credited==null ? "No business income credited" : filed ? "Retained cash in filed test" : "Workbook retained annual cash";
   const space=fit?.value ?? "unmeasured";
   const costed: LayoutCost[] = [];
@@ -88,7 +94,7 @@ function costCase(d: DealProps, a?: PurchaseAssumptions, selected?: ScreenTenure
       ...(planning ? {validation:planning.validation} : {}),
       parcel:layout.parcel, conversionRecorded:layout.conversionCost!=null, displacedRecorded:layout.lostAnnualCash!=null,
       workbookDefaults:trial ? {volume:100,unitBuild:c.unitBuild,postCost:c.attendant,upgrade:c.upgrade,cash:credited??0} : undefined,
-      source:planning?.source ?? (lease || filed ? null : research?.source), date:planning ? null : lease || filed ? null : research?.reviewedOn,
+      source:planning ? planning.source : lease || filed ? null : offer?.source, date:planning ? planning.date : lease || filed ? null : offer?.date,
       proxy:a.hub!=null ? a.hub/c.charges : null,
       inputs:{stalls:layout.stalls, volume:100, benchmark:c.charges, referenceYears:a.horizon, referenceStalls:a.demand,
         price, years:a.horizon, rate:a.capital*100, closing:a.closing*100, unitBuild:trial?.assumptions.unitBuild??c.unitBuild, upgrade,

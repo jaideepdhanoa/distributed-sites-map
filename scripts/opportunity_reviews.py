@@ -110,7 +110,13 @@ def build(book, register=None):
     if "Planning inputs" in book:
         columns = {"Input": "kind", "Label": "label", "Value": "value",
                    "Validate": "validation", "Source": "source"}
+        headers = next(book["Planning inputs"].values, ())
+        optional = {"Price kind": "priceKind", "As of": "asOf"}
+        columns.update({name: optional[name] for name in headers if name in optional})
         for site_id, item in coverage_rows(book, "Planning inputs", columns):
+            item = {key: value for key, value in item.items() if value is not None}
+            if "asOf" in item:
+                item["asOf"] = date_text(item["asOf"])
             if site_id not in sites:
                 raise ValueError("Unknown site in Planning inputs.")
             sites[site_id].setdefault("planningInputs", []).append(item)

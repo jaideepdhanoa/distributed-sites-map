@@ -2,7 +2,7 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import { amounts } from "@/lib/charging/model";
-import { compareUtility, defaultUtilityTrial, profiles, type LayoutTrial, type Profile, type UtilityTrial } from "@/lib/charging/utility";
+import { compareUtility, defaultUtilityTrial, profiles, type CostEvidence, type LayoutTrial, type Profile, type UtilityTrial } from "@/lib/charging/utility";
 import type { SavedUtility, UtilitySnapshot } from "@/lib/charging/utilityStore";
 
 type Props={snapshot:UtilitySnapshot; site:string; title:string; source:string; canWrite:boolean; saved?:SavedUtility;
@@ -13,6 +13,14 @@ const money=(n:number)=>amounts(n,2);
 function NumberField({label,value,onChange,max,min=0,placeholder}:{label:string;value?:number;onChange:(n:number|undefined)=>void;max?:number;min?:number;placeholder?:string}) {
   return <label>{label}<input className="field" type="number" min={min} max={max??1e10} step="any" value={value??""}
     placeholder={placeholder} onChange={e=>onChange(e.target.value===""?undefined:e.target.valueAsNumber)}/></label>;
+}
+function CostSource({label,value,onChange}:{label:string;value?:CostEvidence;onChange:(next:CostEvidence)=>void}) {
+  const entry=value??{status:"assumed" as const};
+  return <details className="disclosure"><summary className="disclosure">{label} · {entry.status}{entry.date?" · "+entry.date:""}</summary>
+    <div className="utility-fields"><label>Basis<select className="secondary" value={entry.status} onChange={e=>onChange({...entry,status:e.target.value as CostEvidence["status"]})}>
+      <option value="assumed">Assumed</option><option value="quoted">Quoted</option><option value="measured">Measured</option></select></label>
+      <label>Source<input className="field" maxLength={500} required={entry.status!=="assumed"} value={entry.source??""} onChange={e=>onChange({...entry,source:e.target.value})}/></label>
+      <label>Source date<input className="field" type="date" required={entry.status!=="assumed"} value={entry.date??""} onChange={e=>onChange({...entry,date:e.target.value||undefined})}/></label></div></details>;
 }
 function profileOptions(){return Object.keys(profiles).map(p=><option key={p}>{p}</option>);}
 function viewUrl(site:string,basis:string,extra:Record<string,string>={}) {
@@ -63,7 +71,7 @@ export function UtilityComparison({snapshot,site,title,source,canWrite,saved,his
   const delta=row.priceCentral-baseline.priceCentral;
   const bounded=t.cap!=null;
   const serviceLabel=row.basis==="Written net quote"?"Quoted":row.basis==="Routed estimate"?"Measured route, estimated rates":row.basis==="Existing service"?"Documented spare service":"Planning assumption";
-  const guided=row.ceiling!=null && row.ceiling<0?"Even a free utility connection exceeds depot cost. Check the property price, retained income or another footprint first.":
+  const guided=!row.layout.drawn?"Validate the stall footprint and its vehicle approach before counting these stalls toward the shortlist.":row.ceiling!=null && row.ceiling<0?"Even a free utility connection exceeds depot cost. Check the property price, retained income or another footprint first.":
     row.remaining!=null && row.remaining<0?"The higher utility cost exceeds the budget. Obtain a net price at this load and compare the next layout.":
     "Obtain a utility price at this load, confirm the usable aisle and price any displaced operations.";
   const power=evidence.power;
@@ -113,12 +121,16 @@ export function UtilityComparison({snapshot,site,title,source,canWrite,saved,his
       <label>Service evidence date<input className="field" type="date" value={trial.spareDate??""} onChange={e=>edit({spareDate:e.target.value||undefined})}/></label>
       <NumberField label="Controls upfront ($)" value={trial.controls} onChange={controls=>edit({controls})}/>
       <NumberField label="Controls fees ($/year)" value={trial.fees} onChange={fees=>edit({fees})}/></div>
+      <CostSource label="Site controls evidence" value={trial.controlsEvidence} onChange={controlsEvidence=>edit({controlsEvidence})}/>
       {trial.spare!=null && (!trial.spareDate || !trial.spareSource?.trim()) && <p role="status">Add the dated service source to apply the spare kW.</p>}</details>
     <details className="disclosure"><summary className="disclosure">Edit this layout</summary>
       <p>{titleOf(row)} · Blank incremental costs contribute $0 until priced.</p>
       <div className="utility-fields"><label>Layout profile<select className="secondary" value={t.profile??""} onChange={e=>override({profile:e.target.value as Profile||undefined})}><option value="">Use site profile</option>{profileOptions()}</select></label>
         {field("cap","Test charging cap (kW)",{min:1})}{field("conversion","Extra conversion works ($)")}{field("lost","Additional lost income ($/year)")}
         {field("controls","Layout controls upfront ($)",{placeholder:"Use site amount"})}{field("fees","Layout controls fees ($/year)",{placeholder:"Use site amount"})}</div>
+      <CostSource label="Layout controls evidence" value={t.controlsEvidence??((t.controls==null && t.fees==null)?trial.controlsEvidence:undefined)} onChange={controlsEvidence=>override({controlsEvidence})}/>
+      <CostSource label="Conversion works evidence" value={t.conversionEvidence} onChange={conversionEvidence=>override({conversionEvidence})}/>
+      <CostSource label="Lost income evidence" value={t.lostEvidence} onChange={lostEvidence=>override({lostEvidence})}/>
       <label>Connection cost evidence<select className="secondary" value={t.method??""} onChange={e=>override({method:e.target.value as LayoutTrial["method"]||undefined})}><option value="">Planning estimate</option><option value="quote">Written net utility quote</option><option value="route">Measured route estimate</option></select></label>
       {t.method && <><div className="utility-fields">
         {field("minKW","Valid from charging kW")}{field("maxKW","Valid through charging kW")}

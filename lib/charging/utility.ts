@@ -5,14 +5,16 @@ import type { PreliminaryCost } from "./preliminary";
 
 export const profiles = {"Managed 15%":170, "Unmanaged":200, "Managed 10%":180, "Managed 20%":160, "Ledger 171":171} as const;
 export type Profile = keyof typeof profiles;
+export type CostEvidence = {status:"assumed"|"quoted"|"measured"; source?:string; date?:string};
 export type LayoutTrial = {
+  controlsEvidence?:CostEvidence; conversionEvidence?:CostEvidence; lostEvidence?:CostEvidence;
   profile?:Profile; cap?:number; controls?:number; fees?:number; conversion?:number; lost?:number;
   method?:"quote"|"route"; minKW?:number; maxKW?:number; source?:string; date?:string; scope?:string;
   quoteLow?:number; quoteHigh?:number; overhead?:number; underground?:number; equipmentLow?:number; equipmentHigh?:number;
   share?:number; credit?:number; otherLow?:number; otherHigh?:number;
 };
 export type UtilityTrial = {profile:Profile; spare?:number; spareSource?:string; spareDate?:string;
-  controls?:number; fees?:number; overrides:Record<string,LayoutTrial>};
+  controls?:number; fees?:number; controlsEvidence?:CostEvidence; overrides:Record<string,LayoutTrial>};
 export const defaultUtilityTrial:UtilityTrial = {profile:"Managed 15%", overrides:{}};
 
 export function utilityEvidence(deal:DealProps, linked?:SiteProps) {
@@ -100,6 +102,6 @@ export function parcelGap(site:DealProps,estimate:PreliminaryCost) {
   if(!("reason" in estimate) || !site.opportunityReview || site.chargingSpace?.count===0 ||
     /unavailable|verified site-wide|outside|service offer/i.test(estimate.reason)) return undefined;
   const location=[site.address,site.opportunityReview.name,site.opportunityReview.primary.rationale,site.chargingSpace?.basis,coverage?.countyStatus,coverage?.county].filter(Boolean).join(" ");
-  if(!/address to come|address (?:withheld|needed|unknown)|parcel (?:needed|unknown|cannot be identified)|no (?:confirmed|verified) (?:address|parcel)|unlocated|withheld.*address/i.test(location)) return undefined;
+  if(!/address to come|address (?:is )?(?:withheld|needed|unknown|unconfirmed)|needs (?:an? )?(?:address|parcel)|without a confirmed (?:street )?address|parcel (?:needed|unknown|cannot be identified)|no (?:confirmed|verified) (?:address|parcel)|unlocated|withheld.*address/i.test(location)) return undefined;
   return {reason:"Address or parcel needed", detail:site.chargingSpace?.basis, next:site.opportunityReview.primary.next};
 }

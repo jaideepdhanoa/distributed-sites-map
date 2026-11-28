@@ -56,7 +56,7 @@ export function pipelineCost(charging?: ChargingSummary) {
   if (!charging) return { value: "No charging case", basis: "", amount: null };
   if(charging.parcelGap)return {value:"Parcel needed",basis:charging.parcelGap.next,amount:null};
   const u=charging.utility;
-  if(u)return {value:amounts(u.price,2),amount:u.price,basis:[u.stalls+" stalls",u.assumed?"Assumed footprint":u.qualifying?"At depot cost":u.drawn?"Above depot cost":"Fit needs confirmation",u.basis].join(" · ")};
+  if(u)return {value:amounts(u.price,2),amount:u.price,basis:[u.stalls+" stalls",u.assumed?"Assumed footprint":u.qualifying?"At depot cost":u.target==null?"Depot benchmark needed":u.drawn?"Above depot cost":"Fit needs confirmation",u.basis].join(" · ")};
   if (charging.stale && !screenBasis(charging)) return { value: "Needs recalculation", basis: "Site inputs have changed", amount: null };
   const amount = charging.result.siteCost;
   if (!screenBasis(charging) && !charging.stale && amount != null && (charging.selected || !charging.preliminary)) {

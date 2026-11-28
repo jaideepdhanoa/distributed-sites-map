@@ -49,7 +49,7 @@ export function listCostFigures(screen:ReturnType<typeof listScreen>) {
 /** Brief qualifiers for scanning. The calculation keeps the complete evidence and conditions. */
 export function listCostLabel(screen: ReturnType<typeof listScreen>, charging?: DealProps["charging"]) {
   const layout = screen.estimate && "layouts" in screen.estimate ? screen.estimate.layouts[0] : undefined;
-  if(screen.utility)return (screen.utility.assumed?"Assumed footprint · ":"")+(screen.utility.qualifying || !screen.utility.drawn?"":"Above depot cost · ")+"Utility estimated";
+  if(screen.utility)return (screen.utility.assumed?"Assumed footprint · ":"")+(screen.utility.qualifying || !screen.utility.drawn || screen.utility.target==null?"":"Above depot cost · ")+"Utility estimated";
   if (layout?.ledger.hypothetical) return layout.stalls + " assumed stalls";
   if (layout) {
     const labels = [];

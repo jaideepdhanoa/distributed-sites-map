@@ -7,13 +7,15 @@ import { compareUtility, profiles, type UtilityEvidence, type UtilityLayout, typ
 const number=z.number().finite().min(0).max(1e10).optional();
 const note=z.string().max(500).optional(), date=z.iso.date().optional();
 const profile=z.enum(Object.keys(profiles) as [keyof typeof profiles,...(keyof typeof profiles)[]]);
-const override=z.strictObject({profile:profile.optional(),cap:z.number().positive().max(1e7).optional(),
+const costEvidence=z.strictObject({status:z.enum(["assumed","quoted","measured"]),source:note,date}).refine(
+  e=>e.status==="assumed" || !!(e.source?.trim() && e.date),"A measured or quoted cost requires a dated source.");
+const override=z.strictObject({controlsEvidence:costEvidence.optional(),conversionEvidence:costEvidence.optional(),lostEvidence:costEvidence.optional(),profile:profile.optional(),cap:z.number().positive().max(1e7).optional(),
   controls:number,fees:number,conversion:number,lost:number,method:z.enum(["quote","route"]).optional(),
   minKW:number,maxKW:number,source:note,date,scope:note,quoteLow:number,quoteHigh:number,
   overhead:number,underground:number,equipmentLow:number,equipmentHigh:number,share:z.number().min(0).max(100).optional(),
   credit:number,otherLow:number,otherHigh:number});
 export const utilitySaveSchema=z.strictObject({kind:z.literal("utility"),id:z.uuid(),name:z.string().trim().min(1).max(80),
-  sourceRevision:z.string().regex(/^[a-f0-9]{24}$/), trial:z.strictObject({profile,spare:number,spareSource:note,spareDate:date,controls:number,fees:number,
+  sourceRevision:z.string().regex(/^[a-f0-9]{24}$/), trial:z.strictObject({profile,controlsEvidence:costEvidence.optional(),spare:number,spareSource:note,spareDate:date,controls:number,fees:number,
     overrides:z.record(z.string().regex(/^\d{1,4}$/),override)})});
 export type UtilitySnapshot={layouts:UtilityLayout[];evidence:UtilityEvidence};
 export type SavedUtility={id:string;name:string;author:string;at:string;sourceRevision:string;inputs:UtilitySnapshot & {trial:UtilityTrial}};

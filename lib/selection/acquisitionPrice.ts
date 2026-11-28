@@ -1,3 +1,4 @@
+import { headlineLayout } from "../charging/headlineLayout";
 import { shownPriceSource, listingHref } from "../format";
 import type { DealProps } from "../types";
 
@@ -36,7 +37,7 @@ export function acquisitionPrice(d: PriceSite) {
   function add(value: number | null | undefined, kind: PriceKind, label: string, origin: PriceFact["origin"],
     url?: string | null, date?: string | null, validation = "") {
     if (value == null || !Number.isFinite(value) || value < 0) return;
-    if (unavailable && (kind === "property" || kind === "restricted")) kind = "withdrawn";
+    if (unavailable && (kind === "property" || kind === "restricted" || kind === "package")) kind = "withdrawn";
     facts.push({value, kind, label, origin, source: listingHref(url) || null, date:date || null, validation});
   }
   const scope = research?.scope ?? "";
@@ -76,24 +77,24 @@ function factsHaveNoScope(d: PriceSite) {
 
 export function askingView(d: PriceSite) {
   const {primary, comparable, conflict, unique} = acquisitionPrice(d);
+  const modeled = headlineLayout(d.charging?.preliminary,d.charging?.utility?.key)?.ledger;
+  const modelNote = modeled?.terms === "purchase" && (conflict || modeled.inputs.price !== primary?.value)
+    ? "Model uses " + money(modeled.inputs.price) + " · " + modeled.priceBasis : "";
   if (conflict) {
-    const label = "Conflicting quotes";
+    const label = ["Conflicting quotes", modelNote].filter(Boolean).join(" · ");
     const amount = unique.map(f => money(f.value)).join(" / ");
     return {amount, label, text: amount + " · " + label, url: null, comparable, detail: unique.map(f => money(f.value) + " · " + f.label).join(" / ")};
   }
   if (!primary) {
     const raw = factsHaveNoScope(d) ? null : d.asking_price_display?.trim();
     const amount = raw && raw !== "—" ? raw : "Current ask unknown";
-    return {amount, label:"", text:amount, url:null, comparable, detail:amount};
+    const text = [amount,modelNote].filter(Boolean).join(" · ");
+    return {amount, label:modelNote, text, url:null, comparable, detail:text};
   }
   const historical = primary.kind === "historical";
   const amount = historical ? "Current ask unknown" : money(primary.value);
   const qualifiers: Partial<Record<PriceKind,string>> = {withdrawn:"Last advertised",historical:"Last sale",package:"Package price",restricted:"Restricted offer"};
   const qualifier = qualifiers[primary.kind];
-  const ledger = d.charging?.preliminary;
-  const modeled = ledger && "layouts" in ledger ? ledger.layouts[0]?.ledger : undefined;
-  const modelNote = modeled?.terms === "purchase" && modeled.inputs.price !== primary.value
-    ? "Model uses " + money(modeled.inputs.price) + " · " + modeled.priceBasis : "";
   const label = [historical ? "Last sale " + money(primary.value) : qualifier, primary.label, modelNote].filter(Boolean).join(" · ");
   const text = [amount, label].filter(Boolean).join(" · ");
   const detail = [text, primary.date, primary.validation].filter(Boolean).join(" · ");

@@ -1,3 +1,4 @@
+import { headlineLayout } from "./headlineLayout";
 import { acquisitionPrice } from "../selection/acquisitionPrice";
 import type { DealProps } from "../types";
 
@@ -46,8 +47,7 @@ export function initialCase(d: Partial<DealProps>, preferred?:import("./prelimin
   const prices = acquisitionPrice(d);
   const values = Object.fromEntries(keys.map(k=>[k,null])) as Inputs["values"];
   const assessed=d.chargingSpace;
-  const priced=d.charging?.preliminary;
-  const source=preferred ?? (priced && "layouts" in priced ? priced.layouts[0] : undefined);
+  const source=preferred ?? headlineLayout(d.charging?.preliminary,d.charging?.utility?.key);
   const mix=source ?? assessed?.layouts?.[0];
   const stalls=assessed ? (mix?.stalls ?? assessed.count) : w?.fit ?? d.bays_that_fit ?? w?.stalls ?? null;
   Object.assign(values,{stalls, days:365, hostWeek:0,hostEnd:0,ownWeek:24,ownEnd:24,weekdayHours:24,weekendHours:24,

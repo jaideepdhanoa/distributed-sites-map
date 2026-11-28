@@ -50,6 +50,12 @@ test("historical sales, removed offers and allocations do not enter asking-price
   assert.equal(preliminary.price,100000);
   const view=askingView({...allocation,charging:{preliminary} as DealProps["charging"]});
   assert.match(view.text,/200,000.*Package price.*Model uses \$100,000/);
+  const fullPackage = preliminary.layouts.findIndex(layout => layout.ledger.inputs.price === 200000);
+  assert.ok(fullPackage > 0);
+  const chosen = {...allocation,charging:{preliminary,utility:{key:String(fullPackage)}} as DealProps["charging"]};
+  assert.doesNotMatch(askingView(chosen).text,/Model uses \$100,000/);
+  assert.equal(initialCase(chosen).values.ask,200000);
+  assert.match(askingView({...allocation, listing_removed:true}).text,/Last advertised/);
 });
 
 test("disputed positive asking prices remain visible with both amounts and no single current ask", () => {

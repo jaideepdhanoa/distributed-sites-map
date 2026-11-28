@@ -395,6 +395,7 @@ test("inspect utility pricing, change the profile and trace a scoped quote",asyn
   await expect(panel.getByText("$300,000",{exact:true})).toBeVisible();
   await panel.getByText("Edit this layout",{exact:true}).click();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+  expect(await panel.locator("td").evaluateAll(cells=>cells.every(c=>c.getBoundingClientRect().right<=innerWidth+1))).toBe(true);
   await page.getByRole("heading",{name:"Example service yard"}).scrollIntoViewIfNeeded();
   await mkdir("review-shots",{recursive:true});
   await page.screenshot({path:"review-shots/"+info.project.name+"-utility-comparison.png"});

@@ -89,9 +89,9 @@ export function UtilityComparison({snapshot,site,title,source,canWrite,saved,his
       <tbody>{current.rows.map(r=><tr key={r.layout.key} className={r.layout.key===row.layout.key?"utility-selected":""}>
         <td><button className="text-link" type="button" aria-pressed={r.layout.key===row.layout.key} onClick={()=>setSelected(r.layout.key)}>{titleOf(r)}</button>
           <small>{r.layout.drawn?"Drawn":r.layout.assumed?"Assumed footprint":"Recorded count"}{r===chosen?" · Most stalls at target":""}</small></td>
-        <td>{mw(r.peak)}</td><td>{money(r.priceCentral)}</td><td>{money(r.priceHigh)}</td></tr>)}</tbody></table>
-    <h3>{titleOf(row)}</h3><p>{row.layout.areas??row.layout.condition}</p>
-    <p className="layer-meta">{row.layout.validation || row.layout.condition}{row.layout.priceBasis && " · "+row.layout.priceBasis}{row.layout.priceDate && " · "+row.layout.priceDate}</p>
+        <td data-label="Peak">{mw(r.peak)}</td><td data-label="Central / charge">{money(r.priceCentral)}</td><td data-label="Higher / charge">{money(r.priceHigh)}</td></tr>)}</tbody></table>
+    <h3>{titleOf(row)}</h3>{row.layout.areas && <p>{row.layout.areas}</p>}
+    <p className="layer-meta">{[row.layout.validation || (row.layout.condition!==row.layout.name?row.layout.condition:""),row.layout.priceBasis].filter(Boolean).join(" · ")}{row.layout.priceDate && " · "+row.layout.priceDate}</p>
     <div className="utility-ledger"><div><span>{bounded?"Layout cap trial":"Profile assumption · "+row.profile}</span><b>{bounded?num(row.peak)+" kW":num(profiles[row.profile])+" kW/stall"}</b></div><div><span>Charging peak / additional service</span><b>{mw(row.peak)} / {mw(row.extra)}</b></div>
       <div><span>{row.basis} · lower to higher</span><b>{amounts(row.low)} – {amounts(row.high)}</b></div>
       <div><span>Central utility budget · midpoint</span><b>{amounts(row.central)}</b></div>

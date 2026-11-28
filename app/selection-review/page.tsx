@@ -101,7 +101,7 @@ function SelectionList() {
     {shortlist ? <header className="shortlist-intro"><h1>Acquisition shortlist</h1>
       <p>Every available purchase opportunity with at least 4 drawn stalls and a base cost per charge at or below its depot benchmark qualifies. There is no stall maximum or fixed number of sites.</p>
       <details className="disclosure"><summary className="disclosure">How the two costs are calculated</summary>
-        <p><b>Base</b> uses the lowest-cost qualifying layout and purchase terms at the modeled utility upgrade. <b>Higher utility</b> raises that upgrade by 50%. Both use the same stalls, utilization per stall, purchase price and operating assumptions. Electricity and utility demand charges are excluded from both the site and depot comparison.</p>
+        <p><b>Base</b> uses the utility upgrade amount shown for the qualifying layout. <b>Higher utility</b> uses the higher upgrade amount shown for that same layout. Both calculations keep the stalls, utilization per stall, purchase price and operating assumptions fixed. Electricity and utility demand charges are excluded from both the site and depot comparison.</p>
         <p>The shortlist updates when layouts, prices, availability or cost assumptions change. A drawn layout can qualify while use rights or sale terms await validation. Withdrawn offers and parked service opportunities are excluded.</p>
       </details>
     </header> : <><h1>Selection review</h1><p>Choose the next diligence check. Investment approval requires verified site rights, usable space, power, retained cash flow and network benefit.</p></>}

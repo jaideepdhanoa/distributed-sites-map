@@ -298,9 +298,25 @@ test("open released charging ranges from the Phoenix list",async({page},info)=>{
   if (!sampled) return;
   const estimate=sampled.charging!.preliminary!;
   if (!("layouts" in estimate)) throw Error("Expected a priced layout");
+  const index=ids.indexOf(sampled.deal_id);
+  const utility=sampled.charging?.utility;
+  if (utility) {
+    const layout=estimate.layouts[Number(utility.key)];
+    expect(Boolean(layout)).toBe(true);
+    const base=amounts(utility.price,2), higher=amounts(utility.highPrice,2);
+    // Compare privately so assertion messages do not publish site prices.
+    expect((await rows.nth(index).innerText()).includes(base)).toBe(true);
+    await page.goto("/charging?site="+encodeURIComponent(sampled.deal_id)+"&view=explain&basis=utility");
+    const panel=page.getByRole("region",{name:"Charging layout comparison"});
+    await expect(panel).toBeVisible();
+    expect((await panel.innerText()).includes(higher)).toBe(true);
+    await panel.getByText("Power evidence and financial inputs",{exact:true}).click();
+    const label=layout.ledger.terms==="lease" ? "Monthly rent" : "Purchase price";
+    expect((await panel.innerText()).includes(label+" · "+amounts(layout.ledger.inputs.price)+" · "+layout.ledger.priceBasis)).toBe(true);
+    return;
+  }
   const layout=estimate.layouts[0];
   const base=amounts(layout.base.perCharge,2), higher=amounts(layout.downside.perCharge,2);
-  const index=ids.indexOf(sampled.deal_id);
   await expect(rows.nth(index)).toContainText(base+" base · "+higher+" higher utility");
   await page.goto("/charging?site="+encodeURIComponent(sampled.deal_id)+"&view=explain");
   const panel=page.getByRole("region",{name:"Preliminary site cost"});

@@ -32,6 +32,7 @@ if (!existsSync(path)) throw Error("The generated opportunity register is missin
           && row.pipelineTrack === deal.pipelineTrack
           && isDeepStrictEqual(row.review,deal.opportunityReview)
           && isDeepStrictEqual(row.charging?.preliminary,deal.charging?.preliminary)
+          && isDeepStrictEqual(row.charging?.offerCase,deal.charging?.offerCase)
           && isDeepStrictEqual(row.chargingSpace, deal.chargingSpace)
           && row.charging?.sourceRevision === deal.charging?.sourceRevision
           && row.charging?.selected === deal.charging?.selected
@@ -44,13 +45,16 @@ if (!existsSync(path)) throw Error("The generated opportunity register is missin
         const lead=row.charging.preliminary?.layouts?.[0];
         const kind=row.charging.selected ? "selected" : lead?.ledger?.validation ? (lead.ledger.hypothetical ? "assumed fit" : "conditional terms") : lead ? "assessed" : "unpriced";
         if(!examples.has(kind)) examples.set(kind,row);
+        const tier=row.charging.offerCase?.tier;
+        if(tier && !examples.has(tier)) examples.set(tier,row);
       }
       const editorsMatch=(await Promise.all([...examples.values()].map(async row=>{
         const reply=await read("/api/actions/charging?site="+encodeURIComponent(row.id));
         if(!reply.ok) return false;
         const {site,source}=await reply.json();
         return source===row.charging.sourceRevision && site.charging?.selected===row.charging.selected &&
-          isDeepStrictEqual(site.chargingSpace,row.chargingSpace) && isDeepStrictEqual(site.charging?.preliminary,row.charging.preliminary);
+          isDeepStrictEqual(site.chargingSpace,row.chargingSpace) && isDeepStrictEqual(site.charging?.preliminary,row.charging.preliminary)
+          && isDeepStrictEqual(site.charging?.offerCase,row.charging.offerCase);
       }))).every(Boolean);
       const acquisitionShortlist = live.filter(row => row.review?.primary.disposition === "Shortlist");
       coverage = {
@@ -66,6 +70,8 @@ if (!existsSync(path)) throw Error("The generated opportunity register is missin
         activeWithNextDecision: rows.filter(r => r.review?.primary.next?.trim()).length,
         activeSites: rows.filter(r=>r.pipelineTrack==="charging").length,
         activeShortlist: acquisitionShortlist.length,
+        priceDependent: acquisitionShortlist.filter(row => row.charging?.offerCase?.tier === "negotiated").length,
+        lowerUtilityDependent: acquisitionShortlist.filter(row => row.charging?.offerCase?.tier === "lower-utility").length,
         shortlistVisitPlans: acquisitionShortlist.filter(row => row.review.visitPlan).length,
         shortlistWithoutRecordedOwner: acquisitionShortlist.filter(row => !row.review.primary.owner).length,
         shortlistWithoutRevisitDate: acquisitionShortlist.filter(row => !row.review.primary.revisitOn).length,

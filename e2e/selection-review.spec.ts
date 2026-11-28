@@ -79,6 +79,25 @@ test("released selection review joins uniquely and serves active rows", async ({
   const pageRows:SelectionRow[] = (await pageData.json()).rows;
   const chargingCount = pageRows.filter(row => (row.pipelineTrack ?? pipelineTrack(row.review?.primary.disposition)) === "charging").length;
   await expect(page.getByText(new RegExp(`^\\d+ of ${chargingCount} active sites$`))).toBeVisible();
+  const [shortlistData] = await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).pathname === "/api/data/selection-review"),
+    page.goto("/selection-review?disposition=Shortlist"),
+  ]);
+  const shortlistRows:SelectionRow[] = (await shortlistData.json()).rows;
+  const shortlisted=shortlistRows.filter(row=>
+    (row.pipelineTrack ?? pipelineTrack(row.review?.primary.disposition))==="charging" && row.review?.primary.disposition==="Shortlist");
+  // Keep production names, prices and IDs out of the public run log.
+  expect(shortlisted.every(row=>{
+    const offer=row.charging?.offerCase;
+    if (!offer || offer.tier==="at-ask") return true;
+    const point=offer.tier==="lower-utility"?offer.low:offer.central;
+    return !row.pendingDrop && offer.stalls>=4 && offer.ask!=null && offer.ask>0 && offer.offer!=null &&
+      !!point && offer.offer<=offer.ask && offer.offer/offer.ask>=0.65-1e-12 && offer.offer<=point.ceiling+1e-6;
+  })).toBe(true);
+  const cards=page.locator(".shortlist-results > li");
+  await expect(page.getByText(new RegExp(`^${shortlisted.length} shortlisted`))).toBeVisible();
+  const renderedIds=await cards.evaluateAll(elements=>elements.map(el=>el.id));
+  expect(renderedIds.length===shortlisted.length && shortlisted.every(row=>renderedIds.includes(row.id))).toBe(true);
 });
 
 test("rank eligible sites by market and allocate a shared peak once", async ({page},info) => {
@@ -239,4 +258,103 @@ test("scan acquisition costs in base order and open the qualifying layout", asyn
   expect(await page.locator("main").evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
   await mkdir("review-shots",{recursive:true});
   await page.screenshot({path:"review-shots/"+info.project.name+"-acquisition-scan.png",animations:"disabled"});
+});
+
+test("compare asking prices and offers across utility budgets", async ({page}, info) => {
+  const ask = 2_000_000;
+  const sites = [
+    {name:"Parkside Service Center", tier:"at-ask", central:18, offer:ask},
+    {name:"Juniper Motor Works", tier:"negotiated", central:22.4, offer:1_400_000},
+    {name:"Alder Street Garage", tier:"lower-utility", central:21, offer:ask},
+    {name:"Spruce Auto Repair", tier:"lower-utility", central:23.6, offer:1_600_000},
+  ] as const;
+  const rows = sites.map(({name,tier,central,offer},index)=>{
+    const point=(upgrade:number,atAsk:number)=>({upgrade,atAsk,ceiling:Math.round(ask+(20-atAsk)*250_000)});
+    const offerCase:import("../lib/charging/acquisitionOffer").AcquisitionOfferCase = {
+      tier, key:"1", stalls:8, condition:"Eight bays along the service drive", ask,
+      modeledPrice:ask, priceBasis:"Current property asking price", offer, discount:(ask-offer)/ask,
+      target:20, utilityBasis:"Small-service estimate", central:point(1_000_000,central),
+      low:point(500_000,central-2), high:point(1_500_000,central+2),
+    };
+    return {id:"PIPE-PHX-"+(9400+index), city:"PHX", stage:"Financial screen", name,
+      hasRecord:true,financeVisible:true,pipelineTrack:"charging",
+      review:{name,primary:{route:"Operating acquisition",disposition:"Shortlist",rank:null,
+        next:"Check the service entrance.",rationale:"Confirm the available parking row."},alternatives:[]},
+      charging:{offerCase,sourceRevision:"synthetic-shortlist",screen:[],result:{},merit:{},
+        utility:{key:"0",stalls:4,qualifying:tier==="at-ask"?4:0,price:central+6,central:1_000_000,high:1_500_000,highPrice:central+8}},
+    };
+  });
+  await page.route("**/api/data/selection-review",route=>route.fulfill({json:{hasInputs:true,mismatches:0,rows:[...rows].reverse()}}));
+  await page.goto("/selection-review?disposition=Shortlist");
+  const cards=page.locator("article.shortlist-card");
+  await expect(cards).toHaveCount(4);
+  const calculation=page.getByText("How we calculate the offer",{exact:true});
+  await calculation.click();
+  await expect(page.getByText(/Each utility estimate uses the same layout, stall count and operating assumptions/)).toBeVisible();
+  await expect(page.getByText(/both exclude electricity and utility demand charges/)).toBeVisible();
+  await calculation.click();
+  await expect(cards.first()).toHaveAccessibleName(sites[0].name);
+  await expect(cards.nth(1)).toHaveAccessibleName(sites[1].name);
+  const negotiated=page.getByRole("article",{name:sites[1].name});
+  const summary=negotiated.locator("header");
+  await expect(summary).toContainText("Needs a price cut");
+  await expect(summary).toContainText("30% below ask");
+  await expect(summary).toContainText("$1.4M");
+  await expect(summary).toContainText("$2M");
+  await expect(summary.getByText("$22.40",{exact:true})).toBeVisible();
+  const lower=page.getByRole("article",{name:sites[3].name});
+  await expect(lower.locator("header")).toContainText("Needs a lower upgrade cost");
+  await expect(lower.locator("header")).toContainText("20% below ask");
+  await expect(lower.locator("header")).toContainText("$1.6M");
+  await expect(lower.locator("header")).toContainText("Low · $500K upgrade");
+  await expect(lower.locator("header").getByText("$21.60",{exact:true})).toBeVisible();
+  const utilityOnly=page.getByRole("article",{name:sites[2].name}).locator("header");
+  await expect(utilityOnly).toContainText("Needs a lower upgrade cost");
+  await expect(utilityOnly).not.toContainText("below ask");
+  expect(await cards.evaluateAll(nodes=>nodes.every(el=>el.scrollWidth<=el.clientWidth+1))).toBe(true);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+  await mkdir("review-shots",{recursive:true});
+  await page.addStyleTag({content:"nextjs-portal { display:none !important; }"});
+  await page.screenshot({path:"review-shots/"+info.project.name+"-asking-and-offers.png",animations:"disabled"});
+  await lower.getByText("Site details",{exact:true}).click();
+  const comparison=lower.getByRole("region",{name:"Offer by utility cost"});
+  await expect(comparison.getByRole("row",{name:/Low/})).toContainText("$1,600,000");
+  await expect(comparison.getByRole("row",{name:/Central/})).toContainText("$1,100,000");
+  await expect(comparison.getByRole("row",{name:/High/})).toContainText("$600,000");
+  const href=await comparison.getByRole("link",{name:"Test price and upgrade cost"}).getAttribute("href");
+  const params=new URL(href!,page.url()).searchParams;
+  expect(params.get("basis")).toBe("utility");
+  expect(params.get("layoutKey")).toBe("1");
+  expect(params.get("offer")).toBe("1");
+  expect(params.get("offerSource")).toBe("synthetic-shortlist");
+  // The four-stall default and the eight-stall offer must open different layouts.
+  const selected=rows[3];
+  const layouts=[{stalls:4,condition:"Four spaces at the entrance",cost:27},
+    {stalls:8,condition:selected.charging.offerCase.condition,cost:sites[3].central}].map(({stalls,condition,cost},i)=>({
+    stalls,condition,mixId:"parking-"+i,base:{perCharge:cost,upgrade:1_000_000,annualCost:cost*25_000,sessions:25_000},
+    ledger:{terms:"purchase",proxy:20,priceBasis:"Current property asking price",inputs:{price:ask,years:10,rate:0,tax:0,closing:0}},
+  }));
+  const site={deal_id:selected.id,name:selected.name,kind:"pipeline",asking_price:ask,
+    charging:{...selected.charging,preliminary:{layouts},grid:{power:{street:[],service:[],load:[],distances:[]},
+      spare:null,frontage:null,nearby:null,conflict:false}}};
+  await page.route("**/api/actions/charging?site="+selected.id,r=>r.fulfill({
+    json:{site,source:"synthetic-shortlist",utilitySource:"a".repeat(24),history:[],screens:[],canWrite:false},
+  }));
+  await comparison.getByRole("link",{name:"Test price and upgrade cost"}).click();
+  const panel=page.getByRole("region",{name:"Charging layout comparison"});
+  const trial=panel.locator(".utility-offer-trial");
+  await expect(trial).toContainText("8 stalls");
+  const price=trial.getByLabel("Trial purchase price ($)",{exact:true});
+  const upgrade=trial.getByLabel("Trial utility upgrade ($)",{exact:true});
+  await expect(price).toBeVisible();
+  expect(Math.abs(Number(await price.inputValue())-1_600_000)).toBeLessThanOrEqual(1);
+  await expect(upgrade).toHaveValue("500000");
+  const trialCost=trial.locator(".utility-ledger > div").filter({hasText:"Cost per charge at these terms"});
+  await expect(trialCost).toContainText("$20.00");
+  await price.fill("1500000");
+  await expect(trialCost).toContainText("$19.60");
+  await expect(trial.locator(".utility-ledger > div").filter({hasText:"Highest utility spend"})).toContainText("$600,000");
+  await upgrade.fill("600000");
+  await expect(trialCost).toContainText("$20.00");
+  await trial.screenshot({path:"review-shots/"+info.project.name+"-offer-utility-trial.png",animations:"disabled"});
 });

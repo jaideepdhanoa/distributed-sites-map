@@ -1,4 +1,5 @@
 "use client";
+import { acquisitionPrice } from "@/lib/selection/acquisitionPrice";
 import { UtilityComparison } from "./UtilityComparison";
 import { utilityEvidence,utilityLayouts } from "@/lib/charging/utility";
 import type { SavedUtility } from "@/lib/charging/utilityStore";
@@ -33,7 +34,7 @@ export function ChargingSiteSection({deal}:{deal:DealProps}) {
     <p>{cost.value}{cost.amount!=null && " per charge"} · {amounts(depot.amount,2)} {depot.label}</p>
     <small>{cost.basis}</small><p>{c.merit.next}</p>{!c.selected && <p className="layer-meta">{filedScreenLabel(c.screen)}</p>}<ChargingLink site={deal.deal_id} basis={screenBasis(c)} revision={c.selected}/></section>;
 }
-export function ChargingEditor({site,revision,explain=false,screenId,basis,layoutName,omitted,utilityCase}:{site:string;utilityCase?:string|null;revision?:string|null;explain?:boolean;screenId?:string|null;basis?:string|null;layoutName?:string|null;omitted?:string[]}) {
+export function ChargingEditor({site,revision,explain=false,screenId,basis,layoutName,omitted,utilityCase,offerLayoutKey,offerSource}:{site:string;offerLayoutKey?:string|null;offerSource?:string|null;utilityCase?:string|null;revision?:string|null;explain?:boolean;screenId?:string|null;basis?:string|null;layoutName?:string|null;omitted?:string[]}) {
   const [payload,setPayload]=useState<Payload|null>(null),[failed,setFailed]=useState(false),[attempt,retry]=useState(0);
   useEffect(()=>{
     const ac=new AbortController();
@@ -50,8 +51,13 @@ export function ChargingEditor({site,revision,explain=false,screenId,basis,layou
   const c=payload.site.charging;
   const inspectLink=c?.grid && <ChargingLink site={site} basis="utility">Compare layouts and utility costs</ChargingLink>;
   if(utilityCase && !payload.utilities?.saved)return <p role="status">This saved layout comparison is unavailable. <ChargingLink site={site} basis="utility">Current estimate</ChargingLink></p>;
+  if ((basis==="utility" || basis==="screen") && offerLayoutKey != null && (!c?.offerCase || c.offerCase.key!==offerLayoutKey || (offerSource && offerSource!==c.sourceRevision))) {
+    return <p role="status">The shortlist terms for this layout have changed. {inspectLink}</p>;
+  }
   if(utilityCase || basis==="utility" || (explain && !basis && !screenId && !revision && (c?.utility || c?.parcelGap)))return <UtilityComparison
-    key={site+":"+String(utilityCase)} site={site} title={payload.site.opportunityReview?.name||payload.site.name||site}
+    key={[site,utilityCase,offerLayoutKey].join(":")} site={site}
+    asking={utilityCase ? null : acquisitionPrice(payload.site).comparable} initialOfferKey={offerLayoutKey}
+    lowerUtilityOffer={offerLayoutKey!=null && c?.offerCase?.tier==="lower-utility"} title={payload.site.opportunityReview?.name||payload.site.name||site}
     snapshot={{layouts:utilityLayouts(c?.preliminary),evidence:c?.grid??utilityEvidence(payload.site)}} source={payload.utilitySource}
     canWrite={payload.canWrite} saved={payload.utilities?.saved} history={payload.utilities?.history??[]}
     reason={[c?.parcelGap?.reason,c?.parcelGap?.detail|| (c?.preliminary && "reason" in c.preliminary?c.preliminary.reason:"")].filter(Boolean).join(" · ")}
@@ -68,8 +74,9 @@ export function ChargingEditor({site,revision,explain=false,screenId,basis,layou
   if(basis==="list" && !showScreen)return <p role="status">The pipeline inputs have changed. <a className="text-link" href={explanationUrl(site)}>Open the current calculation</a></p>;
   if(showScreen){
     const query=new URLSearchParams(window.location.search);
-    const index=query.has("ledgerRow")?Number(query.get("ledgerRow")):undefined;
-    if(index!=null && (query.get("utilitySource")!==payload.utilitySource || !Number.isInteger(index) || index<0 ||
+    const fromOffer=basis==="screen" && offerLayoutKey!=null;
+    const index=fromOffer ? Number(offerLayoutKey) : query.has("ledgerRow") ? Number(query.get("ledgerRow")) : undefined;
+    if(index!=null && ((!fromOffer && query.get("utilitySource")!==payload.utilitySource) || !Number.isInteger(index) || index<0 ||
       !estimate || !("layouts" in estimate) || !estimate.layouts[index]))return <p role="status">The layout inputs changed. {inspectLink}</p>;
     const href=new URLSearchParams(window.location.search);href.delete("screen");href.set("basis","detail");if(!href.has("case") && c?.selected)href.set("case",c.selected);
     return <section className="charging-editor" aria-label="Charging economics editor"><p className="eyebrow">Charging economics</p><h2 className="charging-title">{payload.site.name??site}</h2>

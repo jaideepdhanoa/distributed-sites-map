@@ -54,3 +54,28 @@
   .shortlist-card .shortlist-summary { grid-template-columns:1fr; gap:7px; }
   .shortlist-metrics { grid-template-columns:.5fr 1fr 1fr; }
 }
+
+.shortlist-with-offer .shortlist-identity small,
+.shortlist-offer-metrics small { display:block; color:var(--ink-3); font-size:.77rem; line-height:1.3; }
+.shortlist-with-offer .shortlist-identity small { margin:2px 0; }
+.shortlist-terms-status { color:#31563e; font-size:.8rem; }
+.shortlist-terms-status.negotiated,.shortlist-terms-status.lower-utility { color:#865019; }
+.shortlist-card .shortlist-with-offer { grid-template-columns:minmax(0,1fr) minmax(380px,1.25fr); }
+.shortlist-offer-metrics { grid-template-columns:1fr 1fr 1.18fr; align-items:start; }
+.shortlist-offer-metrics dd { font-size:1.04rem; }
+.shortlist-offer-detail { margin:.9rem 0; }
+.shortlist-offer-detail h3 { margin:.4rem 0; font-size:1.05rem; }
+.shortlist-offer-detail p { margin:.3rem 0; }
+.shortlist-offer-detail table { width:100%; max-width:40rem; margin:.5rem 0; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+.shortlist-offer-detail th,.shortlist-offer-detail td { padding:.38rem .4rem; text-align:right; border-bottom:1px solid #dedacf; }
+.shortlist-offer-detail th:first-child { text-align:left; padding-left:0; }
+.shortlist-offer-detail thead th { color:var(--ink-3); font-size:.8rem; }
+.shortlist-offer-detail tbody th { font-weight:500; }
+.shortlist-offer-detail > small { display:block; color:var(--ink-3); }
+.shortlist-offer-detail > a { display:inline-flex; align-items:center; min-height:44px; }
+@media(max-width:700px) {
+  .shortlist-card .shortlist-with-offer { grid-template-columns:minmax(0,1fr); gap:6px; }
+  .shortlist-with-offer .shortlist-identity small,.shortlist-with-offer .shortlist-terms-status { display:inline; }
+  .shortlist-with-offer .shortlist-terms-status { margin-inline-start:8px; }
+  .shortlist-offer-detail th,.shortlist-offer-detail td { padding-inline:.25rem; }
+}

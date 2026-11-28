@@ -1,4 +1,5 @@
 "use client";
+import { MAX_ACQUISITION_DISCOUNT } from "@/lib/charging/acquisitionOffer";
 import { diligenceLayout } from "@/lib/charging/diligenceLayout";
 import { dropReasons } from "@/lib/selection/dropReasons";
 import { displayedFit,pipelineCost,screenBasis } from "@/lib/charging/pipelineCost";
@@ -16,6 +17,8 @@ import { pipelineTrack } from "@/lib/selection/pipelineTrack";
 import { compareAttention, currentDisposition, dispositions, matchingOption, routes, type OpportunitySite, type FiledReview } from "@/lib/selection/opportunity";
 import SelectionResearch from "@/components/SelectionResearch";
 import type { SelectionRow } from "@/lib/selection/screen";
+
+const offerTierOrder = {"at-ask":0, negotiated:1, "lower-utility":2} as const;
 
 type Result = { rows: SelectionRow[]; mismatches: number; hasInputs: boolean; filed?: FiledReview[]; registerUrl?: string };
 
@@ -57,7 +60,7 @@ function SelectionList() {
   const incompatible=[...incompatibleMarkets(candidates)].filter(c=>!market || market===c);
   const investment=params.get("sort")==="investment";
   const decision = currentDisposition(params.get("disposition") || "");
-  const order = params.get("sort") || (decision === "Shortlist" ? "baseCost" : "attention");
+  const order = params.get("sort") || (decision === "Shortlist" ? "offer" : "attention");
   const hasReviews = Boolean(data?.registerUrl || data?.filed?.length || rows.some(r=>r.review));
   const route = params.get("route") || "";
   const reason = decision === "Dropped" ? params.get("reason") || "" : "";
@@ -71,13 +74,24 @@ function SelectionList() {
   const showFiled = !check && !params.get("stalls") && !params.get("charging") && !investment;
   const shortlist = decision === "Shortlist";
   const droppedView = decision === "Dropped";
-  const baseCost = (row:SelectionRow) => row.charging?.utility?.price ?? (shortlist ? diligenceLayout(row.charging?.preliminary,true)?.base.perCharge : undefined) ?? pipelineCost(row.charging).amount ?? Infinity;
+  const baseCost = (row:SelectionRow) => (shortlist ? row.charging?.offerCase?.central.atAsk : undefined) ?? row.charging?.utility?.price ?? (shortlist ? diligenceLayout(row.charging?.preliminary,true)?.base.perCharge : undefined) ?? pipelineCost(row.charging).amount ?? Infinity;
   const scoped = rows.filter(r => evidenceMatches(r.review) && (!investment || sequence.has(r.id)) && matchesPlace(r,r.name + " " + (r.review?.name || "")) && matchesDecision(r.review) && (!check || r.priority === check) &&
     (!params.get("stalls") || r.chargingSpace?.layouts?.some(c=>c.stalls===Number(params.get("stalls")))) &&
     (!params.get("charging") || r.charging?.merit.action===params.get("charging"))).sort((a,b)=>{
       if(investment)return a.city.localeCompare(b.city) || sequence.get(a.id)!.rank-sequence.get(b.id)!.rank;
+      if (order === "offer") {
+        const first = a.charging?.offerCase, second = b.charging?.offerCase;
+        const byTier = offerTierOrder[first?.tier ?? "at-ask"] - offerTierOrder[second?.tier ?? "at-ask"];
+        if (byTier) return byTier;
+        const byDiscount = (first?.discount ?? 0) - (second?.discount ?? 0);
+        if (byDiscount) return byDiscount;
+        if (first?.tier === "lower-utility" && second?.tier === "lower-utility" && first.low && second.low) {
+          const byLowCost = first.low.atAsk - second.low.atAsk;
+          if (byLowCost) return byLowCost;
+        }
+      }
       const priority = order === "attention" ? compareAttention(match(a.review),match(b.review)) :
-        order === "baseCost" ? baseCost(a) - baseCost(b) :
+        (order === "baseCost" || order === "offer") ? baseCost(a) - baseCost(b) :
         order === "earlier" ? (b.charging?.result.earlyMin??-1)-(a.charging?.result.earlyMin??-1) : 0;
       return priority || (scope && order !== "market" ? scope.get(a.id)! - scope.get(b.id)! : 0) || (order === "attention" ? diligenceOrder(a.charging?.merit,b.charging?.merit) : 0) || a.city.localeCompare(b.city) || a.name.localeCompare(b.name);
     });
@@ -99,10 +113,11 @@ function SelectionList() {
   return <main ref={pane} className={shortlist ? "space-review-page shortlist-page" : "space-review-page"}>
     <a className="text-link" href={back}>← Pipeline list</a>
     {shortlist ? <header className="shortlist-intro"><h1>Acquisition shortlist</h1>
-      <p>Every available purchase opportunity with at least 4 drawn stalls and a base cost per charge at or below its depot benchmark qualifies. There is no stall maximum or fixed number of sites.</p>
-      <details className="disclosure"><summary className="disclosure">How the two costs are calculated</summary>
-        <p><b>Base</b> uses the utility upgrade amount shown for the qualifying layout. <b>Higher utility</b> uses the higher upgrade amount shown for that same layout. Both calculations keep the stalls, utilization per stall, purchase price and operating assumptions fixed. Electricity and utility demand charges are excluded from both the site and depot comparison.</p>
-        <p>The shortlist updates when layouts, prices, availability or cost assumptions change. A drawn layout can qualify while use rights or sale terms await validation. Withdrawn offers and parked service opportunities are excluded.</p>
+      <p>Available sites need at least four drawn stalls. We include sites that match depot cost at current terms or with a price cut of up to {MAX_ACQUISITION_DISCOUNT*100}%. Some also need the utility upgrade to come in at the low estimate.</p>
+      <details className="disclosure"><summary className="disclosure">How we calculate the offer</summary>
+        <p>We test the central utility estimate first. A site can also qualify at the low end of its upgrade estimate. In the default order, those sites follow the ones that work at the central estimate.</p>
+        <p>Max offer is the highest price we can pay, up to the asking price, and still match the depot cost per charge. Open a site’s details to compare offers at different upgrade costs for the same layout. If the asking price needs confirmation, we show the price assumed in the model.</p>
+        <p>Each utility estimate uses the same layout, stall count and operating assumptions. The site and depot costs both exclude electricity and utility demand charges.</p>
       </details>
     </header> : <><h1>Selection review</h1><p>Choose the next diligence check. Investment approval requires verified site rights, usable space, power, retained cash flow and network benefit.</p></>}
     {!shortlist && guidance}
@@ -129,7 +144,7 @@ function SelectionList() {
       <label>Charging decision<select className="secondary" value={params.get("charging")||""} onChange={e=>setReviewFilter("charging",e.target.value)}>
         <option value="">All decisions</option>{[...new Set(rows.flatMap(r=>r.charging?[r.charging.merit.action]:[]))].sort().map(s=><option key={s}>{s}</option>)}</select></label>
       <label>Drawn stall count<select className="secondary" value={params.get("stalls")||""} onChange={e=>setReviewFilter("stalls",e.target.value)}><option value="">Any stall count</option>{[...new Set(rows.flatMap(r=>r.chargingSpace?.layouts?.map(l=>l.stalls)??[]))].sort((a,b)=>a-b).map(n=><option value={n} key={n}>{n} assessed stalls</option>)}</select></label>
-      <label>Order<select aria-label="Order" className="secondary" value={params.get("sort")||""} onChange={e=>setReviewFilter("sort",e.target.value)}><option value="">{shortlist ? "Lowest base cost per charge" : "Diligence priority"}</option>{(!shortlist || params.get("sort")==="baseCost") && rows.some(r=>r.financeVisible) && <option value="baseCost">Lowest base cost per charge</option>}{rows.some(r=>r.financeVisible) && <option value="investment">Investment sequence by market</option>}<option value="market">Market and site</option><option value="earlier">Earlier usable charges</option></select></label>
+      <label>Order<select aria-label="Order" className="secondary" value={params.get("sort")||""} onChange={e=>setReviewFilter("sort",e.target.value)}><option value="">{shortlist ? "Offer terms, then cost" : "Diligence priority"}</option>{rows.some(r=>r.financeVisible) && <option value="baseCost">Lowest central cost per charge</option>}{rows.some(r=>r.financeVisible) && <option value="investment">Investment sequence by market</option>}<option value="market">Market and site</option><option value="earlier">Earlier usable charges</option></select></label>
       </div>
     </details>
     </div>

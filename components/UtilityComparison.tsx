@@ -1,18 +1,51 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
+import { offerPointAtUtility, utilityBudgetAtPrice } from "@/lib/charging/acquisitionOffer";
+import type { PricedLayout } from "@/lib/charging/utility";
 import { amounts } from "@/lib/charging/model";
 import { compareUtility, defaultUtilityTrial, profiles, type CostEvidence, type LayoutTrial, type Profile, type UtilityTrial } from "@/lib/charging/utility";
 import type { SavedUtility, UtilitySnapshot } from "@/lib/charging/utilityStore";
 
 type Props={snapshot:UtilitySnapshot; site:string; title:string; source:string; canWrite:boolean; saved?:SavedUtility;
-  history:Omit<SavedUtility,"inputs">[]; reason?:string; next?:string};
+  history:Omit<SavedUtility,"inputs">[]; asking?:number|null; initialOfferKey?:string|null; lowerUtilityOffer?:boolean; reason?:string; next?:string};
 const mw=(kw:number)=>(kw/1000).toLocaleString("en-US",{maximumFractionDigits:3})+" MW";
 const num=(n:number)=>n.toLocaleString("en-US",{maximumFractionDigits:0});
 const money=(n:number)=>amounts(n,2);
 function NumberField({label,value,onChange,max,min=0,placeholder}:{label:string;value?:number;onChange:(n:number|undefined)=>void;max?:number;min?:number;placeholder?:string}) {
   return <label>{label}<input className="field" type="number" min={min} max={max??1e10} step="any" value={value??""}
     placeholder={placeholder} onChange={e=>onChange(e.target.value===""?undefined:e.target.valueAsNumber)}/></label>;
+}
+function PurchaseUtilityTrial({row,asking,expanded,lower}:{
+  row:PricedLayout; asking:number|null; expanded:boolean; lower:boolean;
+}) {
+  const [offerInput,setOfferInput]=useState<string|null>(null);
+  const [upgradeInput,setUpgradeInput]=useState<string|null>(null);
+  const defaultUpgrade=lower ? row.low : row.central;
+  const startingPoint=offerPointAtUtility(row,defaultUpgrade,asking);
+  if (!startingPoint || row.layout.target==null) return null;
+  const referencePrice=asking ?? row.layout.price;
+  const startingOffer=expanded && startingPoint.ceiling>=0 ? Math.min(referencePrice,Math.floor(startingPoint.ceiling)) : referencePrice;
+  const offer=offerInput ?? String(startingOffer);
+  const upgrade=upgradeInput ?? String(defaultUpgrade);
+  const dollars=(value:string)=>value.trim()!=="" && Number.isFinite(Number(value)) && Number(value)>=0 ? Number(value) : null;
+  const bid=dollars(offer), works=dollars(upgrade);
+  const point=works==null ? null : offerPointAtUtility(row,works,bid);
+  const budget=bid==null ? null : utilityBudgetAtPrice(row,bid);
+  const cap=(value:number)=>value<0 ? "Above depot cost even at $0" : amounts(Math.floor(value));
+  return <details className="disclosure utility-offer-trial" open={expanded || undefined}>
+    <summary className="disclosure">Test a purchase price and utility budget</summary>
+    <p>{row.layout.stalls} stalls · {asking==null ? "Modeled purchase price" : "Asking price"} {amounts(referencePrice)} · Depot cost {money(row.layout.target)}/charge</p>
+    <div className="utility-fields">
+      <label>Trial purchase price ($)<input className="field" type="number" min="0" step="any" value={offer} onChange={e=>setOfferInput(e.target.value)}/></label>
+      <label>Trial utility upgrade ($)<input className="field" type="number" min="0" step="any" value={upgrade} onChange={e=>setUpgradeInput(e.target.value)}/></label>
+    </div>
+    <div className="utility-ledger" aria-live="polite">
+      <div><span>Cost per charge at these terms</span><b>{point && bid!=null ? money(point.atAsk) : "Enter both amounts"}</b></div>
+      <div><span>Highest purchase price at this utility cost</span><b>{point ? cap(point.ceiling) : "Enter a utility cost"}</b></div>
+      <div><span>Highest utility spend at this purchase price</span><b>{budget==null ? "Enter a purchase price" : cap(budget)}</b></div>
+    </div>
+  </details>;
 }
 function CostSource({label,value,onChange}:{label:string;value?:CostEvidence;onChange:(next:CostEvidence)=>void}) {
   const entry=value??{status:"assumed" as const};
@@ -30,10 +63,10 @@ function viewUrl(site:string,basis:string,extra:Record<string,string>={}) {
   return "/charging?"+params;
 }
 
-export function UtilityComparison({snapshot,site,title,source,canWrite,saved,history,reason,next}:Props) {
+export function UtilityComparison({snapshot,site,title,source,canWrite,saved,history,reason,next,asking=null,initialOfferKey=null,lowerUtilityOffer=false}:Props) {
   const {layouts,evidence}=saved?.inputs??snapshot;
   const initial=saved?.inputs.trial??defaultUtilityTrial;
-  const [trial,setTrial]=useState<UtilityTrial>(initial),[selected,setSelected]=useState<string|null>(null);
+  const [trial,setTrial]=useState<UtilityTrial>(initial),[selected,setSelected]=useState<string|null>(initialOfferKey);
   const [status,setStatus]=useState(""),[saving,setSaving]=useState(false),[name,setName]=useState("");
   const retry=useRef<{key:string;id:string}|null>(null);
   const original=compareUtility(layouts,evidence,initial), current=compareUtility(layouts,evidence,trial);
@@ -78,10 +111,12 @@ export function UtilityComparison({snapshot,site,title,source,canWrite,saved,his
   return <section className="utility-inspect" aria-label="Charging layout comparison">{header}
     {saved && <p><b>{saved.name}</b> · Saved by {saved.author} on {new Date(saved.at).toLocaleDateString()}.
       {source!==saved.sourceRevision && " The site evidence has changed since this trial was saved."} <a className="text-link" href={viewUrl(site,"utility")}>Open current estimate</a></p>}
-    <div className="utility-result" aria-live="polite"><span className="eyebrow">Stalls at depot cost</span>
+    <div className="utility-result" aria-live="polite"><span className="eyebrow">Stalls at depot cost · modeled property terms</span>
       <h3>{chosen?chosen.layout.stalls+" stalls · "+money(chosen.priceCentral)+"/charge":target==null?"Depot benchmark needed":layouts.some(l=>l.drawn)?"No drawn layout meets depot cost":"Footprint needs confirmation"}</h3>
       <p>{chosen?chosen.layout.name+". ":""}{target!=null && "Depot benchmark "+money(target)+"/charge. "}
         {high?"At the higher utility estimate, "+high.layout.stalls+" stalls qualify at "+money(high.priceHigh)+"/charge.": "No drawn layout qualifies at the higher estimate."}</p></div>
+    <PurchaseUtilityTrial key={row.layout.key} row={row} asking={asking} expanded={initialOfferKey===row.layout.key}
+      lower={lowerUtilityOffer && initialOfferKey===row.layout.key}/>
     <label>Site charging profile<select className="secondary" value={trial.profile} onChange={e=>edit({profile:e.target.value as Profile})}>{profileOptions()}</select></label>
     <p className="layer-meta">The model tests {profiles[trial.profile]} kW per stall. Every layout uses the same utilization. Check arrivals, energy needed and departure times at the proposed cap.</p>
     <h3>Compare layouts</h3>

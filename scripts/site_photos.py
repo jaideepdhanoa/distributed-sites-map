@@ -11,6 +11,7 @@ import json
 import re
 import urllib.error
 import urllib.request
+from functools import lru_cache
 from pathlib import Path
 
 from scripts.key_numbers import _fact_date
@@ -292,6 +293,17 @@ def photo_asset_key(file_id: str) -> str:
     return hashlib.sha256(file_id.encode()).hexdigest()[:20]
 
 
+@lru_cache(maxsize=4)
+def _known_photo_names(directory: Path) -> dict[str, str]:
+    index = directory.parent / "photo-sources.json"
+    if not index.is_file():
+        return {}
+    entries = json.loads(index.read_text())
+    return {file_id: name for name, file_id in entries.items()
+            if isinstance(file_id, str) and name.rsplit(".", 1)[0] == photo_asset_key(file_id)
+            and Path(name).suffix.lower() in set(_IMAGE_EXT.values()) | {".jpeg"}}
+
+
 def cached_view_url(file_id: str, directory: Path | None = None) -> str:
     root = directory or PHOTO_DIR
     key = photo_asset_key(file_id) if file_id else ""
@@ -300,7 +312,8 @@ def cached_view_url(file_id: str, directory: Path | None = None) -> str:
     for path in root.glob(f"{key}.*"):
         if path.is_file() and path.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp", ".gif"}:
             return f"/api/data/photos/{key}{path.suffix.lower()}"
-    return ""
+    name = _known_photo_names(root).get(file_id)
+    return f"/api/data/photos/{name}" if name else ""
 
 
 def _drive_host(url: str) -> bool:
@@ -403,6 +416,7 @@ def cache_map_images(token: str, workbook: Path, dest: Path | None = None) -> di
     folder.mkdir(parents=True, exist_ok=True)
     saved = skipped = failed = 0
     seen: set[str] = set()
+    sources: dict[str, str] = {}
     for row in load_site_photos(workbook):
         if _text(row.get("Visibility")).lower() != "map":
             continue
@@ -412,7 +426,9 @@ def cache_map_images(token: str, workbook: Path, dest: Path | None = None) -> di
         if not file_id or file_id in seen:
             continue
         seen.add(file_id)
-        if cached_view_url(file_id, folder):
+        existing = cached_view_url(file_id, folder)
+        if existing:
+            sources[existing.rsplit("/", 1)[-1]] = file_id
             skipped += 1
             continue
         try:
@@ -424,8 +440,13 @@ def cache_map_images(token: str, workbook: Path, dest: Path | None = None) -> di
         if not ext or not blob or len(blob) > _MAX_IMAGE or not _looks_like_image(blob):
             failed += 1
             continue
-        (folder / f"{photo_asset_key(file_id)}{ext}").write_bytes(blob)
+        name = f"{photo_asset_key(file_id)}{ext}"
+        (folder / name).write_bytes(blob)
+        sources[name] = file_id
         saved += 1
+    # Only the signed-in server looks up opaque photo names in this index.
+    (folder.parent / "photo-sources.json").write_text(json.dumps(sources, sort_keys=True))
+    _known_photo_names.cache_clear()
     if failed:
         print(f"The sync account could not read {failed} site photo files.")
     print(f"Site photos cached: {saved} new, {skipped} already stored, {failed} unreadable.")

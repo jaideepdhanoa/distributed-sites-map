@@ -7,18 +7,16 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
+export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
   const session = await requireUser();
   if (!isSession(session)) return session;
   const { id } = await context.params;
-  // Disk is the fast path. Photo bytes are not copied into Neon: the files a
-  // snapshot names are about 241 MiB, which does not fit Neon Free beside the
-  // rest of the database. A name this deploy lacks is read from main.
-  const photo = await sourcePhoto(id);
+  const photo = await sourcePhoto(id, request.headers.get("X-Verify-Private-Photo") === "1");
   if (!photo) return NextResponse.json({ error: "Not found" }, { status: 404, headers: privateHeaders });
   return new NextResponse(new Uint8Array(photo.body), {
     headers: {
       "Cache-Control": "private, max-age=86400",
+      "X-Photo-Source": photo.source,
       "Content-Type": photo.contentType || photoContentType(id),
       "X-Content-Type-Options": "nosniff",
       "X-Robots-Tag": "noindex, nofollow",

@@ -76,6 +76,11 @@ jobs:
           node-version: "22"
           cache: npm
       - run: pip install -r requirements.txt cryptography
+      - run: npm ci
+      - name: Load the previous private build baseline
+        env:
+          NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+        run: bash scripts/private_sync_step.sh npx tsx scripts/restore-build-baseline.ts
       - name: Export the Sheet and rebuild
         id: rebuild
         env:
@@ -143,9 +148,6 @@ jobs:
             echo "cached=false" >> "$GITHUB_OUTPUT"
             echo "No published hash is cached."
           fi
-      - name: Install test dependencies
-        if: steps.same.outputs.unchanged != 'true'
-        run: npm ci
       - name: Compare with the live snapshot when no hash is cached
         id: live
         if: steps.same.outputs.unchanged != 'true' && steps.same.outputs.cached != 'true'

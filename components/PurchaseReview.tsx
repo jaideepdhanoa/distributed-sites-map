@@ -100,7 +100,7 @@ export default function PurchaseReview({deal,pnl,power}:{deal:DealProps;pnl:Retu
       withheld ? "View the existing request or refusal before another follow-up." : w?.fit===0 ? "The recorded layout fits zero stalls. Review an alternative footprint before using the network ceiling." :
       result?.cash==null ? "Open the available evidence and identify a full operating period." : "Confirm that the income, occupancy costs and available space belong to the same purchase setup."}</p>{constraints.length>0 && <ul>{constraints.map(c=><li key={c}>{c}</li>)}</ul>}</div>
     </div>
-    {deal.selectionResearch && <SelectionResearch row={deal.selectionResearch}/>}
+    {deal.selectionResearch && <SelectionResearch row={deal.selectionResearch} fitReview={deal.charging?.fitReview}/>}
     {data && w && a && result && <>
       <h4>Cash from operations</h4>
       {w.normalized!=null && <div className="segmented" role="group" aria-label="Earnings basis">{(["workbook","normalized"] as const).map(b=><button type="button" key={b} aria-pressed={b===scenario.basis} className={b===scenario.basis?"segmented on":"segmented"} onClick={()=>switchCase({basis:b})}>{b==="workbook"?"Workbook input":"Normalized recast"}</button>)}</div>}

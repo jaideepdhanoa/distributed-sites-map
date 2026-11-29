@@ -22,6 +22,14 @@ const openDecisions = new Set(["Investigate", "Shortlist", "Reserve", "Hold", "S
 /** Derive current diligence membership while retaining the register's evidence and visit plan. */
 export function acquisitionReview(review: OpportunitySite | undefined, site: Site): OpportunitySite | undefined {
   if (!review || !openDecisions.has(review.primary.disposition)) return review;
+  if (purchaseRoutes.has(review.primary.route) && site.charging?.fitReview?.status === "insufficient") {
+    return {...review, primary:{...review.primary, disposition:"Suggest drop", rank:null, dropReason:"Lot too small",
+      next:site.charging.fitReview.next, rationale:site.charging.fitReview.next}};
+  }
+  if (purchaseRoutes.has(review.primary.route) && site.charging?.fitReview?.status === "unmeasured" &&
+      ["Shortlist","Investigate"].includes(review.primary.disposition)) {
+    return {...review, primary:{...review.primary, disposition:"Investigate", rank:null, next:site.charging.fitReview.next}};
+  }
   const prices = acquisitionPrice({...site, opportunityReview:review});
   const availabilityBlocked = prices.conflict || prices.primary?.kind === "historical" || prices.primary?.kind === "withdrawn";
   const available = !availabilityBlocked && !site.listing_removed &&

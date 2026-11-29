@@ -25,11 +25,12 @@ export function chargingMirrorRows(table:SheetTable,saved:Awaited<ReturnType<typ
     const depot=summary?.screenDepot;
     const gap=ref && depot!=null?-ref.downside*depot:"";
     if(!c){
-      return [[id,"","","No selected site case","",depot??"","","","","","","","Verify the measured footprint and local costs.",ref && depot!=null?"Paid Moove network downside at "+ref.stalls+" stalls":"Evidence needed","",gap,ref?.stalls??""]];
+      return [[id,"","","No selected site case","",depot??"","","","","","","",summary?.fitReview?.next ?? "Verify the measured footprint and local costs.",ref && depot!=null?"Paid Moove network downside at "+ref.stalls+" stalls":"Evidence needed","",gap,ref?.stalls??""]];
     }
-    const r=c.result, fresh=summary?.selected===c.id+":"+c.revision && !summary.stale;
-    return [[id,c.name,c.revision,r.decision,r.siteCost??"",r.depot??"",r.peakSessions??"",r.earlyMin??"",r.ceiling??"",c.inputs.terms,c.model,c.sourceRevision,r.next,
-      !fresh?"Refresh evidence":c.inputs.comparator==="local"?"Selected local depot case":"Selected proxy case",
+    const fresh=summary?.selected===c.id+":"+c.revision && !summary.stale;
+    const r=summary?.fitReview ? summary.result : c.result;
+    return [[id,c.name,c.revision,r.decision,r.siteCost??"",r.depot??"",r.peakSessions??"",r.earlyMin??"",r.ceiling??"",c.inputs.terms,c.model,c.sourceRevision,summary?.fitReview?.next ?? r.next,
+      summary?.fitReview?"Space evidence required":!fresh?"Refresh evidence":c.inputs.comparator==="local"?"Selected local depot case":"Selected proxy case",
       fresh && c.inputs.rights==="controlled" && c.inputs.comparator==="local" && c.inputs.comparable && c.inputs.evidence.depot?.status!=="assumed" && c.inputs.evidence.depot?.date && r.difference!=null?r.difference:"",gap,ref?.stalls??""]];
   });
   const sequence=marketSequence([...current].map(([id,c])=>({id,city:id.split("-")[1],merit:c.merit})));

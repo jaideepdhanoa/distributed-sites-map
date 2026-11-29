@@ -64,24 +64,12 @@ test("list coverage counts a conditional layout, a scoped zero and an unknown se
   assert.equal(listSpace().group,"unmeasured");
 });
 
-test("what-if costs can be compared without creating a footprint or replacing a selected case", () => {
+test("cost edits and old list links cannot supply a missing footprint", () => {
   const emptyFit = {...deal, chargingSpace:undefined};
   const c = {result:{siteCost:null},screen:[],screenAssumptions:assumptions,preliminary:preliminaryCost(emptyFit,assumptions)} as unknown as ChargingSummary;
-  const d = {...emptyFit, charging:c};
-  assert.equal(listScreen(d).group,"pending");
-  const screen = listScreen(d,{...defaultListAssumptions,assumeFit:true});
-  assert.equal(screen.group,"scenario");
-  assert.match(screen.cost.basis,/If 6 spaces fit/);
-  assert.equal(screen.cost.amount,43300/6000);
-  assert.equal(listScreen(d,{...defaultListAssumptions,assumeFit:true,volume:50}).cost.amount,43300/6000);
-  const trial = listScreen(d,{...defaultListAssumptions,assumeFit:true,upgrade:0,attendant:0,unitBuild:0,creditCash:false});
-  assert.equal(trial.cost.amount,15500/6000);
-  assert.equal(listScreen({...d,charging:{...c,selected:"case:1",result:{...c.result,siteCost:8}}}).cost.amount,8);
-  assert.equal(listScreen({...d,charging:{...c,stale:true}}).group,"pending");
-  assert.equal(listScreen({...d,listing_removed:true}).group,"pending");
-  assert.equal(listScreen({...d,asking_price:null}).cost.amount,null);
-  assert.equal(listScreen({...d, charging:{...c,screenTenure:{rights:"unavailable",terms:"purchase",values:{rent:null}}}}).cost.amount,null);
-  assert.equal(listSpace(d.chargingSpace).count,null);
+  const trial = {...defaultListAssumptions, assumeFit:true, upgrade:0};
+  assert.equal(listScreen({...emptyFit, charging:c},trial).cost.amount,null);
+  assert.ok("reason" in preliminaryCost(emptyFit,assumptions,undefined,{assumptions:trial,hypothetical:true}));
 });
 
 import {screenLedger,savedChanges} from "../../lib/charging/screenLedger";
@@ -234,17 +222,12 @@ test("identified opportunities automatically price conflicting inputs and preser
     asking_price:140000,selectionResearch:{quote:110000,scope:"Property",basis:"Public whole-property ask"},
     opportunityReview:{primary:{disposition:"Investigate",route:"Property only",next:"Check the aisle"},coverage:{countyStatus:"Address matched",cases:[]}}} as unknown as DealProps;
   const priced=preliminaryCost(site,assumptions);
-  assert.ok("layouts" in priced);
-  assert.deepEqual(priced.layouts.map(l=>[l.stalls,l.ledger.inputs.price]),[[4,110000],[4,140000],[2,110000],[2,140000]]);
-  const [lead]=priced.layouts;
-  assert.equal(priced.price,lead.ledger.inputs.price);
-  assert.ok(lead.ledger.hypothetical);
-  assert.match(lead.ledger.validation!,/prices disagree/);
-  assert.equal(lead.ledger.inputs.cash,0);
-  const summary={result:{siteCost:null},preliminary:priced,screenAssumptions:assumptions} as unknown as ChargingSummary;
-  assert.equal(displayedFit(site.chargingSpace,summary)?.count,null);
-  assert.equal(listScreen({...site,charging:summary}).group,"conditional");
-  assert.equal(listScreen({...site,charging:summary}).cost.value,costRange(lead));
+  assert.ok("reason" in priced);
+  const drawn = {...site, chargingSpace:deal.chargingSpace};
+  const supported = preliminaryCost(drawn,assumptions);
+  assert.ok("layouts" in supported);
+  assert.deepEqual(supported.layouts.map(l=>[l.stalls,l.ledger.inputs.price]), [[4,110000],[4,140000]]);
+  assert.match(supported.layouts[0].ledger.validation!, /prices disagree/);
   assert.ok("reason" in preliminaryCost({...site,opportunityReview:{...site.opportunityReview!,coverage:undefined}},assumptions));
   assert.ok("reason" in preliminaryCost(site,assumptions,{rights:"unavailable",terms:"purchase",values:{rent:null}}));
 });
@@ -255,16 +238,18 @@ test("reviewed price and fit tests retain losses and identify availability trigg
     opportunityReview:{primary:{disposition:"Watch availability",route:"Offered acquisition"},coverage:{countyStatus:"Address matched",cases:[]},
       planningInputs:[{kind:"Stalls",value:1,label:"Released bay",validation:"Measure the opening.",source:"https://example.org/plan"},
       {kind:"Price",value:145000,label:"Historical price",validation:"Verify sale terms.",source:"https://example.org/terms"}]}} as unknown as DealProps;
-  const priced=preliminaryCost(site,assumptions);
+  assert.ok("reason" in preliminaryCost(site,assumptions));
+  const drawn={...site,chargingSpace:{count:1,value:"1 stall",basis:"Measured",layouts:[{stalls:1,condition:"Measured bay"}]}};
+  const priced=preliminaryCost(drawn,assumptions);
   assert.ok("layouts" in priced);
   const {ledger}=priced.layouts[0];
   assert.equal(ledger.inputs.stalls,1);assert.equal(ledger.inputs.cash,-500);
-  const withRecast=preliminaryCost({...site,purchase:{...site.purchase!,inputs:{...site.purchase!.inputs,cash:null,normalized:-800}}},assumptions);
+  const withRecast=preliminaryCost({...drawn,purchase:{...site.purchase!,inputs:{...site.purchase!.inputs,cash:null,normalized:-800}}},assumptions);
   assert.ok("layouts" in withRecast);
   assert.equal(withRecast.layouts[0].ledger.inputs.cash,-800);
   assert.match(withRecast.layouts[0].ledger.cashBasis,/normalized EBITDA/);
   assert.equal(ledger.source,"https://example.org/terms");
-  assert.match(ledger.validation!,/becomes available.*opening.*sale terms/);
+  assert.match(ledger.validation!,/becomes available.*sale terms/);
   assert.ok("reason" in preliminaryCost({...site,opportunityReview:{...site.opportunityReview!,primary:{...site.opportunityReview!.primary,disposition:"Service diligence"}}},assumptions));
 });
 
@@ -299,4 +284,38 @@ test("an uncapped base-cost layout supplies the cost, count, comparator and ledg
   assert.equal(screen.cost.value,costRange(best));
   assert.equal(listSpace(site.chargingSpace,charging,screen.estimate).count,best.stalls);
   assert.equal(listCostLabel(screen,charging),"Validate build cost");
+});
+
+test("site pricing distinguishes missing dimensions, a single tested area and a verified site-wide maximum", async () => {
+  const {pricingFitReview} = await import("../../lib/charging/fitEvidence");
+  const {summarize} = await import("../../lib/charging/summary");
+  const {acquisitionReview} = await import("../../lib/selection/acquisitionShortlist");
+  const site = {...deal,chargingSpace:{count:0,value:"0 spaces",basis:"North pad only"},
+    opportunityReview:{primary:{route:"Property only",disposition:"Investigate"},planningInputs:[
+      {kind:"Stalls",value:3,validation:"Measure the interior and independent approach."}]}} as DealProps;
+  const inputs = initialCase(site);
+  const pending = summarize(site,"revision",undefined,assumptions);
+  assert.equal(pipelineCost(pending).amount,null);
+  assert.match(pending.fitReview!.next,/interior/);
+  assert.equal(pending.fitReview?.status,"unmeasured");
+  assert.equal(pending.utility,undefined);
+  inputs.values.stalls=3;
+  inputs.evidence.stalls={status:"verified",source:"Dimensioned survey",date:"2026-01-01"};
+  inputs.allOptionsReviewed=true;
+  assert.equal(pricingFitReview(site,inputs),undefined);
+  inputs.siteMaximumStalls=3;
+  assert.equal(pricingFitReview(site,inputs)?.status,"insufficient");
+  const selected = {id:"case",revision:1,name:"Reviewed",sourceRevision:"revision",model:"site-parity/1",inputs,result:{siteCost:6}} as import("../../lib/charging/model").SavedCase;
+  const charging=summarize(site,"revision",selected,assumptions);
+  assert.equal(charging.result.siteCost,null);
+  assert.equal(charging.result.decision,"Suggest drop");
+  assert.equal(charging.merit.action,"Suggest drop");
+  assert.equal(summarize(site,"changed",selected,assumptions).fitReview?.status,"unmeasured");
+  const review=acquisitionReview(site.opportunityReview,{...site,charging});
+  assert.equal(review?.primary.disposition,"Suggest drop");
+  assert.equal(review?.primary.dropReason,"Lot too small");
+  inputs.values.stalls=4;
+  assert.equal(pricingFitReview(site,inputs),undefined);
+  inputs.values.stalls=3; inputs.evidence.stalls.status="assumed";
+  assert.equal(pricingFitReview(site,inputs)?.status,"unmeasured");
 });

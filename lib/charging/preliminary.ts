@@ -1,3 +1,4 @@
+import { measuredLayouts, spaceRequest } from "./fitEvidence";
 import { acquisitionPrice } from "../selection/acquisitionPrice";
 import { planningPriceCases, type PlanningPrice } from "./planningInputs";
 import type { DealProps } from "../types";
@@ -31,7 +32,8 @@ function costCase(d: DealProps, a?: PurchaseAssumptions, selected?: ScreenTenure
   if (!planning && (d.listing_removed || option?.disposition === "Watch availability")) {
     return { reason: "Confirm the property is available and obtain current terms" };
   }
-  if (trial?.hypothetical && option?.disposition === "Suggest drop") return {reason:"Review the disposition before testing a new charging layout"};
+  const layouts = planning?.layouts ?? measuredLayouts(d);
+  if (!layouts.length) return {reason:spaceRequest(d)};
   if (selected?.rights === "unavailable") return { reason: "Charging rights are unavailable for the selected case" };
   if (!planning && d.chargingHold && /seller availability/i.test(d.chargingHold)) return { reason: d.chargingHold };
   const lease = option?.route === "Operating lease" || selected?.terms === "lease";
@@ -49,11 +51,9 @@ function costCase(d: DealProps, a?: PurchaseAssumptions, selected?: ScreenTenure
   const matchedCases = d.chargingSpace?.layouts?.filter(l=>l.parcel && !l.system).map(l=>
     d.opportunityReview?.coverage?.cases.find(c=>c.stalls===l.stalls && c.price!=null && c.base!=null));
   const sharedTerms = matchedCases?.[0];
-  const parcelTerms = !lease && option?.route?.includes("acquisition") && !trial?.hypothetical && sharedTerms &&
+  const parcelTerms = !lease && option?.route?.includes("acquisition") && sharedTerms &&
     matchedCases?.every(c=>c?.price===sharedTerms.price && c?.cash===sharedTerms.cash) ? sharedTerms : undefined;
-  const filed = trial?.hypothetical && !lease && option?.route?.includes("acquisition")
-    ? d.opportunityReview?.coverage?.cases.find(c => c.stalls === trial.assumptions.stalls && c.price != null && c.base != null)
-    : parcelTerms;
+  const filed = parcelTerms;
   const price = planning?.value ?? filed?.price ?? (lease ? selected?.terms === "lease" && selected.rights === "controlled" ? selected.values.rent : null
     : wholeProperty ? prices.comparable : null);
   if (!planning && !lease && explicitTerms) return {reason:"Use the reviewed purchase terms for this offering"};
@@ -65,8 +65,6 @@ function costCase(d: DealProps, a?: PurchaseAssumptions, selected?: ScreenTenure
     ? "Confirm monthly rent and rights to use the spaces for charging" : "Confirm a current purchase price that includes the property" };
 
   const fit = d.chargingSpace;
-  const layouts:ChargingFootprint[] = planning?.layouts ?? (trial?.hypothetical ? [{stalls:trial.assumptions.stalls, condition:"Assumed footprint · verify space, access and displacement"}] : fit?.layouts ?? (fit?.count && fit.count > 0 ? [{stalls:fit.count, condition:fit.basis}] : []));
-  if (!layouts.length) return { reason: fit?.count === 0 ? "No charging spaces fit the assessed layout" : fit?.basis || "Measure a charging layout and its aisle" };
   const c = a?.charging;
   if (!a || !c || !(a.horizon && a.horizon > 0 && a.demand && a.demand > 0 && c.charges && c.charges > 0 &&
     c.ports && c.ports > 0 && c.perPost && c.perPost > 0) || a.capital == null || a.closing == null ||
@@ -90,7 +88,7 @@ function costCase(d: DealProps, a?: PurchaseAssumptions, selected?: ScreenTenure
     const incomeUnverified=layout.operatingConversion && layout.lostAnnualCash==null && (credited??0)>0;
     const layoutIncome=incomeUnverified ? 0 : credited??0;
     const ledger:LedgerBasis = {
-      mixId:layout.mixId, componentIds:layout.componentIds, areaKinds:layout.areaKinds, terms, siteDrivers:true, withheldOperatingCash:incomeUnverified?credited??undefined:undefined, parts:layout.parts, rightsByArea:layout.rightsByArea, businessType:d.business_type, creditCash:trial?.assumptions.creditCash, condition:layout.condition, space:layout.system ? layout.stalls+" assessed stalls" : space, priceBasis, cashBasis:incomeUnverified ? "Positive business income excluded until conversion losses are quantified" : cashBasis, hypothetical:planning?.assumedFit ?? trial?.hypothetical ?? false,
+      mixId:layout.mixId, componentIds:layout.componentIds, areaKinds:layout.areaKinds, terms, siteDrivers:true, withheldOperatingCash:incomeUnverified?credited??undefined:undefined, parts:layout.parts, rightsByArea:layout.rightsByArea, businessType:d.business_type, creditCash:trial?.assumptions.creditCash, condition:layout.condition, space:layout.system ? layout.stalls+" assessed stalls" : space, priceBasis, cashBasis:incomeUnverified ? "Positive business income excluded until conversion losses are quantified" : cashBasis, hypothetical:false,
       ...(planning ? {validation:planning.validation} : {}),
       parcel:layout.parcel, conversionRecorded:layout.conversionCost!=null, displacedRecorded:layout.lostAnnualCash!=null,
       workbookDefaults:trial ? {volume:100,unitBuild:c.unitBuild,postCost:c.attendant,upgrade:c.upgrade,cash:credited??0} : undefined,
@@ -117,7 +115,7 @@ function costCase(d: DealProps, a?: PurchaseAssumptions, selected?: ScreenTenure
 export function preliminaryCost(d:DealProps, a?:PurchaseAssumptions, selected?:ScreenTenure, trial?:Trial):PreliminaryCost {
   const original=costCase(d,a,selected,trial);
   if ("layouts" in original) return original;
-  const offers = planningPriceCases(d,selected,trial).flatMap(planning => {
+  const offers = planningPriceCases(d,selected).flatMap(planning => {
     const estimate = costCase(d,a,selected,trial,planning);
     return "layouts" in estimate ? [estimate] : [];
   });

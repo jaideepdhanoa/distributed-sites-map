@@ -5,14 +5,17 @@ import { pathToFileURL } from "node:url";
 const repository = "jaideepdhanoa/distributed-sites-map";
 const projectId = "prj_EO8tpeZtslyXHrRLvq6IO8rai5bG";
 const teamId = "team_y5zoRoQKTRtBgU8TapkYj9u1";
-export const candidate = JSON.parse(readFileSync(new URL("../config/reviewed-preview.json",import.meta.url),"utf8"));
+export const candidates = JSON.parse(readFileSync(new URL("../config/reviewed-preview.json",import.meta.url),"utf8"));
+
+const candidate = candidates.find(pin => pin.sha === process.env.REVIEWED_SHA);
 
 function requireThat(condition) {
   if (!condition) throw new Error("check failed");
 }
 
 export function vettedHead(pr, sha) {
-  return sha === candidate.sha && pr.number === candidate.pr && pr.state === "open" &&
+  const candidate = candidates.find(pin => pin.sha === sha);
+  return !!candidate && pr.number === candidate.pr && pr.state === "open" &&
     pr.base?.repo?.full_name === repository && pr.base.ref === "main" &&
     pr.head?.repo?.full_name === repository && pr.head.sha === candidate.sha &&
     pr.head.ref === candidate.ref;
@@ -23,13 +26,14 @@ const allowedPaths = new Set([
   ...["deals","sites","areas","depots","funnel","parcels","grid","unscreened","timeline/summary","spaces","nda","selection-review"].map(name=>"/api/data/"+name),
 ]);
 
-export function allowedRead(raw, method) {
+export function allowedRead(raw, method, pin = candidate) {
   const url = new URL(raw);
-  return ["GET","HEAD"].includes(method) && url.origin === candidate.origin && !url.username && !url.password &&
-    (allowedPaths.has(url.pathname) || url.pathname.startsWith("/_next/static/") || /^\/api\/data\/sites\/[A-Za-z0-9_-]+$/.test(url.pathname));
+  return !!pin && ["GET","HEAD"].includes(method) && url.origin === pin.origin && !url.username && !url.password &&
+    (allowedPaths.has(url.pathname) || (pin.checks === "nda" && url.pathname === "/api/actions/accounts") || url.pathname.startsWith("/_next/static/") || /^\/api\/data\/sites\/[A-Za-z0-9_-]+$/.test(url.pathname));
 }
 
 async function verify() {
+  requireThat(candidate);
   const response = await fetch(`https://api.github.com/repos/${repository}/pulls/${candidate.pr}`, {
     headers:{Authorization:`Bearer ${process.env.GITHUB_TOKEN}`,Accept:"application/vnd.github+json"}, redirect:"error",
   });
@@ -65,9 +69,49 @@ async function jsonAt(client, path, headers) {
   return response.json();
 }
 
+async function acquisitionRecords(client, headers) {
+  const deals = (await jsonAt(client,"/api/data/deals",headers)).features.map(f=>f.properties);
+  const site = deals.find(d=>d.pipelineTrack === "filed" && d.kind === "pipeline" && !d.universe_id && d.name)
+    || deals.find(d=>d.kind === "pipeline" && d.name);
+  requireThat(site?.deal_id);
+  const linked = new Set(deals.map(d=>d.universe_id));
+  const sites = (await jsonAt(client,"/api/data/sites",headers)).features.map(f=>f.properties)
+    .filter(s=>s.origin === "universe" && s.counts_as_site && !s.duplicate_of && !s.linked_deal_id && !linked.has(s.site_id) && !s.land_only && (s.parcel_acres ?? s.lot_ac) > 0);
+  const reference = sites.find(s=>["PHX","LAS","MIA"].includes(s.city) && sites.some(other=>other.city === s.city && other.site_id !== s.site_id && (other.parcel_acres ?? other.lot_ac) !== (s.parcel_acres ?? s.lot_ac)));
+  requireThat(reference);
+  const second = sites.find(s=>s.city === reference.city && s.site_id !== reference.site_id && (s.parcel_acres ?? s.lot_ac) !== (reference.parcel_acres ?? reference.lot_ac));
+  return { site, reference, second };
+}
+
+async function ndaRecord(client, headers) {
+  const data = await jsonAt(client, "/api/data/nda", headers);
+  const rows = data.queue.filter(row => /^NDA-[0-9]+$/.test(row.nda_id));
+  const row = rows.find(row => row.source_ref) ?? rows[0];
+  requireThat(row);
+  return row;
+}
+
+async function walkNda(page, row, actor) {
+  await page.goto(candidate.origin+"/?nda="+encodeURIComponent(row.nda_id), {waitUntil:"domcontentloaded"});
+  await page.getByTestId("nda-detail").waitFor();
+  await page.getByTestId("nda-edit").click();
+  const form = page.getByTestId("nda-edit-form");
+  await form.getByRole("heading", {name:"Edit "+row.nda_id,exact:true}).waitFor();
+  await form.getByText("Saving as "+actor, {exact:true}).waitFor();
+  const source = form.getByLabel("Source reference", {exact:true});
+  await source.scrollIntoViewIfNeeded();
+  requireThat(await source.inputValue() === "" && await source.getAttribute("placeholder") === (row.source_ref || "Document or message reference"));
+  for (const label of ["Stage","Court","NDA owner","Next step","Next step due","Status note"]) {
+    requireThat(await form.getByLabel(label, {exact:true}).isVisible());
+  }
+  requireThat(await form.getByTestId("nda-save").isDisabled());
+  await form.getByRole("button", {name:"Cancel",exact:true}).click();
+  requireThat(!await form.isVisible());
+}
+
 let stage = "trusted revision";
 async function walk() {
-  requireThat(process.env.REVIEWED_SHA === candidate.sha);
+  requireThat(candidate && ["acquisition","nda"].includes(candidate.checks));
   const username = process.env.QA_USERNAME;
   const password = process.env.QA_PASSWORD;
   stage = "QA credentials and preview access";
@@ -90,16 +134,8 @@ async function walk() {
     const me = await jsonAt(client,"/api/me",headers);
     requireThat(me.u === username.trim().toLowerCase() && me.actionsEnabled);
     stage = "authorized review records";
-    const deals = (await jsonAt(client,"/api/data/deals",headers)).features.map(f=>f.properties);
-    const site = deals.find(d=>d.pipelineTrack === "filed" && d.kind === "pipeline" && !d.universe_id && d.name)
-      || deals.find(d=>d.kind === "pipeline" && d.name);
-    requireThat(site?.deal_id);
-    const linked = new Set(deals.map(d=>d.universe_id));
-    const sites = (await jsonAt(client,"/api/data/sites",headers)).features.map(f=>f.properties)
-      .filter(s=>s.origin === "universe" && s.counts_as_site && !s.duplicate_of && !s.linked_deal_id && !linked.has(s.site_id) && !s.land_only && (s.parcel_acres ?? s.lot_ac) > 0);
-    const reference = sites.find(s=>["PHX","LAS","MIA"].includes(s.city) && sites.some(other=>other.city === s.city && other.site_id !== s.site_id && (other.parcel_acres ?? other.lot_ac) !== (s.parcel_acres ?? s.lot_ac)));
-    requireThat(reference);
-    const second = sites.find(s=>s.city === reference.city && s.site_id !== reference.site_id && (s.parcel_acres ?? s.lot_ac) !== (reference.parcel_acres ?? reference.lot_ac));
+    const nda = candidate.checks === "nda";
+    const records = nda ? await ndaRecord(client, headers) : await acquisitionRecords(client, headers);
     const storageState = await client.storageState();
     const browserEnv = Object.fromEntries(["HOME","PATH","TMPDIR","LANG","LD_LIBRARY_PATH"].filter(name=>process.env[name]).map(name=>[name,process.env[name]]));
     browser = await chromium.launch({env:browserEnv});
@@ -125,6 +161,13 @@ async function walk() {
         });
         const page = await context.newPage();
         page.setDefaultTimeout(20000);
+        if (nda) {
+          stage = label+" NDA edit form";
+          await walkNda(page, records, me.u);
+          console.log(label+" passed the signed-in read-only NDA edit-form check");
+          continue;
+        }
+        const { site, reference, second } = records;
         const go = path=>page.goto(candidate.origin+path,{waitUntil:"domcontentloaded"});
         stage = label+" pipeline and queue";
         const queue = page.waitForResponse(r=>new URL(r.url()).pathname === "/api/queue" && r.ok()).then(()=>true,()=>false);

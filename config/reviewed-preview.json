@@ -1,7 +1,18 @@
-{
-  "pr": 255,
-  "ref": "fix/reconcile-acquisition-review",
-  "sha": "3085b150666f8e72edf2068bbbe33cd6a450f648",
-  "deployment": "dpl_8Cr4ugnW4MBD8rU5UzoLoSapAjgr",
-  "origin": "https://distributed-sites-ihple7mzc-jaideepdhanoas-projects.vercel.app"
-}
+[
+  {
+    "pr": 255,
+    "ref": "fix/reconcile-acquisition-review",
+    "sha": "3085b150666f8e72edf2068bbbe33cd6a450f648",
+    "deployment": "dpl_8Cr4ugnW4MBD8rU5UzoLoSapAjgr",
+    "origin": "https://distributed-sites-ihple7mzc-jaideepdhanoas-projects.vercel.app",
+    "checks": "acquisition"
+  },
+  {
+    "pr": 259,
+    "ref": "fix/nda-dossier-patch",
+    "sha": "12665640d6defdcc16646c505aa4103ca543534c",
+    "deployment": "dpl_AeViHZJruKuRWjyZrMaWodyA3dJk",
+    "origin": "https://distributed-sites-4g95wpbsf-jaideepdhanoas-projects.vercel.app",
+    "checks": "nda"
+  }
+]

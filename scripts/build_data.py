@@ -1282,23 +1282,30 @@ def source_workbook() -> Path:
 
 
 def workbook_modified_at() -> str:
-    """Keep the source timestamp and its offset when the workbook supplies one."""
+    """Use a source receipt or workbook property, never the download time."""
     note = SRC / "workbook_as_of.txt"
     if note.exists():
-        text = note.read_text().strip()
-        if text:
-            return text
-    path = source_workbook()
+        receipt = source_modified_value(note.read_text())
+        if receipt:
+            return receipt
     try:
-        with zipfile.ZipFile(path) as archive:
-            xml = archive.read("docProps/core.xml")
-        found = re.search(br"<dcterms:modified[^>]*>([^<]+)", xml)
-        if found:
-            return found.group(1).decode()
-    except (KeyError, OSError):
-        pass
-    stamp = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc)
-    return stamp.isoformat(timespec="seconds")
+        with zipfile.ZipFile(source_workbook()) as archive:
+            core = ET.fromstring(archive.read("docProps/core.xml"))
+        return source_modified_value(core.findtext("{http://purl.org/dc/terms/}modified") or "")
+    except (KeyError, OSError, zipfile.BadZipFile, ET.ParseError):
+        return ""
+
+
+def source_modified_value(value: str) -> str:
+    text = value.strip()
+    if not re.match(r"^\d{4}-\d{2}-\d{2}(?:[T ]|$)", text):
+        return ""
+    try:
+        stamp = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return ""
+    # A local timestamp without an offset can support only its source calendar day.
+    return text if stamp.tzinfo is not None else stamp.date().isoformat()
 
 
 def workbook_as_of() -> str:

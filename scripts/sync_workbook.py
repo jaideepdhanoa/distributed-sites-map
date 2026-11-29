@@ -207,7 +207,7 @@ def export_workbook() -> None:
     meta = json.loads(
         _get(f"https://www.googleapis.com/drive/v3/files/{FILE_ID}?fields=modifiedTime,name", token).decode()
     )
-    modified = str(meta.get("modifiedTime") or "")[:10]
+    modified = str(meta.get("modifiedTime") or "").strip()
     blob = _download(
         f"https://www.googleapis.com/drive/v3/files/{FILE_ID}/export?mimeType={urllib.parse.quote(XLSX)}",
         token,
@@ -219,8 +219,11 @@ def export_workbook() -> None:
             continue
         path.unlink()
     (SRC / "pipeline_sync.xlsx").write_bytes(blob)
+    receipt = SRC / "workbook_as_of.txt"
     if modified:
-        (SRC / "workbook_as_of.txt").write_text(modified + "\n")
+        receipt.write_text(modified + "\n")
+    else:
+        receipt.unlink(missing_ok=True)
     print(f"Exported workbook read-only. Modified {modified or 'unknown'}.")
     # `python scripts/sync_workbook.py` puts scripts/ on sys.path, not the repo root.
     if str(ROOT) not in sys.path:

@@ -2,6 +2,7 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import { offerPointAtUtility, purchaseTermsAtUtility, utilityBudgetAtPrice } from "@/lib/charging/acquisitionOffer";
+import { annualCostWithUpgrade } from "@/lib/charging/costPerCharge";
 import type { PricedLayout } from "@/lib/charging/utility";
 import { amounts, type SavedCase } from "@/lib/charging/model";
 import { compareUtility, currentUtilityRates, defaultUtilityTrial, legacyUtilityRates, profiles, type CostEvidence, type LayoutTrial, type Profile, type UtilityTrial } from "@/lib/charging/utility";
@@ -149,7 +150,7 @@ export function UtilityComparison({snapshot,site,title,source,canWrite,saved,his
       <div><span>Central utility budget · midpoint</span><b>{amounts(row.central)}</b></div>
       <div><span>Annual net cost before utility</span><b>{amounts(row.annualBeforeUtility)}</b></div>
       <div><span>Annual cost of the central utility upgrade</span><b>{amounts(row.central*row.layout.annualFactor)}</b></div>
-      <div><span>Annual net cost / completed charges</span><b>{amounts(row.annualBeforeUtility+row.central*row.layout.annualFactor)} / {num(row.layout.sessions)}</b></div>
+      <div><span>Annual net cost / completed charges</span><b>{amounts(annualCostWithUpgrade(row.annualBeforeUtility, row.central, row.layout.annualFactor))} / {num(row.layout.sessions)}</b></div>
       <div><span>Maximum net utility spend at depot cost</span><b>{row.ceiling==null?"Unknown":amounts(row.ceiling)}</b></div>
       <div><span>{row.remaining!=null && row.remaining<0?"Annual shortfall":"Annual budget remaining"} at higher utility cost</span><b>{row.remaining==null?"Unknown":amounts(Math.abs(row.remaining))+"/yr"}</b></div></div>
     {rateNote && <p className="layer-meta">{rates.basis} · {rates.version}. {planningBand ? "The service budget uses the standard cost band." : "Route lengths and equipment use the supplied scope. Line unit rates use the planning schedule."}</p>}

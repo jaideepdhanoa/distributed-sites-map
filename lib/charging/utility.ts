@@ -1,6 +1,6 @@
 import originalPlanningRates from "../../config/utility-planning-v1.json";
 import { mapPower } from "../mapPower";
-import { annualRecovery } from "./model";
+import { annualCostWithUpgrade, annualRecovery, costPerCompletedCharge } from "./costPerCharge";
 import type { DealProps, SiteProps } from "../types";
 import type { PreliminaryCost } from "./preliminary";
 
@@ -82,7 +82,8 @@ export function priceLayout(layout:UtilityLayout,grid:Grid,trial:UtilityTrial,ra
   const central=(low+high)/2;
   const controls=managed?(t.controls??trial.controls??0):0, fees=managed?(t.fees??trial.fees??0):0;
   const fixed=layout.annualWithoutUtility+(controls+(t.conversion??0))*layout.annualFactor+fees+(t.lost??0);
-  const price=(utility:number)=>(fixed+utility*layout.annualFactor)/layout.sessions;
+  const price = (upgrade: number) =>
+    costPerCompletedCharge(annualCostWithUpgrade(fixed, upgrade, layout.annualFactor), layout.sessions);
   const annualBudget=layout.target==null?null:layout.target*layout.sessions-fixed;
   return {layout,profile,peak,extra,spare,feeder,basis,low,central,high,controls,fees,annualBeforeUtility:fixed,
     priceCentral:price(central),priceHigh:price(high),priceFree:price(0),

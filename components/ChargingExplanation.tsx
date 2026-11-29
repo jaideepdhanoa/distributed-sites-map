@@ -1,4 +1,5 @@
 "use client";
+import { costPerCompletedCharge } from "@/lib/charging/costPerCharge";
 import {useEffect,useRef,useState} from "react";
 import {amounts,diligenceDrivers,fields,groups,keys,type CalculationLine,type CalculationTrace,type Evidence,type Inputs,type Key,type Result} from "@/lib/charging/model";
 import {LedgerNumber} from "./LedgerNumber";
@@ -37,7 +38,7 @@ export function ChargingExplanation({draft,seed,result:r,trace,reference,referen
     const limiting=hourly && trace.perHour!=null && row.value===trace.perHour;
     return <details className="disclosure calc-item" key={row.label}><summary className="disclosure"><span>{row.label}{limiting && <small>Limits throughput</small>}</span>
       {!hourly && maxAnnual>0 && row.value!=null && <span aria-hidden="true" className="calc-bar"><i className={row.value<0?"offset":""} style={{width:Math.abs(row.value)/maxAnnual*100+"%"}}/></span>}
-      <b>{row.excluded?"Excluded":hourly?number(row.value,2):money(row.value,0)}{!hourly && !row.excluded && row.value!=null && !!r.sessions && <small>{money(row.value/r.sessions)} / charge</small>}</b></summary>
+      <b>{row.excluded?"Excluded":hourly?number(row.value,2):money(row.value,0)}{!hourly && !row.excluded && row.value!=null && !!r.sessions && <small>{money(costPerCompletedCharge(row.value, r.sessions))} / charge</small>}</b></summary>
       <div className="calc-inputs">{row.keys.map(chip)}</div></details>;
   }
   const missing=keys.filter(k=>r.missing.includes(fields[k].label));

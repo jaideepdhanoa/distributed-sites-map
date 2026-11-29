@@ -96,3 +96,32 @@ test("Universe and Compare distinguish total parcel area from spare land", async
   const open = page.locator("#comparison-facts tr").filter({has:page.getByRole("rowheader",{name:"Open land"})});
   await expect(open).toContainText("8,712 sq ft");
 });
+
+test("a workspace retry recovers required data and allows an unavailable layer to be retried separately", async ({ page }) => {
+  await mockWorkspace(page);
+  let failDeals = true;
+  let failListings = true;
+  await page.route("**/api/data/deals", route =>
+    failDeals ? route.fulfill({ status: 503 }) : route.fallback()
+  );
+  await page.route("**/api/data/unscreened", route =>
+    failListings ? route.fulfill({ status: 503 }) : route.fallback()
+  );
+
+  await page.goto("/?funnel=pipeline&city=PHX&view=list");
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText("Your workspace could not be loaded.");
+  failDeals = false;
+  await page.getByRole("button", { name: "Retry workspace" }).click();
+  const warning = page.getByRole("status").filter({ hasText: "Unavailable · unscreened listings" });
+  await expect(warning).toBeVisible();
+  await expect(page.getByTestId("scope-count").filter({ visible: true }).first()).toContainText("1 site");
+
+  failListings = false;
+  const recovered = page.waitForResponse(response =>
+    new URL(response.url()).pathname === "/api/data/unscreened" && response.ok()
+  );
+  await warning.getByRole("button", { name: "Retry" }).click();
+  await recovered;
+  await expect(warning).toHaveCount(0);
+  await expect(page.getByTestId("scope-count").filter({ visible: true }).first()).toContainText("1 site");
+});

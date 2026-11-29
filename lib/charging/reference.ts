@@ -1,3 +1,4 @@
+import { costPerCompletedCharge } from "./costPerCharge";
 import type { DealProps } from "../types";
 import type { Inputs } from "./model";
 
@@ -20,9 +21,9 @@ export function networkReference(d:DealProps,c:Inputs) {
     {label:"Displaced operating margin",value:v.loss*a.horizon}
   ];
   const delta=adjustments.reduce((total,line)=>total+line.value,0);
-  const lines=[{label:"Filed network cost",value:filedCost/ref.charges},
-    ...adjustments.map(line=>({label:line.label,value:sites*line.value/ref.charges!}))];
-  return {cost:(filedCost+sites*delta)/ref.charges,depot:a.hub/ref.charges,sites,lines,hostHours:ref.hostHours};
+  const lines=[{label:"Filed network cost",value:costPerCompletedCharge(filedCost, ref.charges)},
+    ...adjustments.map(line=>({label:line.label,value:costPerCompletedCharge(sites * line.value, ref.charges!)}))];
+  return {cost:costPerCompletedCharge(filedCost + sites * delta, ref.charges),depot:costPerCompletedCharge(a.hub, ref.charges),sites,lines,hostHours:ref.hostHours};
 }
 
 // Re-price the filed layout sensitivities with paid Moove coverage, leaving the

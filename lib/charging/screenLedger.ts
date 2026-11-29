@@ -1,4 +1,4 @@
-import { annualRecovery } from "./model";
+import { annualRecovery, costPerCompletedCharge } from "./costPerCharge";
 
 export type LedgerInputs = {
   stalls:number; volume:number; benchmark:number; referenceYears:number; referenceStalls:number;
@@ -72,7 +72,7 @@ export function screenLedger(basis:LedgerBasis, changes:Changes={}) {
     displaced, cash:cash===0?0:-cash,
   };
   const annualCost=Object.values(costs).reduce((sum,n)=>sum+n,0);
-  return {costs,sessions,annualCost,operatingCash,perCharge:sessions>0 && !basis.allocationNeeded?.some(k=>changes[k]==null)?annualCost/sessions:null,
+  return {costs,sessions,annualCost,operatingCash,perCharge:sessions>0 && !basis.allocationNeeded?.some(k=>changes[k]==null)?costPerCompletedCharge(annualCost, sessions):null,
     recovery,posts,chargers,perStall,build,upgrade};
 }
 

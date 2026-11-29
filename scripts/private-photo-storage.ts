@@ -9,7 +9,7 @@ async function main(): Promise<void> {
   const account = process.env.GOOGLE_SERVICE_ACCOUNT_JSON;
   if (!url || !account) throw new Error("Private source credentials are unavailable.");
   const apply = process.argv.includes("--apply");
-  if (apply && (process.env.GITHUB_REF !== "refs/heads/main" || process.env.CONFIRM !== "copy-active-photos" || !/^[a-f0-9]{64}$/.test(process.env.APPROVED_PLAN || ""))) throw new Error("Private photo transfer is not approved.");
+  if (apply && (process.env.VERCEL_ENV || process.env.GITHUB_EVENT_NAME !== "workflow_dispatch" || process.env.GITHUB_REF !== "refs/heads/main" || process.env.CONFIRM !== "copy-active-photos" || !/^[a-f0-9]{64}$/.test(process.env.APPROVED_PLAN || ""))) throw new Error("Private photo transfer is not approved.");
   await withConnectionString(url, async sql => {
     const bundle = await selectLiveBundle(sql);
     if (!bundle) throw new Error("Private snapshot is unavailable.");

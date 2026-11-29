@@ -8,19 +8,26 @@ import type { SnapshotFileInput } from "../lib/snapshot/store";
 
 export type PhotoMetadata = { name: string; fileId: string; bytes: number; md5: string; sha256?: string };
 
-export async function photoPlan(files: SnapshotFileInput[], account: string): Promise<PhotoMetadata[]> {
+export function referencedSources(files: SnapshotFileInput[]): { name: string; fileId: string }[] {
   const index = files.find(f => f.name === "photo-sources.json");
   if (!index) throw new Error("Private photo index is not published.");
   const ids: unknown = JSON.parse(index.body);
   const names = referencedPhotoNames(files.filter(f => f.name !== "workbook-build-state.json"));
   if (!names.length) throw new Error("Private photo references are missing.");
+  return names.map(name => {
+    const fileId = indexedPhotoId(name, ids);
+    if (!fileId) throw new Error("Private photo index does not cover all referenced images.");
+    return { name, fileId };
+  });
+}
+
+export async function photoPlan(files: SnapshotFileInput[], account: string): Promise<PhotoMetadata[]> {
+  const sources = referencedSources(files);
   await driveToken(account);
   const result: PhotoMetadata[] = [];
   let unavailable = 0;
-  for (let i = 0; i < names.length; i += 5) {
-    const group = await Promise.allSettled(names.slice(i, i + 5).map(async name => {
-      const fileId = indexedPhotoId(name, ids);
-      if (!fileId) throw new Error("Missing item.");
+  for (let i = 0; i < sources.length; i += 5) {
+    const group = await Promise.allSettled(sources.slice(i, i + 5).map(async ({ name, fileId }) => {
       const token = await driveToken(account);
       const query = "?supportsAllDrives=true&fields=size,mimeType,md5Checksum,sha256Checksum,trashed";
       const url = "https://www.googleapis.com/drive/v3/files/" + fileId + query;
@@ -39,7 +46,7 @@ export async function photoPlan(files: SnapshotFileInput[], account: string): Pr
       else unavailable++;
     }
   }
-  if (unavailable) throw new Error("Private photo metadata unavailable for " + unavailable + " of " + names.length + " references.");
+  if (unavailable) throw new Error("Private photo metadata unavailable for " + unavailable + " of " + sources.length + " references.");
   return result;
 }
 

@@ -4,7 +4,7 @@ import test from "node:test";
 import { migrate } from "../../lib/actions/migrate";
 import { attachSnapshotPhotos, photoStoreEnabled, readStoredPhoto, storePhoto } from "../../lib/photos/store";
 import { publishSnapshot, selectLive } from "../../lib/snapshot/store";
-import { summarizePlan } from "../../scripts/private-photo-plan";
+import { referencedSources, summarizePlan } from "../../scripts/private-photo-plan";
 import { memorySql } from "../helpers/sql";
 
 const body = Buffer.from([255,216,255,224,0,16,74,70,73,70,0,1,255,217]);
@@ -59,4 +59,16 @@ test("partial staging remains invisible and retries reuse the committed bytes", 
   await attachSnapshotPhotos(sql, active.id, [{ name, sha256 }]);
   await sql.exec("COMMIT");
   assert.deepEqual(await readStoredPhoto(sql, active.id, name), body);
+});
+
+
+test("only currently published references are admitted from the private photo index", () => {
+  const id = "synthetic-active-fixture";
+  const oldId = "synthetic-archived-fixture";
+  const key = (v: string) => createHash("sha256").update(v).digest("hex").slice(0, 20) + ".jpg";
+  const source = { name: "photo-sources.json", body: JSON.stringify({ [key(id)]: id, [key(oldId)]: oldId }) };
+  const active = { name: "sites.geojson", body: JSON.stringify({ image: "/api/data/photos/" + key(id) }) };
+  const previous = { name: "workbook-build-state.json", body: JSON.stringify({ archive: "/api/data/photos/" + key(oldId) }) };
+  assert.deepEqual(referencedSources([source, active, previous]), [{ name: key(id), fileId: id }]);
+  assert.throws(() => referencedSources([{ ...source, body: "{}" }, active]), /cover all referenced images/);
 });

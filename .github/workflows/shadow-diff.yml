@@ -12,9 +12,12 @@ permissions:
 
 jobs:
   shadow:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -35,8 +38,8 @@ jobs:
             echo "The private sheet was not built. The diff skips raw site cells."
             exit 0
           fi
-          python scripts/sync_workbook.py
-          python scripts/build_data.py
+          bash scripts/private_sync_step.sh python scripts/sync_workbook.py
+          bash scripts/private_sync_step.sh python scripts/build_data.py
           test ! -e data/generated/site_sheet.json
       - name: Diff production
         env:
@@ -58,10 +61,15 @@ jobs:
           if [ -s /tmp/site_sheet.json ]; then
             export SITE_SHEET_PATH=/tmp/site_sheet.json
           fi
-          npx tsx scripts/shadow-job.ts
-      - uses: actions/upload-artifact@v4
-        if: hashFiles('shadow-diff.json') != ''
-        with:
-          name: shadow-diff
-          path: shadow-diff.json
-          retention-days: 14
+          bash scripts/private_sync_step.sh npx tsx scripts/shadow-job.ts
+          python - <<'PYTHON'
+          import json, os
+          from pathlib import Path
+          report = Path("shadow-diff.json")
+          if report.exists():
+              rows = json.loads(report.read_text())["entities"]
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+                  for entity in ("stage", "activity", "comms", "site"):
+                      row = rows[entity]
+                      print(f"{entity} differences: {len(row['missing'])} missing, {len(row['extra'])} extra, {len(row['changed'])} changed.", file=summary)
+          PYTHON

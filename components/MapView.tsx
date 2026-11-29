@@ -10,6 +10,7 @@ import { AREA_LABELS, AREA_PAINT, areaRole } from "@/lib/areas";
 import type { NearbyWash } from "@/lib/nearbyWashes";
 import { areaTip, dealTip, depotTip, ringTip, siteTip, tipHtml, washTip, type TipModel } from "@/lib/markerTip";
 import { CLUSTER_SOURCE, PHONE_BUBBLE_PX, PIN_SPLIT_ZOOM, clusterBubbleLabel, countedPins, leafBounds, phoneBubbleRadius, takeSolo, type PinFeature } from "@/lib/mapClusters";
+import { watchFirstBasemapTile } from "@/lib/basemapLoad";
 import { mutedPositronStyle } from "@/lib/mutedStyle";
 import { AREA_TIP_DWELL_MS, mapChromeBoxes, placeReadableTip } from "@/lib/tipPlace";
 import { dealLabelFeatures, publicDeal, type PinLabel } from "@/lib/keyNumbers";
@@ -838,6 +839,7 @@ export default function MapView(props: Props) {
     let resizeTimer = 0;
     let resizeStop = 0;
     let areaDwell = 0;
+    let stopTiles: (() => void) | undefined;
     let cancelled = false;
     const boot = async () => {
     let canDraw = false;
@@ -890,6 +892,13 @@ export default function MapView(props: Props) {
     setMapFailed("");
     propsRef.current.onMapFailed?.("");
     active = map;
+    stopTiles = watchFirstBasemapTile(map, style,
+      () => !document.hidden && !node.current?.closest(".list-open, .table-open, .reviewing, .nda-open, .loops-open"),
+      () => {
+        const message = "The basemap tiles did not load.";
+        setMapFailed(message);
+        propsRef.current.onMapFailed?.(message);
+      });
     map.on("webglcontextlost", () => {
       if (cancelled) return;
       const message = "The map lost its graphics connection.";
@@ -1425,6 +1434,7 @@ export default function MapView(props: Props) {
       window.clearInterval(resizeTimer);
       window.clearTimeout(resizeStop);
       window.clearTimeout(areaDwell);
+      stopTiles?.();
       observer?.disconnect();
       if (active) {
         keptCamera.current = cameraAt(active);

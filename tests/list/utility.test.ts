@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
-import { compareUtility,defaultUtilityTrial,parcelGap,priceLayout,utilityEvidence,type UtilityLayout,type LayoutTrial } from "../../lib/charging/utility";
+import { compareUtility,currentUtilityRates,defaultUtilityTrial,parcelGap,priceLayout,utilityEvidence,type UtilityLayout,type LayoutTrial } from "../../lib/charging/utility";
 import { utilityRevision,utilitySaveSchema,saveUtility,utilityHistory } from "../../lib/charging/utilityStore";
 import { memorySql } from "../helpers/sql";
 import { migrate } from "../../lib/actions/migrate";
@@ -56,7 +56,15 @@ test("utility alternatives reopen their own immutable inputs and retry without a
   await saveUtility(sql,siteID,"reviewer",d,snapshot);await saveUtility(sql,siteID,"reviewer",d,snapshot);
   const history=await utilityHistory(sql,siteID,id);
   assert.equal(history.history.length,1);assert.equal(history.saved?.inputs.layouts[0].key,"0");
+  assert.deepEqual(history.saved?.inputs.rates,currentUtilityRates);
   assert.equal((await caseHistory(sql,siteID)).length,0);assert.equal((await activeCases(sql)).length,0);
   await assert.rejects(saveUtility(sql,siteID,"reviewer",{...d,name:"Different"},snapshot),/another trial/);
   await assert.rejects(saveUtility(sql,siteID,"reviewer",d,{...snapshot,layouts:[]}),/changed/);
+});
+
+test("utility assumptions are versioned in saved inputs and affect the evidence revision",()=>{
+  const customerRates={...currentUtilityRates,version:"synthetic-rate-test",smallServiceUSD:{low:100,high:200}};
+  const snapshot={layouts,evidence:grid};
+  assert.notEqual(utilityRevision(snapshot),utilityRevision({...snapshot,rates:customerRates}));
+  assert.equal(compareUtility(layouts,grid,defaultUtilityTrial,customerRates).rows[0].central,150);
 });

@@ -81,3 +81,11 @@ export function formatActivityWhen(at: string, approximate = false): { label: st
 export function replyCount(count: number): string {
   return count === 1 ? "1 reply" : `${count} replies`;
 }
+
+/** Old snapshots contain a day only, so preserve its original calendar date. */
+export function workbookUpdateLabel(day?: string, modified?: string): string {
+  if (modified && /(?:Z|[+-]\d{2}:\d{2})$/.test(modified) && Number.isFinite(Date.parse(modified))) {
+    return "Workbook updated " + formatPacific(modified);
+  }
+  return day ? "Data as of " + day + " (workbook date)" : "";
+}

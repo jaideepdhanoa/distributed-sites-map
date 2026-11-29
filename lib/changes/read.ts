@@ -347,6 +347,7 @@ export async function overlayDealStages<T extends DealFile>(file: T): Promise<T>
 }
 
 type ActivityItem = {
+  origin?: "app";
   record_id: string;
   event_id: string;
   date: string;
@@ -382,6 +383,7 @@ export async function overlayTimeline(raw: unknown, ids?: string[]): Promise<unk
     const items: ActivityItem[] = rows.rows.map((row) => {
       const payload = asObject(row.payload);
       const item: ActivityItem = {
+        origin: "app",
         record_id: text(row.site_id),
         event_id: text(row.entity_id),
         date: text(payload.date_iso) || text(payload.date),

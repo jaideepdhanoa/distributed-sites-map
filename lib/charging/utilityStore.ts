@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { Sql } from "../actions/db";
 import { InputError } from "../actions/text";
-import { compareUtility, profiles, type UtilityEvidence, type UtilityLayout, type UtilityTrial } from "./utility";
+import { compareUtility, currentUtilityRates, profiles, type UtilityRates, type UtilityEvidence, type UtilityLayout, type UtilityTrial } from "./utility";
 
 const number=z.number().finite().min(0).max(1e10).optional();
 const note=z.string().max(500).optional(), date=z.iso.date().optional();
@@ -17,10 +17,10 @@ const override=z.strictObject({controlsEvidence:costEvidence.optional(),conversi
 export const utilitySaveSchema=z.strictObject({kind:z.literal("utility"),id:z.uuid(),name:z.string().trim().min(1).max(80),
   sourceRevision:z.string().regex(/^[a-f0-9]{24}$/), trial:z.strictObject({profile,controlsEvidence:costEvidence.optional(),spare:number,spareSource:note,spareDate:date,controls:number,fees:number,
     overrides:z.record(z.string().regex(/^\d{1,4}$/),override)})});
-export type UtilitySnapshot={layouts:UtilityLayout[];evidence:UtilityEvidence};
+export type UtilitySnapshot={layouts:UtilityLayout[];evidence:UtilityEvidence;rates?:UtilityRates};
 export type SavedUtility={id:string;name:string;author:string;at:string;sourceRevision:string;inputs:UtilitySnapshot & {trial:UtilityTrial}};
 export const utilityVersion="utility-layout/1";
-export const utilityRevision=(snapshot:UtilitySnapshot)=>createHash("sha256").update(JSON.stringify(snapshot)).digest("hex").slice(0,24);
+export const utilityRevision=(snapshot:UtilitySnapshot)=>createHash("sha256").update(JSON.stringify({...snapshot,rates:snapshot.rates??currentUtilityRates})).digest("hex").slice(0,24);
 const projection='case_id AS id,name,author,saved_at AS at,source_revision AS "sourceRevision"';
 export async function utilityHistory(sql:Sql,site:string,selected:string|null) {
   const history=(await sql.query<Omit<SavedUtility,"inputs">>("SELECT "+projection+" FROM charging_case_revisions WHERE site_id=$1 AND model_version=$2 ORDER BY saved_at DESC",[site,utilityVersion])).rows;
@@ -31,9 +31,10 @@ export async function saveUtility(sql:Sql,site:string,author:string,d:z.infer<ty
   if(utilityRevision(snapshot)!==d.sourceRevision) throw new InputError("Layout or power evidence changed. Reload before saving.",409);
   if(!snapshot.layouts.length || Object.keys(d.trial.overrides).some(k=>!snapshot.layouts.some(l=>l.key===k)))
     throw new InputError("Choose a current priced layout.",400);
-  const comparison=compareUtility(snapshot.layouts,snapshot.evidence,d.trial);
+  const rates = snapshot.rates ?? currentUtilityRates;
+  const comparison=compareUtility(snapshot.layouts,snapshot.evidence,d.trial,rates);
   const result={central:comparison.central?.layout.key??null,higher:comparison.higher?.layout.key??null,rows:comparison.rows.map(r=>({key:r.layout.key,central:r.priceCentral,higher:r.priceHigh,peak:r.peak}))};
-  const inputs=JSON.stringify({...snapshot,trial:d.trial});
+  const inputs=JSON.stringify({...snapshot,rates,trial:d.trial});
   const values=[site,d.id,d.name,author,utilityVersion,d.sourceRevision,inputs,JSON.stringify(result)];
   await sql.query(`INSERT INTO charging_case_revisions(site_id,case_id,revision,request_id,name,author,model_version,source_revision,inputs,result,selection_intent)
     VALUES($1,$2,1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,false) ON CONFLICT DO NOTHING`,values);

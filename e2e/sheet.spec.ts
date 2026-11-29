@@ -31,6 +31,11 @@ test("the sheet reorders, resizes, pins, hides, sorts, filters, and keeps the la
 
   await page.getByRole("button", { name: "Columns", exact: true }).click();
   const columns = page.getByRole("group", { name: "Columns", exact: true });
+  const traffic = page.locator('th[data-col="traffic"]');
+  if (!(await traffic.count())) {
+    await columns.getByText("Traffic", { exact: true }).click();
+    await expect(traffic).toBeVisible();
+  }
   await columns.getByText("Traffic", { exact: true }).click();
   if (!(await page.locator('th[data-col="score"]').count())) {
     await columns.getByText("Historical score", { exact: true }).click();

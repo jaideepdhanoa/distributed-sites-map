@@ -32,7 +32,7 @@ function sectionFor(label: string): typeof compareSections[number] {
   if (["Address", "Property owner"].includes(label)) return "Record details";
   if (["Financial package", "Cash flow coverage", "Figure basis", "Reporting period", "Financial source", "Land measurement"].includes(label)) return "Evidence quality";
 
-  if (["Assessed layout", "Earlier workbook stalls", "Service area", "Traffic", "Land", "Open land", "Power", "3-mile population", "Washes", "Depot", "Zoning"].includes(label)) return "Site fit";
+  if (["Assessed layout", "Earlier workbook stalls", "Service area", "Traffic", "Parcel area", "Open land", "Power", "3-mile population", "Washes", "Depot", "Zoning"].includes(label)) return "Site fit";
   if (["Stage", "Open follow-up tasks", "NDA", "Suggested drop", "Next check", "Blocker"].includes(label)) return "Diligence";
   return "Financials";
 }
@@ -80,7 +80,7 @@ export function dealRows(deal: DealProps, sites: SiteProps[], signedIn: boolean,
     askingRow(deal, signedIn),
     { label: "Earlier workbook stalls", value: deal.bays_that_fit != null ? String(Math.round(deal.bays_that_fit)) : MISSING },
     ...marketComparisonRows(marketEvidence(deal,linked)),
-    { label: "Land", key: deal.land_acres, value: shown(acresText(deal.land_acres)) },
+    { label: "Parcel area", key: deal.land_acres, value: shown(acresText(deal.land_acres)) },
     { label: "Open land", value: spare.value },
     { label: "Land measurement", value: shown(spare.note) },
     ...(signedIn ? powerRows(deal, powerSite === undefined ? linked : powerSite || undefined) : []),
@@ -145,7 +145,7 @@ export function siteRows(site: SiteProps, deals: DealProps[], signedIn: boolean,
     linked ? askingRow(linked, signedIn) : { label: "Asking", key: signedIn ? site.asking_price ?? site.asking_price_display : null, value: signedIn ? withEvidence(sheetMoney(site.asking_price, site.asking_price_display), site.asking_price_source) : MISSING },
     { label: "Earlier workbook stalls", value: linked?.bays_that_fit != null ? String(Math.round(linked.bays_that_fit)) : MISSING },
     ...marketComparisonRows(marketEvidence(linked,site)),
-    { label: "Land", key: site.parcel_acres ?? site.lot_ac, value: shown(acres) },
+    { label: "Parcel area", key: site.parcel_acres ?? site.lot_ac, value: shown(acres) },
     { label: "Open land", value: spare.value },
     { label: "Land measurement", value: shown(spare.note) },
     ...(signedIn ? powerRows(powerDeal === undefined ? linked : powerDeal || undefined, site) : []),
@@ -231,7 +231,7 @@ export function comparisonMeasures(columns: ComparisonColumn[]) {
 
 /** The measure stays in the URL while the reviewer inspects the underlying record. */
 export const numberEvidence: Record<string, string> = {
-  Asking: "asking", Land: "land", "Open land": "open-land", "Land measurement": "open-land",
+  Asking: "asking", "Parcel area": "land", "Open land": "open-land", "Land measurement": "open-land",
   "On-site service": "on-site-service", "Street-frontage hosting": "street-hosting", Power: "power", Traffic: "traffic", Zoning: "zoning", "Per acre": "per-acre",
   EBITDA: "cash-flow", Revenue: "revenue", "Cash flow": "cash-flow", "Cash flow coverage": "cash-flow",
 };

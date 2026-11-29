@@ -7,7 +7,7 @@ import { useSearchParams } from "next/navigation";
 import SpaceOptions from "./SpaceOptions";
 import { options } from "@/lib/spaces/options";
 
-const cohorts = { active: "Active pipeline", "off-market": "Off market", dropped: "Dropped" } as const;
+const cohorts = { active: "Open sites for layout review", "off-market": "Off market", dropped: "Dropped" } as const;
 export default function SpaceReviewList() {
   const params = useSearchParams();
   const selectedId = params.get("site");
@@ -43,7 +43,7 @@ export default function SpaceReviewList() {
   }
   return <main ref={pane} className="space-review-page">
     <a className="text-link" href={back}>← Pipeline list</a>
-    <h1>Space review</h1><a className="paper-btn" href={reviewLink("/",{spaces:"1"},origin)}>Open spaces on main map</a><p>Find a footprint to measure, a conversion to test, or a parcel that needs better evidence.</p>
+    <h1>Space review</h1><a className="paper-btn" href={reviewLink("/",{spaces:"1"},origin)}>Open spaces on main map</a><p>Layout review covers operating sites across acquisition and service work, including assessments awaiting a map location. Off-market and dropped sites have separate filters.</p>
     <div className="space-review-filters">
       <label>Pipeline<select className="secondary" value={cohort} onChange={e => setReviewFilter("cohort",e.target.value)}>{Object.entries(cohorts).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
       <label>Next check<select className="secondary" value={focus} onChange={e=>setReviewFilter("focus",e.target.value)}><option value="">All checks</option>{focusOrder.map(f=><option key={f}>{f}</option>)}</select></label>

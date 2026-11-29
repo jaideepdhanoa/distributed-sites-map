@@ -39,6 +39,7 @@ export type SheetColumn<Row> = {
 export const PRIVATE_COLUMN_IDS = [
   "priority",
   "spaces",
+  "drawnStalls",
   "chargeCost",
   "merit",
   "asking",

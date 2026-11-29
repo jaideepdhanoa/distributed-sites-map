@@ -1,7 +1,7 @@
 import { actionsEnabled, getPool, withSql } from "../lib/actions/db";
 import { catchUpPreviewAllowed, previewCatchUp, printCatchUp, runCatchUp } from "../lib/alerts/catchup";
 
-// One catch-up email for jaideep@dhanoa.in. Dry run is the default.
+// One catch-up email for the designated catch-up recipient. Dry run is the default.
 // A dry run prints counts only. A real run (DRY_RUN=false) sends once.
 // PREVIEW=true (or --preview) prints the rendered email locally and does not send.
 // Preview is refused in GitHub Actions so the message never lands in a job log.

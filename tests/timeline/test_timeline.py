@@ -13,11 +13,10 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from build_timeline import write_timeline  # noqa: E402
 from timeline_config import load_config  # noqa: E402
-from timeline_drive import DOC, FOLDER, description_marks_skip, files_list_url, folder_url_for, match_materials  # noqa: E402
+from timeline_drive import DOC, FOLDER, SITES_ROOT, description_marks_skip, files_list_url, folder_url_for, match_materials  # noqa: E402
 from timeline_gmail import load_gmail_items  # noqa: E402
 from timeline_policy import blocked, status_line  # noqa: E402
 
-ROOT_ID = "1_oIqMjBJqOj-WApM7xOUz1EWydW3Fydk"
 PDF = "application/pdf"
 
 
@@ -30,7 +29,7 @@ def _file(file_id: str, name: str, created: str = "2026-10-01T00:00:00Z", descri
 
 
 TREE = {
-    ROOT_ID: [
+    SITES_ROOT: [
         _folder("fld-southern", "PIPE-PHX-9701 PHX 17 E Fixture Ave"),
         _folder("fld-broadway", "LAND-PHX-9701 Wrong Label"),
         _folder("fld-central", "PHX 19-21 S Example Ave (Example Agency)"),
@@ -286,8 +285,9 @@ class TimelineTests(unittest.TestCase):
         self.assertEqual(summary["sheet_links"], 1)
         warning_blob = "\n".join(summary["warnings"])
         self.assertIn("example-project-folder-9701", warning_blob)
-        self.assertIn("sites-map-sync@sites-map-sync.iam.gserviceaccount.com", warning_blob)
-        self.assertIn("1_oIqMjBJqOj-WApM7xOUz1EWydW3Fydk", warning_blob)
+        self.assertIn("configured sync service account as Viewer", warning_blob)
+        self.assertIn("client_email from GOOGLE_SERVICE_ACCOUNT_JSON", warning_blob)
+        self.assertIn(SITES_ROOT, warning_blob)
 
     def test_folder_column_text_and_hyperlink(self):
         from build_data import folder_url_from_row

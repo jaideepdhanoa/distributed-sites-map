@@ -2474,7 +2474,7 @@ def _strip_contacts(value: str) -> str:
     text = re.sub(r"\(\s*\)", " ", text)
     text = re.sub(r"\(\s*,", "(", text)
     text = re.sub(r",\s*\)", ")", text)
-    # A dash that only introduced the address we just removed: "Firm — person@x.com; Other".
+    # A dash that only introduced the address we just removed: "Firm — person@example.org; Other".
     text = re.sub(r"\s*[—–-]+\s*(?=;)", " ", text)
     text = re.sub(r"\s+", " ", text)
     text = re.sub(r"\s+([,.;:])", r"\1", text)

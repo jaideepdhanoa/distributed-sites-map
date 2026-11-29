@@ -19,7 +19,6 @@ FOLDER_ID = re.compile(r"^[A-Za-z0-9_-]+$")
 FILED_DATE = re.compile(r"^(\d{4}-\d{2}-\d{2})\s")
 # Viewer on the parent is not enough when a site folder has limited access.
 SITES_ROOT = "1_oIqMjBJqOj-WApM7xOUz1EWydW3Fydk"
-SYNC_ACCOUNT = "sites-map-sync@sites-map-sync.iam.gserviceaccount.com"
 
 CATEGORIES = (
     ("1 ", "financials", "Financials"),
@@ -90,7 +89,8 @@ def workbook_folder_urls(records: list[dict]) -> dict[str, str]:
 def _hidden_folder(site_id: str, folder_id: str) -> str:
     return (
         f"{site_id} folder {folder_id} is not visible to the map sync account. "
-        f"Share 2 Sites ({SITES_ROOT}) with {SYNC_ACCOUNT} as Viewer, "
+        f"Share 2 Sites ({SITES_ROOT}) with the configured sync service account as Viewer. "
+        "Use the client_email from GOOGLE_SERVICE_ACCOUNT_JSON, "
         "and do not limit access on the site folder."
     )
 

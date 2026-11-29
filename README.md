@@ -32,7 +32,7 @@ Set these in Vercel. A change applies on the next deployment.
 | `RESEND_EMAIL_DOMAIN` | injected | Verified domain from that integration. `distributedsites.com`. |
 | `ALERT_FROM` | no | Overrides From. When unset, From is `Distributed Sites <alerts@${RESEND_EMAIL_DOMAIN}>`. |
 | `APP_URL` | no | Host for links in alert mail. Defaults to `https://distributedsites.com`. |
-| `ALERT_REPLY_TO` | no | Reply-To. Defaults to `jaideep@dhanoa.in`. |
+| `ALERT_REPLY_TO` | no | Reply address. Defaults to `replyTo` in `config/alerts.json`. |
 | `ALERT_EMAILS` | no | JSON map of username to mailbox. Overrides the optional `email` on an account. |
 | `SMTP_USER` | fallback | Gmail address, used only when `RESEND_API_KEY` is unset. |
 | `SMTP_PASS` | fallback | Google app password for that mailbox. |
@@ -249,14 +249,14 @@ A link opens the same place as the agent feed, on `APP_URL` when that host is no
 Only app accounts are mailed. Add an optional `email` on that person's `AUTH_USERS` object, or set `ALERT_EMAILS` so the password hash does not have to be rebuilt:
 
 ```json
-{"cindel":"cindel.pena@moove.io","jaideep":"jaideep@dhanoa.in"}
+{"coordinator":"coordinator@example.org","reviewer":"reviewer@example.org"}
 ```
 
-`cindel` should be `cindel.pena@moove.io`. `jaideep` should be `jaideep@dhanoa.in`. An address that is not mapped to an app account is not used. Brokers and sellers are not mailed.
+Map each app username to its approved team mailbox. Brokers and sellers are excluded from team alerts.
 
 The account menu opens a settings sheet. Approvals, mentions, replies, flags, assignments, recommendations, proposals, decisions, stage changes, and ask gaps can each be Instant, Digest, or Off. The daily digest can be on or off. A reviewer starts with proposals, decisions, approvals, mentions, flags, and assignments instant. Stages, recommendations, replies, and ask gaps start on the digest, and the digest is on. A contributor starts with instant mentions, flags, assignments, and mail for sites they follow. Comments, replies, and proposals on a followed site use that instant mail, up to six a day, and anything past the cap waits for the digest. A saved preference still wins. Other replies, recommendations, proposals, decisions, stage changes, and ask gaps start on the digest, and the digest is on. A viewer starts with mentions only, and the digest off. New categories use that default until the person saves, including before the alert-category migration has been applied.
 
-The one-time catch-up is the Alert catch-up workflow, run by hand on `main`. Leave dry run on to print counts only. Set dry run to false to send one email, "Distributed Sites catch-up · since Nov 8", to `jaideep@dhanoa.in`. A second real run does not send again. `PREVIEW=true` prints that email on your machine and does not write a log row or send. Preview does not run in GitHub Actions.
+The one-time catch-up is the Alert catch-up workflow, run by hand on `main`. Leave dry run on to print counts only. Set dry run to false to send one email, "Distributed Sites catch-up · since Nov 8", to the owner’s designated catch-up mailbox. A second real run does not send again. `PREVIEW=true` prints that email on your machine and does not write a log row or send. Preview does not run in GitHub Actions.
 
 #### Resend
 
@@ -270,9 +270,9 @@ Resend is the sender. The Vercel integration injects `RESEND_API_KEY` and `RESEN
 
 Live mail goes only to accounts named in `liveUsernames` in `config/alerts.json`: jaideep, cindel, ming, ricardo, yuka, jason, mark, brittni, and jose. Muse and Indie stay off that list. Every other account is written to the would-send log and is not handed to Resend. Each person's mailbox is the `email` field on their `AUTH_USERS` entry. A saved preference still chooses Instant, Digest, or Off, and every account except the owner still gets at most six instant emails in a Pacific day.
 
-Replies go to `jaideep@dhanoa.in`. Set `ALERT_REPLY_TO` only to use a different reply address.
+Replies go to the mailbox configured in `config/alerts.json`. Set `ALERT_REPLY_TO` to override it.
 
-Gmail is an optional fallback, used only when `RESEND_API_KEY` is unset. Set `SMTP_USER` to `jaideep@dhanoa.in` and `SMTP_PASS` to a Google app password. The host is `smtp.gmail.com`, port 465, with TLS. An app password requires 2-Step Verification on that Google account. Turn that on, then create the password at [App passwords](https://myaccount.google.com/apppasswords). Use the 16-character password, not the normal account password.
+Gmail is an optional fallback, used only when `RESEND_API_KEY` is unset. Set `SMTP_USER` to the approved sending account (for example, `sender@example.org`) and `SMTP_PASS` to a Google app password. The host is `smtp.gmail.com`, port 465, with TLS. An app password requires 2-Step Verification on that Google account. Turn that on, then create the password at [App passwords](https://myaccount.google.com/apppasswords). Use the 16-character password, not the normal account password.
 
 If neither transport is configured, the action still saves. The app records a would-send row and does not throw. An admin can read those rows at `/admin/alerts` before mail is live.
 
@@ -314,7 +314,7 @@ A scheduled workflow exports the Pipeline Sheet and reads the other build inputs
 
 The service account needs Viewer on the Pipeline workbook and on Map sync inputs. That is enough for the Open site folder link: each sync copies column AE onto the deal and onto the universe site the panel opens. It does not need access to the program root. The export uses read-only access to Drive. The protected workflow requires the verified private input bundle and previous private build state. Its snapshot step publishes changed generated data to Neon. A matching digest skips that publish. See Workbook snapshots for caching and the separate workbook mirror.
 
-Materials counts need one more share. `2 Sites` (`TIMELINE_SITES_FOLDER_ID`, `1_oIqMjBJqOj-WApM7xOUz1EWydW3Fydk`) must be shared with `sites-map-sync@sites-map-sync.iam.gserviceaccount.com` as Viewer, and each site folder must inherit that access. A site folder set to limited access stays invisible. The card link still ships from column AE. The sync comment's "Matched folders" counts only folders that account listed under 2 Sites. "Sheet folder links" counts column AE. Those two numbers differ when the account cannot see a folder.
+Materials counts need one more share. `2 Sites` (`TIMELINE_SITES_FOLDER_ID`) must be shared with the `client_email` from the sync service account’s `GOOGLE_SERVICE_ACCOUNT_JSON` as Viewer, and each site folder must inherit that access. A site folder set to limited access stays invisible. The card link still ships from column AE. The sync comment's "Matched folders" counts only folders that account listed under 2 Sites. "Sheet folder links" counts column AE. Those two numbers differ when the account cannot see a folder.
 
 `python scripts/build_data.py --check` rebuilds from the export when `data/source` is present and fails if a Pipeline or Land Sites row has a Folder URL that the generated deal or linked site dropped.
 
@@ -386,7 +386,7 @@ Each site folder is named `{Site ID} {column A label}`, for example `PIPE-PHX-94
 
 Inside the site folder, only `Source files` is opened. Its categories are `1 Financials`, `2 Property and legal` and `3 Operations`, including nested folders. The fourth category, `4 Emails and calls`, is never listed. Loose files and memos are not counted. The filed date is the `YYYY-MM-DD` at the start of a file name. The card shows counts and dates, never a file name or a file link.
 
-Share `2 Sites` with `sites-map-sync@sites-map-sync.iam.gserviceaccount.com` as Viewer. Site folders have to inherit that access. A site folder set to limited access is invisible to the account even though the parent is shared: the card still shows the column AE link, the counts stay empty, and the build log names the folder id and this share.
+Share `2 Sites` with the `client_email` from the sync service account’s `GOOGLE_SERVICE_ACCOUNT_JSON` as Viewer. Site folders have to inherit that access. A site folder set to limited access is invisible to the account even though the parent is shared: the card still shows the column AE link, the counts stay empty, and the build log names the folder id and this share.
 
 ```bash
 python3 scripts/build_timeline.py --workbook path/to/export.xlsx

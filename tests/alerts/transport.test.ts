@@ -4,9 +4,9 @@ import nodemailer from "nodemailer";
 import { MAIL_SEND_TIMEOUT_MS, mailTransport, runMailSend } from "../../lib/alerts/transport";
 
 const sample = {
-  to: "jaideep@dhanoa.in",
-  from: "Distributed Sites <alerts@distributedsites.com>",
-  replyTo: "jaideep@dhanoa.in",
+  to: "reviewer@example.org",
+  from: "Distributed Sites <alerts@example.org>",
+  replyTo: "reply@example.org",
   subject: "Hello",
   text: "Hello",
 };

@@ -28,7 +28,7 @@ async function enqueue(
     `INSERT INTO alert_outbox (
       id, idempotency_key, user_id, to_email, category, channel, site_id, site_label, summary, author_id, href, ref_id, created_at, status
     ) VALUES ($1, $2, $4, $5, 'approvals', 'instant', 'PIPE-PHX-0067', 'Sinclair (PIPE-PHX-0067)', $6, 'contributor', '/?view=review&site=PIPE-PHX-0067', $1, $3, 'pending')`,
-    [id, `approvals:${id}:${userId}`, createdAt, userId, userId === "jaideep" ? "jaideep@dhanoa.in" : "reviewer@example.com", summary],
+    [id, `approvals:${id}:${userId}`, createdAt, userId, userId === "jaideep" ? "reviewer@example.org" : "reviewer@example.com", summary],
   );
   return id;
 }
@@ -127,7 +127,7 @@ test("the queued backlog is one digest-style email per person", async (context) 
     delete process.env.RESEND_API_KEY;
     delete process.env.RESEND_EMAIL_DOMAIN;
   }
-  assert.deepEqual(sentTo, ["jaideep@dhanoa.in"]);
+  assert.deepEqual(sentTo, ["reviewer@example.org"]);
   const logs = await sql.query<{ user_id: string; status: string; subject: string; body: string; warning: string }>(
     `SELECT user_id, status, subject, body, warning FROM alert_log ORDER BY user_id ASC`,
   );

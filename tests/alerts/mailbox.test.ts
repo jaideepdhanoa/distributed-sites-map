@@ -53,7 +53,7 @@ test("the named admin account resolves to its mailbox and reviewer defaults", ()
     const admin = accounts.find((user) => user.u === "jaideep");
     assert.equal(admin?.role, "admin");
     assert.equal(admin?.actionRole, "reviewer");
-    assert.equal(accountEmail("jaideep"), "jaideep@dhanoa.in");
+    assert.equal(accountEmail("jaideep"), alertDefaults.emails.jaideep);
     assert.equal(defaultPreferences("reviewer").approvals, "instant");
     assert.equal(defaultPreferences("contributor").approvals, "off");
     assert.equal(accountEmail("contributor"), null);

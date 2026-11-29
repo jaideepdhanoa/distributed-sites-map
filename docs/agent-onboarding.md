@@ -154,7 +154,7 @@ Other confirm-gated jobs, all `workflow_dispatch` and dry-run by default: Reset 
 | GitHub `jaideepdhanoa/distributed-sites-map` | Code, Actions, secrets, and repository variables. Public. |
 | Vercel, team `jaideepdhanoas-projects` | Hosting, crons, production and preview env. Preview per PR. Production on merge to `main`. |
 | Neon, Vercel Marketplace | Postgres. Launch plan as of 24 Nov 2026. Branch `preview` for previews. |
-| Google Sheets and Drive | Pipeline workbook and the Map sync inputs folder. Service account `sites-map-sync@sites-map-sync.iam.gserviceaccount.com`. |
+| Google Sheets and Drive | Pipeline workbook and the Map sync inputs folder. The sync service account is the `client_email` in `GOOGLE_SERVICE_ACCOUNT_JSON`. |
 
 The sync asks Google for `https://www.googleapis.com/auth/drive.readonly`. The mirror asks the same `GOOGLE_SERVICE_ACCOUNT_JSON` for `https://www.googleapis.com/auth/spreadsheets`. Viewer on the workbook is enough to export. Editor is what makes mirror writes succeed. There is no second credential.
 

@@ -417,12 +417,9 @@ def cache_map_images(token: str, workbook: Path, dest: Path | None = None) -> di
     saved = skipped = failed = 0
     seen: set[str] = set()
     sources: dict[str, str] = {}
-    for row in load_site_photos(workbook):
-        if _text(row.get("Visibility")).lower() != "map":
-            continue
-        if _text(row.get("Role")).lower() == "street_frontage":
-            continue
-        file_id = file_id_from(row)
+    for seq, row in enumerate(load_site_photos(workbook)):
+        photo = normalize_photo(row, seq)
+        file_id = photo.get("file_id") if photo else None
         if not file_id or file_id in seen:
             continue
         seen.add(file_id)

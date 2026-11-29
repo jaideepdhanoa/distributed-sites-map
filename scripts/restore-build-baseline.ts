@@ -6,7 +6,10 @@ import { selectLiveBundle } from "../lib/snapshot/store";
 
 // These files supply the previous revision for change comparisons or are
 // maintained by separate publishers. Never copy optional current evidence forward.
-const required = ["sites.geojson", "deals.geojson", "pricing.json", "suggested_drops.json", "queue_changes.json"];
+const required = [
+  "sites.geojson", "deals.geojson", "pricing.json", "queue_changes.json",
+  "suggested_drops.json", "grid.geojson", "unscreened.geojson",
+];
 
 async function restoreBaseline(): Promise<void> {
   const url = process.env.NEON_DATABASE_URL;
@@ -24,6 +27,8 @@ async function restoreBaseline(): Promise<void> {
   // Use a separate path because the build overwrites its working copies.
   const previous = join(process.cwd(), "data", "source", "previous");
   mkdirSync(previous, { recursive: true });
+  const buildState = bundle.files["workbook-build-state.json"];
+  if (buildState) writeFileSync(join(previous, "workbook-build-state.json"), unpackFile(buildState), { mode: 0o600 });
   for (const name of ["sites.geojson", "deals.geojson"]) {
     writeFileSync(join(previous, name), unpackFile(bundle.files[name]), { mode: 0o600 });
   }

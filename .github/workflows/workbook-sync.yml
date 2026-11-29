@@ -94,7 +94,9 @@ jobs:
             exit 1
           fi
           bash scripts/private_sync_step.sh python scripts/sync_workbook.py
+          bash scripts/private_sync_step.sh python scripts/private_build_state.py restore
           bash scripts/private_sync_step.sh python scripts/build_data.py
+          bash scripts/private_sync_step.sh python scripts/private_build_state.py save
           bash scripts/private_sync_step.sh python -m scripts.selection_inputs
           bash scripts/private_sync_step.sh python -m scripts.opportunity_reviews
           if [ -f data/source/selection-evidence.json ]; then

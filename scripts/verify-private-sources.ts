@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { withConnectionString } from "../lib/actions/db";
 import { referencedPhotoNames, looksLikeImage } from "../lib/photos/bytes";
 import { unpackFile } from "../lib/snapshot/pack";
@@ -22,17 +24,34 @@ async function verify(): Promise<void> {
   if (!funnel.ok || (await funnel.json()).meta?.snapshot_id !== bundle.id) {
     throw new Error("The signed-in application is not using the expected private snapshot.");
   }
-  let failures = 0;
-  for (let i = 0; i < names.length; i += 4) {
-    const results = await Promise.allSettled(names.slice(i, i + 4).map(async name => {
-      const response = await read("/api/data/photos/" + name, { "X-Verify-Private-Photo": "1" });
-      if (!response.ok || response.headers.get("X-Photo-Source") !== "drive") return false;
-      return looksLikeImage(Buffer.from(await response.arrayBuffer()));
-    }));
-    failures += results.filter(r => r.status !== "fulfilled" || !r.value).length;
+  // Only tree metadata is needed to compare original file digests. The images
+  // themselves are read through the authenticated private route.
+  const tracked = execFileSync("git", ["ls-tree", "-r", "2972aeb27cec317a87d927cdcdb4357e07fbdb15", "--", "data/generated/photos/"], { encoding: "utf8" });
+  const archived = new Map<string, string>();
+  for (const line of tracked.split("\n")) {
+    const match = /^\d+ blob ([0-9a-f]{40})\tdata\/generated\/photos\/([^/]+)$/.exec(line);
+    if (match) archived.set(match[2], match[1]);
   }
-  console.log("Private photo readback: " + (names.length - failures) + " of " + names.length + " referenced images.");
-  if (failures) throw new Error("Private photo readback is incomplete.");
+  if (!archived.size) throw new Error("Private photo readback baseline is unavailable.");
+  const active = new Set(names);
+  const inspect = [...new Set([...names, ...[...archived.keys()].filter(name => Object.hasOwn(index, name))])];
+  let verifiedActive = 0;
+  let archivalMatches = 0;
+  for (let i = 0; i < inspect.length; i += 4) {
+    await Promise.allSettled(inspect.slice(i, i + 4).map(async name => {
+      const response = await read("/api/data/photos/" + name, { "X-Verify-Private-Photo": "1" });
+      if (!response.ok || response.headers.get("X-Photo-Source") !== "drive") return;
+      const body = Buffer.from(await response.arrayBuffer());
+      if (!looksLikeImage(body)) return;
+      if (active.has(name)) verifiedActive++;
+      const sha = createHash("sha1").update("blob " + body.length + "\0").update(body).digest("hex");
+      if (archived.get(name) === sha) archivalMatches++;
+    }));
+  }
+  console.log("Private photo readback: " + verifiedActive + " of " + names.length + " referenced images.");
+  console.log("Historical photo bytes verified: " + archivalMatches + " of " + archived.size);
+  console.log("Historical photos outside the current private index: " + [...archived.keys()].filter(name => !Object.hasOwn(index, name)).length);
+  if (verifiedActive !== names.length) throw new Error("Private photo readback is incomplete.");
 }
 
 verify().catch(error => {

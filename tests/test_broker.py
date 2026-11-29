@@ -22,21 +22,21 @@ from scripts.build_data import (  # noqa: E402
 
 # raw cell, broker, firm
 CASES = (
-    ("Ignite Commercial Real Estate (Jesse Rozio)", "Jesse Rozio", "Ignite Commercial Real Estate"),
-    ("Jesse Rozio, Ignite Commercial Real Estate", "Jesse Rozio", "Ignite Commercial Real Estate"),
+    ("Example Commercial Real Estate (Jesse Sample)", "Jesse Sample", "Example Commercial Real Estate"),
+    ("Jesse Sample, Example Commercial Real Estate", "Jesse Sample", "Example Commercial Real Estate"),
     (
-        "Jesse Rozio, Ignite Commercial Real Estate (jesse@ignite-cre.com)",
-        "Jesse Rozio",
-        "Ignite Commercial Real Estate",
+        "Jesse Sample, Example Commercial Real Estate (sample@example.test)",
+        "Jesse Sample",
+        "Example Commercial Real Estate",
     ),
-    ("Jesse Rozio (Ignite Commercial Real Estate)", "Jesse Rozio", "Ignite Commercial Real Estate"),
+    ("Jesse Sample (Example Commercial Real Estate)", "Jesse Sample", "Example Commercial Real Estate"),
     ("Roger Pardo", "Roger Pardo", ""),
     ("Alan Grobman", "Alan Grobman", ""),
     ("Ivy Seto & Xavier Seto", "Ivy Seto & Xavier Seto", ""),
     ("Ivy Seto and Xavier Seto", "Ivy Seto and Xavier Seto", ""),
     ("Marcus & Millichap (John Smith)", "John Smith", "Marcus & Millichap"),
     ("Car Wash Brokers Inc (Pencek)", "Pencek", "Car Wash Brokers Inc"),
-    ("Ignite Commercial Real Estate (Jesse Rozio) 602-555-0199", "Jesse Rozio", "Ignite Commercial Real Estate"),
+    ("Example Commercial Real Estate (Jesse Sample) 602-555-0199", "Jesse Sample", "Example Commercial Real Estate"),
     ("None yet", "", ""),
     ("", "", ""),
     (None, "", ""),
@@ -59,7 +59,7 @@ def _props(broker: str, firm: str, source: str, url: str = "") -> dict:
 class SplitBrokerTest(unittest.TestCase):
     def test_cells_and_the_asking_source_never_name_the_person(self) -> None:
         for raw, broker, firm in CASES:
-            for url in ("", "https://www.crexi.com/properties/1888857"):
+            for url in ("", "https://example.test/listings/sample"):
                 got_broker, got_firm = split_broker(raw)
                 self.assertEqual(got_broker, broker, raw)
                 self.assertEqual(got_firm, firm, raw)
@@ -76,9 +76,9 @@ class SplitBrokerTest(unittest.TestCase):
                 self.assertEqual(problems, [], (raw, url, source))
 
     def test_a_firm_that_uses_an_internal_name_does_not_trip_the_source(self) -> None:
-        props = _props("Jesse Rozio", "Jesse Rozio Partners", "Jesse Rozio Partners")
+        props = _props("Jesse Sample", "Jesse Sample Partners", "Jesse Sample Partners")
         props["source_line"] = "Broker"
-        self.assertEqual(deal_text_problems("LAND-PHX-0047", props), [])
+        self.assertEqual(deal_text_problems("LAND-TEST", props), [])
 
     def test_notes_and_the_source_line_still_catch_an_internal_name(self) -> None:
         props = _props("Ada Lovelace", "Matthews", "Matthews")
@@ -93,7 +93,7 @@ class SplitBrokerTest(unittest.TestCase):
         self.assertTrue(any("source_line" in item for item in problems), problems)
 
     def test_other_private_wording_on_the_source_still_counts(self) -> None:
-        props = _props("Jesse Rozio", "Ignite Commercial Real Estate", "Ignite outreach")
+        props = _props("Jesse Sample", "Example Commercial Real Estate", "Ignite outreach")
         problems = deal_text_problems("PIPE-TEST", props)
         self.assertTrue(any("asking_price_source" in item for item in problems), problems)
         props["asking_price_source"] = "Ignite EBITDA"
@@ -121,21 +121,21 @@ class SplitBrokerTest(unittest.TestCase):
 
     def test_an_email_between_a_dash_and_a_semicolon_is_removed(self) -> None:
         broker, firm = split_broker(
-            "Emily Brun, Cushman & Wakefield — emily.brun@cushwake.com; Marlene Fujita Winkel (LoopNet listing)"
+            "Robin Sample, Example Property Group — another@example.test; Alex Example Field (LoopNet listing)"
         )
         self.assertEqual(broker, "LoopNet listing")
-        self.assertEqual(firm, "Emily Brun, Cushman & Wakefield; Marlene Fujita Winkel")
+        self.assertEqual(firm, "Robin Sample, Example Property Group; Alex Example Field")
         self.assertNotIn("@", firm)
         source = asking_price_source_for(firm, "")
         self.assertEqual(source, firm)
-        self.assertEqual(deal_text_problems("LAND-LAS-0004", _props(broker, firm, source)), [])
+        self.assertEqual(deal_text_problems("LAND-TEST", _props(broker, firm, source)), [])
 
     def test_the_source_line_uses_the_firm(self) -> None:
         self.assertEqual(_broker_channel("Car Wash Brokers Inc (Pencek)"), "Car Wash Brokers Inc")
         self.assertEqual(_broker_channel("Not shown (BizBuySell)"), "BizBuySell")
         self.assertEqual(
-            _broker_channel("Jesse Rozio, Ignite Commercial Real Estate"),
-            "Ignite Commercial Real Estate",
+            _broker_channel("Jesse Sample, Example Commercial Real Estate"),
+            "Example Commercial Real Estate",
         )
         self.assertEqual(_broker_channel("Roger Pardo"), "")
         self.assertEqual(_broker_channel("None yet"), "")

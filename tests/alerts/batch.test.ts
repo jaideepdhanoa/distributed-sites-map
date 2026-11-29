@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { describe, test } from "node:test";
+import type { TestContext } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
 import { Pool } from "pg";
@@ -10,8 +11,8 @@ import { DAILY_CAP, batchWindowMs, losAngelesParts } from "../../lib/alerts/cloc
 import { flushInstant } from "../../lib/alerts/deliver";
 import { memorySql } from "../helpers/sql";
 
-async function ready() {
-  const sql = await memorySql();
+async function ready(context: TestContext) {
+  const sql = await memorySql(context);
   await migrate(sql);
   return sql;
 }
@@ -33,13 +34,13 @@ async function enqueue(
 }
 
 describe("alert batching", { concurrency: 1 }, () => {
-test("a burst inside the minute is one email, and a later item does not hold it", async () => {
+test("a burst inside the minute is one email, and a later item does not hold it", async (context) => {
   const previous = process.env.ALERT_BATCH_MS;
   delete process.env.ALERT_BATCH_MS;
   delete process.env.RESEND_API_KEY;
   delete process.env.SMTP_USER;
   delete process.env.SMTP_PASS;
-  const sql = await ready();
+  const sql = await ready(context);
   const start = Date.parse("2026-11-09T15:00:00.000Z");
   const windowMs = batchWindowMs();
   for (let i = 0; i < 10; i += 1) {
@@ -66,10 +67,10 @@ test("a burst inside the minute is one email, and a later item does not hold it"
   else process.env.ALERT_BATCH_MS = previous;
 });
 
-test("an older item is sent with anything already waiting, and it does not wait for a future one", async () => {
+test("an older item is sent with anything already waiting, and it does not wait for a future one", async (context) => {
   delete process.env.ALERT_BATCH_MS;
   delete process.env.RESEND_API_KEY;
-  const sql = await ready();
+  const sql = await ready(context);
   const start = Date.parse("2026-11-09T16:00:00.000Z");
   const windowMs = batchWindowMs();
   await enqueue(sql, new Date(start).toISOString(), randomUUID(), "reviewer", "First proposal.");
@@ -88,14 +89,14 @@ test("an older item is sent with anything already waiting, and it does not wait 
   assert.equal(laterMail.body.includes("First proposal"), false);
 });
 
-test("the queued backlog is one digest-style email per person", async () => {
+test("the queued backlog is one digest-style email per person", async (context) => {
   delete process.env.ALERT_BATCH_MS;
   delete process.env.SMTP_USER;
   delete process.env.SMTP_PASS;
   delete process.env.ALERT_FROM;
   process.env.RESEND_API_KEY = "re_test_key";
   process.env.RESEND_EMAIL_DOMAIN = "distributedsites.com";
-  const sql = await ready();
+  const sql = await ready(context);
   const summaries = [
     "Nov 9 approval.",
     "Nov 10 mention.",
@@ -144,19 +145,19 @@ test("the queued backlog is one digest-style email per person", async () => {
   assert.equal(left.rows.length, 0);
 });
 
-test("a fresh claim is left alone and a stale claim is sent once", async () => {
+test("a fresh claim is left alone and a stale claim is sent once", async (context) => {
   delete process.env.ALERT_BATCH_MS;
   delete process.env.RESEND_API_KEY;
   delete process.env.SMTP_USER;
   delete process.env.SMTP_PASS;
-  const fresh = await ready();
+  const fresh = await ready(context);
   const freshId = await enqueue(fresh, "2026-11-09T15:00:00.000Z");
   await fresh.query(`UPDATE alert_outbox SET status = 'sending', batch_key = $2 WHERE id = $1`, [freshId, "claim:9999999999999"]);
   assert.equal(await flushInstant(fresh, new Date("2026-11-15T18:00:00.000Z")), 0);
   const held = await fresh.query<{ status: string }>(`SELECT status FROM alert_outbox WHERE id = $1`, [freshId]);
   assert.equal(held.rows[0]?.status, "sending");
 
-  const stale = await ready();
+  const stale = await ready(context);
   const staleId = await enqueue(stale, "2026-11-09T15:00:00.000Z");
   await stale.query(`UPDATE alert_outbox SET status = 'sending', batch_key = $2 WHERE id = $1`, [staleId, "claim:0000000000000"]);
   assert.equal(await flushInstant(stale, new Date("2026-11-15T18:00:00.000Z")), 1);
@@ -165,14 +166,14 @@ test("a fresh claim is left alone and a stale claim is sent once", async () => {
   assert.equal(logs.rows.length, 1);
 });
 
-test("a failed send puts the rows back for one retry", async () => {
+test("a failed send puts the rows back for one retry", async (context) => {
   delete process.env.ALERT_BATCH_MS;
   delete process.env.SMTP_USER;
   delete process.env.SMTP_PASS;
   delete process.env.ALERT_FROM;
   process.env.RESEND_API_KEY = "re_test_key";
   process.env.RESEND_EMAIL_DOMAIN = "distributedsites.com";
-  const sql = await ready();
+  const sql = await ready(context);
   await enqueue(sql, "2026-11-09T15:00:00.000Z", randomUUID(), "jaideep", "Please retry.");
   const original = globalThis.fetch;
   let called = 0;
@@ -267,14 +268,14 @@ test("overlapping flushes send a batch once", async () => {
   }
 });
 
-test("a failed batch drops its pending log when the retry has different rows", async () => {
+test("a failed batch drops its pending log when the retry has different rows", async (context) => {
   delete process.env.ALERT_BATCH_MS;
   delete process.env.SMTP_USER;
   delete process.env.SMTP_PASS;
   delete process.env.ALERT_FROM;
   process.env.RESEND_API_KEY = "re_test_key";
   process.env.RESEND_EMAIL_DOMAIN = "distributedsites.com";
-  const sql = await ready();
+  const sql = await ready(context);
   await enqueue(sql, "2026-11-14T15:00:00.000Z", randomUUID(), "jaideep", "First waiting.");
   await enqueue(sql, "2026-11-14T16:00:00.000Z", randomUUID(), "jaideep", "Second waiting.");
   const original = globalThis.fetch;
@@ -302,11 +303,11 @@ test("a failed batch drops its pending log when the retry has different rows", a
   assert.equal(outbox.rows.every((row) => row.status === "sent"), true);
 });
 
-test("the daily cap records a warning and does not send", async () => {
+test("the daily cap records a warning and does not send", async (context) => {
   delete process.env.RESEND_API_KEY;
   delete process.env.SMTP_USER;
   delete process.env.SMTP_PASS;
-  const sql = await ready();
+  const sql = await ready(context);
   const now = new Date("2026-11-09T18:00:00.000Z");
   const day = losAngelesParts(now).day;
   for (let i = 0; i < DAILY_CAP; i += 1) {
@@ -341,13 +342,13 @@ test("the daily cap records a warning and does not send", async () => {
   assert.match(capped.rows[0]?.warning || "", /400/);
 });
 
-test("a recipient who is not opted in is logged and is not sent", async () => {
+test("a recipient who is not opted in is logged and is not sent", async (context) => {
   delete process.env.SMTP_USER;
   delete process.env.SMTP_PASS;
   delete process.env.ALERT_FROM;
   process.env.RESEND_API_KEY = "re_test_key";
   process.env.RESEND_EMAIL_DOMAIN = "distributedsites.com";
-  const sql = await ready();
+  const sql = await ready(context);
   await enqueue(sql, new Date(Date.now() - 10 * 60_000).toISOString());
   const original = globalThis.fetch;
   let called = 0;

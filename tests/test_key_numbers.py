@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -311,21 +313,6 @@ class KeyFiguresTest(unittest.TestCase):
             "_links": [("Photo notes", "https://mcassessor.maricopa.gov/mcs/?q=144-32-001B")],
         }
         self.assertEqual(listing_url_from_row(text_only), "")
-        deals = json.loads((ROOT / "data" / "generated" / "deals.geojson").read_text())["features"]
-        sites = json.loads((ROOT / "data" / "generated" / "sites.geojson").read_text())["features"]
-        by_deal = {feature["properties"]["deal_id"]: feature["properties"] for feature in deals}
-        by_site = {feature["properties"]["site_id"]: feature["properties"] for feature in sites}
-        las = by_deal["PIPE-LAS-0011"]
-        self.assertEqual(las.get("listing_url") or "", "")
-        self.assertIn("maps.clarkcountynv.gov", las.get("photo_notes") or "")
-        for deal_id in ("LAND-PHX-0045", "LAND-PHX-0046", "LAND-LAS-0050", "LAND-PHX-0050", "PIPE-PHX-0081"):
-            self.assertEqual(by_deal[deal_id].get("listing_url") or "", "", deal_id)
-        for site_id in ("PHX-U326", "WB-PHX-0027", "WB-PHX-0028", "WB-LAS-0028"):
-            self.assertEqual(by_site[site_id].get("listing_url") or "", "", site_id)
-        self.assertIn("loopnet.com", by_deal["PIPE-PHX-0001"]["listing_url"])
-        self.assertIn("bizbuysell.com", by_deal["PIPE-LAS-0072"]["listing_url"])
-        self.assertIn("loopnet.com", by_deal["LAND-PHX-0033"]["listing_url"])
-
     def test_duplicate_universe_name_uses_the_pipeline_name(self) -> None:
         sites = [
             {"site_id": "PHX-U193", "origin": "universe", "name": "Sonoran Express Car Wash", "address": "1523 E Southern Ave"},
@@ -349,6 +336,97 @@ class KeyFiguresTest(unittest.TestCase):
         self.assertEqual(distinct_pipeline_names(chain, chain_deals), 0)
         self.assertEqual(chain[0]["name"], "Super Star Car Wash")
 
+    def test_mcnab_query_drops_the_wrong_city(self) -> None:
+        self.assertEqual(
+            geocode_queries("7520 W McNab Rd, Miami, FL"),
+            ["7520 W McNab Rd, Miami, FL", "7520 W McNab Rd, FL"],
+        )
+
+
+    def test_published_grid_matches_each_linked_deal_distance(self) -> None:
+        folder = ROOT / "data" / "generated"
+        features = json.loads((folder / "deals.geojson").read_text())["features"]
+        deals = {f["properties"]["deal_id"]: f["properties"] for f in features}
+        features = json.loads((folder / "grid.geojson").read_text())["features"]
+        kinds = set()
+        for feature in features:
+            props = feature["properties"]
+            if props.get("label_only"):
+                continue
+            deal = deals[props["deal_id"]]
+            if props.get("site_id"):
+                self.assertEqual(props["site_id"], deal["universe_id"])
+            if props["kind"] == "substation":
+                self.assertIn(feature["geometry"]["type"], {"Polygon", "Point", "LineString"})
+                value = deal["cap_a_substation_mi"]
+                self.assertTrue(props["label"].endswith(f"{float(value):.2f} mi"))
+            else:
+                self.assertEqual(props["kind"], "line")
+                self.assertEqual(feature["geometry"]["type"], "LineString")
+                value = deal["cap_a_line_ft"]
+                self.assertTrue(props["label"].endswith(f"{int(round(value)):,} ft"))
+            kinds.add(props["kind"])
+        self.assertEqual(kinds, {"substation", "line"})
+
+    def test_published_listing_links_agree_with_typed_land_sources(self) -> None:
+        folder = ROOT / "data"
+        source = json.loads((folder / "pricing" / "sources.json").read_text())
+        features = json.loads((folder / "generated" / "deals.geojson").read_text())["features"]
+        deals = {f["properties"]["deal_id"]: f["properties"] for f in features}
+        linked = [row for row in source["land"] if row.get("link") and row["id"] in deals]
+        self.assertTrue(linked)
+        for row in linked:
+            self.assertEqual(deals[row["id"]]["listing_url"], row["link"])
+
+    def test_grid_resolver_keeps_only_geometry_matching_the_stored_distance(self) -> None:
+        from scripts import resolve_grid_geometry as grid
+
+        boundary = [(0.00362, 0), (0.004, 0), (0.004, 0.001), (0.00362, 0)]
+        segment = [(-0.001, 0.00138), (0.001, 0.00138)]
+        elements = [
+            {"type": "way", "tags": {grid.OSM_INFRA: kind}, "geometry": [
+                {"lon": lon, "lat": lat} for lon, lat in coordinates
+            ]}
+            for kind, coordinates in [("substation", boundary), ("line", segment)]
+        ]
+        features = []
+        for name, miles, feet in [("match", 0.25, 500), ("miss", 0.75, 2300)]:
+            features.append({
+                "geometry": {"type": "Point", "coordinates": [0, 0]},
+                "properties": {"deal_id": name, "cap_a_substation_mi": miles, "cap_a_line_ft": feet},
+            })
+        with tempfile.TemporaryDirectory() as temp:
+            deals, output = Path(temp) / "deals.json", Path(temp) / "grid.json"
+            deals.write_text(json.dumps({"features": features}))
+            with (
+                patch.object(grid, "DEALS", deals), patch.object(grid, "OUT", output),
+                patch.object(grid, "overpass", return_value=elements), patch.object(grid.time, "sleep"),
+            ):
+                grid.main()
+            shapes = [f for f in json.loads(output.read_text())["features"] if not f["properties"].get("label_only")]
+        self.assertEqual([(f["properties"]["deal_id"], f["geometry"]["type"]) for f in shapes],
+                         [("match", "Polygon"), ("match", "LineString")])
+
+
+class PrivateReferenceTests(unittest.TestCase):
+    """Additional readbacks for named records in the protected workbook sync."""
+
+    def test_published_listing_examples(self) -> None:
+        deals = json.loads((ROOT / "data" / "generated" / "deals.geojson").read_text())["features"]
+        sites = json.loads((ROOT / "data" / "generated" / "sites.geojson").read_text())["features"]
+        by_deal = {feature["properties"]["deal_id"]: feature["properties"] for feature in deals}
+        by_site = {feature["properties"]["site_id"]: feature["properties"] for feature in sites}
+        las = by_deal["PIPE-LAS-0011"]
+        self.assertEqual(las.get("listing_url") or "", "")
+        self.assertIn("maps.clarkcountynv.gov", las.get("photo_notes") or "")
+        for deal_id in ("LAND-PHX-0045", "LAND-PHX-0046", "LAND-LAS-0050", "LAND-PHX-0050", "PIPE-PHX-0081"):
+            self.assertEqual(by_deal[deal_id].get("listing_url") or "", "", deal_id)
+        for site_id in ("PHX-U326", "WB-PHX-0027", "WB-PHX-0028", "WB-LAS-0028"):
+            self.assertEqual(by_site[site_id].get("listing_url") or "", "", site_id)
+        self.assertIn("loopnet.com", by_deal["PIPE-PHX-0001"]["listing_url"])
+        self.assertIn("bizbuysell.com", by_deal["PIPE-LAS-0072"]["listing_url"])
+        self.assertIn("loopnet.com", by_deal["LAND-PHX-0033"]["listing_url"])
+
     def test_grid_geometry_matches_stored_distance(self) -> None:
         layer = json.loads((ROOT / "data/generated/grid.geojson").read_text())
         features = [item for item in layer["features"] if not item["properties"].get("label_only")]
@@ -358,12 +436,6 @@ class KeyFiguresTest(unittest.TestCase):
         self.assertIn("0.96 mi", portland[0]["properties"]["label"])
         sonoran = [item["properties"]["kind"] for item in features if item["properties"]["deal_id"] == "PIPE-PHX-0001"]
         self.assertEqual(sonoran, ["substation", "line"])
-
-    def test_mcnab_query_drops_the_wrong_city(self) -> None:
-        self.assertEqual(
-            geocode_queries("7520 W McNab Rd, Miami, FL"),
-            ["7520 W McNab Rd, Miami, FL", "7520 W McNab Rd, FL"],
-        )
 
 
 if __name__ == "__main__":

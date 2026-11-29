@@ -1,3 +1,4 @@
+import { useLocalActionMap } from "./action-map";
 import { mkdir, readFile } from "node:fs/promises";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
@@ -40,12 +41,9 @@ async function login(request: APIRequestContext, username: string) {
 }
 
 async function openAs(page: Page, username: string, path: string) {
-  await page.goto("/login");
-  await page.getByLabel("Username").fill(username);
-  await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await page.waitForURL((url) => url.pathname === "/");
-  await page.goto(path);
+  await login(page.request, username);
+  await useLocalActionMap(page);
+  await page.goto(path, { waitUntil: "domcontentloaded" });
   await hideDevOverlay(page);
 }
 
@@ -78,7 +76,7 @@ async function queue(request: APIRequestContext, query = "market=all&stage=any&v
 }
 
 test("a new site can be reviewed, and a later note puts it back", async ({ page, request }) => {
-  await mkdir("/opt/cursor/artifacts", { recursive: true });
+  await mkdir("review-shots", { recursive: true });
   await login(request, "contributor");
   const deal = await activePipelineDeal(request);
   // A failed later test retries this whole file, which can leave the site reviewed or snoozed.
@@ -303,7 +301,7 @@ test("the queue card shows a change, a mention, and a pending next step", async 
     }
   })).toBeGreaterThan(0);
   await page.waitForTimeout(400);
-  await page.screenshot({ path: "/opt/cursor/artifacts/queue-desktop.png" });
+  await page.screenshot({ path: "review-shots/queue-desktop.png" });
   const position = page.getByTestId("review-position");
   const first = await position.innerText();
   const move = placed < fresh.items.length - 1 ? "Next" : "Previous";
@@ -319,7 +317,7 @@ test("the queue card shows a change, a mention, and a pending next step", async 
     }
   })).toBeGreaterThan(0);
   await page.waitForTimeout(400);
-  await page.screenshot({ path: "/opt/cursor/artifacts/queue-desktop-next.png" });
+  await page.screenshot({ path: "review-shots/queue-desktop-next.png" });
 
   // Model an unlocated site even when every current queue record has been mapped.
   const noLocationId = fresh.items[placed].siteId;
@@ -343,7 +341,7 @@ test("the queue card shows a change, a mention, and a pending next step", async 
   await expect(page.getByTestId("review-noloc")).toBeVisible();
   await page.locator(".maplibregl-canvas").waitFor();
   await page.waitForTimeout(1500);
-  await page.screenshot({ path: "/opt/cursor/artifacts/queue-noloc.png" });
+  await page.screenshot({ path: "review-shots/queue-noloc.png" });
   await page.unrouteAll({ behavior: "wait" });
 
   await page.setViewportSize({ width: 390, height: 844 });
@@ -371,10 +369,10 @@ test("the queue card shows a change, a mention, and a pending next step", async 
     expect(label.fontSize).not.toBe("0px");
     expect(label.text.length).toBeGreaterThan(0);
   }
-  await page.screenshot({ path: "/opt/cursor/artifacts/queue-mobile.png" });
+  await page.screenshot({ path: "review-shots/queue-mobile.png" });
   await page.getByTestId("review-position").click();
   await expect(page.getByTestId("review-feed")).toBeVisible();
-  await page.screenshot({ path: "/opt/cursor/artifacts/queue-mobile-feed.png" });
+  await page.screenshot({ path: "review-shots/queue-mobile-feed.png" });
 });
 
 test("the empty queue and the phone layout", async ({ page, request }) => {
@@ -384,10 +382,10 @@ test("the empty queue and the phone layout", async ({ page, request }) => {
   await openAs(page, "contributor", "/?review=1&qmarket=all&qstage=any");
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(page.getByTestId("queue-empty")).toContainText("All caught up");
-  await page.screenshot({ path: "/opt/cursor/artifacts/queue-empty-desktop.png" });
+  await page.screenshot({ path: "review-shots/queue-empty-desktop.png" });
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByTestId("queue-empty")).toBeVisible();
-  await page.screenshot({ path: "/opt/cursor/artifacts/queue-empty-mobile.png" });
+  await page.screenshot({ path: "review-shots/queue-empty-mobile.png" });
 });
 
 test("the review inbox keeps its sections, and an approval ignores market and stage", async ({ page, request }) => {

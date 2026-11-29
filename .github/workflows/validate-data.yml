@@ -12,14 +12,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/data/
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - run: python scripts/setup_python_fixtures.py
       - run: pip install -r requirements.txt
       - run: python scripts/test_changes.py
       - run: python tests/test_sync_workbook.py
       - run: python tests/test_sync_push.py
-      - run: python tests/test_key_numbers.py
+      - run: python tests/test_key_numbers.py KeyFiguresTest
       - run: python tests/test_service_area.py
       - run: python tests/test_cstore.py
       - run: python tests/test_business_type.py
@@ -35,9 +42,26 @@ jobs:
       - run: python tests/test_invariants.py
       - run: python scripts/check_surface.py
       - run: python scripts/test_review_fixes.py
+      - run: python scripts/setup_python_fixtures.py --check
+      - name: Located deals without a universe row
+        if: always()
+        run: python scripts/build_data.py --gap-gate
+
+  validate-js:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/data/
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Install synthetic site snapshots
+        run: node scripts/setup-ci-fixtures.mjs
       - run: node scripts/check_controls.mjs
       - run: node --experimental-strip-types scripts/test-stage-detail.ts
       - run: node --experimental-strip-types scripts/test-drawer-width.ts
@@ -46,19 +70,23 @@ jobs:
       - run: node --experimental-strip-types scripts/test-range-strip.ts
       - run: node --experimental-strip-types scripts/test-contacted-deals.ts
       - run: node --experimental-strip-types scripts/test-search.ts
-      - run: python scripts/build_data.py --check
-      - name: Located deals without a universe row
-        if: always()
-        run: python scripts/build_data.py --gap-gate
 
   functions:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/data/
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: npm
+      - name: Install synthetic site snapshots
+        run: node scripts/setup-ci-fixtures.mjs
       - run: npm ci
       - name: Build the deployment output
         env:
@@ -73,10 +101,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/data/
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: npm
+      - name: Install synthetic site snapshots
+        run: node scripts/setup-ci-fixtures.mjs
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - name: Exercise synthetic site, price, saved case and space journeys

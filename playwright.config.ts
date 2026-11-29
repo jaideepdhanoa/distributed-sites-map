@@ -33,7 +33,7 @@ export default defineConfig({
       ],
   webServer: actionsOnly
     ? {
-        command: "npx tsx e2e/server.ts",
+        command: "node --import tsx e2e/server.ts",
         url: "http://127.0.0.1:3456/login",
         reuseExistingServer: false,
         timeout: 180_000,

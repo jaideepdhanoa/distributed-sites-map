@@ -18,7 +18,9 @@ import {
 import { plainNextStep } from "../lib/nextStepLine.ts";
 import { workbookNote, workbookStepFor } from "../lib/workbookStep.ts";
 
-const snapshot = JSON.parse(readFileSync("data/fixtures/open-loops.json", "utf8")) as OpenLoopsSnapshot;
+import { snapshotFiles } from "./fixtures/site-fixture.mjs";
+
+const snapshot = snapshotFiles()["fixtures/open-loops.json"] as OpenLoopsSnapshot;
 const derived = deriveOpenLoops(snapshot);
 const route = readFileSync("lib/api/handlers/data/open-loops.ts", "utf8");
 const explorer = readFileSync("components/Explorer.tsx", "utf8");
@@ -26,50 +28,8 @@ const python = readFileSync("scripts/open_loops.py", "utf8");
 const panel = readFileSync("components/OpenLoops.tsx", "utf8");
 
 const EXPECTED = [
-  "NDA-004",
-  "LAND-PHX-0050",
-  "LAND-PHX-0053",
-  "LAND-LAS-0012",
-  "LAND-PHX-0052",
-  "LAND-LAS-0008",
-  "LAND-PHX-0056",
-  "LAND-PHX-0057",
-  "LAND-PHX-0039",
-  "LAND-PHX-0060",
-  "LAND-PHX-0061",
-  "PIPE-SNA-0002",
-  "NDA-002",
-  "NDA-003",
-  "LAND-LAS-0013",
-  "PIPE-PHX-0007",
-  "PIPE-PHX-0084",
-  "LAND-LAS-0004",
-  "PIPE-PHX-0006",
-  "PIPE-PHX-0008",
-  "PIPE-PHX-0009",
-  "PIPE-LAS-0072",
-  "PIPE-MIA-0075",
-  "PIPE-PHX-0085",
-  "LAND-LAS-0001",
-  "LAND-PHX-0007",
-  "LAND-PHX-0045",
-  "PIPE-MIA-0076",
-  "PIPE-MIA-0077",
-  "LAND-LAS-0014",
-  "LAND-PHX-0033",
-  "LAND-PHX-0044",
-  "LAND-PHX-0048",
-  "LAND-LAS-0050",
-  "LAND-MIA-0051",
-  "NDA-006",
-  "NDA-007",
-  "NDA-008",
-  "LAND-LAS-0005",
-  "LAND-MIA-0006",
-  "LAND-PHX-0034",
-  "LAND-PHX-0036",
-  "NDA-001",
-  "NDA-005",
+  "NDA-904", "NDA-902", "NDA-903", "NDA-905", "NDA-908",
+  "LAND-PHX-9204", "LAND-LAS-9205", "PIPE-SNA-9206", "PIPE-PHX-9207",
 ];
 
 function site(partial: Partial<OpenLoopSite>): OpenLoopSite {
@@ -90,20 +50,20 @@ function byId(id: string) {
   return derived.loops.find((row) => row.id === id);
 }
 
-test("the Nov 11 fixture keeps the brief set as the three NDA lines", () => {
+test("the synthetic fixture keeps the brief set as the three NDA lines", () => {
   assert.equal(snapshot.source, "fixture");
   assert.equal(snapshot.as_of, "2026-11-11");
   assert.equal(derived.loops.length, EXPECTED.length);
   assert.deepEqual(derived.loops.map((row) => row.id).slice().sort(), EXPECTED.slice().sort());
-  assert.equal(derived.loops[0]?.id, "NDA-004");
+  assert.equal(derived.loops[0]?.id, "NDA-904");
   assert.equal(derived.loops[0]?.court, "Us — signer");
   assert.equal(derived.loops[0]?.days, 8);
-  assert.equal(derived.loops.at(-1)?.id, "NDA-005");
+  assert.equal(derived.loops.at(-1)?.id, "NDA-905");
   const flagged = briefSet(derived.loops);
-  assert.deepEqual(flagged.map((row) => row.id), ["NDA-004", "NDA-002", "NDA-003"]);
+  assert.deepEqual(flagged.map((row) => row.id), ["NDA-904", "NDA-902", "NDA-903"]);
   assert.deepEqual(flagged.map((row) => row.days), [8, 20, 16]);
-  assert.equal(derived.loops.filter((row) => row.owner === "Brief").length, 19);
-  assert.equal(derived.loops.filter((row) => row.owner === "Chase check").length, 25);
+  assert.equal(derived.loops.filter((row) => row.owner === "Brief").length, 8);
+  assert.equal(derived.loops.filter((row) => row.owner === "Chase check").length, 1);
   assert.equal(derived.loops.filter((row) => row.brief_flagged).length, 3);
   assert.match(panel, /brief_flagged \? " · In brief"/);
   assert.equal(derived.loops.filter((row) => row.owner === "Panel only").length, 0);
@@ -122,25 +82,25 @@ test("the Nov 11 fixture keeps the brief set as the three NDA lines", () => {
 });
 
 test("closed NDAs stay out and their frozen days-open are left alone", () => {
-  const closed = snapshot.register.filter((row) => row.nda_id === "NDA-009" || row.nda_id === "NDA-010");
+  const closed = snapshot.register.filter((row) => row.nda_id === "NDA-909" || row.nda_id === "NDA-910");
   assert.deepEqual(closed.map((row) => [row.nda_id, row.nda_waiting_on, row.nda_days_open]), [
-    ["NDA-009", "—", 5],
-    ["NDA-010", "—", 2],
+    ["NDA-909", "—", 5],
+    ["NDA-910", "—", 2],
   ]);
-  assert.equal(derived.loops.some((row) => row.id === "NDA-009" || row.id === "NDA-010"), false);
+  assert.equal(derived.loops.some((row) => row.id === "NDA-909" || row.id === "NDA-910"), false);
   const raw = JSON.stringify(derived.loops);
   assert.equal(raw.includes("1899"), false);
   assert.equal(raw.includes("12/30"), false);
 });
 
-test("NDA-002 keeps its description and NDA-005 is zero days with the site folded in", () => {
-  const confidential = byId("NDA-002");
-  assert.equal(confidential?.site_note, "Confidential Las Vegas business (identity withheld pending NDA)");
+test("NDA-902 keeps its description and NDA-905 is zero days with the site folded in", () => {
+  const confidential = byId("NDA-902");
+  assert.equal(confidential?.site_note, "Example confidential business");
   assert.deepEqual(confidential?.folded_site_ids, []);
   assert.equal(confidential?.court, "Them — legal");
   assert.equal(confidential?.days, 20);
   assert.equal(JSON.stringify(confidential).toLowerCase().includes("missing"), false);
-  const folded = byId("NDA-005");
+  const folded = byId("NDA-905");
   assert.equal(folded?.court, "Them — signer");
   assert.equal(folded?.days, 0);
   const shipped = deriveOpenLoops(JSON.parse(readFileSync("data/generated/open-loops.json", "utf8")) as OpenLoopsSnapshot);
@@ -154,17 +114,17 @@ test("NDA-002 keeps its description and NDA-005 is zero days with the site folde
   }
   assert.equal(courtDayCount("12/30/1899"), 0);
   assert.equal(courtDayCount(0), 0);
-  assert.deepEqual(folded?.folded_site_ids, ["PIPE-PHX-0014"]);
-  assert.equal(derived.loops.some((row) => row.id === "PIPE-PHX-0014"), false);
-  const separate = byId("NDA-003");
+  assert.deepEqual(folded?.folded_site_ids, ["PIPE-PHX-9201"]);
+  assert.equal(derived.loops.some((row) => row.id === "PIPE-PHX-9201"), false);
+  const separate = byId("NDA-903");
   assert.deepEqual(separate?.folded_site_ids, []);
   assert.equal(derived.loops.some((row) => row.id === "PIPE-PHX-0018"), false);
-  assert.equal(byId("NDA-008")?.folded_site_ids.includes("PIPE-LAS-0070"), true);
-  assert.equal(byId("NDA-008")?.folded_site_ids.includes("PIPE-LAS-0071"), true);
+  assert.equal(byId("NDA-908")?.folded_site_ids.includes("PIPE-LAS-9202"), true);
+  assert.equal(byId("NDA-908")?.folded_site_ids.includes("PIPE-LAS-9203"), true);
 });
 
 test("parked rows stay off the default list and off the brief, and stage is still Desk screen", () => {
-  for (const id of ["PIPE-LAS-0015", "PIPE-LAS-0016", "PIPE-LAS-0017"]) {
+  for (const id of ["PIPE-LAS-9208", "PIPE-LAS-9209"]) {
     assert.equal(derived.loops.some((row) => row.id === id), false);
     assert.equal(briefSet(derived.parked).some((row) => row.id === id), false);
     const source = snapshot.sites.find((row) => row.site_id === id);
@@ -172,39 +132,39 @@ test("parked rows stay off the default list and off the brief, and stage is stil
     assert.equal(/dropped/i.test(source?.stage || ""), false);
   }
   const shown = visibleLoops(derived, { ...OPEN_LOOP_FILTERS, showParked: true });
-  const parked = shown.find((row) => row.id === "PIPE-LAS-0015");
+  const parked = shown.find((row) => row.id === "PIPE-LAS-9208");
   assert.equal(parked?.parked, true);
   assert.equal(PARKED_BADGE, "Parked — owner's decision");
   assert.match(panel, /row\.parked \? <p>\{PARKED_BADGE\}<\/p>/);
-  assert.equal(briefSet(shown).map((row) => row.id).includes("PIPE-LAS-0015"), false);
-  assert.deepEqual(briefSet(shown).map((row) => row.id), ["NDA-004", "NDA-002", "NDA-003"]);
+  assert.equal(briefSet(shown).map((row) => row.id).includes("PIPE-LAS-9208"), false);
+  assert.deepEqual(briefSet(shown).map((row) => row.id), ["NDA-904", "NDA-902", "NDA-903"]);
 });
 
 test("closed and dropped notes are not live loops", () => {
-  for (const id of ["LAND-PHX-0043", "LAND-PHX-0049", "LAND-PHX-0054", "LAND-PHX-0055", "PIPE-PHX-0005", "PIPE-PHX-0081", "PIPE-PHX-0018"]) {
+  for (const id of ["PIPE-PHX-9210", "PIPE-PHX-9211", "PIPE-PHX-9212"]) {
     assert.equal(derived.loops.some((row) => row.id === id), false);
     assert.equal(isClosedOrDropped(snapshot.sites.find((row) => row.site_id === id)?.next_step || ""), true);
   }
   assert.equal(derived.loops.some((row) => /none\s*[—-]\s*closed/i.test(row.next_step)), false);
   assert.equal(derived.loops.some((row) => /^(?:dropped|closed)\b/i.test(row.next_step)), false);
   assert.equal(derived.loops.some((row) => /\bstays dropped\b/i.test(row.next_step)), false);
-  assert.equal(byId("LAND-LAS-0008")?.label.includes("Closed"), true);
+  assert.equal(byId("LAND-LAS-9205")?.label.includes("Closed"), true);
   assert.equal(isClosedOrDropped("Not dropped. Still waiting on the broker."), false);
 });
 
 test("courts and owners follow the table", () => {
-  assert.equal(byId("LAND-PHX-0050")?.court, "Us — reply");
-  assert.equal(byId("LAND-PHX-0050")?.detail, "We owe a reply");
-  assert.equal(byId("LAND-LAS-0008")?.court, "Us — diligence");
-  assert.equal(byId("LAND-LAS-0008")?.detail, "Our-side diligence");
-  assert.equal(byId("PIPE-SNA-0002")?.court, "Them — broker");
-  assert.equal(byId("PIPE-SNA-0002")?.owner, "Chase check");
-  assert.equal(byId("PIPE-SNA-0002")?.days, 28);
-  assert.equal(byId("PIPE-SNA-0002")?.brief_flagged, false);
-  assert.equal(byId("PIPE-PHX-0084")?.detail, "Awaiting package");
-  assert.equal(byId("PIPE-PHX-0084")?.owner, "Brief");
-  assert.equal(byId("PIPE-PHX-0084")?.days, 5);
-  assert.equal(byId("PIPE-PHX-0084")?.brief_flagged, false);
+  assert.equal(byId("LAND-PHX-9204")?.court, "Us — reply");
+  assert.equal(byId("LAND-PHX-9204")?.detail, "We owe a reply");
+  assert.equal(byId("LAND-LAS-9205")?.court, "Us — diligence");
+  assert.equal(byId("LAND-LAS-9205")?.detail, "Our-side diligence");
+  assert.equal(byId("PIPE-SNA-9206")?.court, "Them — broker");
+  assert.equal(byId("PIPE-SNA-9206")?.owner, "Chase check");
+  assert.equal(byId("PIPE-SNA-9206")?.days, 28);
+  assert.equal(byId("PIPE-SNA-9206")?.brief_flagged, false);
+  assert.equal(byId("PIPE-PHX-9207")?.detail, "Awaiting package");
+  assert.equal(byId("PIPE-PHX-9207")?.owner, "Brief");
+  assert.equal(byId("PIPE-PHX-9207")?.days, 5);
+  assert.equal(byId("PIPE-PHX-9207")?.brief_flagged, false);
   assert.equal(siteCourt("We owe a reply", ""), "Us — reply");
   assert.equal(siteCourt("Our-side diligence", ""), "Us — diligence");
   assert.equal(siteCourt("NDA execution", "—"), "Them — signer");
@@ -284,7 +244,7 @@ test("the open-loops API is signed in the same way as the NDA queue", () => {
     { path: "/api/cron/search", schedule: "*/15 * * * *" },
     { path: "/api/cron/stale", schedule: "15 13 * * *" },
   ]);
-  const raw = readFileSync("data/fixtures/open-loops.json", "utf8");
+  const raw = JSON.stringify(snapshot);
   assert.equal(/\bcharging\b/i.test(raw), false);
   assert.equal(/\bautonomous\b/i.test(raw), false);
   assert.equal(/\bAVs?\b/.test(raw), false);

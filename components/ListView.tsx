@@ -9,7 +9,7 @@ import SheetGrid from "./SheetGrid";
 import { useListLayout } from "./useListLayout";
 import { inMapArea, type MapArea } from "@/lib/geoFilter";
 import { listScoreText } from "@/lib/keyNumbers";
-import type { StoredScoreInput } from "@/lib/scoreDisplay";
+import type { ListRow } from "@/lib/listRows";
 import { CountyChip, LandPausedChip, ScoreCell, StageTypeCell, TypeChip } from "./ListLook";
 import { ColumnPicker, EmptyShortlist, RowCheck, ShortlistSummary, SortControl, sharedStage } from "./ListChrome";
 import { UNIVERSE_STAGE_LABEL } from "@/lib/listLook";
@@ -25,40 +25,7 @@ import {
   type SheetColumn,
 } from "@/lib/listLayout";
 
-export type ListRow = {
-  id: string;
-  site: string;
-  type: string;
-  city: string;
-  stage: string;
-  score: string;
-  county?: string;
-  countyNote?: string;
-  stageGroup?: string;
-  stageDetail?: string;
-  universeOnly?: boolean;
-  landPaused?: boolean;
-  scoreInput?: StoredScoreInput | null;
-  tier: string;
-  spare: string;
-  parcel?: string;
-  drawnStalls?: number | null;
-  grade: string;
-  zoning: string;
-  traffic: string;
-  listed: string;
-  lead: string;
-  nda?: string;
-  ndaId?: string;
-  near?: string;
-  nearShort?: string;
-  address?: string;
-  listingUrl?: string;
-  folderUrl?: string;
-  packageUrl?: string;
-  lng?: number;
-  lat?: number;
-};
+export type { ListRow } from "@/lib/listRows";
 
 export const LIST_COLUMNS: { id: keyof Omit<ListRow, "id" | "lng" | "lat" | "nda" | "ndaId" | "near" | "nearShort" | "address" | "listingUrl" | "folderUrl" | "packageUrl" | "lead" | "tier" | "zoning" | "city">; label: string }[] = [
   { id: "site", label: "Site" },

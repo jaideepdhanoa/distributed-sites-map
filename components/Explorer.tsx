@@ -1,7 +1,7 @@
 "use client";
 
 import { workbookUpdateLabel } from "@/lib/actions/time";
-import { askingView } from "@/lib/selection/acquisitionPrice";
+import {  } from "@/lib/selection/acquisitionPrice";
 import { PIN_SPLIT_ZOOM } from "@/lib/mapClusters";
 import dynamic from "next/dynamic";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -27,32 +27,33 @@ import { PanelBoundary } from "./PanelBoundary";
 import AppLoading from "./AppLoading";
 import Wordmark from "./Wordmark";
 import WorkspaceJobs from "./WorkspaceJobs";
-import { measuredLayouts } from "@/lib/charging/fitEvidence";
+import {  } from "@/lib/charging/fitEvidence";
+import { dealListRow, siteListRow, unscreenedListRow } from "@/lib/listRows";
 import ListView, { LIST_COLUMNS, listCsv, type ListRow } from "./ListView";
 import PipelineList, { type PipelineRow } from "./PipelineList";
 import { numberEvidence } from "@/lib/comparison";
 import type { ListLayout } from "@/lib/listLayout";
 import MyWork, { type WorkPosition } from "./MyWork";
 import CompareTray from "./CompareTray";
-import SiteTable, { DealTable, type ActivitySummary } from "./SiteTable";
+import SiteTable, { DealTable } from "./SiteTable";
 import { actionsDown, quietActionsFetch, subscribeActionsDown } from "@/lib/actions/quiet";
 import { DRAWER_DEFAULT, DRAWER_WIDTH_KEY, clampDrawerWidth } from "@/lib/drawerWidth";
 import { initialSheetSnap, stepSheet, type SheetSnap } from "@/lib/sheetSnap";
-import { CITY_VIEW, CITIES, compareSites, droppedAt, heldOutside, inSelectedMarket, inStage, isLiveContactedDeal, matchesLandTier, matchesOpenLandTier, nearestDepot, presentSite, spareTier, type PipeId, type StageId } from "@/lib/filter";
+import { CITY_VIEW, CITIES, compareSites, droppedAt, heldOutside, inSelectedMarket, inStage, isLiveContactedDeal, matchesLandTier, matchesOpenLandTier, nearestDepot, presentSite, type PipeId, type StageId } from "@/lib/filter";
 import { areaQuery, inMapArea, savedListArea, parseMapArea, type MapArea } from "@/lib/geoFilter";
-import { isProtectedId, omitProtectedSites } from "@/lib/protectedSite";
+import { isProtectedId } from "@/lib/protectedSite";
 import { relatedRecords } from "@/lib/related";
 import { readSearches, readShortlists, removeSearch, removeShortlist } from "@/lib/savedSets";
 import { marketEvidence, marketLabels, readMarketMetric, type MarketMetric, type MarketRow } from "@/lib/marketContext";
 import MarketMapPanel from "./MarketMapPanel";
 import type { WashInspection } from "./MarketEvidence";
-import { displayAddress, folderHref, leadSourceLine, listingHref } from "@/lib/format";
+import { displayAddress, folderHref, listingHref } from "@/lib/format";
 import { dealSearchParts, matchesQuery, partyMatch, siteSearchParts } from "@/lib/search";
 import { paletteGroups } from "@/lib/search/palette";
-import { PIPELINE_COLUMNS, spareLandSqft, capacitySummary, defaultColumnIds, factsForDeal, factsForSite, inRange, listScoreText, parseColumns, rangeQuery, rangesFromSearch, vehiclesPerDay, type PinLabel, type PipelineColumnId } from "@/lib/keyNumbers";
+import { PIPELINE_COLUMNS, defaultColumnIds, inRange, listScoreText, parseColumns, rangeQuery, rangesFromSearch, type PinLabel, type PipelineColumnId } from "@/lib/keyNumbers";
 import { categorySearch, dealCategory, dealInCategories, isLandParcelSite, landLinks, parseCategories, siteCategory, siteInCategories, type CategoryId } from "@/lib/categories";
-import { CATEGORY_NOTES, FUNNEL_NOTES, LAYER_TITLES, QUICK_LUBE_LABEL, SPARE_LAND_NOTE, STATUS_NOTES, SUMMARY_NOTES, UNSCREENED_LISTINGS_LABEL, UNSCREENED_LISTINGS_NOTE, isPipelineStore, plainVerdict, stageDetail, stageTitle, tierLabel } from "@/lib/labels";
-import { LAND_PAUSED_NOTE, UNIVERSE_STAGE_LABEL, countyCheck } from "@/lib/listLook";
+import { CATEGORY_NOTES, FUNNEL_NOTES, LAYER_TITLES, QUICK_LUBE_LABEL, SPARE_LAND_NOTE, STATUS_NOTES, SUMMARY_NOTES, UNSCREENED_LISTINGS_LABEL, UNSCREENED_LISTINGS_NOTE, isPipelineStore, plainVerdict, stageTitle, tierLabel } from "@/lib/labels";
+import { LAND_PAUSED_NOTE, countyCheck } from "@/lib/listLook";
 import { nearbyWashPoints, type WashSite } from "@/lib/nearbyWashes";
 import { FUNNEL_STORAGE, FUNNEL_VERSION, FUNNEL_VERSION_KEY, resolveFunnelMode, type FunnelMode } from "@/lib/funnelMode";
 import { MARKET_STORAGE, MARKET_VERSION, MARKET_VERSION_KEY, marketFocus, marketSearchValue, type MarketId } from "@/lib/marketView";
@@ -70,19 +71,19 @@ import CommentGridHost from "./comments/CommentGridHost";
 import { COMMENT_CHANGED, COMMENT_OPEN, readCommentAnchor } from "@/lib/comments/nav";
 import type { GroundBox } from "@/lib/spaces/measure";
 import type { SpaceLayout, SpaceType } from "@/lib/spaces/vocab";
-import { patchLiveStage, preservePendingStage, STAGE_REFRESH_EVENT, type StageRefresh } from "@/lib/stageOverlay";
+import { useExplorerData, useSelectedSiteDetail } from "./useExplorerData";
 import { linkedPnlIds, linksFromRecords } from "@/lib/pnl/ids";
 import { mapChromeBoxes, placeReadableTip } from "@/lib/tipPlace";
 import { droppedDealsShown, parsePipeView } from "@/lib/pipeStage";
 import AlertSettings from "./alerts/AlertSettings";
 import CommandSearch from "./CommandSearch";
 import "@/app/alerts.css";
-import type { AppData, DealFeature, DealProps, GeoFeature, SiteFeature, SiteProps, UnscreenedFeature, UnscreenedProps } from "@/lib/types";
-import { ndaChip, ndaQueueAllowed } from "@/lib/nda";
+import type { DealFeature, DealProps, GeoFeature, SiteFeature, SiteProps } from "@/lib/types";
+import { ndaQueueAllowed } from "@/lib/nda";
 import { fullUniverseNeeded } from "@/lib/viewHelp";
-import { detailSiteId, explorerDeals } from "@/lib/explorerDeals";
+import { explorerDeals } from "@/lib/explorerDeals";
 import { resolveSiteLink, siteHref } from "@/lib/siteLink";
-import { NEAR_TIP, serviceAreaChip, serviceAreaShort } from "@/lib/cardStatus";
+import { NEAR_TIP } from "@/lib/cardStatus";
 import SavedLots from "./spaces/SavedLots";
 import { canWrite } from "./actions/panel";
 import type { ActionRole } from "@/lib/actions/roles";
@@ -129,23 +130,6 @@ function ActionsQuietNotice() {
   return <p className="actions-quiet" role="status">Discussion is unavailable on this preview.</p>;
 }
 
-function pointOf(point?: [number, number] | null): { lng?: number; lat?: number } {
-  if (!point || !Number.isFinite(point[0]) || !Number.isFinite(point[1])) return {};
-  return { lng: point[0], lat: point[1] };
-}
-
-function guardFeatures<T extends { features?: { properties?: Record<string, unknown> | null }[] }>(body: T): T {
-  if (!body.features) return body;
-  const features = body.features.filter((feature) => {
-    const props = feature.properties || {};
-    const linked = props.linked_deal_ids;
-    const ids = [props.deal_id, props.site_id, props.linked_deal_id];
-    if (ids.some((id) => typeof id === "string" && isProtectedId(id))) return false;
-    return !(Array.isArray(linked) && linked.some((id) => typeof id === "string" && isProtectedId(id)));
-  });
-  return { ...body, features };
-}
-
 const AskPanel = dynamic(() => import("./agent/AskPanel").then(module => module.AskPanel));
 
 export default function Explorer() {
@@ -185,18 +169,21 @@ export default function Explorer() {
     const width = Math.ceil(layers.getBoundingClientRect().width);
     shell.style.setProperty("--layers-clear", `${Math.max(width, 1) + 22}px`);
   });
-  const [loadAttempt, setLoadAttempt] = useState(0);
-  const [unavailable, setUnavailable] = useState<string[]>([]);
-  const [listingsReady, setListingsReady] = useState(false);
-  const [data, setData] = useState<AppData | null>(null);
-  const [activity, setActivity] = useState<ActivitySummary>({});
-  const [unscreened, setUnscreened] = useState<UnscreenedFeature[]>([]);
-  const [detail, setDetail] = useState<SiteProps | null>(null);
-  const [me, setMe] = useState<{ u: string; role: string; actionRole?: string; actionsEnabled?: boolean } | null>(null);
+  const urlCity = params.get("city");
+  const selectedMarket = !urlCity || urlCity === "all" ? "all" : urlCity === "other" ? "other" : urlCity === "PHX" || urlCity === "LAS" || urlCity === "MIA" ? urlCity : "PHX";
+  const allCities = selectedMarket === "all";
+  const city: MarketId = selectedMarket === "PHX" || selectedMarket === "LAS" || selectedMarket === "MIA" ? selectedMarket : "PHX";
+  const query = params.get("q") || "";
+  const linkedId = params.get("site") || "";
+  const needCatalog = fullUniverseNeeded(allCities, query)
+    || (Boolean(linkedId) && readMarketMetric(params) === "washes")
+    || /^WB-[A-Z]{2,4}-\d+$/.test(linkedId);
+  const {
+    data, catalog, me, activity, unscreened, listingsReady, changesNote, unavailable, error, retryWorkspace,
+  } = useExplorerData(city, needCatalog);
   const [askList, setAskList] = useState<string[]>([]);
   const [askOpen, setAskOpen] = useState(false);
   const [askSite, setAskSite] = useState<{ id: string; name: string } | null>(null);
-  const [figuresReady, setFiguresReady] = useState(!params.get("site"));
   const [handoff, setHandoff] = useState("");
   const [gridFeatures, setGridFeatures] = useState<GeoFeature[]>([]);
   const [gridStatus,setGridStatus] = useState<"loading" | "ready" | "error">("loading");
@@ -228,7 +215,6 @@ export default function Explorer() {
   const [reviewError, setReviewError] = useState("");
   const [undo, setUndo] = useState<{ siteId: string; previous: string | null; index: number } | null>(null);
   const [feedSheet, setFeedSheet] = useState(false);
-  const [error, setError] = useState("");
   const [missingSite, setMissingSite] = useState("");
   const [selected, setSelected] = useState<string | null>(params.get("site"));
   const [previewId, setPreviewId] = useState<string | null>(null);
@@ -283,7 +269,6 @@ export default function Explorer() {
   const [copied, setCopied] = useState(false);
   const compareParam = params.get("compare") || "";
   const compareIds = useMemo(() => Array.from(new Set(compareParam.split("|").filter(Boolean))).slice(0, 4), [compareParam]);
-  const [changesNote, setChangesNote] = useState("");
   const [guideOpen, setGuideOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -302,7 +287,6 @@ export default function Explorer() {
   }, [selected, stepsOpen, menuOpen]);
   const [commandOpen, setCommandOpen] = useState(false);
   const [indexedIds, setIndexedIds] = useState<Set<string> | null>(null);
-  const [catalog, setCatalog] = useState<SiteFeature[] | null>(null);
   const sheetQuery = params.get("sheet");
   const sheetQueryRef = useRef(sheetQuery);
   sheetQueryRef.current = sheetQuery;
@@ -385,10 +369,6 @@ export default function Explorer() {
   const [unplacedOpen, setUnplacedOpen] = useState(false);
   const [withheldOpen, setWithheldOpen] = useState(false);
 
-  const urlCity = params.get("city");
-  const selectedMarket = !urlCity || urlCity === "all" ? "all" : urlCity === "other" ? "other" : urlCity === "PHX" || urlCity === "LAS" || urlCity === "MIA" ? urlCity : "PHX";
-  const allCities = selectedMarket === "all";
-  const city: MarketId = selectedMarket === "PHX" || selectedMarket === "LAS" || selectedMarket === "MIA" ? selectedMarket : "PHX";
   const scoreIssues = params.get("score") === "issue";
   function shownInMarket(recordCity: string | null | undefined): boolean {
     return inCountedMarket(recordCity, selectedMarket);
@@ -424,7 +404,6 @@ export default function Explorer() {
   const powerFiltered = powerScope && (serviceFilter !== "all" || hostingFilter !== "all");
   const [gridFocusId,setGridFocusId] = useState<string | null>(null);
   useEffect(() => { setGridFocusId(null); }, [selected, powerMode, selectedMarket]);
-  const query = params.get("q") || "";
   const who = params.get("who") || "";
   const showUniverse = funnel === "universe" || pinsOn;
   const showPipeline = funnel === "pipeline" || dealsOn;
@@ -767,125 +746,6 @@ export default function Explorer() {
     }
     return failed;
   }
-
-  const dataGen = useRef(0);
-  useEffect(() => {
-    let cancel = false;
-    const token = ++dataGen.current;
-    const controller = new AbortController();
-    const read = async (path: string, cache: RequestCache = "default") => {
-      const response = await fetch(path, { signal: controller.signal, cache });
-      if (response.status === 401) window.location.assign("/login");
-      if (!response.ok) throw new Error("Unavailable");
-      return response.json();
-    };
-    const empty = { type: "FeatureCollection" as const, features: [] };
-    setError("");
-    setUnavailable([]);
-    setListingsReady(false);
-    const noteFailure = (name: string) => {
-      if (!cancel) setUnavailable(current => current.includes(name) ? current : [...current, name]);
-    };
-    async function load() {
-      try {
-        const [sitesBody, dealsBody, funnelPayload, user] = await Promise.all([
-          read(`/api/data/sites?city=${city}`, "no-store"), read("/api/data/deals", "no-store"), read("/api/data/funnel"), read("/api/me"),
-        ]);
-        if (cancel || token !== dataGen.current) return;
-        setMe(user);
-        setData(current => ({
-          sites: current ? preservePendingStage(current.sites, guardFeatures(sitesBody)) : guardFeatures(sitesBody),
-          deals: current ? preservePendingStage(current.deals, guardFeatures(dealsBody)) : guardFeatures(dealsBody),
-          funnel: funnelPayload.funnel, areas: empty, depots: empty, parcels: empty,
-        }));
-        const changes = funnelPayload.meta?.changes;
-        if (changes && typeof changes.new_sites === "number") {
-          setChangesNote(`Since the previous published build: ${changes.new_sites} new sites, ${changes.verdict_changes} verdict changes, ${changes.stage_moves} stage moves.`);
-        }
-        for (const layer of ["areas", "depots", "parcels"] as const) {
-          const path = layer === "parcels" ? `/api/data/parcels?city=${city}` : `/api/data/${layer}`;
-          void read(path).then(payload => {
-            if (!cancel) setData(current => current ? { ...current, [layer]: payload } : current);
-          }).catch(() => noteFailure(layer));
-        }
-        void read("/api/data/unscreened").then(payload => {
-          if (cancel) return;
-          setUnscreened(Array.isArray(payload.features) ? payload.features : []);
-          setListingsReady(true);
-        }).catch(() => noteFailure("unscreened listings"));
-        void read("/api/data/timeline/summary").then(payload => {
-          if (!cancel) setActivity(payload.records || {});
-        }).catch(() => noteFailure("activity summary"));
-      } catch {
-        if (!cancel) setError("Your workspace could not be loaded.");
-      }
-    }
-    void load();
-    return () => { cancel = true; controller.abort(); };
-  }, [city, loadAttempt]);
-
-  const catalogOn = useRef(false);
-  catalogOn.current = Boolean(catalog);
-  useEffect(() => {
-    let cancel = false;
-    async function refresh(token: number) {
-      const requests = [
-        fetch("/api/data/deals", { cache: "no-store" }),
-        fetch(`/api/data/sites?city=${city}`, { cache: "no-store" }),
-      ];
-      if (catalogOn.current) requests.push(fetch("/api/data/sites", { cache: "no-store" }));
-      const [dealsRes, sitesRes, allSitesRes] = await Promise.all(requests);
-      if (cancel || token !== dataGen.current || !dealsRes?.ok || !sitesRes?.ok) return;
-      const deals = await dealsRes.json();
-      const sites = await sitesRes.json();
-      if (cancel || token !== dataGen.current) return;
-      setData((current) => (current ? { ...current, deals: preservePendingStage(current.deals, guardFeatures(deals)), sites: preservePendingStage(current.sites, guardFeatures(sites)) } : current));
-      if (allSitesRes?.ok) {
-        const payload = (await allSitesRes.json()) as { features?: SiteFeature[] };
-        if (!cancel && token === dataGen.current) {
-          const incoming = omitProtectedSites(Array.isArray(payload.features) ? payload.features : []);
-          setCatalog((current) => (current ? preservePendingStage({ features: current }, { features: incoming }).features || incoming : incoming));
-        }
-      }
-    }
-    function onStage(event: Event) {
-      const detail = (event as CustomEvent<StageRefresh>).detail;
-      if (!detail?.targetId || !detail.stageGroup) return;
-      const token = ++dataGen.current;
-      setData((current) => (current ? { ...current, ...patchLiveStage(current, detail) } : current));
-      setCatalog((current) => {
-        if (!current) return current;
-        return patchLiveStage({ deals: { features: [] }, sites: { features: current } }, detail).sites.features;
-      });
-      void refresh(token);
-    }
-    const onCaseSaved=()=>{void refresh(++dataGen.current).catch(()=>undefined);};
-    window.addEventListener("charging-case-saved",onCaseSaved);
-    window.addEventListener(STAGE_REFRESH_EVENT, onStage);
-    return () => {
-      cancel = true;
-      window.removeEventListener("charging-case-saved",onCaseSaved);
-      window.removeEventListener(STAGE_REFRESH_EVENT, onStage);
-    };
-  }, [city]);
-
-  const linkedId = params.get("site") || "";
-  const needCatalog = (Boolean(linkedId) && readMarketMetric(params) === "washes") || fullUniverseNeeded(allCities, query) || (/^WB-[A-Z]{2,4}-\d+$/.test(linkedId) && !catalog);
-  useEffect(() => {
-    if (!needCatalog || catalog) return;
-    let cancel = false;
-    fetch("/api/data/sites", { cache: "no-store" }).then(async (response) => {
-      if (!response.ok || cancel) return;
-      const payload = await response.json() as { features?: SiteFeature[] };
-      if (!cancel) {
-        const incoming = Array.isArray(payload.features) ? payload.features : [];
-        setCatalog((current) => (current ? preservePendingStage({ features: current }, { features: incoming }).features || incoming : incoming));
-      }
-    }).catch(() => undefined);
-    return () => {
-      cancel = true;
-    };
-  }, [needCatalog, catalog]);
 
   const queueParams = {
     viable: queueViable ? "1" : "0",
@@ -1408,13 +1268,13 @@ export default function Explorer() {
     return [{ ...feature, properties: presentSite(feature.properties) }];
   });
 
-  const selectedSite = detail && detail.site_id === selected
-    ? detail
-    : sites.find((site) => site.site_id === selected)
-      ?? offMarketFeatures.find((feature) => feature.properties.site_id === selected)?.properties
-      ?? catalog?.find((feature) => feature.properties.site_id === selected)?.properties
-      ?? null;
   const selectedDeal = dealBundle.allById.get(selected || "") ?? null;
+  const { detail, selectedSite, figuresReady, setFiguresReady } = useSelectedSiteDetail(selected, selectedDeal, data, (id) =>
+    sites.find((site) => site.site_id === id)
+    ?? offMarketFeatures.find((feature) => feature.properties.site_id === id)?.properties
+    ?? catalog?.find((feature) => feature.properties.site_id === id)?.properties
+    ?? null
+  );
   const spaceSelectedId = selectedDeal?.deal_id || (selectedSite && dealForSite(selectedSite)?.deal_id) || selected || undefined;
   const showingPreview = Boolean(selected && previewId === selected && !listView && !reviewing && !ndaVisible && !loopsVisible);
   const pinPowerDeal = selectedDeal || (selectedSite ? powerDealForSite(selectedSite) : null);
@@ -1448,27 +1308,6 @@ export default function Explorer() {
     return nearbyWashPoints(washOrigin, rows, exclude).filter(row => row.miles <= washRadius);
   })();
   const withheldHere = showUnscreened ? unscreened.filter((feature) => shownInMarket(feature.properties.city) && !feature.properties.pinned) : [];
-
-  const selectedSiteId = detailSiteId(selected || "", selectedDeal, Boolean(selectedSite));
-  useEffect(() => {
-    if (!selected || !data) return;
-    if (!selectedSiteId) {
-      setFiguresReady(true);
-      return;
-    }
-    let cancel = false;
-    setFiguresReady(false);
-    fetch(`/api/data/sites/${encodeURIComponent(selectedSiteId)}`, { cache: "no-store" }).then(async (response) => {
-      if (cancel) return;
-      if (response.ok) setDetail(presentSite((await response.json()) as SiteProps));
-      setFiguresReady(true);
-    }).catch(() => {
-      if (!cancel) setFiguresReady(true);
-    });
-    return () => {
-      cancel = true;
-    };
-  }, [selected, selectedSiteId, data]);
 
   function openPurchase(id:string) {
     if (isProtectedId(id)) return;
@@ -1807,7 +1646,7 @@ export default function Explorer() {
       <main className="empty">
         <Wordmark level="p" />
         <p role="alert">{error}</p>
-        <button type="button" className="paper-btn" onClick={() => setLoadAttempt(value => value + 1)}>Retry workspace</button>
+        <button type="button" className="paper-btn" onClick={retryWorkspace}>Retry workspace</button>
       </main>
     );
   }
@@ -1843,130 +1682,19 @@ export default function Explorer() {
   const pinCount = (funnel === "pipeline" ? drawnDeals.length : universePins.length + offMarketShown.filter(feature => feature.geometry).length) + unscreenedPins.length;
   const siteById = new Map([...sites, ...catalogSites].map((site) => [site.site_id, site]));
 
-  function siteTypeLabel(site: SiteProps): string {
-    if (siteCategory(site, links) !== "land") return site.business_type || "Car wash";
-    const deal = dealRows.find((row) => row.deal_id === site.linked_deal_id || row.universe_id === site.site_id);
-    const typed = String(deal?.business_type || "").trim();
-    if (typed && typed.toLowerCase() !== "car wash") return typed;
-    return "Land";
-  }
-
-  function nearText(record?: { service_area_class?: DealProps["service_area_class"]; service_area_distance_mi?: number | null } | null) {
-    if (record?.service_area_class !== "near_0_5" && record?.service_area_class !== "near_5_10") return "";
-    return serviceAreaChip(record);
-  }
-
-  function nearShort(record?: { service_area_class?: DealProps["service_area_class"]; service_area_distance_mi?: number | null } | null) {
-    if (!nearText(record)) return "";
-    return serviceAreaShort(record);
-  }
-
-  function highestDrawnStalls(deal: DealProps) {
-    const layouts = measuredLayouts(deal);
-    return layouts.length ? Math.max(...layouts.map(layout => layout.stalls)) : null;
-  }
-
-  function siteRow(site: SiteProps): ListRow {
-    const deal = dealForSite(site);
-    const price = site.listed && site.asking_price_display ? `${site.asking_price_display}${site.asking_price_source ? ` · ${site.asking_price_source}` : ""}` : "";
-    const county = countyCheck(site);
-    const pipeline = Boolean(deal && (deal.kind === "pipeline" || deal.kind === "land") && deal.stage_group);
-    return {
-      id: site.site_id,
-      site: site.name && site.name.trim().toLowerCase() !== (site.address || "").trim().toLowerCase() ? site.name : displayAddress(site.address) || site.site_id,
-      type: siteTypeLabel(site),
-      city: site.city,
-      stage: pipeline && deal ? (deal.stage || "") : UNIVERSE_STAGE_LABEL,
-      stageGroup: pipeline && deal ? (deal.stage_group || "") : "",
-      universeOnly: !pipeline,
-      county: county.label,
-      countyNote: county.note,
-      landPaused: siteCategory(site, links) === "land" || deal?.kind === "land",
-      score: listScoreText(deal?.score),
-      scoreInput: deal ? {
-        score: deal.score,
-        economics: deal.economics_points,
-        land: deal.land_points,
-        power: deal.power_points,
-        location: deal.location_points,
-        deal: deal.deal_points,
-        naEconomics: deal.business_type === "Quick lube",
-      } : null,
-      tier: tierLabel(spareTier(site)) || "",
-      drawnStalls: deal ? highestDrawnStalls(deal) : null,
-      spare: spareLandSqft(deal?.open_land_sqft, site.spare_ac_own, deal?.open_land_basis).value,
-      parcel: (site.parcel_acres ?? site.lot_ac) != null ? `${site.parcel_acres ?? site.lot_ac} ac` : "",
-      grade: capacitySummary(factsForSite(site, dealForSite(site))),
-      zoning: site.zoning || "",
-      traffic: vehiclesPerDay(site.aadt_count, site.aadt_year),
-      listed: site.listed ? `Yes${price ? ` · ${price}` : ""}` : "No",
-      lead: leadSourceLine(site, dealRows.find((deal) => deal.deal_id === site.linked_deal_id || deal.universe_id === site.site_id)),
-      near: nearText(dealForSite(site)?.service_area_class ? dealForSite(site) : site),
-      nearShort: nearShort(dealForSite(site)?.service_area_class ? dealForSite(site) : site),
-      address: displayAddress(site.address),
-      listingUrl: listingHref(dealForSite(site)?.listing_url || site.listing_url),
-      folderUrl: folderHref(site.folder_url || dealForSite(site)?.folder_url),
-      packageUrl: dealForSite(site)?.package_href || "",
-      ...pointOf(poolById.get(site.site_id)?.geometry?.coordinates),
-    };
-  }
-
-  function dealRow(deal: DealProps): ListRow {
-    const linked = deal.universe_id ? siteById.get(deal.universe_id) : undefined;
-    const price = askingView(deal).text;
-    return {
-      id: deal.deal_id,
-      site: deal.name || deal.address || deal.deal_id,
-      type: deal.business_type || "Other",
-      city: deal.city,
-      stage: stageDetail(deal.stage, deal.stage_group),
-      score: listScoreText(deal.score),
-      tier: linked ? tierLabel(spareTier(linked)) || "" : "",
-      drawnStalls: highestDrawnStalls(deal),
-      spare: spareLandSqft(deal.open_land_sqft, linked?.spare_ac_own, deal.open_land_basis).value,
-      parcel: deal.land_acres != null ? `${deal.land_acres} ac` : "",
-      grade: capacitySummary(factsForDeal(deal)),
-      zoning: linked?.zoning || "",
-      traffic: vehiclesPerDay(deal.trade_aadt) || vehiclesPerDay(linked?.aadt_count, linked?.aadt_year),
-      listed: price || (deal.listed ? "Yes" : "No"),
-      lead: [deal.broker, deal.firm].filter(Boolean).join(" · "),
-      nda: ndaChip(deal),
-      ndaId: deal.nda_id || "",
-      near: nearText(deal.service_area_class ? deal : linked),
-      nearShort: nearShort(deal.service_area_class ? deal : linked),
-      address: displayAddress(deal.address || linked?.address),
-      listingUrl: listingHref(deal.listing_url || linked?.listing_url),
-      folderUrl: folderHref(deal.folder_url || linked?.folder_url),
-      packageUrl: deal.package_href || "",
-      ...pointOf(dealPoint(deal)),
-    };
-  }
-
-  function unscreenedRow(row: UnscreenedProps): ListRow {
-    const price = row.asking_price_display ? `${row.asking_price_display}${row.asking_price_source ? ` · ${row.asking_price_source}` : ""}` : "";
-    return {
-      id: row.listing_id,
-      site: row.name || row.address || row.listing_id,
-      type: row.kind,
-      city: row.city,
-      stage: row.approximate ? "Approximate location" : row.pinned ? "Listed" : "Address withheld",
-      score: "—",
-      tier: "",
-      spare: "",
-      parcel: row.acres_text || (row.acres != null ? `${row.acres} ac` : ""),
-      grade: "—",
-      zoning: "",
-      traffic: "",
-      listed: price || "Yes",
-      lead: row.asking_price_source || "Listing",
-    };
-  }
-
   const shortlistSites = new Map([...shownFeatures, ...offMarketShown].map(feature => [feature.properties.site_id, feature]));
-  const listRows = [...(funnel === "pipeline"
-    ? listDeals.map(dealRow)
-    : [...shortlistSites.values()].map(feature => siteRow(feature.properties))),
-    ...listingScope.map(feature => ({ ...unscreenedRow(feature.properties), ...pointOf(feature.geometry?.coordinates) }))];
+  const screenedRows = funnel === "pipeline"
+    ? listDeals.map(deal => {
+        const linked = deal.universe_id ? siteById.get(deal.universe_id) : undefined;
+        return dealListRow(deal, linked, dealPoint(deal));
+      })
+    : [...shortlistSites.values()].map(({ properties: site }) => siteListRow(site, {
+        deal: dealForSite(site),
+        firstMatchingDeal: dealRows.find(deal => deal.deal_id === site.linked_deal_id || deal.universe_id === site.site_id),
+        land: siteCategory(site, links) === "land",
+        point: poolById.get(site.site_id)?.geometry?.coordinates,
+      }));
+  const listRows = screenedRows.concat(listingScope.map(unscreenedListRow));
   const reviewLinks: Record<string, { listing?: string; folder?: string; packageHref?: string }> = {};
   for (const deal of dealRows) {
     const listing = listingHref(deal.listing_url);
@@ -2490,7 +2218,7 @@ export default function Explorer() {
           Select two to four sites in the list, then choose Compare. <button type="button" className="text-link" onClick={() => write({selectCompare:null})}>Dismiss</button>
         </p>}
         {powerFiltered && <div className="power-scope-chips" aria-label="Active power filters">{activeFilters.filter(f=>f.id==="property-power" || f.id==="utility-coverage").map(f=><button type="button" className="chip removable" key={f.id} onClick={f.clear} aria-label={"Remove " + f.label}>{f.label} ×</button>)}</div>}
-        {unavailable.length > 0 && <div role="status" className="workspace-warning">Unavailable · {unavailable.join(", ")} <button type="button" className="text-link" onClick={() => setLoadAttempt(value => value + 1)}>Retry</button></div>}
+        {unavailable.length > 0 && <div role="status" className="workspace-warning">Unavailable · {unavailable.join(", ")} <button type="button" className="text-link" onClick={retryWorkspace}>Retry</button></div>}
         {missingSite ? <p className="note" role="status" data-testid="site-missing">{missingSite} <button type="button" className="text-link" onClick={() => { setSelected(null); write({ site: null, view: "list" }); }}>Back to listings</button></p> : null}
         <section className="funnel-row" id="workspace-scope" aria-label="Market and stage">
           <div className="scope-sheet-title"><h2>Market and stage</h2>

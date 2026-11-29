@@ -4710,3 +4710,9 @@ button.mobile-search { white-space: nowrap; overflow: hidden; text-overflow: ell
 .parcel-inventory dt { font-weight:650; }
 .parcel-inventory dd { margin:0 0 .45rem; }
 .parcel-sketch select.secondary { width:100%; }
+
+.compare-instruction { margin: 0; padding: 6px 14px; font-size: 14px; }
+@media (max-width: 640px) {
+  .shell.list-open .bar .top { display: none; }
+  .bar .workspace-jobs { justify-content: flex-start; gap: 2px; padding-inline: 4px; }
+}

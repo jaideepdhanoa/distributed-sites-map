@@ -434,6 +434,7 @@ export type AppData = {
   funnel: {
     generated_at: string;
     workbook_as_of?: string;
+    workbook_modified_at?: string;
     stages: FunnelStage[];
   };
 };

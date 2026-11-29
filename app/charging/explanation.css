@@ -84,3 +84,10 @@
   .utility-table .text-link { white-space:normal; min-height:44px; }
   .utility-table td[data-label]::before { content:attr(data-label); display:block; color:var(--ink-3); font-size:.73rem; }
 }
+
+.charging-page > .text-link, .charging-screen-link > .text-link { display: inline-block; margin: .35rem 1rem .35rem 0; }
+.charging-editor .cost-modes { margin-right: .75rem; }
+.utility-purchase-terms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; margin: .75rem 0 0; }
+.utility-purchase-terms dt { font-weight: 650; }
+.utility-purchase-terms dd { margin: .25rem 0; font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.utility-purchase-terms small { display: block; margin-top: .25rem; color: var(--ink-3); font-size: .84rem; font-weight: 400; }

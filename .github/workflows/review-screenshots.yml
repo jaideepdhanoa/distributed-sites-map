@@ -12,6 +12,7 @@ on:
       - components/NdaDetail.tsx
       - e2e/nda-dossier.spec.ts
       - e2e/map-journey.spec.ts
+      - e2e/reconciliation.spec.ts
       - e2e/layout-options.spec.ts
       - e2e/purchase-review.spec.ts
       - e2e/charging-parity.spec.ts
@@ -41,9 +42,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - name: Walk a synthetic shortlist on desktop and phone
+      - name: Walk the synthetic shortlist and pipeline on desktop and phone
         run: |
-          bash scripts/run-local-browser.sh e2e/selection-review.spec.ts e2e/nda-dossier.spec.ts --grep "compare asking prices and offers|a next step retries the same edit without repeating existing fields"
+          export UI_RECONCILIATION_SHOTS=review-shots/reconciliation
+          mkdir -p "$UI_RECONCILIATION_SHOTS"
+          bash scripts/run-local-browser.sh e2e/selection-review.spec.ts e2e/reconciliation.spec.ts e2e/nda-dossier.spec.ts --grep "compare asking prices and offers|Compare opens the filtered list|a next step retries the same edit without repeating existing fields"
           test -s review-shots/desktop-asking-and-offers.png
           test -s review-shots/mobile-asking-and-offers.png
       - uses: actions/upload-artifact@v4
@@ -54,6 +57,10 @@ jobs:
             review-shots/mobile-asking-and-offers.png
             review-shots/nda-next-step-desktop.png
             review-shots/nda-next-step-phone.png
+            review-shots/desktop-shortlist-calculation.png
+            review-shots/mobile-shortlist-calculation.png
+            review-shots/reconciliation/desktop.png
+            review-shots/reconciliation/mobile.png
           if-no-files-found: error
           retention-days: 5
 

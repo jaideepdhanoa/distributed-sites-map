@@ -1,16 +1,16 @@
 import { ChargingLink } from "./ChargingLink";
 import type { DealProps } from "@/lib/types";
 import { amounts,fields,type Inputs } from "@/lib/charging/model";
-import { actionColors,downsideKeys,emptyRanking,type Merit,type RankingInputs } from "@/lib/charging/merit";
+import { chargingActionLabel, actionColors,downsideKeys,emptyRanking,type Merit,type RankingInputs } from "@/lib/charging/merit";
 
 export function MeritCard({deal}:{deal:DealProps}) {
   const c=deal.charging;
   if(!c)return null;
   const m=c.merit;
   return <section className="charging-preview" aria-label="Site decision">
-    <small>Charging assessment</small><strong style={{color:actionColors[m.action]}}>{m.action}</strong><p>{m.next}</p>
+    <small>Charging assessment</small><strong style={{color:actionColors[m.action]}}>{chargingActionLabel(m.action)}</strong><p>{m.next}</p>
     {m.netValue!=null && <small>{amounts(m.netValue)} downside network value · {m.servedPeak} peak charges</small>}
-    <ChargingLink site={deal.deal_id} revision={c.selected}>Review site case</ChargingLink>
+    <ChargingLink site={deal.deal_id} basis="detail" revision={c.selected}>Review operating case</ChargingLink>
   </section>;
 }
 const measures=[
@@ -26,7 +26,7 @@ export function MeritEditor({merit:m,draft,onChange}:{merit:Merit;draft:Inputs;o
     if(schedule)update({schedule:{...schedule,flows:schedule.flows.map((f,i)=>i===index?{...f,...patch}:f)}});
   };
   return <details className="disclosure"><summary className="disclosure">Site decision and joint downside</summary>
-    <strong>{m.action}</strong><p>{m.next}</p>
+    <strong>{chargingActionLabel(m.action)}</strong><p>{m.next}</p>
     <p>Use the same dispatch pool ID for sites that share vehicles and a peak window. Assign partially overlapping sites to the same pool until dispatch can separate their demand. Enter residual demand after existing and committed chargers. Use a level annual forecast for the case horizon and a documented avoidable cost per completed charge.</p>
     <div className="charging-controls">
       <label>Dispatch pool identifier<input className="field" value={n.pool} maxLength={120} onChange={e=>update({pool:e.target.value})}/></label>

@@ -51,4 +51,4 @@ jobs:
           READ_COMMS_FROM_DB: ${{ vars.READ_COMMS_FROM_DB }}
           READ_SITES_FROM_DB: ${{ (inputs.simulate_site_flag == true || inputs.simulate_site_flag == 'true') && (inputs.dry_run == true || inputs.dry_run == 'true') && '1' || vars.READ_SITES_FROM_DB }}
           CHANGES_API_ENABLED: ${{ vars.CHANGES_API_ENABLED || '0' }}
-        run: npx tsx scripts/workbook-mirror.ts
+        run: bash scripts/private_sync_step.sh npx tsx scripts/workbook-mirror.ts

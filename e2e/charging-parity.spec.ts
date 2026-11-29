@@ -1,7 +1,7 @@
 import {preliminaryCost} from "../lib/charging/preliminary";
 import type {DealProps} from "../lib/types";
 import type {PurchaseAssumptions} from "../lib/purchaseReview";
-import {amounts} from "../lib/charging/model";
+import {amounts,annualRecovery} from "../lib/charging/model";
 import {test,expect} from "@playwright/test";
 import {mkdir} from "node:fs/promises";
 import {calculate,initialCase,modelVersion,type SavedCase} from "../lib/charging/model";
@@ -82,7 +82,7 @@ test("edit, save, reopen and compare a charging case",async({page},info)=>{
   await page.getByRole("heading",{name:site.name}).scrollIntoViewIfNeeded();
   const screenshotName=info.project.name+"-"+(process.env.MAP_DEPLOYED_PREVIEW?"deployed-":"")+"charging-explanation.png";
   await page.screenshot({path:"review-shots/"+screenshotName,animations:"disabled"});
-  await page.goto(url);
+  await page.goto(url+"&view=edit");
   const editor=page.getByRole("region",{name:"Charging economics editor"});
   const metric=editor.locator(".charging-metrics");
   await expect(metric).toContainText("Local depot per charge");
@@ -325,6 +325,36 @@ test("open released charging ranges from the Phoenix list",async({page},info)=>{
   await expect(panel.locator(".layout-choices")).toContainText(higher);
 });
 
+test("released small-layout outliers reconcile to their annual costs and completed charges", async ({page})=>{
+  test.skip(process.env.MAP_PRODUCTION_CHECK!=="1","Requires the signed-in release.");
+  test.setTimeout(6*60_000);
+  const result=await page.request.get("/api/data/selection-review");
+  expect(result.ok()).toBe(true);
+  const {rows}=await result.json() as {rows:SelectionRow[]};
+  const candidates=rows.filter(row=>{
+    const u=row.charging?.utility;
+    return row.financeVisible && u && u.stalls>0 && u.stalls<4 && u.target!=null && u.price>u.target;
+  });
+  for (const candidate of candidates) {
+    const c=candidate.charging!;
+    const u=c.utility!;
+    if (!c.preliminary || !("layouts" in c.preliminary)) throw Error("Outlier has no priced source layout.");
+    const layout=c.preliminary.layouts[Number(u.key)];
+    const inputs=layout.ledger.inputs;
+    const factor=annualRecovery(inputs.rate/100,inputs.years)+inputs.tax/100;
+    const annual=layout.base.annualCost+(u.central-layout.base.upgrade)*factor;
+    expect(amounts(annual/layout.base.sessions,2)===amounts(u.price,2)).toBe(true);
+    await page.goto("/charging?site="+encodeURIComponent(candidate.id));
+    const panel=page.getByRole("region",{name:"Charging layout comparison"});
+    const ledger=panel.locator(".utility-ledger > div").filter({hasText:"Annual net cost / completed charges"});
+    await ledger.waitFor();
+    const charges=layout.base.sessions.toLocaleString("en-US",{maximumFractionDigits:0});
+    expect((await ledger.innerText()).includes(amounts(annual)+" / "+charges)).toBe(true);
+    expect((await panel.locator(".utility-result h3").innerText()).startsWith(u.stalls+" stalls · "+amounts(u.price,2))).toBe(true);
+  }
+  console.info("Small-layout cost reconciliation",JSON.stringify({checked:candidates.length}));
+});
+
 test("open released charging combinations at equal utilization",async({page})=>{
   test.skip(process.env.MAP_PRODUCTION_CHECK!=="1","Reads the released private assessment catalog.");
   const [mapReply,dealsReply]=await Promise.all([
@@ -384,10 +414,16 @@ test("inspect utility pricing, change the profile and trace a scoped quote",asyn
       {mixId:"parking",stalls:10,condition:"Parking row",system:true},{mixId:"bays",stalls:14,condition:"Parking and spare bays",system:true}]}} as DealProps;
   const {utilityEvidence,utilityHeadline}=await import("../lib/charging/utility");
   const estimate=preliminaryCost(site,a),grid=utilityEvidence(site);
-  site.charging={preliminary:estimate,grid,utility:utilityHeadline(estimate,grid),result:{siteCost:null}} as NonNullable<DealProps["charging"]>;
-  await page.route("**/api/actions/charging?site=*",route=>route.fulfill({json:{site,source:"example",utilitySource:"a".repeat(24),history:[],canWrite:true}}));
-  await page.goto("/charging?site="+site.deal_id+"&view=explain&basis=utility");
+  const historical=initialCase(site);
+  historical.values.stalls=6;
+  const saved:SavedCase={id:"00000000-0000-4000-8000-000000000170",revision:1,name:"Prior six-stall case",author:"Example reviewer",
+    at:"2026-11-01T18:00:00-08:00",selected:true,inputs:historical,result:calculate(historical),model:modelVersion,sourceRevision:"prior"};
+  site.charging={preliminary:estimate,grid,utility:utilityHeadline(estimate,grid),selected:saved.id+":1",result:{siteCost:null}} as NonNullable<DealProps["charging"]>;
+  await page.route("**/api/actions/charging?site=*",route=>route.fulfill({json:{site,source:"example",utilitySource:"a".repeat(24),history:[saved],canWrite:true}}));
+  await page.goto("/charging?site="+site.deal_id);
   const panel=page.getByRole("region",{name:"Charging layout comparison"});
+  await expect(panel).toContainText("Unsourced planning assumption");
+  await expect(panel).toContainText("Annual net cost before utility");
   await expect(panel.getByRole("heading",{name:"Compare layouts"})).toBeVisible();
   await panel.getByLabel("Site charging profile").selectOption("Unmanaged");
   await expect(panel.getByText("2.8 MW",{exact:true})).toBeVisible();
@@ -411,4 +447,9 @@ test("inspect utility pricing, change the profile and trace a scoped quote",asyn
   await page.getByRole("heading",{name:"Example service yard"}).scrollIntoViewIfNeeded();
   await mkdir("review-shots",{recursive:true});
   await page.screenshot({path:"review-shots/"+info.project.name+"-utility-comparison.png"});
+  await panel.getByRole("link",{name:/Open saved operating case.*Prior six-stall case/}).click();
+  await expect(page.getByRole("button",{name:"Explanation",exact:true})).toHaveAttribute("aria-pressed","true");
+  await expect(page.getByLabel("Work on a case")).toHaveValue(saved.id+":1");
+  await expect(page.getByText("Site evidence or model changed")).toBeVisible();
+
 });

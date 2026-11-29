@@ -11,7 +11,7 @@ test("a bare visit opens Pipeline, and an explicit Universe link still opens Uni
   await page.waitForSelector(".shell");
   const mobile = info.project.name === "mobile";
   if (mobile) {
-    await expect(page.locator(".phone-step")).toContainText("All deals");
+    await expect(page.locator(".phone-step")).toContainText("Active acquisition");
     await page.getByRole("button", { name: "Menu", exact: true }).click();
     await expect(page.getByRole("dialog", { name: "Menu" }).getByRole("button", { name: "Pipeline", exact: true })).toHaveClass(/on/);
     await page.getByRole("dialog", { name: "Menu" }).getByRole("button", { name: "Close menu" }).click();

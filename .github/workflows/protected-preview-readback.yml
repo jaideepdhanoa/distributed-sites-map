@@ -1,0 +1,42 @@
+name: Protected preview readback
+
+on:
+  workflow_dispatch:
+    inputs:
+      reviewed_sha:
+        description: Exact reviewed commit recorded in config/reviewed-preview.json
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  readback:
+    if: github.ref == 'refs/heads/main' && github.repository == 'jaideepdhanoa/distributed-sites-map'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify the reviewed PR head against the trusted deployment pin
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REVIEWED_SHA: ${{ inputs.reviewed_sha }}
+        run: node scripts/protected-preview-readback.mjs verify
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: node node_modules/@playwright/test/cli.js install --with-deps chromium
+      - name: Walk the exact preview at desktop and phone sizes
+        env:
+          QA_USERNAME: ${{ secrets.E2E_USERNAME }}
+          QA_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          REVIEWED_SHA: ${{ inputs.reviewed_sha }}
+        run: node scripts/protected-preview-readback.mjs walk

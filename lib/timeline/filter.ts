@@ -74,6 +74,7 @@ export function showActivityLines(): boolean {
 }
 
 export type TimelineItem = {
+  stageOrigin?: "workbook" | "app";
   date: string;
   type: string;
   summary: string;
@@ -114,6 +115,7 @@ function presentItem(row: Record<string, unknown>): TimelineItem | null {
   const date = iso || String(row.date || "");
   if (!/^\d{4}-\d{2}-\d{2}/.test(date)) return null;
   const item: TimelineItem = { date, type, summary, eventId: String(row.event_id || "") };
+  if (type === "stage") item.stageOrigin = row.origin === "app" ? "app" : "workbook";
   const sourceLink = activitySourceLink(row.source_link ?? row.sourceLink);
   if (sourceLink) item.sourceLink = sourceLink;
   if (row.at_approximate === true || row.at_approximate === "1" || row.approximate === true) item.approximate = true;

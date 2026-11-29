@@ -40,15 +40,6 @@ export function looksLikeImage(body: Buffer): boolean {
   return body.subarray(0, 4).toString("ascii") === "RIFF" && body.subarray(8, 12).toString("ascii") === "WEBP";
 }
 
-/**
- * A file that is on main but was left out of this deploy. The route still
- * requires a signed-in session before it fetches this.
- */
-export function committedPhotoUrl(name: string): string {
-  if (!isPhotoName(name)) return "";
-  return `https://raw.githubusercontent.com/jaideepdhanoa/distributed-sites-map/main/data/generated/photos/${name}`;
-}
-
 /** Tries each source in order. The first real image wins. */
 export async function resolvePhoto(
   name: string,

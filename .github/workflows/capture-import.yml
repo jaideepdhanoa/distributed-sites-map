@@ -3,8 +3,7 @@ name: Capture import
 # Copies workbook Activity rows of type capture into the production database.
 # Jaideep or Indie runs this by hand on main. Dry run is the default and writes nothing.
 # A write needs mode write and the confirm phrase import-production.
-# The log lists workbook ids, site ids, kind, and date. It does not list
-# summaries, links, or prices. The sheet is not written.
+# Only numeric plan totals are copied into the public run summary.
 on:
   workflow_dispatch:
     inputs:
@@ -52,14 +51,15 @@ jobs:
           IMPORT_ACTOR: ${{ github.actor }}
         run: |
           if [ "$CAPTURE_IMPORT_MODE" = "write" ]; then
-            npx tsx scripts/import-capture-activity.ts --apply
+            bash scripts/private_sync_step.sh npx tsx scripts/import-capture-activity.ts --apply
           else
-            npx tsx scripts/import-capture-activity.ts
+            bash scripts/private_sync_step.sh npx tsx scripts/import-capture-activity.ts
           fi
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: capture-import-plan
-          path: capture-import-plan.json
-          retention-days: 1
-          if-no-files-found: ignore
+          python - <<'PYTHON'
+          import json, os
+          from pathlib import Path
+          plan = json.loads(Path("capture-import-plan.json").read_text())
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
+              for key in ("insert", "existing", "skipped", "excluded"):
+                  print(f"{key}: {int(plan[key])}", file=out)
+          PYTHON

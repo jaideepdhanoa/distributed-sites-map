@@ -91,7 +91,11 @@ test("filter layouts and reprice the pipeline from the list", async ({page}, inf
   await expect(rows.first()).toContainText("Up to 4 spaces");
   await list.getByRole("button",{name:"Clear charging filter"}).click();
   if (phone) await list.getByRole("button",{name:"Figures",exact:true}).click();
-  await list.getByRole("button",{name:"Cost assumptions",exact:true}).click();
+  async function editAssumptions(label: string) {
+    if (phone) await list.getByRole("button",{name:"More list actions"}).click();
+    await list.getByRole(phone ? "menuitem" : "button",{name:label, exact:true}).click();
+  }
+  await editAssumptions("Cost assumptions");
   const dialog=page.getByRole("dialog");
   await expect(dialog.getByLabel("Test an assumed footprint")).toHaveCount(0);
   await dialog.getByLabel("Utility upgrade ($)").fill("120000");
@@ -103,7 +107,7 @@ test("filter layouts and reprice the pipeline from the list", async ({page}, inf
   await page.reload();
   await expect(rows.last()).toContainText("Stall count unverified");
   await expect(rows.last()).not.toContainText("$9.05");
-  await list.getByRole("button",{name:"Cost assumptions · edited"}).click();
+  await editAssumptions("Cost assumptions · edited");
   await dialog.getByRole("button",{name:"Restore defaults"}).click();
   await expect(rows.getByText("If 6 spaces fit",{exact:false})).toHaveCount(0);
   if (phone) {

@@ -41,6 +41,8 @@ export type ListRow = {
   scoreInput?: StoredScoreInput | null;
   tier: string;
   spare: string;
+  parcel?: string;
+  drawnStalls?: number | null;
   grade: string;
   zoning: string;
   traffic: string;
@@ -64,6 +66,8 @@ export const LIST_COLUMNS: { id: keyof Omit<ListRow, "id" | "lng" | "lat" | "nda
   { id: "county", label: "County check" },
   { id: "score", label: "Score" },
   { id: "spare", label: "Open land" },
+  { id: "parcel", label: "Parcel area" },
+  { id: "drawnStalls", label: "Drawn stalls (largest layout)" },
   { id: "grade", label: "Power" },
   { id: "traffic", label: "Traffic" },
   { id: "listed", label: "Listing" },
@@ -174,6 +178,7 @@ export default function ListView({
         <div><span className="only-desktop">Listed</span><span className="only-mobile">Listed</span><strong>{ordered.filter((row) => /^yes/i.test(row.listed)).length.toLocaleString()}</strong></div>
         <div><span className="only-desktop">Land OK</span><span className="only-mobile">Land OK</span><strong>{ordered.filter((row) => row.county === "Land OK").length.toLocaleString()}</strong></div>
         <div><span className="only-desktop">Not reviewed</span><span className="only-mobile">Unchecked</span><strong>{ordered.filter((row) => row.county === "Unchecked").length.toLocaleString()}</strong></div>
+        {signedIn && <div><span>Largest drawn layout</span><strong>{ordered.filter(row => (row.drawnStalls ?? 0) >= 4).length} of {ordered.length} with 4+ stalls</strong><small>{ordered.filter(row => row.drawnStalls == null).length} without a measured layout</small></div>}
       </ShortlistSummary>
       {note ? <p className="list-note" role="status">{note}</p> : null}
       <div className="list-bar">
@@ -293,6 +298,7 @@ function downloadVisible(columns: SheetColumn<ListRow>[], rows: ListRow[]) {
 }
 
 export function listCellText(row: ListRow, id: ListColumnId, signedIn: boolean) {
+  if (id === "drawnStalls") return row.drawnStalls == null ? "Unmeasured" : String(row.drawnStalls);
   if (id === "score") return listScoreText(row.score);
   if (id === "county") return row.county || "—";
   if (id === "stage") return row.universeOnly ? UNIVERSE_STAGE_LABEL : String(row.stage || "—");
@@ -305,6 +311,7 @@ export function universeCardFacts(row: ListRow, signedIn: boolean): string[] {
   const spare = listCellText(row, "spare", signedIn);
   return [
     listing === "No" ? "Not listed" : listing === "Yes" ? "Listed" : listing && listing !== "—" ? "Listing · " + listing : "Listing unknown",
+    signedIn && row.drawnStalls != null ? `${row.drawnStalls} stalls in largest drawn layout` : "",
     spare && spare !== "—" && spare !== "Not on file" ? "Spare land " + spare : "",
   ].filter(Boolean);
 }

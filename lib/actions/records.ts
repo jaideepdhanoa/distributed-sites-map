@@ -30,7 +30,7 @@ function loadCollection(name: string): { rows: Map<string, Record<string, unknow
 export async function fileLookup(): Promise<RecordLookup> {
   const sitesPath = join(process.cwd(), "data", "generated", "sites.geojson");
   const dealsPath = join(process.cwd(), "data", "generated", "deals.geojson");
-  const key = `${snapshotGeneration()}:${statSync(sitesPath).mtimeMs}:${statSync(dealsPath).mtimeMs}`;
+  const key = `${snapshotGeneration()}:${statSync(sitesPath, { throwIfNoEntry: false })?.mtimeMs ?? 0}:${statSync(dealsPath, { throwIfNoEntry: false })?.mtimeMs ?? 0}`;
   if (!cache || cache.key !== key) {
     const deals = await readDeals();
     const dealRows = new Map<string, Record<string, unknown>>();

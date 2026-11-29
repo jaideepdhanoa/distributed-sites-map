@@ -3,16 +3,8 @@ import { isDeepStrictEqual } from "node:util";
 import { setTimeout as pause } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
-export async function signedInReleaseReader(origin, credentials) {
-  if (!credentials.username || !credentials.password) throw Error("The signed-in release check requires its existing E2E account.");
-  const login = await fetch(new URL("/api/login", origin), {
-    method: "POST", redirect: "error", headers: { "Content-Type": "application/json" }, body: JSON.stringify(credentials), signal: AbortSignal.timeout(30000),
-  });
-  if (!login.ok) throw Error("The release check could not sign in.");
-  const cookie = login.headers.getSetCookie().map(line => line.split(";")[0]).join("; ");
-  if (!cookie) throw Error("The release check did not receive a session.");
-  return path => fetch(new URL(path, origin), { redirect: "error", headers: { cookie }, signal: AbortSignal.timeout(25000) });
-}
+import { signedInReleaseReader } from "./signed-in-release-reader.mjs";
+export { signedInReleaseReader };
 
 export async function verifySpaceLayouts(origin, file, credentials) {
   const read = await signedInReleaseReader(origin, credentials);

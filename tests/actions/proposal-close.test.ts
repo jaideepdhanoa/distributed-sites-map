@@ -273,11 +273,10 @@ test("Bring back stays off the open proposal and on the empty dropped card", () 
 test("dry-run lists ids only and writes nothing, and apply without the phrase refuses", async () => {
   const sql = await ready();
   const secret = "Broker asked $3,999,000 https://example.com gmail 18fabc";
-  await sql.query(
-    `INSERT INTO site_stages (site_id, market, stage, service_area_class, reason, version, updated_by)
-     VALUES ('PIPE-PHX-0081', 'PHX', 'Dropped', '', $1, 1, 'jaideep')`,
-    [secret],
-  );
+  users();
+  await applyBatch(sql, reviewer, "verified-drop-before-proposal", {
+    changes: [stage(record.deal_id, "Dropped", { reason: secret })],
+  });
   await sql.query(
     `INSERT INTO suggestions (id, target_kind, target_id, field_name, detail, title, proposed_value, reason, status, author_id, owner_id)
      VALUES ('prop-1', 'deal', 'PIPE-PHX-0081', 'proposed_next_step', 'stage_move', 'Advance to Financial screen', 'financial', 'Interest', 'open', 'cindel', 'jaideep')`,

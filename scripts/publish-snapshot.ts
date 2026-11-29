@@ -2,6 +2,8 @@ import { appendFileSync } from "node:fs";
 import { join } from "node:path";
 import { withConnectionString } from "../lib/actions/db";
 import { migrate } from "../lib/actions/migrate";
+import { attachSnapshotPhotos, photoStoreEnabled } from "../lib/photos/store";
+import { photoPlan, stagePhotos } from "./private-photo-plan";
 import { collectGenerated } from "../lib/snapshot/hash";
 import { workbookModifiedAt } from "../lib/snapshot/pack";
 import { publishSnapshot, snapshotWriteBlocked } from "../lib/snapshot/store";
@@ -35,19 +37,22 @@ async function main(): Promise<void> {
     if (!ready.rows[0]?.name) {
       throw new Error("The snapshots table is missing. Run the Production migrations workflow. This job does not migrate production.");
     }
+    const enabled = await photoStoreEnabled(sql);
+    const account = process.env.GOOGLE_SERVICE_ACCOUNT_JSON;
+    if (enabled && !account) throw new Error("Private photo source is unavailable.");
+    const refs = enabled && account ? await stagePhotos(sql, await photoPlan(files, account), account) : null;
     return publishSnapshot(sql, {
       sourceRunId: process.env.GITHUB_RUN_ID || "",
       workbookModifiedAt: workbookModifiedAt(funnel),
       gitSha: process.env.GITHUB_SHA || "",
       files,
-    });
+    }, refs ? (db, id) => attachSnapshotPhotos(db, id, refs) : undefined);
   });
   const line = `Published snapshot ${published.id} at ${published.createdAt}. Files: ${published.rowCounts.files ?? files.length}.`;
   console.log(line);
   summary(`## Snapshot live\n\n${line}\n`);
   // The shadow import is a later step in workbook-sync.yml. It runs only
   // after this publish succeeds, and a hash match never reaches this script.
-  // Photo bytes stay out of this database. The referenced set is about 241 MiB.
   if (process.env.GITHUB_OUTPUT) {
     appendFileSync(process.env.GITHUB_OUTPUT, `snapshot_id=${published.id}\n`);
   }

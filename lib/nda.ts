@@ -408,8 +408,8 @@ export function suggestStage(status: string): string {
   if (/moove legal/.test(raw)) return "with_moove_legal";
   if (/counterparty legal|their legal|redline with them/.test(raw)) return "redline_with_them";
   if (/our legal|redline with us/.test(raw)) return "redline_with_us";
-  if (/form sent|our form/.test(raw)) return "our_form_sent";
-  if (/their form|form received/.test(raw)) return "their_form_received";
+  if (/^(?:(?:our |nda )?form (?:was |has been )?sent\b|(?:we )?sent (?:our|the) (?:nda |agreement )?form\b)/.test(raw)) return "our_form_sent";
+  if (/^(?:(?:their |nda )?form (?:was |has been )?received\b|(?:we )?received (?:their|the) (?:nda |agreement )?form\b)/.test(raw)) return "their_form_received";
   if (/signature|routing/.test(raw)) return "routing_for_signature";
   if (/counterparty signed/.test(raw)) return "counterparty_signed";
   if (raw) return "requested";
@@ -545,6 +545,14 @@ export function presentQueue(rows: NdaAgreement[], states: NdaStateRow[] = [], h
 /** The first covered Pipeline or Land row. Discussion stays on that site. */
 export function discussionSite(row: Pick<NdaAgreement, "site_ids">): string {
   return coveredSites(row.site_ids || "").ids[0] || "";
+}
+
+/** Internal triage guidance. It never supplies a counterparty commitment or changes the dossier. */
+export function ndaWorkLabel(row: Pick<NdaQueueItem, "next_step" | "court" | "owner" | "stage">): string {
+  if (row.next_step) return row.next_step;
+  if (["executed", "declined", "expired", "not_required"].includes(row.stage)) return "Closed";
+  if (row.court === "us") return row.owner ? "Internal review: confirm the next action" : "Internal review: assign an owner and confirm the next action";
+  return "No next step recorded";
 }
 
 export function lastActionLine(row: Pick<NdaQueueItem, "last_action" | "nda_last_action_date">): string {

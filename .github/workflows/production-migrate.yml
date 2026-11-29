@@ -12,7 +12,7 @@ on:
         type: string
 
       only_pending:
-        description: "Optional exact migration filename. Stop if any other migration is pending."
+        description: "Optional exact migration filenames, separated by commas. Stop if any other file is pending."
         required: false
         type: string
 

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import { migrate } from "../../lib/actions/migrate";
 import type { Sql } from "../../lib/actions/db";
 import {
@@ -20,14 +20,14 @@ function input(body: string, name = "funnel.json"): PublishInput {
   };
 }
 
-async function ready(): Promise<Sql> {
-  const sql = await memorySql();
+async function ready(t: TestContext): Promise<Sql> {
+  const sql = await memorySql(t);
   await migrate(sql);
   return sql;
 }
 
-test("a publish is the one live snapshot", async () => {
-  const sql = await ready();
+test("a publish is the one live snapshot", async t => {
+  const sql = await ready(t);
   const first = await publishSnapshot(sql, input('{"stages":[{"id":"census","total":1}]}'));
   const live = await selectLive(sql);
   assert.equal(live?.id, first.id);
@@ -45,8 +45,8 @@ test("a publish is the one live snapshot", async () => {
   assert.equal(rows.rows.find((row) => row.id === second.id)?.status, "live");
 });
 
-test("a failed flip leaves the previous live snapshot", async () => {
-  const sql = await ready();
+test("a failed flip leaves the previous live snapshot", async t => {
+  const sql = await ready(t);
   const first = await publishSnapshot(sql, input('{"ok":true}'));
   const failing: Sql = {
     async query(text, values) {
@@ -64,8 +64,8 @@ test("a failed flip leaves the previous live snapshot", async () => {
   assert.equal(Number(staged.rows[0].n), 0);
 });
 
-test("an empty publish and a preview environment do not write", async () => {
-  const sql = await ready();
+test("an empty publish and a preview environment do not write", async t => {
+  const sql = await ready(t);
   await assert.rejects(
     () => publishSnapshot(sql, { sourceRunId: "run", workbookModifiedAt: null, gitSha: "", files: [] }),
     /empty snapshot/,
@@ -81,8 +81,8 @@ test("an empty publish and a preview environment do not write", async () => {
   assert.equal(await selectLive(sql), null);
 });
 
-test("a failed row is not the live snapshot", async () => {
-  const sql = await ready();
+test("a failed row is not the live snapshot", async t => {
+  const sql = await ready(t);
   await sql.query(
     `INSERT INTO snapshots (id, source_run_id, git_sha, row_counts, status)
      VALUES ('failed-row', '', '', '{}'::jsonb, 'failed')`,
@@ -90,8 +90,8 @@ test("a failed row is not the live snapshot", async () => {
   assert.equal(await selectLive(sql), null);
 });
 
-test("only one live row is allowed", async () => {
-  const sql = await ready();
+test("only one live row is allowed", async t => {
+  const sql = await ready(t);
   await publishSnapshot(sql, input('{"ok":true}'));
   await assert.rejects(() =>
     sql.query(
@@ -102,8 +102,8 @@ test("only one live row is allowed", async () => {
   assert.equal(await countSnapshots(sql), 1);
 });
 
-test("a busy day keeps every snapshot from the last 24 hours", async () => {
-  const sql = await ready();
+test("a busy day keeps every snapshot from the last 24 hours", async t => {
+  const sql = await ready(t);
   let last = "";
   for (let index = 0; index < SNAPSHOTS_KEPT + 2; index += 1) {
     const published = await publishSnapshot(sql, input(JSON.stringify({ n: index }), "changes.json"));
@@ -113,8 +113,8 @@ test("a busy day keeps every snapshot from the last 24 hours", async () => {
   assert.equal((await selectLive(sql))?.id, last);
 });
 
-test("snapshots older than a day are pruned down to the last 14", async () => {
-  const sql = await ready();
+test("snapshots older than a day are pruned down to the last 14", async t => {
+  const sql = await ready(t);
   for (let index = 0; index < SNAPSHOTS_KEPT + 3; index += 1) {
     await publishSnapshot(sql, input(JSON.stringify({ n: index }), "changes.json"));
   }

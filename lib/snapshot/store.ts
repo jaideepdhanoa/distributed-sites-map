@@ -110,7 +110,9 @@ function prepared(input: PublishInput): { files: SnapshotFileInput[]; counts: Re
   return { files, counts: rowCounts(files) };
 }
 
-export async function publishSnapshot(sql: Sql, input: PublishInput): Promise<PublishedSnapshot> {
+export async function publishSnapshot(
+  sql: Sql, input: PublishInput, attachPhotos?: (sql: Sql, snapshotId: string) => Promise<void>,
+): Promise<PublishedSnapshot> {
   const { files, counts: storedCounts } = prepared(input);
   const id = randomUUID();
   await sql.exec("BEGIN");
@@ -135,6 +137,7 @@ export async function publishSnapshot(sql: Sql, input: PublishInput): Promise<Pu
       );
     }
     await sql.query(`SELECT id FROM snapshots WHERE status = 'live' FOR UPDATE`);
+    if (attachPhotos) await attachPhotos(sql, id);
     await sql.query(`UPDATE snapshots SET status = 'archived' WHERE status = 'live'`);
     const flipped = await sql.query<{ id: string; created_at: Date | string }>(
       `UPDATE snapshots SET status = 'live' WHERE id = $1 AND status = 'staged' RETURNING id, created_at`,

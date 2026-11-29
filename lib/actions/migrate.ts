@@ -60,9 +60,13 @@ export async function migrate(
     (await sql.query<{ id: string }>("SELECT id FROM schema_migrations")).rows.map((row) => row.id),
   );
   const pending = files.filter((file) => !applied.has(file));
-  const only = options?.onlyPending;
-  if (only && (!files.includes(only) || pending.some((file) => file !== only))) {
-    throw new Error("Pending migrations differ from the authorized filename. No migration was applied.");
+  if (options?.onlyPending) {
+    // A retry may have recorded part of the original authorization. Every
+    // remaining file must be in it, and every authorized name must exist.
+    const authorized = options.onlyPending.split(",").map((name) => name.trim());
+    if (authorized.some((name) => !files.includes(name)) || pending.some((name) => !authorized.includes(name))) {
+      throw new Error("Pending migrations differ from the authorized filenames. No migration was applied.");
+    }
   }
   const ran: string[] = [];
   for (const file of pending) {
@@ -71,6 +75,7 @@ export async function migrate(
     try {
       await sql.exec(script);
     } catch (error) {
+      await sql.exec("ROLLBACK");
       const have = await sql.query<{ id: string }>("SELECT id FROM schema_migrations WHERE id = $1", [file]);
       if (!have.rows.length) throw error;
     }

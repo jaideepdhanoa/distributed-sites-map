@@ -35,7 +35,11 @@ test("a backfill is idempotent and the diff is clean until a write drifts", { ti
   const sql = await memorySql();
   await migrate(sql);
   const first = await importChanged(sql, slice, "snap-1");
-  assert.equal(first.inserted.stage, slice.stages.length);
+  const dropIds = slice.stages.filter(row => row.stage === "Dropped").map(row => row.site_id).sort();
+  const importable = { ...slice, stages: slice.stages.filter(row => row.stage !== "Dropped") };
+  assert.ok(dropIds.length > 0);
+  assert.equal(first.inserted.stage, importable.stages.length);
+  assert.equal(first.invalid.stage, dropIds.length);
   assert.equal(first.inserted.activity, slice.activities.length);
   assert.equal(first.inserted.comms, slice.comms.length);
   assert.equal(first.invalid.comms, 0);
@@ -45,7 +49,10 @@ test("a backfill is idempotent and the diff is clean until a write drifts", { ti
   assert.equal(second.inserted.comms, 0);
   assert.equal(second.unchanged.stage, first.inserted.stage);
 
-  const report = await diffDatabase(sql, slice, "files");
+  assert.equal(second.invalid.stage, dropIds.length);
+  const unapproved = await diffDatabase(sql, slice, "files");
+  assert.deepEqual(unapproved.entities.stage.missing.sort(), dropIds);
+  const report = await diffDatabase(sql, importable, "files");
   assert.equal(report.clean, true);
   assert.deepEqual(report.clean_by_entity, { stage: true, activity: true, comms: true, site: true });
   assert.equal(report.entities.stage.changed.length, 0);
@@ -87,7 +94,7 @@ test("a backfill is idempotent and the diff is clean until a write drifts", { ti
       },
     ],
   });
-  const drifted = await diffDatabase(sql, slice, "files");
+  const drifted = await diffDatabase(sql, importable, "files");
   assert.equal(drifted.clean, false);
   assert.equal(drifted.clean_by_entity.stage, false);
   assert.equal(drifted.clean_by_entity.comms, true);

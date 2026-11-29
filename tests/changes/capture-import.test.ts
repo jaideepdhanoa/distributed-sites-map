@@ -491,7 +491,8 @@ test("the capture import workflow is manual, dry-run by default, and write needs
   assert.match(workflow, /ALLOW_PRODUCTION_CAPTURE_IMPORT: \$\{\{ inputs\.mode == 'write' && inputs\.confirm == 'import-production' && '1' \|\| '0' \}\}/);
   assert.match(workflow, /IMPORT_ACTOR: \$\{\{ github\.actor \}\}/);
   assert.match(workflow, /NEON_DATABASE_URL: \$\{\{ secrets\.NEON_DATABASE_URL \}\}/);
-  assert.match(workflow, /retention-days: 1/);
+  assert.doesNotMatch(workflow, /actions\/upload-artifact/);
+  assert.match(workflow, /scripts\/private_sync_step.sh npx tsx scripts\/import-capture-activity/);
   assert.match(workflow, /scripts\/import-capture-activity\.ts --apply/);
   assert.match(script, /CONFIRM=import-production/);
   assert.match(script, /Dry run is the default/);

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import { migrate } from "../../lib/actions/migrate";
 import { assertPreviewTarget, assertProductionDiff, assertWorkbookImportAllowed } from "../../lib/changes/guard";
 import { memorySql } from "../helpers/sql";
@@ -106,4 +107,24 @@ test("migrations and the shadow job refuse production from CI and preview", asyn
   } finally {
     restore();
   }
+});
+
+test("retrying the charging tables migration preserves a selected revision", async () => {
+  const db = await memorySql();
+  const schema = readFileSync("db/migrations/036_charging_cases.sql", "utf8");
+  await db.exec(schema);
+  const caseId = "00000000-0000-4000-8000-000000000001";
+  const requestId = "00000000-0000-4000-8000-000000000002";
+  await db.query(
+    `INSERT INTO charging_case_revisions
+       (site_id, case_id, revision, request_id, name, author, model_version, source_revision, selection_intent, inputs, result)
+     VALUES ('sample', $1, 1, $2, 'Example', 'fixture', '1', '1', true, '{}', '{}')`,
+    [caseId, requestId],
+  );
+  await db.query("INSERT INTO charging_site_case VALUES ('sample', $1, 1)", [caseId]);
+  await db.exec(schema);
+  const selected = await db.query<{ name: string }>(
+    "SELECT name FROM charging_site_case JOIN charging_case_revisions USING (site_id, case_id, revision)",
+  );
+  assert.deepEqual(selected.rows, [{ name: "Example" }]);
 });

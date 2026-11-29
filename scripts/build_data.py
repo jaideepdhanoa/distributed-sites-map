@@ -5409,7 +5409,10 @@ def _record_props(item) -> dict | None:
 
 
 def published_features(rel: str) -> list:
-    """Features from the last committed build. The working copy is not the baseline."""
+    """Features from the previous private publication, kept across rebuilds."""
+    previous = SRC / "previous" / Path(rel).name
+    if previous.exists():
+        return json.loads(previous.read_bytes()).get("features") or []
     try:
         raw = subprocess.check_output(
             ["git", "show", f"HEAD:{rel}"],

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import NdaDetail from "./NdaDetail";
 import { contactDate } from "@/lib/cardStatus";
-import { isOpenAgreement, collapseContained, counterpartyLine, coveredSites, stageLabel, type NdaQueueItem } from "@/lib/nda";
+import { isOpenAgreement, collapseContained, counterpartyLine, coveredSites, stageLabel, ndaWorkLabel, type NdaQueueItem } from "@/lib/nda";
 
 type Payload = {
   queue?: NdaQueueItem[];
@@ -232,7 +232,7 @@ export default function NdaQueue({
         <ul className="nda-list" data-testid="nda-cards">
           {shown.map((row, index) => {
             const overdue = !closed(row) && Boolean(row.next_step_due && row.next_step_due < today);
-            const next = row.next_step || "No next step";
+            const next = ndaWorkLabel(row);
             return (
               <li key={row.nda_id}>
                 {order === "due" && (!index || priority(row) !== priority(shown[index - 1])) && <h3 className="nda-priority">{priority(row)}</h3>}
@@ -247,7 +247,7 @@ export default function NdaQueue({
                     <span><small>Owner</small>{row.owner_name || row.owner || "Unassigned"}</span>
                     <span className={overdue ? "nda-overdue" : undefined}><small>{overdue ? "Overdue" : "Due"}</small>{row.next_step_due
                       ? <time dateTime={row.next_step_due}>{contactDate(row.next_step_due)}{row.next_step_due.slice(0, 4) !== today.slice(0, 4) ? `, ${row.next_step_due.slice(0, 4)}` : ""}</time>
-                      : "No date"}</span>
+                      : "No agreed date"}</span>
                   </span>
                 </button>
               </li>

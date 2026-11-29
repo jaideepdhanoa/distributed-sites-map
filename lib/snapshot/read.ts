@@ -77,7 +77,7 @@ function diskText(name: string): string {
 }
 
 export function readGeneratedText(name: string): string {
-  if (name === "site_sheet.json" || name === "comms_full.json") {
+  if (name === "site_sheet.json" || name === "comms_full.json" || name === "workbook-build-state.json") {
     throw new Error(`${name} is not a public snapshot file.`);
   }
   if (!snapshotReadFlagOff() && memory && Object.prototype.hasOwnProperty.call(memory.files, name)) {
@@ -123,7 +123,7 @@ function remember(bundle: SnapshotBundle | null): void {
   if (memory && memory.id === bundle.id) return;
   const files: Record<string, string> = {};
   for (const [name, packed] of Object.entries(bundle.files)) {
-    if (name === "site_sheet.json" || name === "comms_full.json") continue;
+    if (name === "site_sheet.json" || name === "comms_full.json" || name === "workbook-build-state.json") continue;
     files[name] = unpackFile(packed);
   }
   memory = { id: bundle.id, createdAt: bundle.createdAt, files };

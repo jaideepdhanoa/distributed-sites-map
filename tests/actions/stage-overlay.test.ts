@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { registerTestReviewer } from "../helpers/reviewer";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { migrate } from "../../lib/actions/migrate";
@@ -307,7 +308,8 @@ test("every approved stage change Jaideep accepts is stored for the mirror", () 
   assert.equal(editor.text.includes("workbook Stage"), false);
 });
 
-test("reconcile marks an accepted stage decision applied only when the workbook matches", async () => {
+test("reconcile marks an accepted stage decision applied only when the workbook matches", async (context) => {
+  registerTestReviewer(context, "reviewer");
   const sql = await memorySql();
   await migrate(sql);
   const record = { deal_id: "PIPE-PHX-0008", stage: "1 Desk screen", name: "Sample" };

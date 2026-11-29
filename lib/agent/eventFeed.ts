@@ -133,106 +133,110 @@ type FeedEvent = {
   source: string;
   actor: string;
   run_id: string | null;
-  created_at: Date | string;
+  created_at: string;
+  prior_payload: unknown;
 };
 
-function eventCreatedAt(value: Date | string): string {
-  const date = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(date.getTime())) throw new Error("Event created_at is not a time.");
-  return date.toISOString();
+export type EventWindow = { from?: string; before?: string };
+type Cursor = Pick<FeedEvent, "created_at" | "id">;
+
+const EVENT_WINDOW = `($1::timestamptz IS NULL OR e.created_at >= $1)
+  AND ($2::timestamptz IS NULL OR e.created_at < $2)
+  AND ${UNPROCESSED_EVENT}`;
+
+async function pendingPage(sql: Sql, window: EventWindow, limit: number, cursor?: Cursor): Promise<FeedEvent[]> {
+  const rows = await sql.query<FeedEvent>(
+    `SELECT e.id, e.entity_type, e.entity_id, e.site_id, e.payload, e.source, e.actor, e.run_id,
+       e.created_at::text AS created_at,
+       (SELECT p.payload FROM events p
+        WHERE p.entity_type = e.entity_type AND p.entity_id = e.entity_id
+          AND (p.created_at, p.id) < (e.created_at, e.id)
+        ORDER BY p.created_at DESC, p.id DESC LIMIT 1) AS prior_payload
+     FROM events e WHERE ${EVENT_WINDOW}
+       AND ($3::timestamptz IS NULL OR (e.created_at, e.id) > ($3::timestamptz, $4::text))
+     ORDER BY e.created_at, e.id LIMIT $5`,
+    [window.from || null, window.before || null, cursor?.created_at || null, cursor?.id || "", limit],
+  );
+  return rows.rows;
 }
 
-function skipSiteId(event: { site_id: string; entity_id: string }): string {
-  if (isExcludedSite(event.site_id) || isExcludedSite(event.entity_id)) return "portfolio";
-  return event.site_id || event.entity_id || "portfolio";
-}
-
-async function markEventSkipped(sql: Sql, event: FeedEvent, createdAt: string): Promise<void> {
-  const siteId = skipSiteId(event);
-  await insertFeedRow(sql, {
-    kind: "data_change",
-    subtype: "skip",
-    refId: event.id,
-    siteId,
-    recordId: siteId,
-    actor: "system",
-    text: "No feed route.",
-    threadKey: `event:${event.id}`,
-    audience: "muse",
-    createdAt,
-    idempotencyKey: eventSkipKey(event.id),
+function plannedRows(event: FeedEvent): FeedInsert[] {
+  const excluded = isExcludedSite(event.site_id) || isExcludedSite(event.entity_id);
+  const payload = asObject(event.payload);
+  const routes = excluded ? [] : routesForEvent({
+    entityType: event.entity_type,
+    source: event.source,
+    actor: event.actor,
+    payload,
+    changed: changedKeys(event.prior_payload == null ? null : asObject(event.prior_payload), payload),
   });
+  const shared = { threadKey: `event:${event.id}`, createdAt: event.created_at };
+  const siteId = excluded ? "portfolio" : event.site_id || event.entity_id || "portfolio";
+  if (!routes.length) {
+    return [{ ...shared, kind: "data_change", subtype: "skip", refId: event.id, siteId,
+      recordId: siteId, actor: "system", text: "No feed route.", audience: "muse", idempotencyKey: eventSkipKey(event.id) }];
+  }
+  const rows = new Map<string, FeedInsert>();
+  for (const route of routes) {
+    const key = route.kind === "check_failed" ? `event:${event.id}:indie:check` : `event:${event.id}:${route.audience}`;
+    if (!rows.has(key)) rows.set(key, { ...shared, kind: route.kind, subtype: event.entity_type,
+      refId: event.entity_id, siteId, actor: event.actor, text: route.text, audience: route.audience,
+      after: route.after, runId: event.run_id || "", idempotencyKey: key });
+  }
+  return [...rows.values()];
+}
+
+export async function feedBacklog(sql: Sql, window: EventWindow = {}) {
+  const result = await sql.query<{ n: string; oldest: string | null; age: number | null }>(
+    `SELECT count(*)::text AS n, min(e.created_at)::text AS oldest,
+       extract(epoch from (now() - min(e.created_at)))::int AS age
+     FROM events e WHERE ${EVENT_WINDOW}`, [window.from || null, window.before || null],
+  );
+  const row = result.rows[0];
+  return { count: Number(row.n), oldest: row.oldest, oldestSeconds: Math.max(0, Number(row.age || 0)) };
 }
 
 export async function countUnprocessedEvents(sql: Sql): Promise<number> {
-  const rows = await sql.query<{ n: string }>(
-    `SELECT count(*)::text AS n FROM events e WHERE ${UNPROCESSED_EVENT}`,
-  );
-  return Number(rows.rows[0]?.n || 0);
+  return (await feedBacklog(sql)).count;
 }
 
-/**
- * Project one page of events that have no feed key yet.
- * Rows keep the event's created_at. An event with no route, and the quarantined
- * site, get a skip key so they leave this window. A feed read does not call this.
- */
-export async function syncEventFeed(sql: Sql, limit = EVENT_FEED_LIMIT): Promise<FeedSyncBatch> {
-  const size = Math.max(1, Math.min(EVENT_FEED_LIMIT, Math.floor(limit) || EVENT_FEED_LIMIT));
-  const events = await sql.query<FeedEvent>(
-    `SELECT id, entity_type, entity_id, site_id, payload, source, actor, run_id, created_at
-     FROM events e
-     WHERE ${UNPROCESSED_EVENT}
-     ORDER BY created_at ASC, id ASC
-     LIMIT $1`,
-    [size],
-  );
-  let projected = 0;
-  for (const event of events.rows) {
-    const createdAt = eventCreatedAt(event.created_at);
-    if (isExcludedSite(event.site_id) || isExcludedSite(event.entity_id)) {
-      await markEventSkipped(sql, event, createdAt);
-      continue;
+export async function previewFeed(sql: Sql, window: EventWindow = {}) {
+  const summary = { events: 0, skipped: 0, museRows: 0, indieRows: 0 };
+  let cursor: Cursor | undefined;
+  for (;;) {
+    const events = await pendingPage(sql, window, EVENT_FEED_LIMIT, cursor);
+    for (const event of events) {
+      summary.events++;
+      for (const row of plannedRows(event)) {
+        if (row.subtype === "skip") summary.skipped++;
+        else if (row.audience === "muse") summary.museRows++;
+        else summary.indieRows++;
+      }
     }
-    const payload = asObject(event.payload);
-    const prior = await sql.query<{ payload: unknown }>(
-      `SELECT payload FROM events
-       WHERE entity_type = $1 AND entity_id = $2 AND id <> $3 AND created_at <= $4
-       ORDER BY created_at DESC, id DESC
-       LIMIT 1`,
-      [event.entity_type, event.entity_id, event.id, event.created_at],
-    );
-    const routes = routesForEvent({
-      entityType: event.entity_type,
-      source: event.source,
-      actor: event.actor,
-      payload,
-      changed: changedKeys(prior.rows[0] ? asObject(prior.rows[0].payload) : null, payload),
-    });
-    if (!routes.length) {
-      await markEventSkipped(sql, event, createdAt);
-      continue;
-    }
-    for (const route of routes) {
-      const key = route.kind === "check_failed" ? `event:${event.id}:indie:check` : `event:${event.id}:${route.audience}`;
-      const saved = await insertFeedRow(sql, {
-        kind: route.kind,
-        subtype: event.entity_type,
-        refId: event.entity_id,
-        siteId: event.site_id || event.entity_id,
-        actor: event.actor,
-        text: route.text,
-        threadKey: `event:${event.id}`,
-        audience: route.audience,
-        before: "",
-        after: route.after,
-        runId: event.run_id || "",
-        idempotencyKey: key,
-        createdAt,
-      });
-      if (saved) projected += 1;
-    }
+    if (events.length < EVENT_FEED_LIMIT) return summary;
+    cursor = events[events.length - 1];
   }
-  return { scanned: events.rows.length, projected };
+}
+
+/** Commit a whole batch together. A failure cannot leave a partially routed event marked complete. */
+export async function syncEventFeed(sql: Sql, limit = EVENT_FEED_LIMIT, window: EventWindow = {}): Promise<FeedSyncBatch> {
+  const size = Math.max(1, Math.min(EVENT_FEED_LIMIT, Math.floor(limit) || EVENT_FEED_LIMIT));
+  await sql.exec("BEGIN");
+  try {
+    const events = await pendingPage(sql, window, size);
+    let projected = 0;
+    for (const event of events) {
+      for (const row of plannedRows(event)) {
+        const saved = await insertFeedRow(sql, row);
+        if (saved && row.subtype !== "skip") projected++;
+      }
+    }
+    await sql.exec("COMMIT");
+    return { scanned: events.length, projected };
+  } catch (error) {
+    await sql.exec("ROLLBACK");
+    throw error;
+  }
 }
 
 const STALE_DAYS = 14;

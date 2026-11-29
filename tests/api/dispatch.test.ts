@@ -51,6 +51,7 @@ const expected = [
   "GET /api/agent/search",
   "GET /api/agent/sites/:id",
   "GET /api/cron/search",
+  "GET /api/cron/agent-feed",
   "GET /api/cron/stale",
   "GET /api/search",
   "GET /api/ask/status",

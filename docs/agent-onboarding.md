@@ -120,7 +120,7 @@ NDA overlay rows are `nda_state` and `nda_history`, created by `db/migrations/03
 
 Muse, Indie and ChatGPT capture an NDA with `POST /api/changes` (`entity_type: "nda"`) and read it back with `GET /api/data/nda` and the same bearer. Field rules are in `docs/nda-capture.md`. Unknown payload fields are refused. `payload.at` is an ISO-8601 time with a zone offset.
 
-`parseNda` admits the three registered agents or a human with content-write access. Do not widen that check. Do not set `owner`, and do not send `action: "assign"`. The two legacy agent tokens still accept `owner` on a payload (`tests/changes/nda-agent.test.ts`). Leave the owner for a person on the signed-in dossier.
+`parseNda` admits the three registered agents or a human with content-write access. Do not widen that check. Do not set `owner`, and do not send `action: "assign"`. Only a person on the signed-in dossier can assign or clear the owner. The server enforces this for every registered agent.
 
 ### Ask and mail
 

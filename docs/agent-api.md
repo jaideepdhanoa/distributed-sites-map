@@ -594,3 +594,9 @@ An agent can attach an existing comms row whose site id is blank or an `L-` list
 ```
 
 Tables: `site_mints` and `universe_rows` in `db/migrations/025_site_mint.sql`. Census facts and the address key are in `db/migrations/026_universe_census.sql`. Production does not apply these files until the Production migrations workflow runs.
+
+## Agent feed operation
+
+The authenticated inbox read is read-only. Site Activity is built separately. Migration 038 records the instant from which the production scheduler projects new events. Every 15 minutes it processes up to 200 pending events at or after that instant, retaining each event’s timestamp. The schedule remains idle on a database without the cutover. After each batch, 200 outstanding events or an oldest event at least one hour old produces a portfolio feed warning, at most once per UTC day, and an operational log entry. The recipient’s existing work schedule and outreach permissions still apply.
+
+For older events, run **Drain agent feed** on main with its default dry-run inputs. The report shows the exclusive cutoff, oldest event, unprocessed count, visible row counts by recipient, skipped events and historical timestamps due for repair. One event can produce multiple rows. Only the separately confirmed apply writes the historical rows. Repeats skip committed event keys. The dry run requires no migration and logs only counts and timestamps.

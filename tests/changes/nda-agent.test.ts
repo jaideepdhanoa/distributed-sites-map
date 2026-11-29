@@ -29,7 +29,6 @@ test("an agent can write NDA dossier fields and an unknown field is refused", as
     court: "them",
     court_detail: "signer",
     court_since: AT,
-    owner: "sample-owner",
     next_step: "Wait for a reply.",
     next_step_due: "2026-11-30",
     document_url: "https://example.com/sample-doc",
@@ -46,10 +45,15 @@ test("an agent can write NDA dossier fields and an unknown field is refused", as
   assert.doesNotThrow(() => edit(muse, payload));
   assert.doesNotThrow(() => edit(indie, payload, "NDA-902"));
   const chatgpt: Actor = { id: "chatgpt", kind: "agent" };
-  const { owner, ...capture } = payload;
-  assert.doesNotThrow(() => edit(chatgpt, capture));
-  assert.throws(() => edit(chatgpt, { ...capture, owner }), /person sets the NDA owner/);
-  assert.throws(() => edit(chatgpt, { ...capture, action: "assign", owner }), /person sets the NDA owner/);
+  const person: Actor = { id: "reviewer", kind: "human", role: "reviewer" };
+  assert.doesNotThrow(() => edit(person, { ...payload, action: "assign", owner: "sample-owner" }));
+  for (const identity of [chatgpt, muse, indie]) {
+    assert.doesNotThrow(() => edit(identity, payload));
+    for (const owner of ["sample-owner", "", null]) {
+      assert.throws(() => edit(identity, { ...payload, owner }), /person sets the NDA owner/);
+    }
+    assert.throws(() => edit(identity, { ...payload, action: "assign" }), /person sets the NDA owner/);
+  }
   assert.throws(() => edit(stranger, payload), /permission/);
   assert.throws(() => edit(muse, { ...payload, surprise: "no" }), /not accepted/);
   const sql = await memorySql();

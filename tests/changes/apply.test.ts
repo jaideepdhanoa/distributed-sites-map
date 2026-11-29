@@ -79,7 +79,7 @@ test("validation rejects a bad market, class, source, agent drop, and a caller-c
       }),
     /The server assigns ids/,
   );
-  assert.doesNotThrow(() =>
+  assert.throws(() =>
     validateBatch({ id: "indie", kind: "human", role: "reviewer" }, "k1", { changes: [stage("Dropped", { reason: "Lot too small" })] }),
   );
   assert.throws(() => validateBatch(viewer, "k1", { changes: [activity()] }), /do not have permission/);
@@ -97,7 +97,10 @@ test("validation rejects a bad market, class, source, agent drop, and a caller-c
   );
 });
 
-test("version conflict rolls the batch back, replay is idempotent, and ids are server-minted", async () => {
+test("version conflict rolls the batch back, replay is idempotent, and ids are server-minted", async t => {
+  const accounts = process.env.AUTH_USERS;
+  process.env.AUTH_USERS = JSON.stringify([{ u: "jaideep", h: "$2fixture", role: "admin" }]);
+  t.after(() => { if (accounts === undefined) delete process.env.AUTH_USERS; else process.env.AUTH_USERS = accounts; });
   const sql = await ready();
   const created = await applyBatch(sql, human, "batch-1", { changes: [stage("1 Desk screen")] });
   assert.equal(created.replayed, false);

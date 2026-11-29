@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import CommentThread from "./comments/CommentThread";
 import { ndaAnchor } from "@/lib/comments/anchor";
-import { coveredSites, preferSaved, stageLabel, type NdaQueueItem } from "@/lib/nda";
+import { coveredSites, preferSaved, stageLabel, ndaWorkLabel, type NdaQueueItem } from "@/lib/nda";
 import { noteEntries } from "@/lib/ndaNotes";
 
 const STAGES = [
@@ -287,7 +287,7 @@ export default function NdaDetail({
   const since = (row.court_since || "").slice(0, 10);
   const waitingOn = row.nda_waiting_on && row.nda_waiting_on !== "—" ? row.nda_waiting_on : "";
   const waitingLine = waitingOn ? `Waiting on ${waitingOn}${since ? ` since ${since}` : ""}` : (since ? `Since ${since}` : "No wait on file");
-  const nextLine = row.next_step || "No next step";
+  const nextLine = ndaWorkLabel(row);
   return (
     <div className={`nda-detail${mailBusy ? " busy" : ""}`} data-testid="nda-detail" aria-busy={mailBusy}>
       <div className="layers-bar nda-bar">

@@ -1,5 +1,7 @@
 import type { Sql } from "@/lib/actions/db";
-import { countUnprocessedEvents, syncEventFeed } from "@/lib/agent/eventFeed";
+import { feedBacklog, previewFeed, syncEventFeed } from "@/lib/agent/eventFeed";
+import { feedCutover } from "@/lib/agent/prospectiveFeed";
+import { EVENT_FEED_LIMIT } from "@/lib/agent/feedKeys";
 import { isProductionDatabase } from "@/lib/changes/guard";
 
 export const DRAIN_AGENT_FEED_CONFIRM = "drain-agent-feed";
@@ -30,6 +32,9 @@ export type FeedDrainPlan = {
   timestampsReset: number;
   scanned: number;
   projected: number;
+  oldestPending: string | null;
+  before: string;
+  preview?: Awaited<ReturnType<typeof previewFeed>>;
 };
 
 function floodParams(): unknown[] {
@@ -46,6 +51,9 @@ export function formatFeedDrain(plan: FeedDrainPlan): string {
     timestamps_reset: plan.timestampsReset,
     scanned: plan.scanned,
     projected: plan.projected,
+    oldest_pending: plan.oldestPending,
+    before: plan.before,
+    ...(plan.preview ? { would_route: plan.preview } : {}),
   });
 }
 
@@ -89,47 +97,65 @@ export async function runFeedDrain(
   if (input.apply && (input.confirm || "").trim() !== DRAIN_AGENT_FEED_CONFIRM) {
     throw new Error("Refusing to drain the agent feed. Dry run is the default. Set CONFIRM=drain-agent-feed to apply.");
   }
-  const unprocessed = await countUnprocessedEvents(sql);
-  const flood = await countFloodRows(sql);
-  if (!input.apply) {
+  // READ ONLY and repeatable read keep counts and routing predictions on the same snapshot.
+  if (!input.apply) await sql.exec("BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
+  try {
+    const cutover = await feedCutover(sql);
+    const before = cutover || (await sql.query<{ at: string }>("SELECT transaction_timestamp()::text AS at")).rows[0].at;
+    const window = { before };
+    const backlog = await feedBacklog(sql, window);
+    const unprocessed = backlog.count;
+    const flood = await countFloodRows(sql);
+    if (!input.apply) {
+      const preview = await previewFeed(sql, window);
+      await sql.exec("COMMIT");
+      return {
+        mode: "dry-run",
+        unprocessed,
+        unprocessedAfter: unprocessed,
+        floodRows: flood.floodRows,
+        timestampsToReset: flood.toReset,
+        timestampsReset: 0,
+        scanned: 0,
+        projected: 0,
+        oldestPending: backlog.oldest,
+        before,
+        preview,
+      };
+    }
+    const timestampsReset = await resetFloodTimestamps(sql);
+    let scanned = 0;
+    let projected = 0;
+    let remaining = unprocessed;
+    let guard = 0;
+    while (remaining > 0) {
+      const batch = await syncEventFeed(sql, EVENT_FEED_LIMIT, window);
+      guard += 1;
+      scanned += batch.scanned;
+      projected += batch.projected;
+      if (batch.scanned === 0 || guard > 10000) {
+        throw new Error("Feed drain stopped before the backlog was empty.");
+      }
+      const next = (await feedBacklog(sql, window)).count;
+      if (next >= remaining) throw new Error("Feed drain made no progress.");
+      remaining = next;
+    }
     return {
-      mode: "dry-run",
+      mode: "apply",
       unprocessed,
-      unprocessedAfter: unprocessed,
+      unprocessedAfter: remaining,
       floodRows: flood.floodRows,
       timestampsToReset: flood.toReset,
-      timestampsReset: 0,
-      scanned: 0,
-      projected: 0,
+      timestampsReset,
+      scanned,
+      projected,
+      oldestPending: backlog.oldest,
+      before,
     };
+  } catch (error) {
+    if (!input.apply) await sql.exec("ROLLBACK");
+    throw error;
   }
-  const timestampsReset = await resetFloodTimestamps(sql);
-  let scanned = 0;
-  let projected = 0;
-  let remaining = await countUnprocessedEvents(sql);
-  let guard = 0;
-  while (remaining > 0) {
-    const batch = await syncEventFeed(sql);
-    guard += 1;
-    scanned += batch.scanned;
-    projected += batch.projected;
-    if (batch.scanned === 0 || guard > 10000) {
-      throw new Error("Feed drain stopped before the backlog was empty.");
-    }
-    const next = await countUnprocessedEvents(sql);
-    if (next >= remaining) throw new Error("Feed drain made no progress.");
-    remaining = next;
-  }
-  return {
-    mode: "apply",
-    unprocessed,
-    unprocessedAfter: remaining,
-    floodRows: flood.floodRows,
-    timestampsToReset: flood.toReset,
-    timestampsReset,
-    scanned,
-    projected,
-  };
 }
 
 /** Preview, CI, and an unconfirmed production write are refused. A dry run does not call this. */
@@ -138,7 +164,7 @@ export function assertFeedDrainApply(url: string, confirm: string | undefined): 
     throw new Error("Refusing to drain the agent feed. Dry run is the default. Set CONFIRM=drain-agent-feed to apply.");
   }
   if (process.env.VERCEL_ENV === "preview" || process.env.VERCEL_ENV === "production") {
-    throw new Error("Refusing to drain the agent feed from Vercel. Previews share the production database.");
+    throw new Error("The historical drain cannot run from Vercel. Use the confirmed production workflow.");
   }
   const ci = process.env.CI === "true" || process.env.GITHUB_ACTIONS === "true";
   const manual = process.env.GITHUB_EVENT_NAME === "workflow_dispatch"

@@ -86,7 +86,7 @@ Days in court are computed from `court_since`. Do not copy a day count from a sh
 
 ## Clearing a field
 
-Leave a field out of the payload to keep the value already stored. To blank a dossier field, put it in the payload as `null`. A text field also clears with `""`. `gmail_thread_ids` and `covered_refs` clear with `[]` or `null`. That applies to `document_url`, `document_kind`, `contact_name`, `contact_email`, `contact_phone`, `next_step`, `next_step_due`, `court`, `court_detail`, `court_since`, `owner`, `waiting_on`, `status`, and those two lists.
+Leave a field out of the payload to keep the value already stored. To blank a dossier field, put it in the payload as `null`. A text field also clears with `""`. `gmail_thread_ids` and `covered_refs` clear with `[]` or `null`. That applies to `document_url`, `document_kind`, `contact_name`, `contact_email`, `contact_phone`, `next_step`, `next_step_due`, `court`, `court_detail`, `court_since`, `waiting_on`, `status`, and those two lists. Only a person may clear the owner.
 
 `stage` cannot be cleared. `null` or `""` for `stage` is rejected. A clear uses the same `source`, `payload.source_ref`, and `payload.at` as any other write. It bumps the version and records a history line such as `Cleared document link`. The dossier and its activity show that line.
 

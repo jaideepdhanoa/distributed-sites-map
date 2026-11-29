@@ -8,6 +8,7 @@ import { overlayNdaRegister } from "../../lib/ndaStore";
 import { memorySql } from "../helpers/sql";
 
 const muse: Actor = { id: "muse", kind: "agent" };
+const reviewer: Actor = { id: "reviewer", kind: "human", role: "reviewer" };
 const AT = "2026-11-23T18:00:00-08:00";
 const LATER = "2026-11-23T18:04:00-08:00";
 
@@ -52,7 +53,7 @@ function payloadOf(body: ReturnType<typeof validateBatch>): NdaPayload {
 async function seeded() {
   const sql = await memorySql();
   await migrate(sql);
-  const applied = await applyBatch(sql, muse, "nda-clear-seed", change(seed));
+  const applied = await applyBatch(sql, reviewer, "nda-clear-seed", change(seed));
   assert.equal(applied.results[0]?.version, 1);
   return sql;
 }
@@ -222,7 +223,7 @@ test("a contributor session still sees saved contact after a document clear", as
   const write = (payload: Record<string, unknown>, expected: number, key: string) => ({
     changes: [{ entity_type: "nda", site_id: id, expected_version: expected, source: "email", payload }],
   });
-  const seeded = await applyBatch(sql, muse, "nda-012-seed", write({ ...seed, at: AT }, 0, "nda-012-seed"));
+  const seeded = await applyBatch(sql, reviewer, "nda-012-seed", write({ ...seed, at: AT }, 0, "nda-012-seed"));
   assert.equal(seeded.results[0]?.version, 1);
   const cleared = await applyBatch(sql, muse, "nda-012-clear", write({
     action: "edit",

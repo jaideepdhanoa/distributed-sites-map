@@ -92,7 +92,10 @@ test("accepting a stage decision writes the stage, the event, and the receipt", 
   assert.equal(receipt.rows[0]?.response.results?.[0]?.version, 1);
 });
 
-test("a suggested drop stays a suggestion until it is accepted", async () => {
+test("a suggested drop stays a suggestion until it is accepted", async t => {
+  const accounts = process.env.AUTH_USERS;
+  process.env.AUTH_USERS = JSON.stringify([{ u: "jaideep", h: "$2fixture", role: "admin" }]);
+  t.after(() => { if (accounts === undefined) delete process.env.AUTH_USERS; else process.env.AUTH_USERS = accounts; });
   const sql = await ready();
   const drop = await createSuggestion(sql, {
     targetKind: "deal",

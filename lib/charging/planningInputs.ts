@@ -12,7 +12,7 @@ export function planningPriceCases(d:DealProps, selected?:ScreenTenure,
   trial?:{assumptions:ListAssumptions; hypothetical:boolean}):PlanningPrice[] {
   const review=d.opportunityReview, option=review?.primary, fit=d.chargingSpace;
   if (!review || !option || d.kind!=="pipeline" || selected?.rights==="unavailable" || selected?.terms==="lease" ||
-      !["Shortlist","Investigate","Watch availability","Hold","Reserve"].includes(option.disposition) ||
+      !["Shortlist","Investigate","Watch availability","Hold","Reserve","Suggest drop"].includes(option.disposition) ||
       !["Property only","Operating acquisition","Offered acquisition","Site lead"].includes(option.route) ||
       /dropped|off[ -]market/i.test(d.stage??"") || fit?.value==="Use unavailable") return [];
   const hints=review.planningInputs ?? [];

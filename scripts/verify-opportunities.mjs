@@ -70,6 +70,7 @@ if (!existsSync(path)) throw Error("The generated opportunity register is missin
         activeWithNextDecision: rows.filter(r => r.review?.primary.next?.trim()).length,
         activeSites: rows.filter(r=>r.pipelineTrack==="charging").length,
         activeShortlist: acquisitionShortlist.length,
+        conditionalShortlist: acquisitionShortlist.filter(row => row.review.shortlistConcern).length,
         priceDependent: acquisitionShortlist.filter(row => row.charging?.offerCase?.tier === "negotiated").length,
         lowerUtilityDependent: acquisitionShortlist.filter(row => row.charging?.offerCase?.tier === "lower-utility").length,
         shortlistVisitPlans: acquisitionShortlist.filter(row => row.review.visitPlan).length,

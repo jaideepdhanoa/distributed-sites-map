@@ -55,11 +55,21 @@ test("acquisition shortlist follows available purchase layouts at base depot par
   assert.equal(qualify?.primary.next,pending.primary.next);
   for (const input of [site({base:{perCharge:15.01}}),site({stalls:3}),site({mixId:undefined}),
     site({ledger:{...layout.ledger,hypothetical:true}}),site({ledger:{...layout.ledger,terms:"lease"}}),
-    {...site(),listing_removed:true},{...site(),pendingDrop:true},{...site(),chargingHold:"Verify current seller availability"},
+    {...site(),listing_removed:true,pendingDrop:true},{...site(),chargingHold:"Verify current seller availability"},
     {...site(),stage:"Off-market"},{}]) {
     assert.equal(acquisitionReview(qualify,input)?.primary.disposition,"Investigate");
   }
-  for (const disposition of ["Service diligence","Watch availability","Dropped","Suggest drop"] as const) {
+  const flagged = {...site(),pendingDrop:true,pendingDropReason:"Confirm the driveway width."};
+  assert.equal(acquisitionReview(pending,flagged)?.primary.disposition,"Shortlist");
+  assert.equal(acquisitionReview(pending,flagged)?.shortlistConcern,flagged.pendingDropReason);
+  assert.equal(acquisitionReview(pending,site())?.shortlistConcern,undefined);
+  const proposed = {...pending,primary:{...pending.primary,disposition:"Suggest drop" as const,dropReason:"Lot too small"}};
+  assert.equal(acquisitionReview(proposed,site())?.shortlistConcern,"Lot too small");
+  assert.equal(acquisitionReview(proposed,site())?.primary.disposition,"Shortlist");
+  assert.equal(acquisitionReview(proposed,site({stalls:2})),proposed);
+  assert.equal(acquisitionReview(pending,{...site(),suggested_drop:"Check yard access"})?.shortlistConcern,"Check yard access");
+  assert.equal(acquisitionReview(reviewAtStage(pending,"Dropped","Lot too small"),flagged)?.primary.disposition,"Dropped");
+  for (const disposition of ["Service diligence","Watch availability","Dropped"] as const) {
     const blocked = {...entry,primary:{...offer,disposition,rank:null}};
     assert.equal(acquisitionReview(blocked,site()),blocked);
   }

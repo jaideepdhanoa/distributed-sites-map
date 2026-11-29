@@ -2879,7 +2879,7 @@ export default function Explorer() {
           saving={reviewSaving}
           index={reviewIndex}
           total={reviewList.length}
-          reviewed={feed.filter((site) => site.status === "reviewed").length}
+          reviewed={reviewList.filter((site) => site.status === "reviewed").length}
           summary={filterSummary}
           siteId={reviewCurrent?.siteId || ""}
           followed={Boolean(reviewCurrent?.followed)}

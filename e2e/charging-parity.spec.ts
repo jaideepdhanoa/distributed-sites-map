@@ -1,7 +1,7 @@
 import {preliminaryCost} from "../lib/charging/preliminary";
 import type {DealProps} from "../lib/types";
 import type {PurchaseAssumptions} from "../lib/purchaseReview";
-import {amounts} from "../lib/charging/model";
+import {amounts,annualRecovery} from "../lib/charging/model";
 import {test,expect} from "@playwright/test";
 import {mkdir} from "node:fs/promises";
 import {calculate,initialCase,modelVersion,type SavedCase} from "../lib/charging/model";
@@ -323,6 +323,36 @@ test("open released charging ranges from the Phoenix list",async({page},info)=>{
   const panel=page.getByRole("region",{name:"Preliminary site cost"});
   await expect(panel.locator(".screen-result")).toContainText(base);
   await expect(panel.locator(".layout-choices")).toContainText(higher);
+});
+
+test("released small-layout outliers reconcile to their annual costs and completed charges", async ({page})=>{
+  test.skip(process.env.MAP_PRODUCTION_CHECK!=="1","Requires the signed-in release.");
+  test.setTimeout(6*60_000);
+  const result=await page.request.get("/api/data/selection-review");
+  expect(result.ok()).toBe(true);
+  const {rows}=await result.json() as {rows:SelectionRow[]};
+  const candidates=rows.filter(row=>{
+    const u=row.charging?.utility;
+    return row.financeVisible && u && u.stalls>0 && u.stalls<4 && u.target!=null && u.price>u.target;
+  });
+  for (const candidate of candidates) {
+    const c=candidate.charging!;
+    const u=c.utility!;
+    if (!c.preliminary || !("layouts" in c.preliminary)) throw Error("Outlier has no priced source layout.");
+    const layout=c.preliminary.layouts[Number(u.key)];
+    const inputs=layout.ledger.inputs;
+    const factor=annualRecovery(inputs.rate/100,inputs.years)+inputs.tax/100;
+    const annual=layout.base.annualCost+(u.central-layout.base.upgrade)*factor;
+    expect(amounts(annual/layout.base.sessions,2)===amounts(u.price,2)).toBe(true);
+    await page.goto("/charging?site="+encodeURIComponent(candidate.id));
+    const panel=page.getByRole("region",{name:"Charging layout comparison"});
+    const ledger=panel.locator(".utility-ledger > div").filter({hasText:"Annual net cost / completed charges"});
+    await ledger.waitFor();
+    const charges=layout.base.sessions.toLocaleString("en-US",{maximumFractionDigits:0});
+    expect((await ledger.innerText()).includes(amounts(annual)+" / "+charges)).toBe(true);
+    expect((await panel.locator(".utility-result h3").innerText()).startsWith(u.stalls+" stalls · "+amounts(u.price,2))).toBe(true);
+  }
+  console.info("Small-layout cost reconciliation",JSON.stringify({checked:candidates.length}));
 });
 
 test("open released charging combinations at equal utilization",async({page})=>{

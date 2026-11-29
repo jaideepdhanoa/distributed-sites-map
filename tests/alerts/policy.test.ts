@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import alertDefaults from "../../config/alerts.json";
 import { publicSnippet, renderBatch, screenEmail } from "../../lib/alerts/compose";
 import { discussionHref, homeHref, proposalHref, reviewHref, appOrigin } from "../../lib/alerts/links";
 import { DEFAULT_FROM, alertFrom, alertReplyTo, transportKind } from "../../lib/alerts/transport";
@@ -48,20 +49,20 @@ test("Resend is preferred, Gmail is the fallback, and the from-address is the ve
   delete process.env.ALERT_REPLY_TO;
   assert.equal(transportKind(), null);
   assert.equal(alertFrom(), DEFAULT_FROM);
-  process.env.RESEND_EMAIL_DOMAIN = "distributedsites.com";
-  assert.equal(alertFrom(), "Distributed Sites <alerts@distributedsites.com>");
+  process.env.RESEND_EMAIL_DOMAIN = "example.org";
+  assert.equal(alertFrom(), "Distributed Sites <alerts@example.org>");
   delete process.env.RESEND_EMAIL_DOMAIN;
-  assert.equal(alertReplyTo(), "jaideep@dhanoa.in");
-  process.env.SMTP_USER = "jaideep@dhanoa.in";
+  assert.equal(alertReplyTo(), alertDefaults.replyTo);
+  process.env.SMTP_USER = "sender@example.org";
   process.env.SMTP_PASS = "app-password";
   assert.equal(transportKind(), "smtp");
-  assert.equal(alertFrom(), "jaideep@dhanoa.in");
+  assert.equal(alertFrom(), "sender@example.org");
   process.env.RESEND_API_KEY = "re_test";
   process.env.ALERT_FROM = DEFAULT_FROM;
-  process.env.ALERT_REPLY_TO = "jaideep@dhanoa.in";
+  process.env.ALERT_REPLY_TO = "reply@example.org";
   assert.equal(transportKind(), "resend");
-  assert.equal(alertFrom(), "Distributed Sites <alerts@distributedsites.com>");
-  assert.equal(alertReplyTo(), "jaideep@dhanoa.in");
+  assert.equal(alertFrom(), DEFAULT_FROM);
+  assert.equal(alertReplyTo(), "reply@example.org");
   for (const [name, value] of Object.entries(previous)) {
     const key = name === "key" ? "RESEND_API_KEY" : name === "domain" ? "RESEND_EMAIL_DOMAIN" : name === "user" ? "SMTP_USER" : name === "pass" ? "SMTP_PASS" : name === "from" ? "ALERT_FROM" : "ALERT_REPLY_TO";
     if (value == null) delete process.env[key];

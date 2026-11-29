@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { primeSnapshot, readGenerated } from "@/lib/snapshot/read";
 import type { Sql } from "@/lib/actions/db";
 import { isExcludedSite } from "@/lib/alerts/excluded";
 import { applyBatch } from "@/lib/changes/apply";
@@ -23,14 +22,6 @@ export type TagBackfillPlan = {
 };
 
 type Existing = { site_id: string; family: string };
-
-function readJson(name: string): unknown {
-  try {
-    return JSON.parse(readFileSync(join(process.cwd(), "data", "generated", name), "utf8")) as unknown;
-  } catch {
-    return null;
-  }
-}
 
 function text(value: unknown): string {
   return typeof value === "string" ? value.trim() : value == null ? "" : String(value).trim();
@@ -175,12 +166,13 @@ export function assertTagBackfillApply(url: string, confirm: string | undefined)
 }
 
 export async function loadTagBackfill(sql: Sql | null): Promise<TagBackfillPlan> {
+  await primeSnapshot();
   const byId = new Map<string, TagRecord>();
-  for (const props of features(readJson("deals.geojson"))) {
+  for (const props of features(readGenerated("deals.geojson"))) {
     const record = fromDeal(props);
     if (record.siteId) byId.set(record.siteId, record);
   }
-  for (const props of features(readJson("sites.geojson"))) {
+  for (const props of features(readGenerated("sites.geojson"))) {
     const id = text(props.site_id).toUpperCase();
     if (!id || byId.has(id)) continue;
     byId.set(id, {

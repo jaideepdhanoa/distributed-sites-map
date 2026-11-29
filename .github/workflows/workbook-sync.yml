@@ -87,6 +87,7 @@ jobs:
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
           MAP_SYNC_INPUTS_FOLDER_ID: ${{ vars.MAP_SYNC_INPUTS_FOLDER_ID }}
           GOOGLE_DRIVE_ROOT_FOLDER_ID: ${{ vars.TIMELINE_SITES_FOLDER_ID }}
+          REQUIRE_PRIVATE_BUILD_INPUTS: "1"
           SITE_SHEET_PATH: /tmp/site_sheet.json
         run: |
           if [ -z "$GOOGLE_SERVICE_ACCOUNT_JSON" ]; then
@@ -96,6 +97,7 @@ jobs:
           bash scripts/private_sync_step.sh python scripts/sync_workbook.py
           bash scripts/private_sync_step.sh python scripts/private_build_state.py restore
           bash scripts/private_sync_step.sh python scripts/build_data.py
+          cp data/note_rewrites.json data/generated/note-rewrites.json
           bash scripts/private_sync_step.sh python scripts/private_build_state.py save
           bash scripts/private_sync_step.sh python -m scripts.selection_inputs
           bash scripts/private_sync_step.sh python -m scripts.opportunity_reviews
@@ -217,6 +219,20 @@ jobs:
             id=$(grep '^snapshot_id=' "$GITHUB_OUTPUT" | tail -n 1 | cut -d= -f2-)
             echo "snapshot_id=$id" >> "$GITHUB_OUTPUT"
           fi
+      - name: Verify private text snapshot digests
+        id: verify-text
+        if: steps.publish.outputs.published == 'true'
+        env:
+          NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+        run: |
+          receipt=$(mktemp)
+          trap 'rm -f "$receipt"' EXIT
+          GITHUB_OUTPUT="$receipt" bash scripts/private_sync_step.sh npx tsx scripts/snapshot-match.ts
+          grep -Fxq 'unchanged=true' "$receipt" || {
+            echo "::error::The live private snapshot did not match the protected build."
+            exit 1
+          }
+          echo "The live snapshot matches the protected build." >> "$GITHUB_STEP_SUMMARY"
       - name: Report workbook drift
         if: steps.publish.outputs.published == 'true' && github.ref == 'refs/heads/main'
         env:
@@ -263,7 +279,7 @@ jobs:
       # output unset, and this step does not save a partial fingerprint.
       - name: Record the published hash
         id: record-hash
-        if: always() && (steps.publish.outputs.published == 'true' || steps.live.outputs.unchanged == 'true')
+        if: always() && (steps.verify-text.outcome == 'success' || steps.live.outputs.unchanged == 'true')
         run: |
           mkdir -p .workbook-sync-cache
           tr -d '[:space:]' < /tmp/snapshot-hash > .workbook-sync-cache/published-hash

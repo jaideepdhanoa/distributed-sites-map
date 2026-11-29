@@ -1,3 +1,4 @@
+import alertDefaults from "../config/alerts.json";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -230,7 +231,9 @@ test("the gmail link is only returned for the allowlisted account", () => {
     assert.equal(hidden.firm, linked.firm);
     assert.equal("href" in hidden, false);
     assert.equal(JSON.stringify(teammate).includes("mail.google.com"), false);
-    process.env.GMAIL_LINK_VIEWERS = "jaideep@dhanoa.in";
+    process.env.GMAIL_LINK_VIEWERS = "reviewer@example.org";
+    assert.equal(canSeeGmailLinks("jaideep"), false);
+    process.env.GMAIL_LINK_VIEWERS = alertDefaults.emails.jaideep;
     assert.equal(canSeeGmailLinks("jaideep"), true);
     assert.equal(commsForViewer("reviewer", "jaideep", snapshot, ["LAND-PHX-0059"]).rows.find((line) => line.commsId === "CM-0377")?.href, linked.href);
     process.env.GMAIL_LINK_VIEWERS = "cindel";

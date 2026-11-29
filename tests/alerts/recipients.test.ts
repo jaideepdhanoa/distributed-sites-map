@@ -7,7 +7,7 @@ const hash = "$2b$04$abcdefghijklmnopqrstuuabcdefghijklmnopqrstuuabcdefghijk";
 function useUsers() {
   process.env.AUTH_USERS = JSON.stringify([
     { u: "jaideep", h: hash, role: "admin", actionRole: "reviewer", name: "Jaideep", email: "other@example.com" },
-    { u: "cindel", h: hash, role: "user", actionRole: "reviewer", name: "Cindel", email: "cindel.pena@moove.io" },
+    { u: "cindel", h: hash, role: "user", actionRole: "reviewer", name: "Cindel", email: "coordinator@example.org" },
     { u: "viewer", h: hash, role: "user", actionRole: "viewer", name: "Viewer" },
   ]);
 }
@@ -17,21 +17,21 @@ test("recipient resolution uses the account map and never invents an address", (
   const previousMap = process.env.ALERT_EMAILS;
   useUsers();
   delete process.env.ALERT_EMAILS;
-  assert.equal(accountEmail("cindel"), "cindel.pena@moove.io");
+  assert.equal(accountEmail("cindel"), "coordinator@example.org");
   assert.equal(accountEmail("jaideep"), "other@example.com");
   assert.equal(accountEmail("viewer"), null);
   assert.equal(accountEmail("broker@example.com"), null);
   assert.equal(accountEmail("some broker"), null);
   process.env.ALERT_EMAILS = JSON.stringify({
-    jaideep: "jaideep@dhanoa.in",
-    cindel: "cindel.pena@moove.io",
+    jaideep: "reviewer@example.org",
+    cindel: "coordinator@example.org",
     stranger: "stranger@example.com",
   });
-  assert.equal(accountEmail("jaideep"), "jaideep@dhanoa.in");
+  assert.equal(accountEmail("jaideep"), "reviewer@example.org");
   assert.equal(accountEmail("stranger"), null);
   assert.deepEqual(
     deliveryRecipients("cindel", ["cindel", "jaideep", "viewer", "not-an-account"]),
-    [{ userId: "jaideep", email: "jaideep@dhanoa.in" }],
+    [{ userId: "jaideep", email: "reviewer@example.org" }],
   );
   if (previousUsers == null) delete process.env.AUTH_USERS;
   else process.env.AUTH_USERS = previousUsers;

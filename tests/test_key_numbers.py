@@ -1,8 +1,9 @@
-"""Key-number extraction, package exclusion, and the McNab geocode query."""
+"""Key-number extraction, package exclusion, and market-aware geocoding."""
 
 from __future__ import annotations
 
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -275,19 +276,16 @@ class KeyFiguresTest(unittest.TestCase):
 
     def test_blank_name_row_stays_when_the_site_id_is_filled(self) -> None:
         self.assertFalse(row_is_data({"Site": "", "Name": None}))
-        self.assertTrue(row_is_data({"Site": "", "Name": "", "Site ID": "LAND-PHX-0033"}))
-        self.assertTrue(row_is_data({"Asking price ($)": 950000}))
+        self.assertTrue(row_is_data({"Site": "", "Name": "", "Site ID": "LAND-PHX-9701"}))
+        self.assertTrue(row_is_data({"Asking price ($)": 23_701}))
 
     def test_listing_url_supplies_a_blank_street(self) -> None:
-        label = deal_place_label({"Site": "", "Name": "", "Listing link": "https://www.loopnet.com/Listing/5020-S-16th-St-Phoenix-AZ/39334803/"})
-        self.assertEqual(label, "5020 S 16th St")
+        label = deal_place_label({"Site": "", "Name": "", "Listing link": "https://listings.example.test/Listing/14-Example-St-Phoenix-AZ/901/"})
+        self.assertEqual(label, "14 Example St")
 
     def test_photo_notes_url_is_not_the_listing_link(self) -> None:
-        sketch = "https://maps.clarkcountynv.gov/assessor/apps/aowebimages/aowebimage.aspx?sketch=16224402010"
-        notes = (
-            "No listing link on row. Clark County Assessor building sketch filed for APN 162-24-402-010 "
-            f"(not a photograph) — {sketch} (checked/filed 2026-11-06)."
-        )
+        sketch = "https://assessor.example.test/sketch/site-a"
+        notes = f"Assessor sketch on file. This record has no listing link. {sketch}"
         blank = {
             "Listing link": "",
             "Listing status": "Listed",
@@ -301,45 +299,45 @@ class KeyFiguresTest(unittest.TestCase):
         typed = {
             **blank,
             "Listing link": "View listing",
-            "_links": [("Listing link", "https://www.loopnet.com/Listing/1523-E-Southern-Ave-Phoenix-AZ/40461709/"), ("Photo notes", sketch)],
+            "_links": [("Listing link", "https://listings.example.test/Listing/16-Sample-Rd-Phoenix-AZ/902/"), ("Photo notes", sketch)],
         }
-        self.assertEqual(listing_url_from_row(typed), "https://www.loopnet.com/Listing/1523-E-Southern-Ave-Phoenix-AZ/40461709/")
-        direct = {**blank, "Listing link": "https://www.bizbuysell.com/business-opportunity/example/"}
-        self.assertEqual(listing_url_from_row(direct), "https://www.bizbuysell.com/business-opportunity/example/")
+        self.assertEqual(listing_url_from_row(typed), "https://listings.example.test/Listing/16-Sample-Rd-Phoenix-AZ/902/")
+        direct = {**blank, "Listing link": "https://listings.example.test/business/fixture"}
+        self.assertEqual(listing_url_from_row(direct), "https://listings.example.test/business/fixture")
         text_only = {
             **blank,
-            "Listing link": "No public listing - broker email only (Car Wash Brokers package, Oct 21)",
-            "Photo notes": "https://mcassessor.maricopa.gov/mcs/?q=144-32-001B",
-            "_links": [("Photo notes", "https://mcassessor.maricopa.gov/mcs/?q=144-32-001B")],
+            "Listing link": "No public listing on file",
+            "Photo notes": "https://assessor.example.test/details/site-b",
+            "_links": [("Photo notes", "https://assessor.example.test/details/site-b")],
         }
         self.assertEqual(listing_url_from_row(text_only), "")
     def test_duplicate_universe_name_uses_the_pipeline_name(self) -> None:
         sites = [
-            {"site_id": "PHX-U193", "origin": "universe", "name": "Sonoran Express Car Wash", "address": "1523 E Southern Ave"},
-            {"site_id": "PHX-U432", "origin": "universe", "name": "Sonoran Express Car Wash", "address": "16843 N 43rd Ave"},
+            {"site_id": "PHX-U9701", "origin": "universe", "name": "Example Express Car Wash", "address": "21 Demonstration Ave"},
+            {"site_id": "PHX-U9702", "origin": "universe", "name": "Example Express Car Wash", "address": "22 Sample Ave"},
         ]
         features = [
-            {"properties": {"universe_id": "PHX-U193", "kind": "pipeline", "name": "Sonoran Express"}},
-            {"properties": {"universe_id": "PHX-U432", "kind": "pipeline", "name": "Express wash"}},
+            {"properties": {"universe_id": "PHX-U9701", "kind": "pipeline", "name": "Example Express"}},
+            {"properties": {"universe_id": "PHX-U9702", "kind": "pipeline", "name": "Express wash"}},
         ]
         self.assertEqual(distinct_pipeline_names(sites, features), 1)
-        self.assertEqual(sites[0]["name"], "Sonoran Express Car Wash")
+        self.assertEqual(sites[0]["name"], "Example Express Car Wash")
         self.assertEqual(sites[1]["name"], "Express wash")
         chain = [
-            {"site_id": "PHX-U217", "origin": "universe", "name": "Super Star Car Wash", "address": "3930 E Baseline Rd"},
-            {"site_id": "PHX-U501", "origin": "universe", "name": "Super Star Car Wash", "address": "1905 W Baseline Rd"},
+            {"site_id": "PHX-U9703", "origin": "universe", "name": "Example Chain Car Wash", "address": "23 E Fixture Rd"},
+            {"site_id": "PHX-U9704", "origin": "universe", "name": "Example Chain Car Wash", "address": "24 W Fixture Rd"},
         ]
         chain_deals = [
-            {"properties": {"universe_id": "PHX-U217", "kind": "pipeline", "name": "3930 E Baseline Rd"}},
-            {"properties": {"universe_id": "PHX-U501", "kind": "pipeline", "name": "1905 W Baseline Rd"}},
+            {"properties": {"universe_id": "PHX-U9703", "kind": "pipeline", "name": "23 E Fixture Rd"}},
+            {"properties": {"universe_id": "PHX-U9704", "kind": "pipeline", "name": "24 W Fixture Rd"}},
         ]
         self.assertEqual(distinct_pipeline_names(chain, chain_deals), 0)
-        self.assertEqual(chain[0]["name"], "Super Star Car Wash")
+        self.assertEqual(chain[0]["name"], "Example Chain Car Wash")
 
-    def test_mcnab_query_drops_the_wrong_city(self) -> None:
+    def test_geocode_query_retries_without_the_market_city(self) -> None:
         self.assertEqual(
-            geocode_queries("7520 W McNab Rd, Miami, FL"),
-            ["7520 W McNab Rd, Miami, FL", "7520 W McNab Rd, FL"],
+            geocode_queries("25 W Example Rd, Miami, FL"),
+            ["25 W Example Rd, Miami, FL", "25 W Example Rd, FL"],
         )
 
 
@@ -410,6 +408,36 @@ class KeyFiguresTest(unittest.TestCase):
 
 class PrivateReferenceTests(unittest.TestCase):
     """Additional readbacks for named records in the protected workbook sync."""
+
+    def test_published_asking_prices_match_the_private_source(self) -> None:
+        from scripts.build_data import sheet_rows
+
+        folder = ROOT / "data"
+        workbook = folder / "source" / "pipeline_sync.xlsx"
+        if workbook.is_file():
+            sources = {
+                title: [(row.get("Site ID"), row.get("Asking price ($)")) for row in sheet_rows(workbook, title, 3)]
+                for title in ("Land Sites", "Pipeline")
+            }
+        else:
+            export = json.loads((folder / "pricing" / "sources.json").read_text())
+            sources = {
+                kind: [(row["id"], row.get(field)) for row in export[kind]]
+                for kind, field in (("land", "price"), ("sites", "asking"))
+            }
+
+        features = json.loads((folder / "generated" / "deals.geojson").read_text())["features"]
+        published = {row["properties"]["deal_id"]: row["properties"].get("asking_price") for row in features}
+        for kind, source_rows in sources.items():
+            with self.subTest(source=kind):
+                comparable = []
+                for identifier, value in source_rows:
+                    price = str(value or "").replace(",", "").strip()
+                    if identifier in published and re.fullmatch(r"[0-9]+(?:[.][0-9]+)?", price) and float(price) > 0:
+                        comparable.append((float(price), published[identifier]))
+                self.assertTrue(comparable, "No typed asking prices to validate.")
+                mismatches = sum(expected != actual for expected, actual in comparable)
+                self.assertEqual(mismatches, 0, "Published asks differ from their private source.")
 
     def test_published_listing_examples(self) -> None:
         deals = json.loads((ROOT / "data" / "generated" / "deals.geojson").read_text())["features"]

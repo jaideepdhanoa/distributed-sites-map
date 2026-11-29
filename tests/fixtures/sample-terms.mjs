@@ -12,3 +12,6 @@ export function sampleTerms(priced) {
     price_per_acre: asking,
   };
 }
+
+// Reserved high-numbered ID for tests of the production format.
+export const fixtureSiteId = "PIPE-PHX-9401";

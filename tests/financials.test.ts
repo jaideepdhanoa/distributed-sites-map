@@ -13,10 +13,10 @@ import type { DealProps } from "../lib/types.ts";
 
 function deal(partial: Partial<DealProps>): DealProps {
   return {
-    deal_id: "PIPE-PHX-0001",
+    deal_id: "PIPE-TEST-9401",
     kind: "pipeline",
-    name: "Sonoran",
-    address: "1523 E Southern Ave",
+    name: "Example Workshop",
+    address: "1 Example Lane",
     city: "PHX",
     stage: "1 Desk screen",
     stage_group: "desk",

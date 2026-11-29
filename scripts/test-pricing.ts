@@ -76,15 +76,15 @@ const sized = landCompSets([
 assert.deepEqual(sized.comps.map((row) => row.id).sort(), ["high", "low", "mid", "mid2", "mid3"]);
 
 const copied = landCompSets(
-  [comp({ id: "LAND-1", link: "https://www.loopnet.com/Listing/100-Main/40939330/", address: "4405 N 7th Ave", acres: "0.28", price: "1250000" })],
-  [{ id: "L-1", source: "register", market: "PHX", acres: "0.28", price: "1250000", status: "Listed", address: "4405 N 7th Ave", link: "https://www.loopnet.com/Listing/4405-N-7th-Ave-Phoenix-AZ/40939330/" }],
+  [comp({ id: "LAND-1", link: "https://example.test/parcels/53?ref=map", address: "53 Example Way", acres: "1.44", price: "734521" })],
+  [{ id: "L-1", source: "register", market: "PHX", acres: "1.44", price: "734521", status: "Listed", address: "53 Example Way", link: "https://example.test/parcels/53" }],
 );
 assert.deepEqual(copied.comps.map((row) => row.id), ["LAND-1"]);
 
 const entitled = landCompSets([
-  comp({ id: "wash-name", segment: "Vacant land (entitled car wash)", address: "3141 E Ocotillo Rd" }),
-  comp({ id: "real-wash", segment: "Car wash: express tunnel", address: "2436 E Cheyenne Ave" }),
-  comp({ id: "yard-mention", segment: "Auto service building with a yard", address: "5690 Boulder Hwy" }),
+  comp({ id: "wash-name", segment: "Vacant land (entitled car wash)", address: "3141 Example Workshop Rd" }),
+  comp({ id: "real-wash", segment: "Car wash: express tunnel", address: "4 Example Wash Way" }),
+  comp({ id: "yard-mention", segment: "Auto service building with a yard", address: "5 Sample Yard" }),
   comp({ id: "one", address: "1 A St" }),
   comp({ id: "two", address: "2 B St" }),
   comp({ id: "three", address: "3 C St" }),
@@ -120,37 +120,37 @@ const market = {
   enough: true,
 };
 const site: SiteInput = {
-  id: "PIPE-PHX-0003",
+  id: "sample-pricing-site",
   market: "PHX",
   segment: "Car wash: express tunnel",
-  acres: "0.92",
-  asking: "2300000",
-  revenue: "698807",
-  ebitda: "102517",
-  claimed: "102517",
+  acres: "0.82",
+  asking: "8843210",
+  revenue: "263813",
+  ebitda: "119717",
+  claimed: "119717",
   normalized: "",
   label: "EBITDA",
   financialsStatus: "Documented",
-  countyValue: "1004424",
+  countyValue: "286523",
   countyBasis: "Maricopa County Assessor full cash value",
 };
 const facts: FactRow[] = [
-  { id: "PIPE-PHX-0003", figure: "Revenue", period: "FY2025", value: "698807", claim: "Documented" },
-  { id: "PIPE-PHX-0003", figure: "EBITDA", period: "FY2025", value: "102517", claim: "Documented" },
+  { id: "sample-pricing-site", figure: "Revenue", period: "FY2025", value: "263813", claim: "Documented" },
+  { id: "sample-pricing-site", figure: "EBITDA", period: "FY2025", value: "119717", claim: "Documented" },
 ];
 const priced = priceSite(site, facts, market);
-assert.equal(priced.stated_revenue, 698807);
+assert.equal(priced.stated_revenue, 263813);
 assert.equal(priced.revenue_basis, "Package");
 assert.equal(priced.revenue_period, "FY2025");
-assert.equal(priced.land_estimate, Math.round(0.92 * 1_145_129));
-assert.equal(priced.business_value, 2_300_000 - (priced.land_estimate || 0));
-assert.equal(priced.revenue_multiple, Math.round((2_300_000 / 698807) * 10) / 10);
-assert.equal(priced.earnings_multiple, Math.round((2_300_000 / 102517) * 10) / 10);
-assert.equal(priced.business_multiple, Math.round(((priced.business_value || 0) / 102517) * 10) / 10);
+assert.equal(priced.land_estimate, Math.round(0.82 * 1_145_129));
+assert.equal(priced.business_value, 8843210 - (priced.land_estimate || 0));
+assert.equal(priced.revenue_multiple, Math.round((8843210 / 263813) * 10) / 10);
+assert.equal(priced.earnings_multiple, Math.round((8843210 / 119717) * 10) / 10);
+assert.equal(priced.business_multiple, Math.round(((priced.business_value || 0) / 119717) * 10) / 10);
 assert.equal(priced.earnings_multiple_which, "EBITDA");
 assert.equal(priced.revenue_multiple_basis, "Broker-stated");
 assert.equal(priced.business_multiple_basis, "Estimate");
-assert.equal(priced.county_value, 1004424);
+assert.equal(priced.county_value, 286523);
 assert.equal(priced.land_estimate_basis, "Estimate");
 assert.equal(priced.land_estimate_tip, "Based on 22 land listings within the service area");
 

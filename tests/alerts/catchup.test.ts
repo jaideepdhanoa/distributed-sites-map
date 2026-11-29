@@ -3,7 +3,7 @@ import test from "node:test";
 import { migrate } from "../../lib/actions/migrate";
 import { catchUpPreviewAllowed, previewCatchUp, printCatchUp, runCatchUp } from "../../lib/alerts/catchup";
 import { proposalHref } from "../../lib/alerts/links";
-import { loadCatchUp, CATCHUP_KEY, CATCHUP_SUBJECT } from "../../lib/alerts/summary";
+import { loadCatchUp, CATCHUP_EMAIL, CATCHUP_KEY, CATCHUP_SUBJECT } from "../../lib/alerts/summary";
 import type { Sql } from "../../lib/actions/db";
 import { memorySql } from "../helpers/sql";
 
@@ -130,7 +130,7 @@ test("the catch-up sends once to the one mailbox and leaves out PIPE-PHX-0006", 
     assert.equal(first.status, "sent");
     assert.equal(second.status, "sent");
     assert.equal(calls.length, 1);
-    assert.deepEqual(calls[0]?.to, ["jaideep@dhanoa.in"]);
+    assert.deepEqual(calls[0]?.to, [CATCHUP_EMAIL]);
     assert.equal(calls[0]?.subject, CATCHUP_SUBJECT);
     const text = `${calls[0]?.text || ""}\n${calls[0]?.html || ""}`;
     assert.equal(text.includes("PIPE-PHX-0006"), false);
@@ -149,7 +149,7 @@ test("the catch-up sends once to the one mailbox and leaves out PIPE-PHX-0006", 
     );
     assert.equal(logs.rows.length, 1);
     assert.equal(logs.rows[0]?.idempotency_key, CATCHUP_KEY);
-    assert.equal(logs.rows[0]?.to_email, "jaideep@dhanoa.in");
+    assert.equal(logs.rows[0]?.to_email, CATCHUP_EMAIL);
     assert.equal(logs.rows[0]?.status, "sent");
     assert.equal(logs.rows[0]?.subject, CATCHUP_SUBJECT);
   } finally {

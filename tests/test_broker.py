@@ -30,12 +30,12 @@ CASES = (
         "Example Commercial Real Estate",
     ),
     ("Jesse Sample (Example Commercial Real Estate)", "Jesse Sample", "Example Commercial Real Estate"),
-    ("Roger Pardo", "Roger Pardo", ""),
-    ("Alan Grobman", "Alan Grobman", ""),
-    ("Ivy Seto & Xavier Seto", "Ivy Seto & Xavier Seto", ""),
-    ("Ivy Seto and Xavier Seto", "Ivy Seto and Xavier Seto", ""),
-    ("Marcus & Millichap (John Smith)", "John Smith", "Marcus & Millichap"),
-    ("Car Wash Brokers Inc (Pencek)", "Pencek", "Car Wash Brokers Inc"),
+    ("Avery Sample", "Avery Sample", ""),
+    ("Casey Example", "Casey Example", ""),
+    ("Robin Fixture & Quinn Fixture", "Robin Fixture & Quinn Fixture", ""),
+    ("Robin Fixture and Quinn Fixture", "Robin Fixture and Quinn Fixture", ""),
+    ("Sample & Example Realty (Alex Example)", "Alex Example", "Sample & Example Realty"),
+    ("Example Brokerage Inc (Sample)", "Sample", "Example Brokerage Inc"),
     ("Example Commercial Real Estate (Jesse Sample) 602-555-0199", "Jesse Sample", "Example Commercial Real Estate"),
     ("None yet", "", ""),
     ("", "", ""),
@@ -81,7 +81,7 @@ class SplitBrokerTest(unittest.TestCase):
         self.assertEqual(deal_text_problems("LAND-TEST", props), [])
 
     def test_notes_and_the_source_line_still_catch_an_internal_name(self) -> None:
-        props = _props("Ada Lovelace", "Matthews", "Matthews")
+        props = _props("Ada Lovelace", "Example Realty", "Example Realty")
         props["next_step"] = "Jesse replied."
         problems = deal_text_problems("PIPE-TEST", props)
         self.assertTrue(any("next_step" in item for item in problems), problems)
@@ -93,10 +93,10 @@ class SplitBrokerTest(unittest.TestCase):
         self.assertTrue(any("source_line" in item for item in problems), problems)
 
     def test_other_private_wording_on_the_source_still_counts(self) -> None:
-        props = _props("Jesse Sample", "Example Commercial Real Estate", "Ignite outreach")
+        props = _props("Jesse Sample", "Example Commercial Real Estate", "Sample outreach")
         problems = deal_text_problems("PIPE-TEST", props)
         self.assertTrue(any("asking_price_source" in item for item in problems), problems)
-        props["asking_price_source"] = "Ignite EBITDA"
+        props["asking_price_source"] = "Sample EBITDA"
         problems = deal_text_problems("PIPE-TEST", props)
         self.assertTrue(any("asking_price_source" in item for item in problems), problems)
 
@@ -111,7 +111,7 @@ class SplitBrokerTest(unittest.TestCase):
         self.assertIn("asking_price_source", err.getvalue())
         self.assertEqual(props["asking_price_source"], "Email Realty")
 
-        props = _props("Ada Lovelace", "Matthews", "Matthews")
+        props = _props("Ada Lovelace", "Example Realty", "Example Realty")
         props["source_line"] = "Jesse followed up"
         with self.assertRaises(SystemExit) as raised:
             guard_deal_text("PIPE-TEST", props)
@@ -131,15 +131,15 @@ class SplitBrokerTest(unittest.TestCase):
         self.assertEqual(deal_text_problems("LAND-TEST", _props(broker, firm, source)), [])
 
     def test_the_source_line_uses_the_firm(self) -> None:
-        self.assertEqual(_broker_channel("Car Wash Brokers Inc (Pencek)"), "Car Wash Brokers Inc")
+        self.assertEqual(_broker_channel("Example Brokerage Inc (Sample)"), "Example Brokerage Inc")
         self.assertEqual(_broker_channel("Not shown (BizBuySell)"), "BizBuySell")
         self.assertEqual(
             _broker_channel("Jesse Sample, Example Commercial Real Estate"),
             "Example Commercial Real Estate",
         )
-        self.assertEqual(_broker_channel("Roger Pardo"), "")
+        self.assertEqual(_broker_channel("Avery Sample"), "")
         self.assertEqual(_broker_channel("None yet"), "")
-        self.assertEqual(_broker_channel("Matthews, exclusive (John Smith)"), "Matthews")
+        self.assertEqual(_broker_channel("Example Realty, exclusive (Alex Example)"), "Example Realty")
 
 
 if __name__ == "__main__":

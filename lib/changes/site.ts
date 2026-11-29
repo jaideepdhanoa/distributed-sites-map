@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { hostedSnapshotRequired, snapshotNoteRewriteText } from "../snapshot/read";
 import { join } from "node:path";
 import { segmentLabel } from "@/lib/segments";
 import { BUSINESS_TYPES, MARKETS, SERVICE_AREA_CLASSES, SITE_ID } from "./vocab";
@@ -222,25 +223,34 @@ const NOTE_FILE = /(?:\/[\w./-]+\.(?:jpe?g|xlsx|csv|md))|(?:\br_[\w.-]+\.jpe?g)|
 type Rewrites = { notes: Record<string, string>; deals: Record<string, string> };
 
 let rewritesCache: Rewrites | null = null;
+let rewritesSource: string | null = null;
+const emptyRewrites: Rewrites = { notes: {}, deals: {} };
 
-function rewrites(): Rewrites {
-  if (rewritesCache) return rewritesCache;
-  try {
-    const payload = JSON.parse(readFileSync(join(process.cwd(), "data", "note_rewrites.json"), "utf8")) as {
-      notes?: Record<string, string>;
-      deals?: Record<string, string>;
-    };
-    rewritesCache = { notes: payload.notes || {}, deals: payload.deals || {} };
-  } catch {
-    rewritesCache = { notes: {}, deals: {} };
-  }
-  return rewritesCache;
+function stringMap(value: unknown): value is Record<string, string> {
+  return value !== null && typeof value === "object" && !Array.isArray(value) &&
+    Object.values(value).every(entry => typeof entry === "string");
 }
 
-function plainNote(value: string): string {
+function rewrites(): Rewrites | null {
+  const active = snapshotNoteRewriteText();
+  if (hostedSnapshotRequired() && !active) return null;
+  if (rewritesCache && active === rewritesSource) return rewritesCache;
+  try {
+    const text = active ?? readFileSync(join(process.cwd(), "data", "note_rewrites.json"), "utf8");
+    const payload = JSON.parse(text) as Partial<Rewrites>;
+    if (!payload || !stringMap(payload.notes) || !stringMap(payload.deals)) return null;
+    rewritesCache = { notes: payload.notes, deals: payload.deals };
+    rewritesSource = active;
+    return rewritesCache;
+  } catch {
+    return null;
+  }
+}
+
+function plainNote(value: string, rules: Rewrites): string {
   const text = scrubText(value);
   if (!text) return "";
-  const notes = rewrites().notes;
+  const notes = rules.notes;
   if (notes[text]) return notes[text];
   if (text.length >= 48) {
     const keys = Object.keys(notes).sort((a, b) => b.length - a.length);
@@ -288,10 +298,14 @@ export function scrubText(value: string): string {
 }
 
 /** The public next step. Same drops as the build's clean_deal_note: names, outreach, NDA, package files, and legal chatter. */
-export function displayNote(value: string): string {
-  const text = plainNote(value);
+export function displayNote(value: string, published = ""): string {
+  // Older private snapshots predate the rewrite sidecar. Keep their already
+  // filtered display line until the publisher supplies the rules for a new note.
+  const rules = rewrites();
+  if (hostedSnapshotRequired() && !rules) return published;
+  const text = plainNote(value, rules ?? emptyRewrites);
   if (!text) return "";
-  const explicit = rewrites().deals[text];
+  const explicit = rules?.deals[text];
   if (explicit !== undefined) return explicit;
   const kept: string[] = [];
   for (const chunk of text.split(/(?<=[.!?])\s+|;\s+/)) {

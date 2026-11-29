@@ -1,8 +1,7 @@
 """Attach key-number fields from a Pipeline workbook export.
 
 Does not rebuild the universe. Pass the exported xlsx. Rows already on the map
-keep their stage. A full address that the city-qualified geocoder misses, such
-as 7520 W McNab Rd, is tried again with the state alone.
+keep their stage. If the city-qualified geocoder misses a street, try the state alone.
 """
 
 from __future__ import annotations

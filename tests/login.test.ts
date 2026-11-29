@@ -15,7 +15,7 @@ function withUsers(run: () => void) {
     { u: "other", h: hash, role: "user", actionRole: "viewer", name: "Other", email: "other@example.com" },
     { u: "twin", h: hash, role: "user", actionRole: "viewer", name: "Twin", email: "shared@example.com" },
   ]);
-  process.env.ALERT_EMAILS = JSON.stringify({ cindel: "Cindel.Pena@Moove.io", other: "shared@example.com" });
+  process.env.ALERT_EMAILS = JSON.stringify({ jaideep: "reviewer@example.org", cindel: "coordinator@Example.org", other: "shared@example.com" });
   try {
     run();
   } finally {
@@ -38,10 +38,10 @@ test("username sign-in is unchanged, including accounts with no mailbox", () => 
 
 test("an email resolves to the mailbox alerts use, in any case", () => {
   withUsers(() => {
-    assert.equal(findUserByLogin("  CINDEL.PENA@MOOVE.IO ").u, "cindel");
-    assert.equal(findUserByLogin("jaideep@dhanoa.in")?.u, "jaideep");
-    assert.equal(passwordMatches(findUserByLogin("cindel.pena@moove.io"), "correct-horse"), true);
-    assert.equal(passwordMatches(findUserByLogin("cindel.pena@moove.io"), "nope"), false);
+    assert.equal(findUserByLogin("  COORDINATOR@EXAMPLE.ORG ").u, "cindel");
+    assert.equal(findUserByLogin("reviewer@example.org")?.u, "jaideep");
+    assert.equal(passwordMatches(findUserByLogin("coordinator@example.org"), "correct-horse"), true);
+    assert.equal(passwordMatches(findUserByLogin("coordinator@example.org"), "nope"), false);
   });
 });
 

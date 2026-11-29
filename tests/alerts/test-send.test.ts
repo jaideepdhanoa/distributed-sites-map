@@ -62,17 +62,17 @@ test("an approved account receives one sample instant alert and one sample diges
     return new Response("{}", { status: 200 });
   }) as typeof fetch;
   try {
-    const result = await sendTestAlerts(sql, { userId: "jaideep", email: "jaideep@dhanoa.in" });
+    const result = await sendTestAlerts(sql, { userId: "jaideep", email: "reviewer@example.org" });
     assert.equal(result.delivery, "sent");
     assert.equal(result.instant, "sent");
     assert.equal(result.digest, "sent");
-    assert.match(result.message, /Sent a sample of each alert and a daily digest to jaideep@dhanoa.in/);
+    assert.match(result.message, /Sent a sample of each alert and a daily digest to reviewer@example\.org/);
   } finally {
     globalThis.fetch = original;
   }
   assert.equal(sent.length, 6);
   for (const mail of sent) {
-    assert.deepEqual(mail.to, ["jaideep@dhanoa.in"]);
+    assert.deepEqual(mail.to, ["reviewer@example.org"]);
     assert.match(mail.subject || "", /^\[Test\] /);
     assert.match(mail.text || "", /Sample site/);
     assert.match(mail.text || "", /https:\/\/distributedsites\.com\//);
@@ -112,7 +112,7 @@ test("an approved account receives one sample instant alert and one sample diges
     return new Response("{}", { status: 200 });
   }) as typeof fetch;
   try {
-    const again = await sendTestAlerts(sql, { userId: "jaideep", email: "jaideep@dhanoa.in" });
+    const again = await sendTestAlerts(sql, { userId: "jaideep", email: "reviewer@example.org" });
     assert.equal(again.limited, false);
     assert.equal(again.delivery, "sent");
   } finally {

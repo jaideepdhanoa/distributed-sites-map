@@ -35,6 +35,7 @@ PANEL_FILES = {
     "components/Detail.tsx",
     "components/Explorer.tsx",
     "components/ListView.tsx",
+    "lib/listRows.ts",
     "components/PipelineList.tsx",
     "components/SiteTable.tsx",
     "components/CompareTray.tsx",

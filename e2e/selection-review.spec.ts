@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { amounts } from "../lib/charging/model";
 import { marketSequence,meritVersion } from "../lib/charging/merit";
 import { pipelineTrack } from "../lib/selection/pipelineTrack";
 import type { SelectionRow } from "../lib/selection/screen";
@@ -100,6 +101,47 @@ test("released selection review joins uniquely and serves active rows", async ({
   expect(shortlisted.every(row=>!row.pendingDrop || Boolean(row.review?.shortlistConcern))).toBe(true);
   const renderedIds=await cards.evaluateAll(elements=>elements.map(el=>el.id));
   expect(renderedIds.length===shortlisted.length && shortlisted.every(row=>renderedIds.includes(row.id))).toBe(true);
+});
+
+test("released shortlist links reproduce every offer and its evidence basis", async ({page}) => {
+  test.skip(process.env.MAP_PRODUCTION_CHECK !== "1","Requires the signed-in release.");
+  test.setTimeout(10*60_000);
+  const [data] = await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).pathname === "/api/data/selection-review"),
+    page.goto("/selection-review?disposition=Shortlist"),
+  ]);
+  const rows: SelectionRow[] = (await data.json()).rows;
+  await page.locator(".shortlist-results > li article").first().waitFor();
+  const links = await page.locator(".shortlist-results > li").evaluateAll(items => items.map(item => ({
+    id: item.id,
+    href: item.querySelector<HTMLAnchorElement>("header .shortlist-offer-metrics a")?.href,
+  })));
+  expect(links.length > 0).toBe(true);
+  for (const {id, href} of links) {
+    const row = rows.find(item => item.id === id);
+    const offer = row?.charging?.offerCase;
+    if (!offer || !href) throw Error("A shortlist card has no reproducible offer.");
+    const point = offer.tier === "lower-utility" ? offer.low : offer.central;
+    if (!point) throw Error("A shortlisted utility budget is missing.");
+    const targetCost = offer.ask != null && offer.offer != null && offer.offer < offer.ask ? offer.target : point.atAsk;
+    const current = new URL(href);
+    current.search = new URLSearchParams({site:id,basis:"offer",view:"explain"}).toString();
+    for (const url of [href,current.href]) {
+      await page.goto(url);
+      const terms = page.getByRole("region",{name:"Purchase terms comparison"});
+      await terms.waitFor();
+      const heading = await terms.getByRole("heading").innerText();
+      const costs = await terms.locator("dd").allTextContents();
+      expect(heading.startsWith(offer.stalls+" stalls")).toBe(true);
+      expect(costs[0]?.startsWith(amounts(point.atAsk,2)+"/charge")).toBe(true);
+      expect(costs[1]?.startsWith(amounts(targetCost,2)+"/charge")).toBe(true);
+      expect((await terms.innerText()).includes(amounts(point.upgrade)+" ")).toBe(true);
+      if (row?.charging?.selected) {
+        const detail = await page.getByRole("link",{name:/Open saved operating case/}).getAttribute("href");
+        expect(!!detail && new URL(detail,page.url()).searchParams.get("case")===row.charging.selected).toBe(true);
+      }
+    }
+  }
 });
 
 test("rank eligible sites by market and allocate a shared peak once", async ({page},info) => {
@@ -355,13 +397,15 @@ test("compare asking prices and offers across utility budgets", async ({page}, i
   await expect(comparedTerms).toContainText("At modeled offer$20.00/charge");
   await expect(comparedTerms).toContainText("$500,000 lower utility budget");
   await expect(panel).not.toContainText("No drawn layout meets depot cost");
+  await page.addStyleTag({content:"nextjs-portal { display:none !important; }"});
   await page.screenshot({path:"review-shots/"+info.project.name+"-shortlist-calculation.png",animations:"disabled"});
   const trial=panel.locator(".utility-offer-trial");
   await expect(trial).toContainText("8 stalls");
   const price=trial.getByLabel("Trial purchase price ($)",{exact:true});
   const upgrade=trial.getByLabel("Trial utility upgrade ($)",{exact:true});
   await expect(price).toBeVisible();
-  expect(Math.abs(Number(await price.inputValue())-1_600_000)).toBeLessThanOrEqual(1);
+  await expect(price).toHaveValue("1600000");
+  await expect(trial.locator(".utility-ledger > div").filter({hasText:"Highest utility spend"})).toContainText("$500,000");
   await expect(upgrade).toHaveValue("500000");
   const trialCost=trial.locator(".utility-ledger > div").filter({hasText:"Cost per charge at these terms"});
   await expect(trialCost).toContainText("$20.00");
@@ -371,4 +415,12 @@ test("compare asking prices and offers across utility budgets", async ({page}, i
   await upgrade.fill("600000");
   await expect(trialCost).toContainText("$20.00");
   await trial.screenshot({path:"review-shots/"+info.project.name+"-offer-utility-trial.png",animations:"disabled"});
+  await page.goto("/charging?site="+selected.id+"&basis=offer");
+  await expect(comparedTerms).toContainText("At modeled offer$20.00/charge");
+  await expect(comparedTerms).toContainText("$500,000 lower utility budget");
+  await page.route("**/api/actions/charging?site="+selected.id,r=>r.fulfill({json:{
+    site:{...site,charging:{...site.charging,offerCase:undefined}},source:"updated",history:[],canWrite:false,
+  }}));
+  await page.reload();
+  await expect(page.getByRole("status")).toContainText("no qualifying acquisition offer");
 });

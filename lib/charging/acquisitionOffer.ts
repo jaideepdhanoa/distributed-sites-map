@@ -17,17 +17,19 @@ export type AcquisitionOfferCase = {
   target: number; utilityBasis: string; central: OfferPoint; low: OfferPoint | null; high: OfferPoint;
 };
 
-type CentralPrice = Pick<PricedLayout, "layout" | "central" | "priceCentral">;
-type OfferRow = CentralPrice & Pick<PricedLayout, "basis" | "high"> & {low: number | null};
+type CentralPrice = Pick<PricedLayout, "layout" | "annualBeforeUtility">;
+type OfferRow = CentralPrice & Pick<PricedLayout, "basis" | "central" | "high"> & {low: number | null};
 
 export function offerPointAtUtility(row: CentralPrice, upgrade: number, ask?: number | null): OfferPoint | null {
   const {price, target, sessions, annualFactor, purchaseFactor, terms} = row.layout;
   if (terms !== "purchase" || target == null || !Number.isFinite(target) || target <= 0 ||
       !purchaseFactor || !Number.isFinite(purchaseFactor) || purchaseFactor <= 0 || sessions <= 0 ||
       !Number.isFinite(upgrade) || upgrade < 0) return null;
-  const cost = row.priceCentral + (upgrade - row.central) * annualFactor / sessions;
-  const ceiling = price + (target - cost) * sessions / purchaseFactor;
-  const atAsk = cost + ((ask ?? price) - price) * purchaseFactor / sessions;
+  // Solve in annual dollars before dividing by charge volume. Inverting the per-charge
+  // quotient can move an exact whole-dollar ceiling just below the integer.
+  const annual = row.annualBeforeUtility + upgrade * annualFactor;
+  const ceiling = price + (target * sessions - annual) / purchaseFactor;
+  const atAsk = (annual + ((ask ?? price) - price) * purchaseFactor) / sessions;
   return Number.isFinite(ceiling) && Number.isFinite(atAsk) ? {upgrade, ceiling, atAsk} : null;
 }
 
@@ -42,10 +44,11 @@ export function purchaseTermsAtUtility(row: CentralPrice, upgrade: number, ask: 
 }
 
 export function utilityBudgetAtPrice(row: PricedLayout, purchasePrice: number): number | null {
-  const {price, annualFactor, purchaseFactor, terms} = row.layout;
-  if (terms !== "purchase" || row.ceiling == null || !purchaseFactor || purchaseFactor <= 0 ||
+  const {price, sessions, target, annualFactor, purchaseFactor, terms} = row.layout;
+  if (terms !== "purchase" || target == null || !purchaseFactor || purchaseFactor <= 0 ||
       annualFactor <= 0 || !Number.isFinite(purchasePrice) || purchasePrice < 0) return null;
-  const ceiling = row.ceiling + (price - purchasePrice) * purchaseFactor / annualFactor;
+  const annual = row.annualBeforeUtility + (purchasePrice - price) * purchaseFactor;
+  const ceiling = (target * sessions - annual) / annualFactor;
   return Number.isFinite(ceiling) ? ceiling : null;
 }
 
@@ -97,6 +100,6 @@ export function workbookOfferRows(estimate: PreliminaryCost | undefined): OfferR
   return utilityLayouts(estimate).map((layout, index) => {
     const {base, downside} = estimate.layouts[index];
     return {layout, central:base.upgrade, low:null, high:downside.upgrade,
-      priceCentral:base.perCharge, basis:"Workbook upgrade allowance"};
+      annualBeforeUtility:layout.annualWithoutUtility, basis:"Workbook upgrade allowance"};
   });
 }

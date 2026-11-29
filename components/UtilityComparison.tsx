@@ -147,9 +147,9 @@ export function UtilityComparison({snapshot,site,title,source,canWrite,saved,his
     <div className="utility-ledger"><div><span>{bounded?"Layout cap trial":"Profile assumption · "+row.profile}</span><b>{bounded?num(row.peak)+" kW":num(profiles[row.profile])+" kW/stall"}</b></div><div><span>Charging peak / additional service</span><b>{mw(row.peak)} / {mw(row.extra)}</b></div>
       <div><span>{row.basis} · lower to higher</span><b>{amounts(row.low)} – {amounts(row.high)}</b></div>
       <div><span>Central utility budget · midpoint</span><b>{amounts(row.central)}</b></div>
-      <div><span>Annual net cost before utility</span><b>{amounts(row.priceFree*row.layout.sessions)}</b></div>
+      <div><span>Annual net cost before utility</span><b>{amounts(row.annualBeforeUtility)}</b></div>
       <div><span>Annual cost of the central utility upgrade</span><b>{amounts(row.central*row.layout.annualFactor)}</b></div>
-      <div><span>Annual net cost / completed charges</span><b>{amounts(row.priceCentral*row.layout.sessions)} / {num(row.layout.sessions)}</b></div>
+      <div><span>Annual net cost / completed charges</span><b>{amounts(row.annualBeforeUtility+row.central*row.layout.annualFactor)} / {num(row.layout.sessions)}</b></div>
       <div><span>Maximum net utility spend at depot cost</span><b>{row.ceiling==null?"Unknown":amounts(row.ceiling)}</b></div>
       <div><span>{row.remaining!=null && row.remaining<0?"Annual shortfall":"Annual budget remaining"} at higher utility cost</span><b>{row.remaining==null?"Unknown":amounts(Math.abs(row.remaining))+"/yr"}</b></div></div>
     {rateNote && <p className="layer-meta">{rates.basis} · {rates.version}. {planningBand ? "The service budget uses the standard cost band." : "Route lengths and equipment use the supplied scope. Line unit rates use the planning schedule."}</p>}

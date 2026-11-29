@@ -84,7 +84,7 @@ export function priceLayout(layout:UtilityLayout,grid:Grid,trial:UtilityTrial,ra
   const fixed=layout.annualWithoutUtility+(controls+(t.conversion??0))*layout.annualFactor+fees+(t.lost??0);
   const price=(utility:number)=>(fixed+utility*layout.annualFactor)/layout.sessions;
   const annualBudget=layout.target==null?null:layout.target*layout.sessions-fixed;
-  return {layout,profile,peak,extra,spare,feeder,basis,low,central,high,controls,fees,
+  return {layout,profile,peak,extra,spare,feeder,basis,low,central,high,controls,fees,annualBeforeUtility:fixed,
     priceCentral:price(central),priceHigh:price(high),priceFree:price(0),
     ceiling:annualBudget==null || layout.annualFactor<=0?null:annualBudget/layout.annualFactor,
     remaining:annualBudget==null?null:annualBudget-high*layout.annualFactor,

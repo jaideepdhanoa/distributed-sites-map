@@ -75,3 +75,19 @@ test("offer explanation uses one layout and utility budget at both purchase pric
   assert.ok(terms.atOffer!.atAsk<=row.layout.target!);
   assert.equal(terms.atOffer!.upgrade,terms.atAsk.upgrade);
 });
+
+
+test("whole-dollar ceilings preserve exact parity and round a genuinely fractional offer down", () => {
+  const base = priced(ask);
+  const row = {...base, annualBeforeUtility:490_000,
+    layout:{...base.layout, price:2_000_000, sessions:25_000, target:20, purchaseFactor:0.1, annualFactor:0.1}};
+  const utility = 500_000;
+  const exact = purchaseTermsAtUtility(row, utility, 2_000_000)!;
+  assert.equal(exact.offerPrice, 1_600_000);
+  assert.equal(exact.atOffer?.atAsk, 20);
+  assert.equal(utilityBudgetAtPrice(row, 1_600_000), 500_000);
+  const fractional = {...row, annualBeforeUtility:490_000.025};
+  assert.equal(purchaseTermsAtUtility(fractional, utility, 2_000_000)?.offerPrice, 1_599_999);
+  assert.ok(offerPointAtUtility(fractional,utility,1_600_000)!.atAsk > 20);
+  assert.equal(Math.floor(utilityBudgetAtPrice(fractional,1_600_000)!), 499_999);
+});

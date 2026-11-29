@@ -35,7 +35,7 @@ export function ChargingSiteSection({deal}:{deal:DealProps}) {
     <p>{cost.value}{cost.amount!=null && " per charge"} · {amounts(depot.amount,2)} {depot.label}</p>
     <small>{cost.basis}</small><p>{c.merit.next}</p>{!c.selected && <p className="layer-meta">{filedScreenLabel(c.screen)}</p>}<ChargingLink site={deal.deal_id} basis={screenBasis(c)} revision={c.selected}/></section>;
 }
-export function ChargingEditor({site,revision,explain=false,screenId,basis,layoutName,omitted,utilityCase,offerLayoutKey,offerSource,offerRates}:{site:string;offerRates?:string|null;offerLayoutKey?:string|null;offerSource?:string|null;utilityCase?:string|null;revision?:string|null;explain?:boolean;screenId?:string|null;basis?:string|null;layoutName?:string|null;omitted?:string[]}) {
+export function ChargingEditor({site,revision,explain=false,screenId,basis:requestedBasis,layoutName,omitted,utilityCase,offerLayoutKey:pinnedLayout,offerSource,offerRates}:{site:string;offerRates?:string|null;offerLayoutKey?:string|null;offerSource?:string|null;utilityCase?:string|null;revision?:string|null;explain?:boolean;screenId?:string|null;basis?:string|null;layoutName?:string|null;omitted?:string[]}) {
   const [payload,setPayload]=useState<Payload|null>(null),[failed,setFailed]=useState(false),[attempt,retry]=useState(0);
   useEffect(()=>{
     const ac=new AbortController();
@@ -50,9 +50,13 @@ export function ChargingEditor({site,revision,explain=false,screenId,basis,layou
   const saved=screenId?payload.screens?.find(row=>row.id===screenId):undefined;
   if(screenId && !saved)return <p role="status">This screening alternative is unavailable. <a className="text-link" href={explanationUrl(site)}>Current site calculation</a></p>;
   const c=payload.site.charging;
+  const currentOffer=requestedBasis==="offer";
+  const basis=currentOffer ? (c?.utility ? "utility" : "screen") : requestedBasis;
+  const offerLayoutKey=currentOffer ? c?.offerCase?.key : pinnedLayout;
   const inspectLink=c?.grid && <ChargingLink site={site} basis="utility">Compare layouts and utility costs</ChargingLink>;
+  if(currentOffer && !c?.offerCase)return <p role="status">This site has no qualifying acquisition offer on the current evidence. <ChargingLink site={site}>Open the current site calculation</ChargingLink></p>;
   if(utilityCase && !payload.utilities?.saved)return <p role="status">This saved layout comparison is unavailable. <ChargingLink site={site} basis="utility">Current estimate</ChargingLink></p>;
-  const ratesChanged=basis==="utility" && (offerRates??legacyUtilityRates.version)!==currentUtilityRates.version;
+  const ratesChanged=!currentOffer && basis==="utility" && (offerRates??legacyUtilityRates.version)!==currentUtilityRates.version;
   if ((basis==="utility" || basis==="screen") && offerLayoutKey != null && (!c?.offerCase || c.offerCase.key!==offerLayoutKey || ratesChanged || (offerSource && offerSource!==c.sourceRevision))) {
     return <p role="status">The shortlist terms for this layout have changed. {inspectLink}</p>;
   }

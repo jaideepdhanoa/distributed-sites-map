@@ -31,10 +31,13 @@ function sheet(headers: string[], body: string[][]): SheetTable {
   };
 }
 
+import { fixtureSiteId } from "../fixtures/sample-terms.mjs";
+const fixtureAsking = 734_521;
+
 function siteChange(payload: Record<string, unknown>, expected = 0) {
   return {
     entity_type: "site",
-    site_id: "PIPE-PHX-0001",
+    site_id: fixtureSiteId,
     expected_version: expected,
     source: "desk note",
     payload,
@@ -90,7 +93,7 @@ test("a contributor or agent can update site content, and stage stays off this p
     /Stage is not written on a site/,
   );
   assert.throws(
-    () => validateBatch(contributor, "price", { changes: [siteChange({ asking_price: 1600000 })] }),
+    () => validateBatch(contributor, "price", { changes: [siteChange({ asking_price: fixtureAsking })] }),
     /Every numeric fact needs a source/,
   );
   assert.throws(
@@ -122,24 +125,24 @@ test("a contributor or agent can update site content, and stage stays off this p
   );
   assert.doesNotThrow(() =>
     validateBatch(agent, "agent-ok", {
-      changes: [siteChange({ asking_price: 1600000, sources: { asking_price: "LoopNet listing" } }, 1)],
+      changes: [siteChange({ asking_price: fixtureAsking, sources: { asking_price: "LoopNet listing" } }, 1)],
     }),
   );
 
   const sql = await memorySql();
   await migrate(sql);
   const created = await applyBatch(sql, contributor, "site-1", {
-    changes: [siteChange({ name: "Sonoran Express", market: "PHX", asking_price: 1600000, sources: { asking_price: "LoopNet listing" } })],
+    changes: [siteChange({ name: "Example Workshop", market: "PHX", asking_price: fixtureAsking, sources: { asking_price: "LoopNet listing" } })],
   });
   assert.equal(created.results[0]?.entity_type, "site");
   assert.equal(created.results[0]?.version, 1);
-  assert.equal(created.results[0]?.entity_id, "PIPE-PHX-0001");
+  assert.equal(created.results[0]?.entity_id, fixtureSiteId);
   const row = await sql.query<{ name: string; asking_price: string; version: number | string; fact_sources: { asking_price?: string } }>(
     "SELECT name, asking_price, version, fact_sources FROM sites WHERE site_id = $1",
-    ["PIPE-PHX-0001"],
+    [fixtureSiteId],
   );
-  assert.equal(row.rows[0]?.name, "Sonoran Express");
-  assert.equal(row.rows[0]?.asking_price, "1600000");
+  assert.equal(row.rows[0]?.name, "Example Workshop");
+  assert.equal(row.rows[0]?.asking_price, String(fixtureAsking));
   assert.equal(row.rows[0]?.fact_sources.asking_price, "LoopNet listing");
 
   await assert.rejects(
@@ -152,9 +155,9 @@ test("a contributor or agent can update site content, and stage stays off this p
   assert.equal(updated.results[0]?.version, 2);
   const kept = await sql.query<{ name: string; notes: string; lat: string }>(
     "SELECT name, notes, lat FROM sites WHERE site_id = $1",
-    ["PIPE-PHX-0001"],
+    [fixtureSiteId],
   );
-  assert.equal(kept.rows[0]?.name, "Sonoran Express");
+  assert.equal(kept.rows[0]?.name, "Example Workshop");
   assert.equal(kept.rows[0]?.notes, "A public note");
   assert.equal(kept.rows[0]?.lat, "33.39");
 });
@@ -212,7 +215,7 @@ test("the site read flag skips import and the overlay falls back to the snapshot
         stages: [],
         activities: [],
         comms: [],
-        sites: [{ site_id: "PIPE-PHX-0001", ...emptySiteFields(), coord_status: "", sheet: "{}", facts: {}, name: "From sheet", market: "PHX", photo_refs: "[]" }],
+        sites: [{ site_id: fixtureSiteId, ...emptySiteFields(), coord_status: "", sheet: "{}", facts: {}, name: "From sheet", market: "PHX", photo_refs: "[]" }],
       },
       "snap-flag",
     );
@@ -228,12 +231,12 @@ test("the site read flag skips import and the overlay falls back to the snapshot
   }
 
   const painted = applySiteRows(
-    { features: [{ properties: { deal_id: "PIPE-PHX-0001", name: "Snapshot", stated_revenue: 10, nda_status: "Waiting" }, geometry: null }] },
-    [{ site_id: "PIPE-PHX-0001", ...emptySiteFields(), name: "Database", market: "PHX", asking_price: "1600000", photo_refs: "[]" }],
+    { features: [{ properties: { deal_id: fixtureSiteId, name: "Snapshot", stated_revenue: 10, nda_status: "Waiting" }, geometry: null }] },
+    [{ site_id: fixtureSiteId, ...emptySiteFields(), name: "Database", market: "PHX", asking_price: String(fixtureAsking), photo_refs: "[]" }],
   );
   const props = painted.features?.[0]?.properties || {};
   assert.equal(props.name, "Database");
-  assert.equal(props.asking_price, 1600000);
+  assert.equal(props.asking_price, fixtureAsking);
   assert.equal(props.stated_revenue, 10);
   assert.equal(props.nda_status, "Waiting");
 });
@@ -323,24 +326,24 @@ test("a missing sites table leaves the other imports running", async () => {
   const imported = await importChanged(
     sql,
     {
-      stages: [{ site_id: "PIPE-PHX-0001", stage: "1 Desk screen", market: "PHX", service_area_class: "inside", reason: "" }],
+      stages: [{ site_id: fixtureSiteId, stage: "1 Desk screen", market: "PHX", service_area_class: "inside", reason: "" }],
       activities: [],
       comms: [],
-      sites: [{ site_id: "PIPE-PHX-0001", ...emptySiteFields(), coord_status: "", sheet: "{}", facts: {}, name: "Later", market: "PHX", photo_refs: "[]" }],
+      sites: [{ site_id: fixtureSiteId, ...emptySiteFields(), coord_status: "", sheet: "{}", facts: {}, name: "Later", market: "PHX", photo_refs: "[]" }],
     },
     "snap-old",
   );
   assert.deepEqual(imported.unmigrated, ["site"]);
   assert.equal(imported.inserted.site, 0);
   assert.equal(imported.inserted.stage, 1);
-  const stage = await sql.query<{ stage: string }>("SELECT stage FROM site_stages WHERE site_id = $1", ["PIPE-PHX-0001"]);
+  const stage = await sql.query<{ stage: string }>("SELECT stage FROM site_stages WHERE site_id = $1", [fixtureSiteId]);
   assert.equal(stage.rows[0]?.stage, "1 Desk screen");
 });
 
 test("the site mirror writes raw cells by header and skips row 10 and PIPE-PHX-0006", () => {
   const headers = ["Stage", "Folder", "Name", "Site ID", "Asking price ($)", "Next step", "Score (of 100)"];
   const pipeline = sheet(headers, [
-    ["1 Desk screen", "https://drive.google.com/folder", "Sonoran Express", "PIPE-PHX-0001", "$1,600,000", "Confirm the zoning.", "24"],
+    ["1 Desk screen", "https://drive.google.com/folder", "Example Workshop", fixtureSiteId, "$734,521", "Confirm the zoning.", "24"],
     ["Dropped", "secret", "Quarantine", PROTECTED_SITE_ID, "$1", "secret note", "1"],
   ]);
   pipeline.rows[0].formulas = ["", "", "", "", "", "", "=SUM(A1)"];
@@ -348,7 +351,7 @@ test("the site mirror writes raw cells by header and skips row 10 and PIPE-PHX-0
   const unchanged = planSiteMirror(
     [pipeline, { title: "Land Sites", headerRow: 4, headers, rows: [] }],
     [
-      { site_id: "PIPE-PHX-0001", cells: { Name: "Sonoran Express", "Asking price ($)": "1600000", "Score (of 100)": "23.73421741" } },
+      { site_id: fixtureSiteId, cells: { Name: "Example Workshop", "Asking price ($)": "734521", "Score (of 100)": "23.73421741" } },
       { site_id: PROTECTED_SITE_ID, writes: { Name: "Do not write", "Next step": "secret" } },
     ],
   );
@@ -356,7 +359,7 @@ test("the site mirror writes raw cells by header and skips row 10 and PIPE-PHX-0
   assert.equal(unchanged.changes.some((change) => change.row === PROTECTED_ROW || change.id === PROTECTED_SITE_ID), false);
 
   const edited = planSiteMirror([pipeline], [
-    { site_id: "PIPE-PHX-0001", writes: { "Next step": "Confirm the lot size.", "Score (of 100)": "23.73421741", Name: "Renamed" } },
+    { site_id: fixtureSiteId, writes: { "Next step": "Confirm the lot size.", "Score (of 100)": "23.73421741", Name: "Renamed" } },
     { site_id: "PIPE-MIA-0099", writes: { Name: "Missing" } },
   ]);
   assert.deepEqual(edited.changes.map((change) => change.header), ["Next step"]);
@@ -374,12 +377,12 @@ test("a fresh import over formatted currency, percents, dates, and formulas plan
   assert.equal(mirrorCellInput("Next step"), "RAW");
   assert.equal(mirrorCellInput("Stage"), "RAW");
   const headers = ["Site ID", "Asking price ($)", "Location points", "Score (of 100)", "Spare area (sq ft)", "Population growth (3-mile)", "Land (acres)", "Photos checked", "Stalls that fit"];
-  const table = sheet(headers, [["PIPE-PHX-0001", "$1,600,000", "10.0", "24", "4,000", "-5.57%", "1.20", "Oct 28", "12"]]);
+  const table = sheet(headers, [[fixtureSiteId, "$734,521", "10.0", "24", "4,000", "-5.57%", "1.20", "Oct 28", "12"]]);
   table.rows[0].formulas = ["", "", "", "=SUM(A1)", "", "", "", "", "=B1"];
   const imported = {
-    site_id: "PIPE-PHX-0001",
+    site_id: fixtureSiteId,
     cells: {
-      "Asking price ($)": "1600000",
+      "Asking price ($)": "734521",
       "Location points": "10",
       "Score (of 100)": "23.73421741",
       "Spare area (sq ft)": "4000",
@@ -390,9 +393,9 @@ test("a fresh import over formatted currency, percents, dates, and formulas plan
     },
   };
   assert.equal(planSiteMirror([table], [imported]).changes.length, 0);
-  const same = planSiteMirror([table], [{ site_id: "PIPE-PHX-0001", writes: imported.cells }]);
+  const same = planSiteMirror([table], [{ site_id: fixtureSiteId, writes: imported.cells }]);
   assert.equal(same.changes.length, 0);
-  const changed = planSiteMirror([table], [{ site_id: "PIPE-PHX-0001", writes: { "Asking price ($)": "1700000", "Stalls that fit": "8" } }]);
+  const changed = planSiteMirror([table], [{ site_id: fixtureSiteId, writes: { "Asking price ($)": "1700000", "Stalls that fit": "8" } }]);
   assert.deepEqual(changed.changes.map((change) => change.header), ["Asking price ($)"]);
   assert.equal(changed.changes[0]?.after, "1700000");
   assert.equal(changed.changes[0]?.valueInput, "USER_ENTERED");
@@ -508,15 +511,15 @@ test("a broker edit keeps the cell's own layout", () => {
       const firmAgain = mirrorWrites({ firm: parsed.firm }, {}, { cell });
       assert.equal(firmAgain.Broker, undefined, cell);
     }
-    const table = sheet(["Site ID", "Broker"], [["PIPE-PHX-0001", cell]]);
-    assert.equal(planSiteMirror([table], [{ site_id: "PIPE-PHX-0001", writes: { Broker: cell } }]).changes.length, 0, cell);
+    const table = sheet(["Site ID", "Broker"], [[fixtureSiteId, cell]]);
+    assert.equal(planSiteMirror([table], [{ site_id: fixtureSiteId, writes: { Broker: cell } }]).changes.length, 0, cell);
   }
 
   const usual = "Sample Commercial Realty (Avery Example)";
   const edited = mirrorWrites({ broker: "Jane Doe" }, {}, { cell: usual });
   assert.equal(edited.Broker, "Sample Commercial Realty (Jane Doe)");
-  const table = sheet(["Site ID", "Broker"], [["PIPE-PHX-0001", usual]]);
-  const plan = planSiteMirror([table], [{ site_id: "PIPE-PHX-0001", writes: { Broker: edited.Broker || "" } }]);
+  const table = sheet(["Site ID", "Broker"], [[fixtureSiteId, usual]]);
+  const plan = planSiteMirror([table], [{ site_id: fixtureSiteId, writes: { Broker: edited.Broker || "" } }]);
   assert.equal(plan.changes.length, 1);
   assert.equal(plan.changes[0]?.after, "Sample Commercial Realty (Jane Doe)");
 
@@ -524,15 +527,15 @@ test("a broker edit keeps the cell's own layout", () => {
   const skipped = mirrorWrites({ firm: "NewFirm" }, {}, { cell: placeholder });
   assert.equal(skipped.Broker, undefined);
   assert.equal(brokerMirrorCell(placeholder, { firm: "NewFirm" }).action, "skip");
-  const held = sheet(["Site ID", "Broker"], [["PIPE-PHX-0001", placeholder]]);
-  assert.equal(planSiteMirror([held], [{ site_id: "PIPE-PHX-0001", writes: {} }]).changes.length, 0);
+  const held = sheet(["Site ID", "Broker"], [[fixtureSiteId, placeholder]]);
+  assert.equal(planSiteMirror([held], [{ site_id: fixtureSiteId, writes: {} }]).changes.length, 0);
 });
 
 test("site reports and mirror plans omit raw site text", () => {
   const secret = "Jane Smith (Acme Realty) — jane@acme.example";
   const note = "On hold - broker Nov 6: the package is in the folder.";
   const base = { ...emptySiteFields(), coord_status: "", facts: {}, photo_refs: "[]", market: "MIA", name: "Stars", listing_status: secret };
-  const workbook: SiteRow = { ...base, site_id: "PIPE-MIA-0082", sheet: JSON.stringify({ "Next step": "Confirm the zoning.", Broker: secret }), notes: "Confirm the zoning.", broker: "Jane Smith", firm: "Acme Realty" };
+  const workbook: SiteRow = { ...base, site_id: "PIPE-TEST-9402", sheet: JSON.stringify({ "Next step": "Confirm the zoning.", Broker: secret }), notes: "Confirm the zoning.", broker: "Jane Smith", firm: "Acme Realty" };
   const database: SiteRow = { ...workbook, notes: note, broker: "Jane Doe", sheet: JSON.stringify({ "Next step": note, Broker: secret }) };
   const empty = { stages: [], activities: [], comms: [] };
   const report = buildReport({ ...empty, sites: [workbook] }, { ...empty, sites: [database] }, "private sheet");
@@ -540,17 +543,17 @@ test("site reports and mirror plans omit raw site text", () => {
   const rendered = `${renderReport(report)}\n${JSON.stringify(published)}`;
   assert.equal(rendered.includes(secret), false);
   assert.equal(rendered.includes(note), false);
-  assert.match(rendered, /PIPE-MIA-0082 notes #[0-9a-f]{12} #[0-9a-f]{12}/);
+  assert.match(rendered, /PIPE-TEST-9402 notes #[0-9a-f]{12} #[0-9a-f]{12}/);
   const plan = formatPlan([
-    { sheet: "Pipeline", row: 5, column: 3, header: "Next step", id: "PIPE-MIA-0082", before: "Confirm the zoning.", after: note, valueInput: "RAW" },
-    { sheet: "Pipeline", row: 5, column: 4, header: "Broker", id: "PIPE-MIA-0082", before: secret, after: "Jane Doe (Acme Realty) — jane@acme.example", valueInput: "RAW" },
-    { sheet: "Pipeline", row: 5, column: 5, header: "Asking price ($)", id: "PIPE-MIA-0082", before: "1600000", after: "1700000", valueInput: "USER_ENTERED" },
-    { sheet: "Pipeline", row: 5, column: 6, header: "Listing status", id: "PIPE-MIA-0082", before: "On hold - broker Nov 6", after: "On hold", valueInput: "RAW" },
-    { sheet: "Pipeline", row: 5, column: 7, header: "Listing link", id: "PIPE-MIA-0082", before: "https://example.test/old", after: "https://example.test/new", valueInput: "RAW" },
-    { sheet: "Pipeline", row: 5, column: 8, header: "Last checked live", id: "PIPE-MIA-0082", before: "2026-10-28", after: "2026-11-06", valueInput: "USER_ENTERED" },
-    { sheet: "Pipeline", row: 5, column: 9, header: "Photos checked", id: "PIPE-MIA-0082", before: note, after: "2026-11-15", valueInput: "USER_ENTERED" },
+    { sheet: "Pipeline", row: 5, column: 3, header: "Next step", id: "PIPE-TEST-9402", before: "Confirm the zoning.", after: note, valueInput: "RAW" },
+    { sheet: "Pipeline", row: 5, column: 4, header: "Broker", id: "PIPE-TEST-9402", before: secret, after: "Jane Doe (Acme Realty) — jane@acme.example", valueInput: "RAW" },
+    { sheet: "Pipeline", row: 5, column: 5, header: "Asking price ($)", id: "PIPE-TEST-9402", before: "734521", after: "1700000", valueInput: "USER_ENTERED" },
+    { sheet: "Pipeline", row: 5, column: 6, header: "Listing status", id: "PIPE-TEST-9402", before: "On hold - broker Nov 6", after: "On hold", valueInput: "RAW" },
+    { sheet: "Pipeline", row: 5, column: 7, header: "Listing link", id: "PIPE-TEST-9402", before: "https://example.test/old", after: "https://example.test/new", valueInput: "RAW" },
+    { sheet: "Pipeline", row: 5, column: 8, header: "Last checked live", id: "PIPE-TEST-9402", before: "2026-10-28", after: "2026-11-06", valueInput: "USER_ENTERED" },
+    { sheet: "Pipeline", row: 5, column: 9, header: "Photos checked", id: "PIPE-TEST-9402", before: note, after: "2026-11-15", valueInput: "USER_ENTERED" },
     { sheet: "Land Sites", row: 12, column: 2, header: "Population within 3 miles", id: "LAND-PHX-0064", before: "12000", after: "13000", valueInput: "USER_ENTERED" },
-    { sheet: "Pipeline", row: 6, column: 2, header: "Stage", id: "PIPE-MIA-0082", before: "1 Desk screen", after: "2 Financial screen" },
+    { sheet: "Pipeline", row: 6, column: 2, header: "Stage", id: "PIPE-TEST-9402", before: "1 Desk screen", after: "2 Financial screen" },
   ]);
   assert.equal(plan.includes(note), false);
   assert.equal(plan.includes(secret), false);
@@ -558,16 +561,16 @@ test("site reports and mirror plans omit raw site text", () => {
   assert.equal(plan.includes("https://example.test/old"), false);
   assert.equal(plan.includes("On hold - broker Nov 6"), false);
   assert.equal(plan.includes("1700000"), false);
-  assert.equal(plan.includes("1600000"), false);
+  assert.equal(plan.includes("734521"), false);
   assert.equal(plan.includes("2026-10-28"), false);
   assert.equal(plan.includes("2026-11-06"), false);
   assert.equal(plan.includes("12000"), false);
-  assert.match(plan, /Next step PIPE-MIA-0082: #[0-9a-f]{12} -> #[0-9a-f]{12}/);
-  assert.match(plan, /Listing status PIPE-MIA-0082: #[0-9a-f]{12} -> #[0-9a-f]{12}/);
-  assert.match(plan, /Asking price \(\$\) PIPE-MIA-0082: #[0-9a-f]{12} -> #[0-9a-f]{12}/);
-  assert.match(plan, /Last checked live PIPE-MIA-0082: #[0-9a-f]{12} -> #[0-9a-f]{12}/);
+  assert.match(plan, /Next step PIPE-TEST-9402: #[0-9a-f]{12} -> #[0-9a-f]{12}/);
+  assert.match(plan, /Listing status PIPE-TEST-9402: #[0-9a-f]{12} -> #[0-9a-f]{12}/);
+  assert.match(plan, /Asking price \(\$\) PIPE-TEST-9402: #[0-9a-f]{12} -> #[0-9a-f]{12}/);
+  assert.match(plan, /Last checked live PIPE-TEST-9402: #[0-9a-f]{12} -> #[0-9a-f]{12}/);
   assert.match(plan, /Population within 3 miles LAND-PHX-0064: #[0-9a-f]{12} -> #[0-9a-f]{12}/);
-  assert.match(plan, /Stage PIPE-MIA-0082: #[0-9a-f]{12} -> #[0-9a-f]{12}/);
+  assert.match(plan, /Stage PIPE-TEST-9402: #[0-9a-f]{12} -> #[0-9a-f]{12}/);
   assert.equal(plan.includes("1 Desk screen"), false);
   assert.equal(plan.includes("2 Financial screen"), false);
 });

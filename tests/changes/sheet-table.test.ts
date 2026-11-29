@@ -157,9 +157,9 @@ test("the batched reader matches the per-column reader, including formulas, seri
   };
   const text = (value: string): Cell => ({ formatted: value, unformatted: value });
   put(5, 0, text("LEAK-NOTES-CELL"));
-  put(5, 1, text("PIPE-PHX-0001"));
+  put(5, 1, text("PIPE-TEST-9401"));
   put(5, 2, text("LEAK-STAGE"));
-  put(5, 3, { formatted: "$1,600,000", unformatted: "1600000" });
+  put(5, 3, { formatted: "$734,521", unformatted: "734521" });
   put(5, 4, text("Confirm the zoning."));
   put(5, 5, { formatted: "10/21/2026", unformatted: "46316" });
   put(5, 6, text("Ada"));
@@ -167,9 +167,9 @@ test("the batched reader matches the per-column reader, including formulas, seri
   put(6, 1, text("PIPE-PHX-0002"));
   put(6, 4, { formatted: "24", unformatted: "24", formula: "=A1" });
   put(6, 6, text("Bo"));
-  put(8, 1, text("PIPE-PHX-0003"));
+  put(8, 1, text("PIPE-TEST-9402"));
   put(8, 6, text("Cy"));
-  put(10, 1, text("PIPE-PHX-0004"));
+  put(10, 1, text("PIPE-TEST-9403"));
   put(10, 4, text("Row ten stays"));
   put(10, 6, text("Dee"));
   put(11, 1, text(PROTECTED_SITE_ID));
@@ -178,7 +178,7 @@ test("the batched reader matches the per-column reader, including formulas, seri
   const fieldHeaders = [["site id"], ["asking price ($)"], ["next step"], ["photos checked"], ["broker"], ["land (acres)"]];
   const records = [
     {
-      site_id: "PIPE-PHX-0001",
+      site_id: "PIPE-TEST-9401",
       writes: {
         "Asking price ($)": "1700000",
         "Next step": "Confirm the zoning.",
@@ -191,8 +191,8 @@ test("the batched reader matches the per-column reader, including formulas, seri
       site_id: "PIPE-PHX-0002",
       writes: { "Next step": "Overwrite the formula", Broker: "Jane Doe (Acme Realty) — jane@acme.example" },
     },
-    { site_id: "PIPE-PHX-0003", writes: { Broker: "Cy" } },
-    { site_id: "PIPE-PHX-0004", writes: { "Next step": "Do not write row ten" } },
+    { site_id: "PIPE-TEST-9402", writes: { Broker: "Cy" } },
+    { site_id: "PIPE-TEST-9403", writes: { "Next step": "Do not write row ten" } },
     { site_id: PROTECTED_SITE_ID, writes: { "Next step": "Do not write the quarantine" } },
   ];
 
@@ -214,15 +214,15 @@ test("the batched reader matches the per-column reader, including formulas, seri
   const dumped = JSON.stringify(table);
   assert.equal(dumped.includes("LEAK-NOTES-CELL"), false);
   assert.equal(dumped.includes("LEAK-STAGE"), false);
-  assert.equal(dumped.includes("$1,600,000"), false);
-  const first = table.rows.find((row) => row.cells[1] === "PIPE-PHX-0001");
+  assert.equal(dumped.includes("$734,521"), false);
+  const first = table.rows.find((row) => row.cells[1] === "PIPE-TEST-9401");
   const formulaRow = table.rows.find((row) => row.cells[1] === "PIPE-PHX-0002");
-  assert.equal(first?.cells[3], "1600000");
+  assert.equal(first?.cells[3], "734521");
   assert.equal(first?.cells[5], "46316");
   assert.equal(first?.cells[0], undefined);
   assert.equal(first?.cells[2], undefined);
   assert.equal(formulaRow?.formulas?.[4], "=A1");
-  assert.equal(table.rows.some((row) => row.row === PROTECTED_ROW && row.cells[1] === "PIPE-PHX-0004"), true);
+  assert.equal(table.rows.some((row) => row.row === PROTECTED_ROW && row.cells[1] === "PIPE-TEST-9403"), true);
 
   const oldPlan = planSiteMirror([oldTable], records);
   const plan = planSiteMirror([table], records);
@@ -231,7 +231,7 @@ test("the batched reader matches the per-column reader, including formulas, seri
   assert.equal(plan.changes[0]?.header, "Asking price ($)");
   assert.equal(plan.changes[0]?.column, 4);
   assert.equal(plan.changes[0]?.row, 5);
-  assert.equal(plan.changes[0]?.before, "1600000");
+  assert.equal(plan.changes[0]?.before, "734521");
   assert.equal(plan.changes[0]?.after, "1700000");
   assert.equal(plan.changes[0]?.valueInput, "USER_ENTERED");
   assert.equal(plan.changes[1]?.header, "Broker");
@@ -240,13 +240,13 @@ test("the batched reader matches the per-column reader, including formulas, seri
   assert.equal(plan.changes.some((change) => change.header === "Next step" && change.id === "PIPE-PHX-0002"), false);
   assert.equal(plan.changes.some((change) => change.header === "Photos checked"), false);
   assert.equal(plan.changes.some((change) => change.row === PROTECTED_ROW || change.id === PROTECTED_SITE_ID), false);
-  assert.equal(plan.unmatched.includes("PIPE-PHX-0004"), false);
+  assert.equal(plan.unmatched.includes("PIPE-TEST-9403"), false);
   assert.equal(plan.unmatched.includes(PROTECTED_SITE_ID), false);
   assert.ok(plan.skippedProtected >= 2);
   const printed = formatPlan(plan.changes);
   assert.equal(printed.includes("jane@acme.example"), false);
   assert.equal(printed.includes("1700000"), false);
-  assert.equal(printed.includes("1600000"), false);
+  assert.equal(printed.includes("734521"), false);
   assert.equal(printed.includes("Row ten stays"), false);
   assert.match(printed, /Asking price \(\$\).*#[0-9a-f]{12} -> #[0-9a-f]{12}/);
   assert.match(printed, /Broker.*#[0-9a-f]{12} -> #[0-9a-f]{12}/);
@@ -395,11 +395,11 @@ test("Sheets 429 and 5xx retry with bounded jitter", async () => {
   assert.equal(fine.status, 200);
 
   const [grid] = await readSheetRanges("token", "sheet", ["'Pipeline'!A5:A"], "unformatted", {
-    fetch: async () => Response.json({ valueRanges: [{ values: [[46316], [1600000], [0], [null]] }] }),
+    fetch: async () => Response.json({ valueRanges: [{ values: [[46316], [734521], [0], [null]] }] }),
     sleep: async () => undefined,
     random: () => 0,
   });
-  assert.deepEqual(grid, [["46316"], ["1600000"], ["0"], [""]]);
+  assert.deepEqual(grid, [["46316"], ["734521"], ["0"], [""]]);
 });
 
 test("read-back uses one values:batchGet and retries a 429", async () => {

@@ -72,11 +72,12 @@ assert.equal(cashTile(deal({ stated_cash_flow: -121000, stated_cash_flow_display
 assert.equal(cashTile(deal({ figures_basis: "Claimed", stated_cash_flow_display: "$400,000", cash_flow_label: "EBITDA" })).basis, "Broker-stated");
 assert.equal(cashTile(deal({ kind: "land", figures_status: "vacant", stated_cash_flow: 0, stated_cash_flow_display: "$0" })).hidden, true);
 assert.equal(cashTile(deal({ kind: "land", figures_status: "vacant" })).value, "");
-assert.equal(pillText(deal({ kind: "land", land_acres: 0.28, price_per_acre: 4464285.71, price_per_acre_display: "$4.46M", asking_price: 1250000 }), "acres"), "0.28 ac");
+const sampleLotAsking = 734_521;
+assert.equal(pillText(deal({ kind: "land", land_acres: 0.28, price_per_acre: 4464285.71, price_per_acre_display: "$4.46M", asking_price: sampleLotAsking }), "acres"), "0.28 ac");
 assert.equal(pillText(deal({ land_acres: 1.42, price_per_acre: 774648, price_per_acre_display: "$775K" }), "acres"), "1.42 ac");
 assert.equal(pillText(deal({ land_acres: 775000, price_per_acre_display: "$775K" }), "acres"), "");
 const landLabels = dealLabelFeatures([
-  { geometry: { type: "Point", coordinates: [-112.08, 33.5] }, properties: deal({ kind: "land", deal_id: "LAND-PHX-0002", land_acres: 0.28, price_per_acre: 4464285.71, price_per_acre_display: "$4.46M" }) },
+  { geometry: { type: "Point", coordinates: [-112.08, 33.5] }, properties: deal({ kind: "land", deal_id: "sample-land-label", land_acres: 0.28, price_per_acre: 4464285.71, price_per_acre_display: "$4.46M" }) },
 ], "acres");
 assert.deepEqual(landLabels.map((feature) => feature.properties.pill), ["0.28 ac"]);
 assert.equal(landLabels.some((feature) => feature.properties.pill.includes("$")), false);

@@ -40,7 +40,7 @@ import * as preferences from "@/lib/api/handlers/alerts/preferences";
 import * as alertTest from "@/lib/api/handlers/alerts/test";
 import { previewDatabaseWriteResponse } from "@/lib/preview/block";
 import { previewPointsAtProduction } from "@/lib/preview/safety";
-import { primeSnapshot } from "@/lib/snapshot/read";
+import { primeSnapshot, SnapshotUnavailable } from "@/lib/snapshot/read";
 import * as areas from "@/lib/api/handlers/data/areas";
 import * as deals from "@/lib/api/handlers/data/deals";
 import * as depots from "@/lib/api/handlers/data/depots";
@@ -217,5 +217,12 @@ export async function dispatch(method: string, request: NextRequest, parts: stri
   }
   const handler = found.route.methods[method];
   if (!handler) return methodNotAllowed();
-  return handler(request, { params: Promise.resolve({ id: found.id }) });
+  try {
+    return await handler(request, { params: Promise.resolve({ id: found.id }) });
+  } catch (err) {
+    if (err instanceof SnapshotUnavailable) {
+      return Response.json({ error: err.message }, { status: 503, headers: { "Cache-Control": "private, no-store", "Retry-After": "60" } });
+    }
+    throw err;
+  }
 }

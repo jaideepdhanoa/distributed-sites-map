@@ -268,7 +268,7 @@ test("the expanded note keeps the text past the old 600 character clip", () => {
 test("the signed-in workbook step keeps the text the public card drops", () => {
   const site = {
     site_id: "PIPE-MIA-0080",
-    label: "Stars & Stripes",
+    label: "Example Site Works",
     market: "MIA",
     stage: "2 Financial screen",
     next_step: "Awaiting POS/car counts and water bills.",

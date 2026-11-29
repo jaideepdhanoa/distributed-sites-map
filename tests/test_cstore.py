@@ -1,6 +1,6 @@
-"""C-store flag: the text rule, and that committed deals follow it.
+"""C-store flag: the text rule, and that generated deals follow it.
 
-A new workbook row is fine. The live id list is not frozen. Each committed
+A new workbook row is fine. The live id list is not frozen. Each generated
 flag has to match deal_is_c_store on the kind, the Segment column, and the name.
 """
 
@@ -21,19 +21,19 @@ class CStoreTests(unittest.TestCase):
     def test_gas_station_segment_alone_is_not_a_c_store(self):
         self.assertFalse(is_c_store_text("Gas station", "Gas station that needs its tanks replaced"))
         self.assertFalse(is_c_store_text("Gas station", "Corner service station with a tenant"))
-        self.assertFalse(deal_is_c_store("pipeline", "Gas station", "PIPE-MIA-0075"))
+        self.assertFalse(deal_is_c_store("pipeline", "Gas station", "PIPE-MIA-9701"))
 
     def test_name_and_segment_tokens(self):
         self.assertTrue(is_c_store_text("C-store", "Mesa"))
-        self.assertTrue(is_c_store_text("Gas station", "ARCO ampm gas station"))
+        self.assertTrue(is_c_store_text("Gas station", "Example ampm gas station"))
         self.assertTrue(is_c_store_text("", "Operating c-store with gas"))
         self.assertTrue(is_c_store_text("am/pm", "Station"))
         self.assertTrue(is_c_store_text("Gas station and c-store", "Sample fuel"))
         self.assertTrue(deal_is_c_store("pipeline", "Gas station and c-store", "Sample fuel"))
         self.assertFalse(deal_is_c_store("land", "Gas station and c-store", "Sample fuel"))
-        self.assertTrue(is_c_store_text("Gas / c-store", "Green Valley Grocery & 76 Fuel"))
-        self.assertTrue(deal_is_c_store("pipeline", "Gas / c-store", "Green Valley Grocery & 76 Fuel, 7690 S Durango Dr"))
-        self.assertFalse(deal_is_c_store("land", "Gas / c-store", "Green Valley Grocery & 76 Fuel"))
+        self.assertTrue(is_c_store_text("Gas / c-store", "Example Grocery & Fuel"))
+        self.assertTrue(deal_is_c_store("pipeline", "Gas / c-store", "Example Grocery & Fuel"))
+        self.assertFalse(deal_is_c_store("land", "Gas / c-store", "Example Grocery & Fuel"))
         self.assertFalse(deal_is_c_store("land", "", "Former c-store and fuel station"))
 
     def test_committed_flags_follow_the_classification_rule(self):

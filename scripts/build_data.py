@@ -2753,8 +2753,7 @@ def _nominatim_geocode(query: str) -> tuple[float, float] | None:
 def geocode_queries(query: str) -> list[str]:
     """Try the market city, then the state alone.
 
-    A Broward street such as 7520 W McNab Rd does not match when the query
-    forces Miami, and the state-only query does.
+    A street in a nearby municipality may resolve only with the state-wide query.
     """
     queries = [query]
     broader = re.sub(

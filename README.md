@@ -2,19 +2,19 @@
 
 Private map of the site-sourcing universe for Phoenix, Las Vegas, and Miami. Sign-in is required. Generated data is not placed in `/public`.
 
-Raw inputs stay in `data/source/` on your machine. That folder is gitignored. The repo only keeps the sanitized files under `data/generated`.
+Hosted deployments read generated data from the private Neon snapshot. The protected workbook sync restores its inputs from Drive and its previous build state from Neon. During the photo-storage transition, the repository still carries cached image files under `data/generated/photos/`. The app serves those images through its signed-in photo route.
 
 ## Setup
 
 ```bash
 npm install
 python3 -m pip install -r requirements.txt
-# Put the workbook, census CSV, depot file, and service-area KMZ files in data/source/
-npm run build-data
+# From a checkout excluding data/, install invented records for local development.
+node scripts/setup-ci-fixtures.mjs
 npm run dev
 ```
 
-`npm run build` produces a production build. Do not put passwords, hashes, or tokens in the repo.
+The synthetic setup requires the data-free checkout used by public CI. For a separate worktree, run `git sparse-checkout set --no-cone '/*' '!/data/'` before setup. Keep private workbook builds in their own authorized workspace. `npm run build` produces a production build.
 
 ## Environment variables
 
@@ -38,7 +38,7 @@ Set these in Vercel. A change applies on the next deployment.
 | `SMTP_PASS` | fallback | Google app password for that mailbox. |
 | `CRON_SECRET` | for the digest | Bearer token Vercel Cron sends to the alert routes and to the workflow dispatch routes. It does not authenticate the agent feed. The workbook sync uses the same value, stored as a GitHub secret, to refresh the snapshot cache. Do not rotate it for the dispatch routes. |
 | `GITHUB_DISPATCH_TOKEN` | for the schedule | Fine-grained GitHub token with Actions read and write on this repository only. Vercel Cron uses it to start Workbook sync and Alert flush. Set it in Vercel. Do not commit it. |
-| `SNAPSHOT_READ` | no | Set to `off` to ignore Neon and serve `data/generated`. The default reads a live snapshot when one exists. |
+| `SNAPSHOT_READ` | no | Local development can set `off` to read generated fixtures. Both hosted environments always require the private snapshot. |
 | `AGENT_INBOX_SECRET` | for the agent feed | Bearer token for `GET /api/agent/inbox`, the ack route, and recommendation writes. Separate from `CRON_SECRET`. |
 | `AGENT_WRITE_TOKEN_INDIE` | for Indie writes | Bearer token for `POST /api/changes`. The actor stored on the event is `indie`. |
 | `AGENT_WRITE_TOKEN_MUSE` | for Muse writes | Bearer token for `POST /api/changes`. The actor stored on the event is `muse`. |
@@ -62,13 +62,13 @@ On Vercel, sign-in refuses to run if neither Redis pair is set. Locally, without
 
 Vercel is on a paid plan, which is what lets cron run every few minutes. The search embed cron runs every 15 minutes and the stale feed sweep runs daily. The deployment still stays small. Vercel packs routes into a function until the traced files approach the size limit, then starts another function. `data/generated/photos` is large enough that tracing it into every route splits the deployment past 12 functions, and a workbook sync then fails to deploy.
 
-API handlers live in `lib/api/handlers` and are served by one catch-all, `app/api/[...route]/route.ts` (`runtime` nodejs, `maxDuration` 300, which covers the digest cron). Photo bytes stay on `app/api/data/photos/[id]` (`maxDuration` 60) so they are not copied into the other function. `outputFileTracingExcludes` drops the photo directory from routes that do not serve images. `outputFileTracingIncludes` adds the generated files and SQL migrations those routes read. The cron paths are `/api/alerts/digest`, `/api/cron/workbook-sync`, `/api/cron/alert-flush`, `/api/cron/search`, and `/api/cron/stale`. The map worker stays a static route.
+API handlers live in `lib/api/handlers` and are served by one catch-all, `app/api/[...route]/route.ts` (`runtime` nodejs, `maxDuration` 300, which covers the digest cron). Photo bytes stay on `app/api/data/photos/[id]` (`maxDuration` 60) so they are not copied into the other function. `outputFileTracingExcludes` drops the photo directory from routes that do not serve images. `outputFileTracingIncludes` adds the SQL migrations, application configuration, and authenticated photo files required by each route. The build verifies that its output traces contain no other files from the private data tree. The cron paths are `/api/alerts/digest`, `/api/cron/workbook-sync`, `/api/cron/alert-flush`, `/api/cron/search`, and `/api/cron/stale`. The map worker stays a static route.
 
 To add a route, register it in `lib/api/dispatch.ts` and put the handler under `lib/api/handlers`. Do not add another `app/api/**/route.ts` unless that route needs its own file trace or its own `maxDuration`. A separate route file is its own function once the trace no longer fits in an existing group. `node scripts/check-function-count.mjs` fails when a `vercel build` produces more than 10 Node.js functions, leaving room under that cap.
 
 ## Actions
 
-Notes, suggestions, and saved views need Postgres. Without `DATABASE_URL` the map stays read-only and those controls stay hidden. The app never writes to the workbook or the Google Sheet, and it never edits `data/generated`. It reads the newest live workbook snapshot when Neon has one, and otherwise reads the committed files. An accepted stage change is drawn over the generated stage so the map, the funnel counts, and the site card update immediately. Pending proposals are not drawn. When a later sync's stage matches, the decision is marked `applied` and the overlay stops. If that sync shows a different stage than the one the decision was made against and the one it approved, the workbook stage wins. The waiting note (`Moved to <stage> by <name>, waiting for workbook`) is on the site card for signed-in viewers, where names are already shown. Drop reasons stay on the activity line. The map pin takes the new stage color and does not add the name or the reason.
+Notes, suggestions, and saved views need Postgres. Without `DATABASE_URL` the map stays read-only and those controls stay hidden. The app never writes to the workbook or the Google Sheet, and it never edits `data/generated`. Hosted applications read the live workbook snapshot from Neon. Local development can load the synthetic fixture snapshot. An accepted stage change is drawn over the generated stage so the map, the funnel counts, and the site card update immediately. Pending proposals are not drawn. When a later sync's stage matches, the decision is marked `applied` and the overlay stops. If that sync shows a different stage than the one the decision was made against and the one it approved, the workbook stage wins. The waiting note (`Moved to <stage> by <name>, waiting for workbook`) is on the site card for signed-in viewers, where names are already shown. Drop reasons stay on the activity line. The map pin takes the new stage color and does not add the name or the reason.
 
 ### Neon
 
@@ -79,9 +79,9 @@ Notes, suggestions, and saved views need Postgres. Without `DATABASE_URL` the ma
 
 ### Workbook snapshots
 
-Workbook sync writes `data/generated` into Neon after the same checks that used to gate the bot pull request (the data checks, the internal-wording guard inside the build, and the universe-row check). The site reads that live snapshot at request time. The read is cached for about five minutes (`unstable_cache` plus `revalidateTag`), and the job busts the cache when the write succeeds, so a page view does not query Neon on every request. If Neon is down or has no live snapshot, the site serves the committed files. The signed-in routes for financials, the NDA queue, the email timeline, open loops, and the Gmail link are unchanged.
+Workbook sync writes `data/generated` into Neon after the same checks that used to gate the bot pull request (the data checks, the internal-wording guard inside the build, and the universe-row check). The site reads that live snapshot at request time. The read is cached for about five minutes (`unstable_cache` plus `revalidateTag`), and the job busts the cache when the write succeeds, so a page view does not query Neon on every request. A warm process can serve its last verified Neon snapshot during a storage error. A cold process reports required data as unavailable. The signed-in routes for financials, the NDA queue, the email timeline, open loops, and the Gmail link are unchanged.
 
-GitHub secret `NEON_DATABASE_URL` is the production pooled connection string. Put it on the repository, not in Vercel, and do not commit it. The app reads `DATABASE_URL` only. If `NEON_DATABASE_URL` is missing, the job prints a notice, skips the write, and still opens a pull request. GitHub secret `CRON_SECRET` must match the Vercel `CRON_SECRET`. The job sends `Authorization: Bearer` to `POST /api/data/revalidate` on `https://distributedsites.com`. The sign-in proxy allows that Bearer header through, and the handler checks the secret. If that secret is missing, the job continues and the cache expires on its own within about five minutes.
+The protected sync uses the GitHub secret `NEON_DATABASE_URL` for the production pooled connection. The application reads `DATABASE_URL`. Each environment uses its own scoped credential.
 
 The schedule is every 15 minutes. A run takes about 7 minutes, and the concurrency group `workbook-sync` waits for the current run instead of starting a second one. GitHub has been starting that schedule hours late. Production Vercel Cron calls `GET /api/cron/workbook-sync` every 15 minutes and starts the same workflow with `workflow_dispatch`. The route checks `CRON_SECRET`. It uses `GITHUB_DISPATCH_TOKEN` for the GitHub API. If a run of that workflow is already queued or in progress, the route starts nothing and logs that run id. A start logs the new run id. The log does not include the token or the workbook. The `*/15` line in the workflow stays as the backup. Vercel Cron runs only on the production deployment.
 
@@ -89,17 +89,9 @@ After the rebuild, the job hashes the generated json, geojson, and csv files, th
 
 The Pipeline workbook is exported once per run. Drive `files.export` costs 200 quota units. Ninety-six runs a day is 19,200 units, against a per-user cap of 325,000 units a minute and a daily billing threshold of 400,000,000 units. The inputs folder can add one export when reconciliation is a native Sheet. That remains a small fraction of the quota. The hash does not export the Sheet again. This repository is public and the job uses `ubuntu-latest`, a standard runner. Standard runners are free on public repositories, so those minutes are not billed. A larger runner would be billed.
 
-A failed data check does not publish and does not open a new pull request. When an open sync pull request has only `github-actions[bot]` commits since main, the failed run updates that branch. It does not force-push over anyone else's commits. An unchanged hash does not open a pull request.
+A failed sync leaves the previous live snapshot in place. Recovery consists of repairing the inputs or publishing a verified revision to Neon through the protected sync. An authenticated hosted request whose required snapshot is unavailable receives a temporary data error.
 
-The repository variable `WORKBOOK_SYNC_OPEN_PR` defaults to unset, which means a successful database write does not open a pull request. Set it to `true` to keep opening that pull request as well.
-
-To roll back to files:
-
-1. Set `WORKBOOK_SYNC_OPEN_PR` to `true`, or remove `NEON_DATABASE_URL`, so the next sync opens a pull request again.
-2. Set Vercel `SNAPSHOT_READ` to `off` and redeploy. The site then ignores Neon.
-3. Merge the sync pull request so `data/generated` is current.
-
-To see which snapshot is live, sign in and request `GET /api/actions/status`. The JSON includes `snapshot_id`, `snapshot_created_at`, and `snapshot_source` (`database` or `files`). `GET /api/data/funnel` repeats the id and time under `meta`. The Actions job summary prints them after a publish.
+Sign in and request `GET /api/actions/status` for `snapshot_id`, `snapshot_created_at`, and `snapshot_source`. Hosted sources are `database` or `unavailable`. Local development can use `files`.
 
 Preview deployments share one long-lived Neon branch named `preview`. Run **Reset preview database** and type `reset-preview-db` to copy production into that branch and point only the Vercel Preview `DATABASE_URL` at it. Preview data is a copy and can drift. See `docs/preview-database.md`. The sync job is the only writer of snapshots. It refuses to run inside Vercel, and it refuses to refresh any host other than the production site. A preview cannot publish a production snapshot. The job keeps every snapshot from the last 24 hours, and it always keeps at least the last 14. Fourteen snapshots at a publish every 15 minutes would be about three and a half hours. Unchanged runs no longer publish, so a quiet sheet's 14 rows can span days. A snapshot is about 1 MiB after compression. The generated files are about 8 MiB before that. A change on every run for a full day is about 100 MiB, and Neon Free allows 1 GB per project, so that day of history is cheap. A failed check or a failed write leaves the previous live snapshot in place. The sync does not apply migrations that are still pending on production. If `snapshots` is missing, the job stops and says to run the Production migrations workflow.
 
@@ -314,13 +306,13 @@ or `MUSE_VERDICTS_FILE`. If you omit it, the Muse call comes from the reconcilia
 
 Other new county rows go in `data/source/incoming/` as `.csv` or `.xlsx` with `site_id` or `market` plus `apn`, and `adjudicated_verdict` (`PASS`, `MAYBE`, `FAIL`, `NOT_A_WASH`, `UNRESOLVED`). Then run `npm run build-data`.
 
-Verdict rows are append-only in `data/verdicts/verdicts.csv`. Pull requests run `python scripts/build_data.py --check`.
+The protected workbook build checks the append-only verdict history in `data/verdicts/verdicts.csv`. Public CI exercises the validator with synthetic records.
 
 ## Workbook sync
 
 A scheduled workflow exports the Pipeline Sheet and reads the other build inputs from a Drive folder named Map sync inputs. The folder id is the repository variable `MAP_SYNC_INPUTS_FOLDER_ID`. There is no default, and the sync does not look in the program root. It lists only the top level of that folder.
 
-The service account needs Viewer on the Pipeline workbook and on Map sync inputs. That is enough for the Open site folder link: each sync copies column AE onto the deal and onto the universe site the panel opens. It does not need access to the program root. The workflow never writes to Drive or the Sheet, and it never merges its pull request. A passing sync with `NEON_DATABASE_URL` set publishes a Neon snapshot when the generated data changed, and does not connect to Neon when the hash matches the last publish. It opens or updates one pull request when that publish did not happen. The details are under Workbook snapshots.
+The service account needs Viewer on the Pipeline workbook and on Map sync inputs. That is enough for the Open site folder link: each sync copies column AE onto the deal and onto the universe site the panel opens. It does not need access to the program root. The export uses read-only access to Drive. The protected workflow requires the verified private input bundle and previous private build state. Its snapshot step publishes changed generated data to Neon. A matching digest skips that publish. See Workbook snapshots for caching and the separate workbook mirror.
 
 Materials counts need one more share. `2 Sites` (`TIMELINE_SITES_FOLDER_ID`, `1_oIqMjBJqOj-WApM7xOUz1EWydW3Fydk`) must be shared with `sites-map-sync@sites-map-sync.iam.gserviceaccount.com` as Viewer, and each site folder must inherit that access. A site folder set to limited access stays invisible. The card link still ships from column AE. The sync comment's "Matched folders" counts only folders that account listed under 2 Sites. "Sheet folder links" counts column AE. Those two numbers differ when the account cannot see a folder.
 
@@ -328,13 +320,11 @@ Materials counts need one more share. `2 Sites` (`TIMELINE_SITES_FOLDER_ID`, `1_
 
 ### Universe gap
 
-Universe stays a strict superset of every Pipeline or Land deal that already has a location in LAS, PHX, or MIA. The map links that deal to a counted Universe row by parcel or a unique street. The market is the deal's city field. Workbook sync reads the Sheet and publishes a snapshot when `NEON_DATABASE_URL` is set and the generated data changed. It opens or updates one pull request when that publish did not happen, or when `WORKBOOK_SYNC_OPEN_PR` is `true`. It leaves the Sheet unchanged.
+Universe stays a strict superset of every Pipeline or Land deal that already has a location in LAS, PHX, or MIA. The map links that deal to a counted Universe row by parcel or a unique street. The market is the deal's city field. Workbook sync reads the sheet and publishes changed, validated data to the private snapshot store.
 
-`python scripts/build_data.py --gap-gate` prints every located LAS, PHX, and MIA deal id that has no `universe_id`. The check fails when that count is above zero. Inside those three markets there is no exception list. A located deal in another market, including SNA, is listed when a sync pull request is opened and does not fail the check. `python scripts/build_data.py --check` runs the same gate. Pull requests run both steps. Workbook sync runs the gate before it publishes a snapshot or opens a pull request. A red gate publishes nothing and does not open a pull request. If a bot sync pull request is already open and every commit on it since main is by github-actions[bot], the failed run updates that branch instead of opening another one. It does not force-push over anyone else's commits. The previous live snapshot stays, and the Actions summary lists the deal ids.
+The protected build calls `python scripts/build_data.py --gap-gate` before publishing. A located LAS, PHX or MIA deal missing its Universe row fails the gate and the previous snapshot stays live. Public CI checks the same invariant with synthetic records.
 
-On 5 Nov 2026 Jaideep kept PIPE-SNA-0002 (Newport Beach) outside this check. The map does not assign that deal a LAS, PHX, or MIA market, and it does not require an SNA Universe row. The map does not mint a row, invent a coordinate, or invent a parcel number.
-
-Leave a sync pull request unmerged while a located LAS, PHX, or MIA deal has no Universe row.
+The workbook may retain an approved out-of-market exception. The map keeps that record outside the three-market Universe check and preserves missing coordinates and parcel numbers.
 
 Map sync inputs sits in the Moove root, next to 2 Sites. Its top level holds:
 
@@ -347,7 +337,7 @@ Map sync inputs sits in the Moove root, next to 2 Sites. Its top level holds:
 
 Any file ending in `.kmz` is kept. The three names above are the ones this folder uses. A Google Doc never counts. A csv Sheet export must have one tab. Anything else in the folder is skipped.
 
-`note_rewrites.json` is map configuration, committed at `data/note_rewrites.json`. It is not a Drive input. The build still runs if that file is missing.
+The private build bundle supplies `data/note_rewrites.json`. The sync validates the manifest, applies the rules while building, and publishes an internal rewrite dictionary for database overlays. Older snapshots retain their published, filtered next-step text until their successor carries the dictionary.
 
 ## Counts from this data drop
 
@@ -392,7 +382,7 @@ The parent folder is `2 Sites` (`1_oIqMjBJqOj-WApM7xOUz1EWydW3Fydk`). Its id is 
 
 The card link comes from the Folder column (column AE) on Pipeline and Land Sites. The cell may be the URL itself or a hyperlink whose text is `Open folder`. Every workbook sync copies that URL onto the deal as `folder_url` and onto the linked universe site. The card shows it as Open site folder, next to Open in Google Maps and the listing. A build with no Drive credential still ships those links. Counts stay empty until a listing can open the folder. The build stops if a row's Folder URL is missing from the deal or from the site the panel opens.
 
-Each site folder is named `{Site ID} {column A label}`, for example `PIPE-MIA-0080 MIA 7520 W McNab Rd`. The map matches the first token to Site ID. If the name has no id, it uses the folder id in column AE. A label that does not match column A is a warning, not a failure. When the root listing omits a folder that column AE points at, the build opens that folder id directly and still keeps the link.
+Each site folder is named `{Site ID} {column A label}`, for example `PIPE-PHX-9401 PHX 1 Example Way`. The map matches the first token to Site ID. If the name has no id, it uses the folder id in column AE. A label that does not match column A is a warning, not a failure. When the root listing omits a folder that column AE points at, the build opens that folder id directly and still keeps the link.
 
 Inside the site folder, only `Source files` is opened. Its categories are `1 Financials`, `2 Property and legal` and `3 Operations`, including nested folders. The fourth category, `4 Emails and calls`, is never listed. Loose files and memos are not counted. The filed date is the `YYYY-MM-DD` at the start of a file name. The card shows counts and dates, never a file name or a file link.
 
@@ -534,7 +524,7 @@ Without `XAI_API_KEY`, the panel says Ask isn't set up yet. Usage by user and da
 
 ## Not in this version
 
-- The workbook sync runs every 15 minutes. It publishes a snapshot when the generated data changed, and it opens or updates a pull request when that publish did not happen. It does not merge, and it does not write back to the Sheet.
+- The workbook sync runs every 15 minutes. A changed, verified snapshot is published privately to Neon. The separately configured mirror job copies approved fields back to the Sheet.
 - Parcel outlines are drawn for Clark, Maricopa, Miami-Dade, and Broward. A folio or parcel number is tried first, then the pin. Broward uses the County Property Appraiser parcel layer. Same-owner adjoining outlines are drawn where the site record has adjoining spare land.
 - The 75–250 m review band was not recomputed. Two same-parcel pairs are counted once.
 - No write-back of a human call, and no PDF export. The current view exports to CSV.

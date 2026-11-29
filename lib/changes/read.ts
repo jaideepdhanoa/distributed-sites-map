@@ -132,7 +132,7 @@ function paintDeal<T extends DealFile["features"] extends (infer Feature)[] | un
       asking_price_display: asking == null ? null : moneyText(asking),
       land_acres: acres,
       apn: cells["APN or folio"] || cells.APN || row.apn,
-      next_step: displayNote(cells["Next step"] || row.notes),
+      next_step: displayNote(cells["Next step"] || row.notes, text(props.next_step)),
       universe_id: row.universe_id,
       miles_to_depot: numberOrNull(row.miles_to_depot),
       service_area_class: row.service_area_class || props.service_area_class,

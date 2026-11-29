@@ -70,39 +70,39 @@ class StageBuckets(unittest.TestCase):
 
 class LooseStreetKeys(unittest.TestCase):
     def test_a_five_digit_house_number_survives_a_market_prefix_and_a_zip(self):
-        self.assertEqual(loose_street_keys("PHX 16226 N 29th St"), ["16226 29"])
-        self.assertEqual(loose_street_keys("PHX 16816 N Cave Creek Rd"), ["16816 cave"])
-        self.assertEqual(loose_street_keys("16226 N 29th St, Phoenix, AZ 85032"), ["16226 29"])
-        self.assertEqual(loose_street_keys("#262 6111 W Sahara"), ["262 6111"])
-        self.assertEqual(loose_street_keys("4455 N 7th St, Phoenix, AZ 85032"), ["4455 7"])
+        self.assertEqual(loose_street_keys("PHX 98761 N 14th St"), ["98761 14"])
+        self.assertEqual(loose_street_keys("PHX 98762 N Fixture Grove Rd"), ["98762 fixture"])
+        self.assertEqual(loose_street_keys("98761 N 14th St, Phoenix, AZ 85001"), ["98761 14"])
+        self.assertEqual(loose_street_keys("#81 901 W Example"), ["81 901"])
+        self.assertEqual(loose_street_keys("98763 N 15th St, Phoenix, AZ 85001"), ["98763 15"])
 
     def test_the_prefixed_street_still_matches_the_universe_row(self):
         sites = [
-            {"site_id": "PHX-U068", "city": "PHX", "origin": "universe", "apn": "", "address": "16226 N 29th St", "name": ""},
-            {"site_id": "PHX-U092", "city": "PHX", "origin": "universe", "apn": "", "address": "16816 N Cave Creek Rd", "name": ""},
+            {"site_id": "PHX-U9741", "city": "PHX", "origin": "universe", "apn": "", "address": "98761 N 14th St", "name": ""},
+            {"site_id": "PHX-U9742", "city": "PHX", "origin": "universe", "apn": "", "address": "98762 N Fixture Grove Rd", "name": ""},
         ]
         by_apn, by_street = universe_match_index(sites)
-        self.assertEqual(match_workbook_site("PHX", "", "PHX 16226 N 29th St", by_apn, by_street), "PHX-U068")
-        self.assertEqual(match_workbook_site("PHX", "", "PHX 16816 N Cave Creek Rd", by_apn, by_street), "PHX-U092")
+        self.assertEqual(match_workbook_site("PHX", "", "PHX 98761 N 14th St", by_apn, by_street), "PHX-U9741")
+        self.assertEqual(match_workbook_site("PHX", "", "PHX 98762 N Fixture Grove Rd", by_apn, by_street), "PHX-U9742")
 
 
 class OneMatcher(unittest.TestCase):
     def test_street_wins_when_the_parcel_points_elsewhere(self):
         sites = [
-            {"site_id": "MIA-U747", "city": "MIA", "origin": "universe", "apn": "494111180016", "address": "7520 MCNAB", "name": "Stars & Stripes"},
-            {"site_id": "MIA-U1206", "city": "MIA", "origin": "universe", "apn": "494232060480", "address": "1080 NW 31st Ave", "name": "M Car Wash"},
+            {"site_id": "MIA-U9701", "city": "MIA", "origin": "universe", "apn": "556970001", "address": "61 FIXTURE", "name": "Example Wash A"},
+            {"site_id": "MIA-U9702", "city": "MIA", "origin": "universe", "apn": "556970002", "address": "62 NW Example Ave", "name": "Example Wash B"},
         ]
         by_apn, by_street = universe_match_index(sites)
-        found = match_workbook_site("MIA", "494232060480", "MIA 7520 W McNab Rd", by_apn, by_street)
-        self.assertEqual(found, "MIA-U747")
+        found = match_workbook_site("MIA", "556970002", "MIA 61 W Fixture Rd", by_apn, by_street)
+        self.assertEqual(found, "MIA-U9701")
 
     def test_parcel_match_when_the_street_is_missing(self):
         sites = [
-            {"site_id": "PHX-U229", "city": "PHX", "origin": "universe", "apn": "12472201", "address": "1406 W University Dr", "name": "3 Minute"},
+            {"site_id": "PHX-U9703", "city": "PHX", "origin": "universe", "apn": "556970003", "address": "63 W Sample Dr", "name": "Fixture Wash C"},
         ]
         by_apn, by_street = universe_match_index(sites)
-        found = match_workbook_site("PHX", "124-72-201", "University Dr & Priest Dr, Tempe", by_apn, by_street)
-        self.assertEqual(found, "PHX-U229")
+        found = match_workbook_site("PHX", "556-970-003", "Sample Dr & Example Dr, Tempe", by_apn, by_street)
+        self.assertEqual(found, "PHX-U9703")
 
 
 class RegisterLayer(unittest.TestCase):
@@ -113,8 +113,8 @@ class RegisterLayer(unittest.TestCase):
         self.assertEqual(classify_register_row({"flow": "Listing", "funnel_stage": "Knocked out", "ko_reason": "KO — tenure", "listing_status": "Listed", "address": "1 Main"}, False), "skip")
         self.assertEqual(classify_register_row({"flow": "Listing", "funnel_stage": "Routed to category register", "listing_status": "Active", "address": "1 Main"}, False), "skip")
         self.assertEqual(classify_register_row({"flow": "Listing", "funnel_stage": "Captured", "match_status": "duplicate of L-009", "listing_status": "Active", "address": "1 Main"}, False), "skip")
-        self.assertEqual(classify_register_row({"flow": "Listing", "funnel_stage": "Captured", "listing_status": "Listed", "next_step": "Crexi listing GONE Nov 4 — treat as withdrawn", "address": "3930 E Baseline Rd"}, False), "skip")
-        self.assertEqual(classify_register_row({"flow": "Listing", "funnel_stage": "Captured", "listing_status": "Active", "address": "7520 W McNab Rd"}, True), "skip")
+        self.assertEqual(classify_register_row({"flow": "Listing", "funnel_stage": "Captured", "listing_status": "Listed", "next_step": "Example listing GONE — treat as withdrawn", "address": "41 E Fixture Road"}, False), "skip")
+        self.assertEqual(classify_register_row({"flow": "Listing", "funnel_stage": "Captured", "listing_status": "Active", "address": "42 W Example Road"}, True), "skip")
 
 
 class BrokerContactDates(unittest.TestCase):
@@ -220,15 +220,15 @@ class ShippedCounts(unittest.TestCase):
 class SharedUniverseLink(unittest.TestCase):
     def test_an_assemblage_keeps_every_deal_on_one_counted_row(self):
         features = [
-            {"properties": {"deal_id": "LAND-PHX-0121", "kind": "land", "stage_group": "dropped", "universe_id": "WB-PHX-0088", "name": "27603 N 33rd Ave", "stage": "Dropped"}},
-            {"properties": {"deal_id": "LAND-PHX-0122", "kind": "land", "stage_group": "dropped", "universe_id": "WB-PHX-0088", "name": "27601 N 33rd Ave", "stage": "Dropped"}},
+            {"properties": {"deal_id": "LAND-PHX-9751", "kind": "land", "stage_group": "dropped", "universe_id": "WB-PHX-9750", "name": "57 N Example Ave", "stage": "Dropped"}},
+            {"properties": {"deal_id": "LAND-PHX-9752", "kind": "land", "stage_group": "dropped", "universe_id": "WB-PHX-9750", "name": "58 N Example Ave", "stage": "Dropped"}},
             {"properties": {"deal_id": "PIPE-PHX-0001", "kind": "pipeline", "stage_group": "desk", "universe_id": "PHX-U1", "name": "Wash", "stage": "1 Desk screen"}},
         ]
         groups = linked_deal_groups(features)
-        shared = groups["WB-PHX-0088"]
-        self.assertEqual(shared["primary"], "LAND-PHX-0121")
-        self.assertEqual(shared["ids"], ["LAND-PHX-0121", "LAND-PHX-0122"])
-        self.assertIn("LAND-PHX-0122", shared["ids"])
+        shared = groups["WB-PHX-9750"]
+        self.assertEqual(shared["primary"], "LAND-PHX-9751")
+        self.assertEqual(shared["ids"], ["LAND-PHX-9751", "LAND-PHX-9752"])
+        self.assertIn("LAND-PHX-9752", shared["ids"])
         self.assertEqual(groups["PHX-U1"]["ids"], ["PIPE-PHX-0001"])
         self.assertEqual(groups["PHX-U1"]["primary"], "PIPE-PHX-0001")
         mixed = linked_deal_groups([

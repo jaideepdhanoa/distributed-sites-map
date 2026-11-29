@@ -20,13 +20,23 @@ let installedForTests = false;
 let directUntil = 0;
 let directBundle: SnapshotBundle | null | undefined;
 
+export function hostedSnapshotRequired(): boolean {
+  return process.env.VERCEL_ENV === "production" || process.env.VERCEL_ENV === "preview";
+}
+
+export class SnapshotUnavailable extends Error {
+  constructor() {
+    super("The private data snapshot is temporarily unavailable.");
+  }
+}
+
 export function snapshotGeneration(): number {
   return generation;
 }
 
 export function snapshotReadFlagOff(): boolean {
   const flag = process.env.SNAPSHOT_READ?.trim().toLowerCase();
-  return flag === "off" || flag === "0" || flag === "false";
+  return !hostedSnapshotRequired() && (flag === "off" || flag === "0" || flag === "false");
 }
 
 function clearMemory(): void {
@@ -58,11 +68,11 @@ export function currentSnapshotMeta(): { id: string; createdAt: string } | null 
 export function snapshotStatus(): {
   snapshot_id: string | null;
   snapshot_created_at: string | null;
-  snapshot_source: "database" | "files";
+  snapshot_source: "database" | "files" | "unavailable";
 } {
   const meta = currentSnapshotMeta();
   if (!meta) {
-    return { snapshot_id: null, snapshot_created_at: null, snapshot_source: "files" };
+    return { snapshot_id: null, snapshot_created_at: null, snapshot_source: hostedSnapshotRequired() ? "unavailable" : "files" };
   }
   return { snapshot_id: meta.id, snapshot_created_at: meta.createdAt, snapshot_source: "database" };
 }
@@ -76,13 +86,19 @@ function diskText(name: string): string {
   return readFileSync(path.join(process.cwd(), "data", "generated", name), "utf8");
 }
 
+/** Internal rewrite rules can contain original notes. They are never a public data response. */
+export function snapshotNoteRewriteText(): string | null {
+  return snapshotReadFlagOff() ? null : memory?.files["note-rewrites.json"] ?? null;
+}
+
 export function readGeneratedText(name: string): string {
-  if (name === "site_sheet.json" || name === "comms_full.json" || name === "workbook-build-state.json") {
+  if (name === "site_sheet.json" || name === "comms_full.json" || name === "workbook-build-state.json" || name === "note-rewrites.json") {
     throw new Error(`${name} is not a public snapshot file.`);
   }
   if (!snapshotReadFlagOff() && memory && Object.prototype.hasOwnProperty.call(memory.files, name)) {
     return memory.files[name];
   }
+  if (hostedSnapshotRequired()) throw new SnapshotUnavailable();
   return diskText(name);
 }
 
@@ -104,7 +120,7 @@ export function resetParsedSnapshotCache(): void {
 
 export function readGeneratedOptional(name: string): unknown | undefined {
   try {
-    if (snapshotHas(name) || diskExists(name)) return readGenerated(name);
+    if (snapshotHas(name) || (!hostedSnapshotRequired() && diskExists(name))) return readGenerated(name);
   } catch {
     return undefined;
   }
@@ -174,8 +190,9 @@ export async function primeSnapshot(): Promise<void> {
     });
     remember(await loadCachedBundle());
   } catch {
-    console.error(JSON.stringify({ event: "snapshot_read_fallback" }));
-    clearMemory();
+    console.error(JSON.stringify({ event: "snapshot_read_unavailable" }));
+    // A warm process can keep serving its last verified private snapshot.
+    // Cold hosted requests report unavailability until storage recovers.
   }
 }
 

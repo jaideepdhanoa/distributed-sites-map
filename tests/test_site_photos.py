@@ -27,7 +27,7 @@ from scripts.site_photos import (
 )
 
 
-FILE_ID = "1Ut6cymlK5at0_Cte8awd109tRnBBzcOM"
+FILE_ID = "example_photo_source_file_9701"
 PANO = "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=33.306,-111.841"
 THUMB = f"https://drive.google.com/thumbnail?id={FILE_ID}&sz=w1600"
 STILL = "https://maps.googleapis.com/maps/api/streetview?size=600x400&location=33.3,-111.8"
@@ -49,7 +49,7 @@ class PhotoContract(unittest.TestCase):
     def test_missing_or_empty_tab_is_an_empty_list(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "book.xlsx"
-            _book(path, {"Pipeline": [["Site ID"], ["PIPE-PHX-0001"]]})
+            _book(path, {"Pipeline": [["Site ID"], ["PIPE-PHX-9711"]]})
             self.assertEqual(load_site_photos(path), [])
             _book(path, {"Site Photos": [["Site ID", "Sheet", "Role", "Visibility"]]})
             self.assertEqual(load_site_photos(path), [])
@@ -79,7 +79,7 @@ class PhotoContract(unittest.TestCase):
                         FILE_ID,
                         "lot_aerial",
                         "Pipeline",
-                        "pipe-phx-0001",
+                        "pipe-phx-9711",
                         "esri_world_imagery",
                         "Esri, Maxar",
                         "2026-11-06",
@@ -90,7 +90,7 @@ class PhotoContract(unittest.TestCase):
                         "1HiddenFileIdxxxxxxxxxx",
                         "listing",
                         "Pipeline",
-                        "PIPE-PHX-0001",
+                        "PIPE-PHX-9711",
                         "broker_listing",
                         "",
                         "",
@@ -99,7 +99,7 @@ class PhotoContract(unittest.TestCase):
             )
             rows = load_site_photos(path)
             self.assertEqual(len(rows), 2)
-            photos = index_photos(rows)["PIPE-PHX-0001"]
+            photos = index_photos(rows)["PIPE-PHX-9711"]
             self.assertEqual(len(photos), 1)
             self.assertEqual(photos[0]["role"], "lot_aerial")
             self.assertEqual(photos[0]["attribution"], "Esri, Maxar")
@@ -111,21 +111,21 @@ class PhotoContract(unittest.TestCase):
 
     def test_order_frontage_and_rejected_stills(self) -> None:
         rows = [
-            {"Site ID": "PIPE-PHX-0001", "Sheet": "Pipeline", "Role": "listing", "Source": "broker_listing", "View URL": THUMB, "Drive file ID": FILE_ID, "Visibility": "map"},
-            {"Site ID": "PIPE-PHX-0001", "Sheet": "Pipeline", "Role": "electrical", "Source": "site_visit", "View URL": THUMB, "Drive file ID": "1electricalfileidXXXX", "Visibility": "map"},
-            {"Site ID": "PIPE-PHX-0001", "Sheet": "Pipeline", "Role": "street_level", "Source": "other", "View URL": "https://images.example/front.jpg", "Visibility": "map"},
-            {"Site ID": "PIPE-PHX-0001", "Sheet": "Pipeline", "Role": "street_level", "Source": "google_street_view", "View URL": STILL, "Visibility": "map"},
-            {"Site ID": "PIPE-PHX-0001", "Sheet": "Pipeline", "Role": "building", "Source": "other", "View URL": "https://images.example/building.jpg", "Visibility": "map"},
-            {"Site ID": "PIPE-PHX-0001", "Sheet": "Pipeline", "Role": "street_frontage", "Source": "google_street_view", "View URL": STILL, "Visibility": "map"},
-            {"Site ID": "PIPE-PHX-0001", "Sheet": "Pipeline", "Role": "street_frontage", "Source": "google_street_view", "View URL": PANO, "Visibility": "map"},
-            {"Site ID": "PIPE-PHX-0001", "Sheet": "Pipeline", "Role": "lot_aerial", "Source": "google_street_view", "View URL": STILL, "Visibility": "map"},
-            {"Site ID": "PIPE-PHX-0001", "Sheet": "Pipeline", "Role": "access_spare", "Source": "site_visit", "Drive file ID": "1accesssparefileidXX", "Visibility": "map"},
-            {"Site ID": "PIPE-PHX-0001", "Sheet": "Pipeline", "Role": "spare_land_annotated", "Source": "esri_world_imagery", "View URL": THUMB, "Drive file ID": "1sparelandfileidXXXX", "Visibility": "map", "Caption": "Open ground beside the power room"},
-            {"Site ID": "PIPE-PHX-0001", "Sheet": "Land Sites", "Role": "listing", "Source": "broker_listing", "View URL": THUMB, "Drive file ID": "1wrongsheetfileidXXX", "Visibility": "map"},
-            {"Site ID": "LAND-PHX-0002", "Sheet": "Land Sites", "Role": "lot_aerial", "Source": "esri_world_imagery", "View URL": "https://drive.google.com/file/d/1fromfolderlinkXXXX/view", "Visibility": "map"},
+            {"Site ID": "PIPE-PHX-9711", "Sheet": "Pipeline", "Role": "listing", "Source": "broker_listing", "View URL": THUMB, "Drive file ID": FILE_ID, "Visibility": "map"},
+            {"Site ID": "PIPE-PHX-9711", "Sheet": "Pipeline", "Role": "electrical", "Source": "site_visit", "View URL": THUMB, "Drive file ID": "1electricalfileidXXXX", "Visibility": "map"},
+            {"Site ID": "PIPE-PHX-9711", "Sheet": "Pipeline", "Role": "street_level", "Source": "other", "View URL": "https://images.example/front.jpg", "Visibility": "map"},
+            {"Site ID": "PIPE-PHX-9711", "Sheet": "Pipeline", "Role": "street_level", "Source": "google_street_view", "View URL": STILL, "Visibility": "map"},
+            {"Site ID": "PIPE-PHX-9711", "Sheet": "Pipeline", "Role": "building", "Source": "other", "View URL": "https://images.example/building.jpg", "Visibility": "map"},
+            {"Site ID": "PIPE-PHX-9711", "Sheet": "Pipeline", "Role": "street_frontage", "Source": "google_street_view", "View URL": STILL, "Visibility": "map"},
+            {"Site ID": "PIPE-PHX-9711", "Sheet": "Pipeline", "Role": "street_frontage", "Source": "google_street_view", "View URL": PANO, "Visibility": "map"},
+            {"Site ID": "PIPE-PHX-9711", "Sheet": "Pipeline", "Role": "lot_aerial", "Source": "google_street_view", "View URL": STILL, "Visibility": "map"},
+            {"Site ID": "PIPE-PHX-9711", "Sheet": "Pipeline", "Role": "access_spare", "Source": "site_visit", "Drive file ID": "1accesssparefileidXX", "Visibility": "map"},
+            {"Site ID": "PIPE-PHX-9711", "Sheet": "Pipeline", "Role": "spare_land_annotated", "Source": "esri_world_imagery", "View URL": THUMB, "Drive file ID": "1sparelandfileidXXXX", "Visibility": "map", "Caption": "Open ground beside the power room"},
+            {"Site ID": "PIPE-PHX-9711", "Sheet": "Land Sites", "Role": "listing", "Source": "broker_listing", "View URL": THUMB, "Drive file ID": "1wrongsheetfileidXXX", "Visibility": "map"},
+            {"Site ID": "LAND-PHX-9711", "Sheet": "Land Sites", "Role": "lot_aerial", "Source": "esri_world_imagery", "View URL": "https://drive.google.com/file/d/1fromfolderlinkXXXX/view", "Visibility": "map"},
         ]
         grouped = index_photos(rows)
-        fields = photo_fields({"Photo status": "Partial", "Diligence photo count": 2, "Listing photo count": 4}, "pipeline", "PIPE-PHX-0001", grouped)
+        fields = photo_fields({"Photo status": "Partial", "Diligence photo count": 2, "Listing photo count": 4}, "pipeline", "PIPE-PHX-9711", grouped)
         roles = [photo["role"] for photo in fields["photos"]]
         self.assertEqual(
             roles,
@@ -138,7 +138,7 @@ class PhotoContract(unittest.TestCase):
         self.assertEqual(fields["photo_status"], "Partial")
         self.assertEqual(fields["photo_diligence_count"], 2)
         self.assertEqual(fields["photo_listing_count"], 4)
-        land = photo_fields({}, "land", "LAND-PHX-0002", grouped)
+        land = photo_fields({}, "land", "LAND-PHX-9711", grouped)
         self.assertNotIn("file_id", land["photos"][0])
         self.assertNotIn("view_url", land["photos"][0])
         self.assertEqual(photo_summary({"Photo status": "", "Diligence photo count": None}), {
@@ -151,10 +151,10 @@ class PhotoContract(unittest.TestCase):
 
     def test_deferred_ships_no_gallery(self) -> None:
         grouped = index_photos([
-            {"Site ID": "PIPE-PHX-0009", "Sheet": "Pipeline", "Role": "lot_aerial", "Source": "esri_world_imagery", "View URL": THUMB, "Drive file ID": FILE_ID, "Visibility": "map"},
-            {"Site ID": "PIPE-PHX-0009", "Sheet": "Pipeline", "Role": "street_frontage", "Source": "google_street_view", "View URL": PANO, "Visibility": "map"},
+            {"Site ID": "PIPE-PHX-9712", "Sheet": "Pipeline", "Role": "lot_aerial", "Source": "esri_world_imagery", "View URL": THUMB, "Drive file ID": FILE_ID, "Visibility": "map"},
+            {"Site ID": "PIPE-PHX-9712", "Sheet": "Pipeline", "Role": "street_frontage", "Source": "google_street_view", "View URL": PANO, "Visibility": "map"},
         ])
-        fields = photo_fields({"Photo status": "Deferred"}, "pipeline", "PIPE-PHX-0009", grouped)
+        fields = photo_fields({"Photo status": "Deferred"}, "pipeline", "PIPE-PHX-9712", grouped)
         self.assertEqual(fields["photos"], [])
         self.assertEqual(fields["photo_status"], "Deferred")
         self.assertNotIn("street_view_url", fields)
@@ -166,15 +166,15 @@ class PhotoContract(unittest.TestCase):
     def test_deal_layer_joins_photos_and_keeps_the_folder(self) -> None:
         from scripts import build_data
 
-        stars = "https://drive.google.com/drive/folders/1xv4HiB8wZ7MVatRBfquRLScog4nByhqQ"
+        sample_folder = "https://drive.google.com/drive/folders/example-project-photos-9701"
         pipeline = {
             "Site": "MIA folder check",
             "Market": "MIA",
-            "Name": "Stars",
+            "Name": "Example Wash",
             "Stage": "2 Financial screen",
-            "Site ID": "PIPE-MIA-0080",
-            "Folder": stars,
-            "APN or folio": "514201001",
+            "Site ID": "PIPE-MIA-9711",
+            "Folder": sample_folder,
+            "APN or folio": "990000011",
             "Segment": "Car wash",
             "Spare area (sq ft)": 18000,
             "Photo status": "Partial",
@@ -183,12 +183,12 @@ class PhotoContract(unittest.TestCase):
             "_excel_row": 5,
         }
         sites = [
-            {"site_id": "MIA-U747", "origin": "universe", "city": "MIA", "apn": "514201001", "address": "", "name": "", "listed": False, "street_view_url": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=26.2,-80.2"},
+            {"site_id": "MIA-U9711", "origin": "universe", "city": "MIA", "apn": "990000011", "address": "", "name": "", "listed": False, "street_view_url": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=26.2,-80.2"},
         ]
         photo_rows = [
-            {"Site ID": "PIPE-MIA-0080", "Sheet": "Pipeline", "Role": "lot_aerial", "Source": "esri_world_imagery", "View URL": THUMB, "Drive file ID": FILE_ID, "Visibility": "map", "Attribution": "Esri", "Caption": "Lot"},
-            {"Site ID": "PIPE-MIA-0080", "Sheet": "Pipeline", "Role": "street_frontage", "Source": "google_street_view", "View URL": PANO, "Visibility": "map"},
-            {"Site ID": "PIPE-MIA-0080", "Sheet": "Pipeline", "Role": "listing", "Source": "broker_listing", "View URL": THUMB, "Drive file ID": "1listingfileidXXXXXX", "Visibility": "drive_only"},
+            {"Site ID": "PIPE-MIA-9711", "Sheet": "Pipeline", "Role": "lot_aerial", "Source": "esri_world_imagery", "View URL": THUMB, "Drive file ID": FILE_ID, "Visibility": "map", "Attribution": "Esri", "Caption": "Lot"},
+            {"Site ID": "PIPE-MIA-9711", "Sheet": "Pipeline", "Role": "street_frontage", "Source": "google_street_view", "View URL": PANO, "Visibility": "map"},
+            {"Site ID": "PIPE-MIA-9711", "Sheet": "Pipeline", "Role": "listing", "Source": "broker_listing", "View URL": THUMB, "Drive file ID": "1listingfileidXXXXXX", "Visibility": "drive_only"},
         ]
         old_cache = build_data.GEOCODE_CACHE
         with tempfile.TemporaryDirectory() as tmp:
@@ -198,7 +198,7 @@ class PhotoContract(unittest.TestCase):
             finally:
                 build_data.GEOCODE_CACHE = old_cache
         props = deals["features"][0]["properties"]
-        self.assertEqual(props["folder_url"], stars)
+        self.assertEqual(props["folder_url"], sample_folder)
         self.assertEqual(props["open_land_sqft"], 18000)
         self.assertEqual([photo["role"] for photo in props["photos"]], ["lot_aerial", "street_frontage"])
         self.assertEqual(props["street_view_url"], PANO)
@@ -225,7 +225,7 @@ class PhotoContract(unittest.TestCase):
     def test_cached_image_is_same_origin_and_hides_the_drive_id(self) -> None:
         grouped = index_photos([
             {
-                "Site ID": "PIPE-PHX-0001",
+                "Site ID": "PIPE-PHX-9711",
                 "Sheet": "Pipeline",
                 "Role": "lot_aerial",
                 "Source": "esri_world_imagery",
@@ -239,7 +239,7 @@ class PhotoContract(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
             (folder / f"{key}.jpg").write_bytes(b"\xff\xd8\xff\xd9")
-            fields = photo_fields({}, "pipeline", "PIPE-PHX-0001", grouped, photo_dir=folder)
+            fields = photo_fields({}, "pipeline", "PIPE-PHX-9711", grouped, photo_dir=folder)
             self.assertEqual(fields["photos"][0]["view_url"], f"/api/data/photos/{key}.jpg")
             self.assertEqual(cached_view_url(FILE_ID, folder), f"/api/data/photos/{key}.jpg")
             blob = json.dumps(fields)
@@ -253,9 +253,9 @@ class PhotoContract(unittest.TestCase):
 
         book_rows = [
             ["Site ID", "Sheet", "Role", "Source", "Drive file ID", "View URL", "Visibility"],
-            ["PIPE-PHX-0001", "Pipeline", "lot_aerial", "esri_world_imagery", FILE_ID, THUMB, "map"],
-            ["PIPE-PHX-0001", "Pipeline", "street_frontage", "google_street_view", "", PANO, "map"],
-            ["PIPE-PHX-0001", "Pipeline", "listing", "broker_listing", FILE_ID, THUMB, "drive_only"],
+            ["PIPE-PHX-9711", "Pipeline", "lot_aerial", "esri_world_imagery", FILE_ID, THUMB, "map"],
+            ["PIPE-PHX-9711", "Pipeline", "street_frontage", "google_street_view", "", PANO, "map"],
+            ["PIPE-PHX-9711", "Pipeline", "listing", "broker_listing", FILE_ID, THUMB, "drive_only"],
         ]
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "book.xlsx"

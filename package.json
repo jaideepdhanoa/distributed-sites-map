@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "next build && node scripts/check-private-data-traces.mjs",
     "start": "next start",
     "build-data": "python3 scripts/build_data.py",
     "validate-data": "python3 scripts/build_data.py --check",

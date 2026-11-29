@@ -45,6 +45,7 @@ const row = {
 test("a dossier without a site opens, and edit posts one change", async ({ page }, info) => {
   if (info.project.name === "mobile") await page.setViewportSize({ width: 360, height: 800 });
   await page.route("**/api/data/nda", (route) => route.fulfill({ json: { source: "fixture", as_of: "2026-11-23", label: "Sample", queue: [row] } }));
+  await page.route("**/api/data/nda?activity=*", (route) => route.fulfill({ json: { items: [] } }));
   let posted = "";
   await page.route("**/api/changes", async (route) => {
     posted = route.request().postData() || "";
@@ -60,7 +61,7 @@ test("a dossier without a site opens, and edit posts one change", async ({ page 
   await page.getByTestId("nda-save").click();
   await expect.poll(() => posted).toContain('"entity_type":"nda"');
   expect(posted).toContain("NDA-902");
-  expect(posted).toContain("our_form_sent");
+  expect(JSON.parse(posted).changes[0].payload).toEqual({ action: "edit", note: "Stage moved in the sample.", at: expect.any(String) });
   if (info.project.name === "mobile") {
     await page.screenshot({ path: "review-shots/nda-dossier-phone.png", fullPage: false });
   } else {
@@ -95,10 +96,63 @@ test("a cleared field shows on the dossier and an emptied link is posted blank",
   await expect.poll(() => posted).toContain('"document_url":""');
   const body = JSON.parse(posted) as { changes: { source: string; payload: Record<string, unknown> }[] };
   expect(body.changes[0]?.source).toBe("NDA queue");
-  expect(body.changes[0]?.payload.source_ref).toBe("nda-dossier");
+  expect(body.changes[0]?.payload.source_ref).toBeUndefined();
   expect(body.changes[0]?.payload.document_url).toBe("");
-  expect(body.changes[0]?.payload.contact_name).toBe("Sample Person");
+  expect(body.changes[0]?.payload.contact_name).toBeUndefined();
   expect(body.changes[0]?.payload.contact_phone).toBeUndefined();
+});
+
+test("a next step retries the same edit without repeating existing fields", async ({ page }, info) => {
+  const geography = { type: "FeatureCollection", features: [] };
+  // No API read uses the signed-in catalog when this example is captured on a preview.
+  await page.route("**/api/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (route.request().method() !== "GET") return route.abort();
+    const response: Record<string, unknown> = {
+      "/api/me": { u: "Example reviewer", role: "admin", actionRole: "reviewer", actionsEnabled: true },
+      "/api/actions/status": { enabled: true, actionRole: "reviewer", username: "Example reviewer" },
+      "/api/data/funnel": { funnel: { stages: [], candidates: [] }, meta: {} },
+      "/api/data/spaces": { spaces: [] },
+      "/api/data/timeline/summary": { records: {} },
+      "/api/actions/notes": { notes: [] },
+      "/api/queue": { items: [] },
+    };
+    return route.fulfill({ json: response[path] ?? (path.startsWith("/api/data/") ? geography : {}) });
+  });
+  const existing = { ...row, version: 7, owner: "sample-owner", nda_status: "Signed copy pending", contact_email: "", source_ref: "Earlier document" };
+  await page.route("**/api/data/nda**", (route) => route.fulfill({ json: new URL(route.request().url()).searchParams.has("activity")
+    ? { items: [], contact_email: "derived@example.test" } : { queue: [existing] } }));
+  await page.route("**/api/actions/accounts", (route) => route.fulfill({ json: { accounts: [{ id: "sample-owner", name: "Sample Owner" }] } }));
+  const attempts: { key: string | undefined; body: string }[] = [];
+  await page.route("**/api/changes", async (route) => {
+    attempts.push({ key: route.request().headers()["idempotency-key"], body: route.request().postData()! });
+    await route.fulfill(attempts.length === 1 ? { status: 503, json: { error: "Try again" } } : { json: { results: [{ version: 8 }] } });
+  });
+  await page.goto("/?nda=NDA-902", { waitUntil: "domcontentloaded" });
+  await page.getByTestId("nda-edit").click();
+  await expect(page.getByTestId("nda-edit-form")).toContainText("Saving as Example reviewer");
+  await expect(page.getByTestId("nda-save")).toBeDisabled();
+  await page.getByLabel("NDA owner").selectOption("");
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByTestId("nda-edit").click();
+  await expect(page.getByLabel("NDA owner")).toHaveValue("sample-owner");
+  await expect(page.getByLabel("Contact email")).toHaveValue("");
+  await page.getByLabel("Next step", { exact: true }).fill("Review the signed copy.");
+  await page.getByLabel("Source reference").fill("Existing signed copy");
+  await page.getByTestId("nda-edit-form").screenshot({
+    path: `review-shots/nda-next-step-${info.project.name === "mobile" ? "phone" : "desktop"}.png`,
+  });
+  await page.getByTestId("nda-save").click();
+  await expect(page.getByTestId("nda-edit-form").getByRole("alert")).toHaveText("Try again");
+  await page.getByTestId("nda-save").click();
+  await expect(page.getByTestId("nda-edit-form")).toBeHidden();
+  expect(attempts).toHaveLength(2);
+  expect(attempts[0].key).toBeTruthy();
+  expect(attempts[1]).toEqual(attempts[0]);
+  expect(JSON.parse(attempts[0].body).changes).toEqual([{
+    entity_type: "nda", site_id: row.nda_id, expected_version: 7, source: "NDA queue",
+    payload: { action: "edit", next_step: "Review the signed copy.", source_ref: "Existing signed copy", at: expect.stringMatching(/\+00:00$/) },
+  }]);
 });
 
 test("a saved contact beats a derived one and the court pill sits at the right", async ({ page }) => {

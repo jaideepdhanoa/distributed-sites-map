@@ -3076,6 +3076,7 @@ export default function Explorer() {
         ) : null}
         {ndaVisible ? (
           <NdaQueue
+            actor={me?.u}
             openId={ndaId}
             names={Object.fromEntries([...dealRows.map((deal) => [deal.deal_id, deal.name || deal.address || ""]), ...sites.map((site) => [site.site_id, site.name || site.address || ""])])}
             onOpen={(id) => {

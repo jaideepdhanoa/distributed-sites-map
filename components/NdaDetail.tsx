@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import CommentThread from "./comments/CommentThread";
 import { ndaAnchor } from "@/lib/comments/anchor";
 import { coveredSites, preferSaved, stageLabel, ndaWorkLabel, type NdaQueueItem } from "@/lib/nda";
@@ -137,28 +137,28 @@ function NdaMail({ ndaId, sites, onEmail, onBusy }: { ndaId: string; sites: stri
   );
 }
 
-async function postNda(row: NdaQueueItem, payload: Record<string, unknown>) {
-  const response = await fetch("/api/changes", {
-    method: "POST",
-    headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
-    body: JSON.stringify({
-      changes: [{
-        entity_type: "nda",
-        site_id: row.nda_id,
-        expected_version: row.version || 0,
-        source: "NDA queue",
-        payload: { ...payload, at: new Date().toISOString() },
-      }],
-    }),
-  });
-  const body = (await response.json().catch(() => ({}))) as { error?: string };
-  if (!response.ok) throw new Error(body.error || "That change was not saved.");
+function dossierFields(row: NdaQueueItem) {
+  return {
+    stage: row.stage || "",
+    court: row.court || "",
+    owner: row.owner || "",
+    next_step: row.next_step || "",
+    next_step_due: row.next_step_due || "",
+    document_url: row.document_url || "",
+    document_kind: row.document_kind || "",
+    contact_name: row.contact_name || "",
+    contact_email: row.contact_email || "",
+    contact_phone: row.contact_phone || "",
+  };
 }
+
+type EditRequest = { fields: string; key: string; body: string };
 
 export default function NdaDetail({
   row,
   today,
   names = {},
+  actor,
   onOpenSite,
   onSaved,
   onBack,
@@ -169,6 +169,7 @@ export default function NdaDetail({
   row: NdaQueueItem;
   today: string;
   names?: Record<string, string>;
+  actor?: string;
   onOpenSite: (id: string) => void;
   onSaved: () => void;
   onBack: () => void;
@@ -180,17 +181,10 @@ export default function NdaDetail({
   const sites = Array.from(new Set([...covered.ids, ...(row.covered_refs || []).filter((item) => /^(?:PIPE|LAND)-/.test(item))]));
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [editing, setEditing] = useState(false);
-  const [stage, setStage] = useState(row.stage || "requested");
-  const [court, setCourt] = useState(row.court || "none");
-  const [owner, setOwner] = useState(row.owner || "");
-  const [nextStep, setNextStep] = useState(row.next_step || "");
-  const [due, setDue] = useState(row.next_step_due || "");
-  const [documentUrl, setDocumentUrl] = useState(row.document_url || "");
-  const [documentKind, setDocumentKind] = useState(row.document_kind || "other");
-  const [contactName, setContactName] = useState(row.contact_name || "");
-  const [contactEmail, setContactEmail] = useState(row.contact_email || "");
-  const [contactPhone, setContactPhone] = useState(row.contact_phone || "");
+  const [draft, setDraft] = useState(() => dossierFields(row));
+  const [source, setSource] = useState("");
   const [note, setNote] = useState("");
+  const retry = useRef<EditRequest | null>(null);
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
@@ -199,16 +193,28 @@ export default function NdaDetail({
   const [discussCount, setDiscussCount] = useState(0);
   const [mailBusy, setMailBusy] = useState(true);
   const overdue = Boolean(row.next_step_due && row.next_step_due < today);
-  const stageChanged = stage !== (row.stage || "");
-
-  useEffect(() => {
-    if (editing) return;
-    setContactName(row.contact_name || "");
-    setContactEmail(row.contact_email || mailEmail || "");
-    setContactPhone(row.contact_phone || "");
-    setDocumentUrl(row.document_url || "");
-    setDocumentKind(row.document_kind || "other");
-  }, [editing, mailEmail, row.nda_id, row.version, row.contact_name, row.contact_email, row.contact_phone, row.document_url, row.document_kind]);
+  // NdaQueue remounts the dossier when its record version changes.
+  const original = dossierFields(row);
+  const fields: Record<string, string> = {};
+  for (const key of Object.keys(original) as (keyof typeof original)[]) {
+    const value = draft[key].trim();
+    if (value !== original[key].trim()) fields[key] = value;
+  }
+  if (fields.stage) fields.status = stageLabel(fields.stage);
+  if (note.trim()) fields.note = note.trim();
+  if (source.trim()) fields.source_ref = source.trim();
+  const changed = Object.keys(fields).length > 0;
+  function update(key: keyof typeof draft, value: string) {
+    setDraft((previous) => ({ ...previous, [key]: value }));
+  }
+  function startEdit() {
+    setDraft(dossierFields(row));
+    setNote("");
+    setSource("");
+    setError("");
+    retry.current = null;
+    setEditing(true);
+  }
 
   useEffect(() => {
     if (!editing) return;
@@ -235,36 +241,41 @@ export default function NdaDetail({
   }, []);
 
   async function save() {
-    if (stageChanged && !note.trim()) {
+    if (pending || !changed) return;
+    if (fields.stage && !fields.note) {
       setError("A status change needs a note.");
       return;
     }
     setPending(true);
     setError("");
     try {
-      const payload: Record<string, unknown> = {
-        action: "edit",
-        stage,
-        status: stageLabel(stage),
-        court,
-        note,
-        source_ref: "nda-dossier",
-      };
-      const put = (key: string, value: string, previous: string) => {
-        const next = value.trim();
-        const prior = previous.trim();
-        if (!next && !prior) return;
-        payload[key] = next;
-      };
-      put("owner", owner, row.owner || "");
-      put("next_step", nextStep, row.next_step || "");
-      put("next_step_due", due, row.next_step_due || "");
-      put("document_url", documentUrl, row.document_url || "");
-      put("document_kind", documentKind, row.document_kind || "");
-      put("contact_name", contactName, row.contact_name || "");
-      put("contact_email", contactEmail, row.contact_email || "");
-      put("contact_phone", contactPhone, row.contact_phone || "");
-      await postNda(row, payload);
+      const signature = JSON.stringify(fields);
+      if (retry.current?.fields !== signature) {
+        retry.current = {
+          fields: signature,
+          key: crypto.randomUUID(),
+          body: JSON.stringify({
+            changes: [{
+              entity_type: "nda",
+              site_id: row.nda_id,
+              expected_version: row.version || 0,
+              source: "NDA queue",
+              payload: { action: "edit", ...fields, at: new Date().toISOString().replace(/Z$/, "+00:00") },
+            }],
+          }),
+        };
+      }
+      const response = await fetch("/api/changes", {
+        method: "POST",
+        headers: { "content-type": "application/json", "idempotency-key": retry.current.key },
+        body: retry.current.body,
+      });
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({})) as { error?: string };
+        if (response.status === 409) throw new Error("This dossier changed. Reload the page and review the latest fields before saving.");
+        throw new Error(body.error || "That change was not saved.");
+      }
+      retry.current = null;
       setEditing(false);
       setNote("");
       onSaved();
@@ -299,7 +310,7 @@ export default function NdaDetail({
         <div className="nda-bar-actions">
           <button type="button" className="text-link nda-discussion-jump" data-testid="nda-discussion-jump" onClick={() => document.getElementById("nda-discussion")?.scrollIntoView({ block: "start" })}>Discussion{discussCount ? ` ${discussCount}` : ""}</button>
           <button type="button" className="icon-btn only-mobile" aria-label="Menu" onClick={onMenu}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg></button>
-          <button type="button" className="paper-btn" data-testid="nda-edit" onClick={() => setEditing(true)}>Edit</button>
+          <button type="button" className="paper-btn" data-testid="nda-edit" onClick={startEdit}>Edit</button>
           <button type="button" className="close" aria-label="Close NDA queue" onClick={onClose}><span aria-hidden="true">×</span></button>
         </div>
       </div>
@@ -377,7 +388,6 @@ export default function NdaDetail({
               {notes.length > 2 ? <button type="button" className="text-link" onClick={() => setNotesOpen((value) => !value)}>{notesOpen ? "Show less" : "Show all"}</button> : null}
             </section>
           ) : null}
-          {error ? <p className="note" role="alert">{error}</p> : null}
         </div>
         <div className="nda-stack">
           <section className="nda-block">
@@ -389,25 +399,27 @@ export default function NdaDetail({
       {editing ? (
         <div className="nda-edit-sheet" role="dialog" aria-label={`Edit ${row.nda_id}`} data-testid="nda-edit-form">
           <div className="nda-edit-head">
-            <h2 data-testid="nda-edit-title">Edit {row.nda_id}</h2>
-            <button type="button" className="close" aria-label="Cancel edit" onClick={() => setEditing(false)}><span aria-hidden="true">×</span></button>
+            <div><h2 data-testid="nda-edit-title">Edit {row.nda_id}</h2>{actor ? <span className="note">Saving as {actor}</span> : null}</div>
+            <button type="button" className="close" aria-label="Cancel edit" disabled={pending} onClick={() => setEditing(false)}><span aria-hidden="true">×</span></button>
           </div>
-          <form id="nda-edit-fields" className="nda-edit" onSubmit={(event) => { event.preventDefault(); void save(); }}>
-            <label>Stage<select className="secondary" aria-label="Stage" value={stage} onChange={(event) => setStage(event.target.value)}>{STAGES.map((item) => <option key={item} value={item}>{stageLabel(item)}</option>)}</select></label>
-            <label>Court<select className="secondary" aria-label="Court" value={court} onChange={(event) => setCourt(event.target.value)}>{COURTS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
-            <label>Owner<select className="secondary" aria-label="NDA owner" value={owner} onChange={(event) => setOwner(event.target.value)}><option value="">Unassigned</option>{accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}</select></label>
-            <label>Due<input className="field" aria-label="Next step due" type="date" value={due} onChange={(event) => setDue(event.target.value)} /></label>
-            <label className="wide">Next step<input className="field" aria-label="Next step" value={nextStep} onChange={(event) => setNextStep(event.target.value)} /></label>
-            <label>Document<input className="field" aria-label="Document link" value={documentUrl} onChange={(event) => setDocumentUrl(event.target.value)} /></label>
-            <label>Kind<select className="secondary" aria-label="Document kind" value={documentKind} onChange={(event) => setDocumentKind(event.target.value)}>{KINDS.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
-            <label>Contact<input className="field" aria-label="Contact name" value={contactName} onChange={(event) => setContactName(event.target.value)} /></label>
-            <label>Email<input className="field" aria-label="Contact email" value={contactEmail} onChange={(event) => setContactEmail(event.target.value)} /></label>
-            <label>Phone<input className="field" aria-label="Contact phone" value={contactPhone} onChange={(event) => setContactPhone(event.target.value)} /></label>
+          <form id="nda-edit-fields" className="nda-edit" inert={pending} onSubmit={(event) => { event.preventDefault(); void save(); }}>
+            <label>Stage<select className="secondary" aria-label="Stage" value={draft.stage} onChange={(event) => update("stage", event.target.value)}>{!original.stage && <option value="" disabled>Choose stage</option>}{STAGES.map((item) => <option key={item} value={item}>{stageLabel(item)}</option>)}</select></label>
+            <label>Court<select className="secondary" aria-label="Court" value={draft.court} onChange={(event) => update("court", event.target.value)}><option value="">Unspecified</option>{COURTS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
+            <label>Owner<select className="secondary" aria-label="NDA owner" value={draft.owner} onChange={(event) => update("owner", event.target.value)}><option value="">Unassigned</option>{accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}</select></label>
+            <label>Due<input className="field" aria-label="Next step due" type="date" value={draft.next_step_due} onChange={(event) => update("next_step_due", event.target.value)} /></label>
+            <label className="wide">Next step<input className="field" aria-label="Next step" value={draft.next_step} onChange={(event) => update("next_step", event.target.value)} /></label>
+            <label>Document<input className="field" aria-label="Document link" value={draft.document_url} onChange={(event) => update("document_url", event.target.value)} /></label>
+            <label>Kind<select className="secondary" aria-label="Document kind" value={draft.document_kind} onChange={(event) => update("document_kind", event.target.value)}><option value="">Unspecified</option>{KINDS.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
+            <label>Contact<input className="field" aria-label="Contact name" value={draft.contact_name} onChange={(event) => update("contact_name", event.target.value)} /></label>
+            <label>Email<input className="field" aria-label="Contact email" placeholder={mailEmail || undefined} value={draft.contact_email} onChange={(event) => update("contact_email", event.target.value)} /></label>
+            <label>Phone<input className="field" aria-label="Contact phone" value={draft.contact_phone} onChange={(event) => update("contact_phone", event.target.value)} /></label>
+            <label className="wide">Source reference (optional)<input className="field" aria-label="Source reference" maxLength={200} placeholder={row.source_ref || "Document or message reference"} value={source} onChange={(event) => setSource(event.target.value)} /></label>
             <label className="wide">Note<textarea className="field" aria-label="Status note" value={note} onChange={(event) => setNote(event.target.value)} rows={3} /></label>
           </form>
+          {error ? <p className="note" role="alert">{error}</p> : null}
           <div className="nda-edit-bar">
-            <button type="button" className="paper-btn" onClick={() => setEditing(false)}>Cancel</button>
-            <button type="submit" form="nda-edit-fields" className="paper-btn" data-testid="nda-save" disabled={pending}>Save</button>
+            <button type="button" className="paper-btn" disabled={pending} onClick={() => setEditing(false)}>Cancel</button>
+            <button type="submit" form="nda-edit-fields" className="paper-btn" data-testid="nda-save" disabled={pending || !changed}>Save</button>
           </div>
         </div>
       ) : null}

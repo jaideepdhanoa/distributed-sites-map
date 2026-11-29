@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import io
 import json
+import subprocess
+import zipfile
 import sys
 import tempfile
 import unittest
@@ -217,6 +219,50 @@ class SyncFetchTest(unittest.TestCase):
             self.assertIn("review-sheet", register.with_suffix(".url").read_text())
             self.assertFalse(stale.exists())
             self.assertTrue(Path(tmp, "pipeline_sync.xlsx").is_file())
+
+    def test_drive_receipt_reaches_the_pacific_label_without_using_download_time(self) -> None:
+        from scripts import build_data as build
+
+        source = "2026-11-29T01:34:56.789Z"
+        embedded = "2026-07-02T01:34:56-04:00"
+        examples = [
+            (source, "", source, "Workbook updated Nov 28, 5:34 PM PT"),
+            ("2026-11-29", "", "2026-11-29", "Data as of 2026-11-29 (workbook date)"),
+            ("", embedded, embedded, "Workbook updated Jul 1, 10:34 PM PT"),
+            ("", "2026-11-29T01:34:56", "2026-11-29", "Data as of 2026-11-29 (workbook date)"),
+            ("", "", "", ""),
+        ]
+        render = (
+            "import {workbookUpdateLabel} from './lib/actions/time.ts';"
+            "console.log(workbookUpdateLabel(...process.argv.slice(1)));"
+        )
+        for drive, property_value, expected, label in examples:
+            with self.subTest(drive=drive, property_value=property_value), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                receipt = root / "workbook_as_of.txt"
+                receipt.write_text("2020-01-02\n")
+                xlsx = io.BytesIO()
+                with zipfile.ZipFile(xlsx, "w") as archive:
+                    if property_value:
+                        archive.writestr("docProps/core.xml",
+                            '<props xmlns:d="http://purl.org/dc/terms/"><d:modified>'
+                            + property_value + '</d:modified></props>')
+                with patch.object(sync, "SRC", root), patch.object(build, "SRC", root), \
+                        patch.object(sync, "_token", return_value="fixture"), patch.object(sync, "fetch_source_folder"), \
+                        patch.object(sync, "_get", return_value=json.dumps({"modifiedTime": drive}).encode()), \
+                        patch.object(sync, "_download", return_value=xlsx.getvalue()), \
+                        patch.dict(sync.os.environ, {"GOOGLE_SERVICE_ACCOUNT_JSON": "{}"}), \
+                        patch("scripts.site_photos.cache_map_images"), \
+                        patch.object(build, "source_workbook", return_value=root / "pipeline_sync.xlsx"):
+                    sync.export_workbook()
+                    self.assertEqual(receipt.read_text().strip() if receipt.exists() else "", drive)
+                    self.assertIn("Modified " + (drive or "unknown"), self.stdout.getvalue())
+                    stamp = build.workbook_modified_at()
+                    self.assertEqual(stamp, expected)
+                    rendered = subprocess.check_output(
+                        ["node", "--experimental-strip-types", "--input-type=module", "-e", render,
+                         build.workbook_as_of(), stamp], cwd=ROOT, text=True)
+                    self.assertEqual(rendered.strip(), label)
 
     def test_visit_decisions_join_by_id_and_reject_duplicate_or_unknown_rows(self) -> None:
         from openpyxl import Workbook

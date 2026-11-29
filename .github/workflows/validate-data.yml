@@ -23,6 +23,9 @@ jobs:
           python-version: "3.12"
       - run: python scripts/setup_python_fixtures.py
       - run: pip install -r requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - run: python scripts/test_changes.py
       - run: python tests/test_sync_workbook.py
       - run: python tests/test_sync_push.py

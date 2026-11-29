@@ -16,7 +16,11 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - run: python scripts/test_changes.py
+      - run: python tests/test_sync_workbook.py
       - run: python tests/test_sync_push.py
       - run: python tests/test_key_numbers.py
       - run: python tests/test_service_area.py
@@ -37,7 +41,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - run: python tests/test_sync_workbook.py
       - run: node scripts/check_controls.mjs
       - run: node --experimental-strip-types scripts/test-stage-detail.ts
       - run: node --experimental-strip-types scripts/test-drawer-width.ts

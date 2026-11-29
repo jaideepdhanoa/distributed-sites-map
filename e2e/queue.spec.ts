@@ -564,7 +564,9 @@ for (const width of [1440, 390]) {
     const catalog = await (await request.get("/api/data/sites?city=PHX")).json();
     type Site = { properties: { site_id: string; name: string; counts_as_site: boolean; linked_deal_id?: string; city: string; origin: string } };
     const names = ["Canyon Wash", "Desert Palm Wash", "Mesa Wash", "North Valley Wash", "Sonoran Wash", "Valley Wash"];
-    const cohort = (catalog.features as Site[]).filter(f => f.properties.city === "PHX" && f.properties.origin === "universe" && f.properties.counts_as_site && !f.properties.linked_deal_id).slice(0, 6).map((f, i) => ({
+    // These records receive persistent notes; give each viewport its own unused cohort.
+    const start = width === 390 ? 20 : 14;
+    const cohort = (catalog.features as Site[]).filter(f => f.properties.city === "PHX" && f.properties.origin === "universe" && f.properties.counts_as_site && !f.properties.linked_deal_id).slice(start, start + 6).map((f, i) => ({
       ...f, properties: { ...f.properties, name: names[i], address: (100 + i) + " Example Ave", business_type: "Car wash", counts_as_site: true,
         land_only: false, duplicate_of: "", in_area: true, service_area_class: "inside", land_tier: i < 5 ? "L10" : "", tenure_fail: false,
         spare_ac_own: i < 5 ? (i + 3) / 10 : null, spare_ac_own_text: "", verdict: "", owner: "", asking_price: i === 0 ? 0 : null, asking_price_display: "", asking_price_source: "", summary_why: "" },

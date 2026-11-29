@@ -45,7 +45,7 @@ function catalogs() {
     }
   }
   // Comparisons reserve separate unlinked rows for desktop, phone and each evidence workflow.
-  const unlinkedNumbers = [189, 645, ...Array.from({ length: 12 }, (_, index) => 9801 + index)];
+  const unlinkedNumbers = [189, 645, ...Array.from({ length: 24 }, (_, index) => 9801 + index)];
   for (const number of unlinkedNumbers) {
     sites.push(feature({site_id:"PHX-U"+number, city:"PHX", name:"Example census site "+number, origin:"universe",
       listed:false, business_type:"Car wash", in_area:true, service_area_class:"inside", lot_ac:1, parcel_acres:1, pass:true,

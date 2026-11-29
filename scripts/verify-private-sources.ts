@@ -33,10 +33,11 @@ async function verify(): Promise<void> {
     if (match) archived.set(match[2], match[1]);
   }
   if (!archived.size) throw new Error("Private photo readback baseline is unavailable.");
-  const refs = await withConnectionString(url, sql => sql.query<{ name: string; sha256: string }>(
-    "SELECT name,sha256 FROM snapshot_photo_refs WHERE snapshot_id=$1", [bundle.id],
+  const refs = await withConnectionString(url, sql => sql.query<{ name: string; sha256: string; bytes: number }>(
+    `SELECT r.name,r.sha256,b.bytes FROM snapshot_photo_refs r JOIN snapshot_photo_blobs b ON b.sha256=r.sha256
+     WHERE r.snapshot_id=$1 ORDER BY b.bytes DESC,r.name`, [bundle.id],
   ));
-  const expected = new Map(refs.rows.map(r => [r.name, r.sha256]));
+  const expected = new Map(refs.rows.map(r => [r.name, r]));
   if (expected.size !== names.length || names.some(name => !expected.has(name))) {
     throw new Error("Private photo readback does not cover the exact active set.");
   }
@@ -52,24 +53,29 @@ async function verify(): Promise<void> {
       throw new Error("Private photo readback found an incomplete private map layer.");
     }
   }
-  const inspect = names;
+  const inspect = refs.rows.map(row => row.name);
+  const largestExpected = refs.rows[0].bytes;
   let verifiedActive = 0;
   let archivalMatches = 0;
+  let largestVerified = 0;
   for (let i = 0; i < inspect.length; i += 4) {
     await Promise.allSettled(inspect.slice(i, i + 4).map(async name => {
       const response = await read("/api/data/photos/" + name, { "X-Verify-Private-Photo": "1" });
       if (!response.ok || response.headers.get("X-Photo-Source") !== "database") return;
       const body = Buffer.from(await response.arrayBuffer());
-      if (!looksLikeImage(body) || createHash("sha256").update(body).digest("hex") !== expected.get(name)) return;
+      const wanted = expected.get(name);
+      if (!wanted || body.length !== wanted.bytes || !looksLikeImage(body) || createHash("sha256").update(body).digest("hex") !== wanted.sha256) return;
       verifiedActive++;
+      largestVerified = Math.max(largestVerified, body.length);
       const sha = createHash("sha1").update("blob " + body.length + "\0").update(body).digest("hex");
       if (archived.get(name) === sha) archivalMatches++;
     }));
   }
   console.log("Private photo readback: " + verifiedActive + " of " + names.length + " referenced images, exact bytes from private database storage.");
+  console.log("Largest authenticated private image verified: " + largestVerified + " bytes of " + largestExpected + " expected.");
   console.log("Historical photo bytes verified: " + archivalMatches + " of " + archived.size);
   console.log("Historical photos outside the current private index: " + [...archived.keys()].filter(name => !Object.hasOwn(index, name)).length);
-  if (verifiedActive !== names.length) throw new Error("Private photo readback is incomplete.");
+  if (largestVerified !== largestExpected || verifiedActive !== names.length) throw new Error("Private photo readback is incomplete.");
 }
 
 verify().catch(error => {

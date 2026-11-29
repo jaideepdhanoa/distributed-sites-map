@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Sql } from "../actions/db";
-import { isPhotoName, looksLikeImage } from "./bytes";
+import { MAX_PHOTO_BYTES, isPhotoName, looksLikeImage } from "./bytes";
 
 export type PhotoRef = { name: string; sha256: string };
 
@@ -36,12 +36,33 @@ export async function attachSnapshotPhotos(sql: Sql, id: string, refs: PhotoRef[
     AND NOT EXISTS (SELECT 1 FROM snapshot_photo_refs r WHERE r.sha256=b.sha256)`);
 }
 
-export async function readStoredPhoto(sql: Sql, snapshotId: string, name: string): Promise<Buffer | null> {
+const PHOTO_CHUNK = 256 * 1024;
+type RunRead = <T>(read: (sql: Sql) => Promise<T>) => Promise<T>;
+
+/** Release each pooled client after its bounded slice, including when a browser disconnects. */
+export async function storedPhotoStream(run: RunRead, snapshotId: string, name: string): Promise<ReadableStream<Uint8Array> | null> {
   if (!isPhotoName(name)) return null;
-  const result = await sql.query<{ content: Buffer; sha256: string }>(`SELECT b.content,b.sha256 FROM snapshot_photo_refs r
-    JOIN snapshot_photo_blobs b ON b.sha256=r.sha256 WHERE r.snapshot_id=$1 AND r.name=$2`, [snapshotId, name]);
-  const item = result.rows[0];
-  if (!item) return null;
-  const body = Buffer.from(item.content);
-  return createHash("sha256").update(body).digest("hex") === item.sha256 && looksLikeImage(body) ? body : null;
+  const { rows } = await run(sql => sql.query<{ chunk: Buffer; bytes: number; sha256: string }>(
+    `SELECT substring(b.content FROM 1 FOR $3) AS chunk,b.bytes,b.sha256 FROM snapshot_photo_refs r
+     JOIN snapshot_photo_blobs b ON b.sha256=r.sha256 WHERE r.snapshot_id=$1 AND r.name=$2`, [snapshotId, name, PHOTO_CHUNK],
+  ));
+  const item = rows[0];
+  if (!item || item.bytes > MAX_PHOTO_BYTES || !looksLikeImage(Buffer.from(item.chunk))) return null;
+  const hash = createHash("sha256");
+  let offset = 0;
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const length = Math.min(PHOTO_CHUNK, item.bytes - offset);
+      const raw = offset === 0 ? item.chunk : (await run(sql => sql.query<{ chunk: Buffer }>(
+        "SELECT substring(content FROM $2 FOR $3) AS chunk FROM snapshot_photo_blobs WHERE sha256=$1",
+        [item.sha256, offset + 1, length],
+      ))).rows[0]?.chunk;
+      if (!raw || raw.length !== length) throw new Error("Private image transfer is incomplete.");
+      hash.update(raw);
+      offset += raw.length;
+      if (offset === item.bytes && hash.digest("hex") !== item.sha256) throw new Error("Private image checksum failed verification.");
+      controller.enqueue(raw);
+      if (offset === item.bytes) controller.close();
+    },
+  }, { highWaterMark: 0 });
 }

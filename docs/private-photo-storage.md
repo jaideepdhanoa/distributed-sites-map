@@ -1,6 +1,6 @@
 # Private site photos
 
-The workbook owns each photo’s Drive source. The protected sync copies only images referenced by the current published map to private PostgreSQL storage. Signed-in requests read one bounded image by snapshot and opaque filename. The application uses its existing database connection.
+The workbook owns each photo’s Drive source. The protected sync copies only images referenced by the current published map to private PostgreSQL storage. Signed-in requests read one bounded image by snapshot and opaque filename. The application streams 256 KiB slices through its existing database connection, checks SHA-256 as it reads, and stops requesting slices if the viewer disconnects. The release readback reports the largest successfully verified image.
 
 ## Initial release
 

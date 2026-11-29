@@ -6,6 +6,8 @@ CREATE TABLE IF NOT EXISTS snapshot_photo_blobs (
   content bytea NOT NULL CHECK (octet_length(content) = bytes),
   created_at timestamptz NOT NULL DEFAULT now()
 );
+-- Already-encoded images stay sliceable without decompressing an entire TOAST value.
+ALTER TABLE snapshot_photo_blobs ALTER COLUMN content SET STORAGE EXTERNAL;
 CREATE INDEX IF NOT EXISTS snapshot_photo_md5_idx ON snapshot_photo_blobs (md5, bytes);
 CREATE TABLE IF NOT EXISTS snapshot_photo_refs (
   snapshot_id text NOT NULL REFERENCES snapshots(id) ON DELETE CASCADE,

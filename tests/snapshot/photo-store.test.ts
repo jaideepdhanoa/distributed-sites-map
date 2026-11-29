@@ -1,11 +1,18 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
+import type { QueryResultRow } from "pg";
+import type { Sql } from "../../lib/actions/db";
 import { migrate } from "../../lib/actions/migrate";
-import { attachSnapshotPhotos, photoStoreEnabled, readStoredPhoto, storePhoto } from "../../lib/photos/store";
+import { attachSnapshotPhotos, photoStoreEnabled, storedPhotoStream, storePhoto } from "../../lib/photos/store";
 import { publishSnapshot, selectLive } from "../../lib/snapshot/store";
 import { referencedSources, summarizePlan } from "../../scripts/private-photo-plan";
 import { memorySql } from "../helpers/sql";
+
+async function readStoredPhoto(sql: Sql, id: string, key: string): Promise<Buffer | null> {
+  const stream = await storedPhotoStream(fn => fn(sql), id, key);
+  return stream ? Buffer.from(await new Response(stream).arrayBuffer()) : null;
+}
 
 const body = Buffer.from([255,216,255,224,0,16,74,70,73,70,0,1,255,217]);
 const name = "00000000000000000000.jpg";
@@ -71,4 +78,52 @@ test("only currently published references are admitted from the private photo in
   const previous = { name: "workbook-build-state.json", body: JSON.stringify({ archive: "/api/data/photos/" + key(oldId) }) };
   assert.deepEqual(referencedSources([source, active, previous]), [{ name: key(id), fileId: id }]);
   assert.throws(() => referencedSources([{ ...source, body: "{}" }, active]), /cover all referenced images/);
+});
+
+
+test("a large private image streams exact bytes with bounded database reads and backpressure", async () => {
+  const sql = await memorySql();
+  await migrate(sql);
+  const image = Buffer.alloc(8_019_808, 0x5a);
+  body.copy(image);
+  const digest = createHash("sha256").update(image).digest("hex");
+  await storePhoto(sql, image, { bytes: image.length, md5: createHash("md5").update(image).digest("hex"), sha256: digest });
+  const active = await publishSnapshot(sql, input, (db, id) => attachSnapshotPhotos(db, id, [{ name, sha256: digest }]));
+  let reads = 0;
+  let largest = 0;
+  const monitored: Sql = {
+    async query<T extends QueryResultRow>(text: string, values?: unknown[]) {
+      const result = await sql.query<T>(text, values);
+      for (const row of result.rows) if (row.chunk) {
+        reads++;
+        largest = Math.max(largest, row.chunk.length);
+      }
+      return result;
+    },
+    exec: sql.exec,
+  };
+  const stream = await storedPhotoStream(fn => fn(monitored), active.id, name);
+  assert.ok(stream);
+  assert.equal(reads, 1);
+  const response = new Response(stream);
+  assert.equal(response.headers.has("content-length"), false);
+  const reader = response.body!.getReader();
+  const streamed = createHash("sha256");
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    assert.ok(value.length <= 256 * 1024);
+    size += value.length;
+    streamed.update(value);
+  }
+  assert.equal(largest, 256 * 1024);
+  assert.equal(reads, Math.ceil(image.length / largest));
+  assert.equal(size, image.length);
+  assert.equal(streamed.digest("hex"), digest);
+  const readsBeforeCancel = reads;
+  const abandoned = (await storedPhotoStream(fn => fn(monitored), active.id, name))!.getReader();
+  await abandoned.read();
+  await abandoned.cancel();
+  assert.equal(reads, readsBeforeCancel + 1);
 });

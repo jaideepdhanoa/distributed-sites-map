@@ -10,6 +10,8 @@ The workbook owns each photo’s Drive source. The protected sync copies only im
 4. Run **Private photo storage** with `mode=apply`, the approved digest and `confirm=copy-active-photos`. An input change requires a fresh plan. Only a successful transaction installs the references and enables automatic photo synchronization on future changed workbook publications.
 5. Run **Verify private sources** on `main`. It checks anonymous denial, exact signed-in map-layer content, the live snapshot ID and every active image’s authenticated bytes and SHA-256. Record aggregate counts from the run. Proceed with removing the Git fallback after all active references pass.
 
+Hosted preview and production requests stream only images registered for the active private database snapshot. Local development can also read its private Drive source or local photo cache.
+
 ## Ongoing publications and recovery
 
 An authorized sync reads the signed-in map using the existing release-reader account. An overlay-only handle must resolve through the approved workbook index or its current `map`-visible source with the matching opaque filename. Drive authorization failures, trashed files, unsupported metadata and temporary provider errors are counted separately. Drive can use the same missing-file response for an absent file and an unshared file. The sync reads Drive metadata in batches of five. Images with a known SHA-256 reuse stored content. Every new image is bounded to eight MiB, downloaded individually, checked against Drive metadata and stored once by SHA-256. When the provider supplies only MD5, the sync verifies that value and computes SHA-256 before storage. Snapshot activation and installing its references share a transaction.

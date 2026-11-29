@@ -4,7 +4,8 @@ import { withConnectionString } from "../lib/actions/db";
 import { migrate } from "../lib/actions/migrate";
 import { attachSnapshotPhotos, photoStoreEnabled } from "../lib/photos/store";
 import { photoPlan, stagePhotos } from "./private-photo-plan";
-import { collectGenerated } from "../lib/snapshot/hash";
+import { readRevision } from "./snapshot-revision";
+import { collectGenerated, generatedContentHash } from "../lib/snapshot/hash";
 import { workbookModifiedAt } from "../lib/snapshot/pack";
 import { publishSnapshot, snapshotWriteBlocked } from "../lib/snapshot/store";
 
@@ -40,7 +41,14 @@ async function main(): Promise<void> {
     const enabled = await photoStoreEnabled(sql);
     const account = process.env.GOOGLE_SERVICE_ACCOUNT_JSON;
     if (enabled && !account) throw new Error("Private photo source is unavailable.");
-    const refs = enabled && account ? await stagePhotos(sql, await photoPlan(files, account), account) : null;
+    const prepared = process.env.PRIVATE_PHOTO_PLAN_PATH
+      ? readRevision(process.env.PRIVATE_PHOTO_PLAN_PATH, generatedContentHash(files))
+      : undefined;
+    if (prepared && enabled !== (prepared.photos !== null)) {
+      throw new Error("Private photo storage activation changed after the revision check.");
+    }
+    const plan = enabled && account ? (prepared?.photos ?? await photoPlan(files, account)) : null;
+    const refs = plan && account ? await stagePhotos(sql, plan, account) : null;
     return publishSnapshot(sql, {
       sourceRunId: process.env.GITHUB_RUN_ID || "",
       workbookModifiedAt: workbookModifiedAt(funnel),

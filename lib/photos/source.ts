@@ -1,10 +1,11 @@
 import { actionsEnabled, withSql } from "../actions/db";
-import { storedPhotoStream } from "./store";
+import { photoValidators, readStoredPhoto } from "./store";
+import { createHash } from "node:crypto";
 import { indexedPhotoId, readDrivePhoto } from "./drive";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { driveToken } from "../pnl/driveFiles";
-import { currentSnapshotMeta, primeSnapshot, readGeneratedOptional } from "../snapshot/read";
+import { currentSnapshotMeta, hostedSnapshotRequired, primeSnapshot, readGeneratedOptional } from "../snapshot/read";
 import { isPhotoName, photoContentType, resolvePhoto } from "./bytes";
 
 async function readLocal(name: string): Promise<Buffer | null> {
@@ -25,11 +26,11 @@ async function readDrive(name: string): Promise<Buffer | null> {
   return fileId ? readDrivePhoto(fileId, await driveToken(account)) : null;
 }
 
-async function readDatabase(name: string): Promise<ReadableStream<Uint8Array> | null> {
+async function readDatabase(name: string, validators: string[]) {
   if (!actionsEnabled()) return null;
   await primeSnapshot();
   const revision = currentSnapshotMeta();
-  return revision ? storedPhotoStream(withSql, revision.id, name) : null;
+  return revision ? readStoredPhoto(withSql, revision.id, name, validators) : null;
 }
 
 function bufferedPhotoStream(body: Buffer): ReadableStream<Uint8Array> {
@@ -44,22 +45,24 @@ function bufferedPhotoStream(body: Buffer): ReadableStream<Uint8Array> {
   }, { highWaterMark: 0 });
 }
 
-export async function sourcePhotoStream(name: string, privateOnly = false) {
+export async function sourcePhotoStream(name: string, privateOnly = false, ifNoneMatch: string | null = null) {
   if (!isPhotoName(name)) return null;
-  const hosted = process.env.VERCEL_ENV === "production" || process.env.VERCEL_ENV === "preview";
-  const stored = await readDatabase(name).catch(() => null);
-  if (stored) return { stream: stored, contentType: photoContentType(name), source: "database" };
+  const validators = photoValidators(privateOnly ? null : ifNoneMatch);
+  const stored = await readDatabase(name, validators).catch(() => null);
+  if (stored) return { ...stored, contentType: photoContentType(name), source: "database" };
+  if (hostedSnapshotRequired() || privateOnly) return null;
   const direct = await resolvePhoto(name, [readDrive]);
-  if (direct) return { stream: bufferedPhotoStream(direct.body), contentType: direct.contentType, source: "drive" };
-  if (privateOnly) return null;
-  const file = await resolvePhoto(name, [readLocal]);
-  return file ? { stream: bufferedPhotoStream(file.body), contentType: file.contentType, source: hosted ? "deployment" : "local" } : null;
+  const fallback = direct ?? await resolvePhoto(name, [readLocal]);
+  if (!fallback) return null;
+  const sha256 = createHash("sha256").update(fallback.body).digest("hex");
+  const matched = validators.includes("*") || validators.includes(sha256);
+  return { sha256, stream: matched ? null : bufferedPhotoStream(fallback.body), contentType: fallback.contentType, source: direct ? "drive" : "local" };
 }
 
 /** The layout editor needs an entire image for its existing decoder. */
 export async function sourcePhoto(name: string, privateOnly = false) {
   const result = await sourcePhotoStream(name, privateOnly);
-  if (!result) return null;
+  if (!result?.stream) return null;
   const body = Buffer.from(await new Response(result.stream).arrayBuffer());
   return { body, contentType: result.contentType, source: result.source };
 }

@@ -16,21 +16,11 @@ name: Workbook sync
 # reconciliation is a native Sheet. The hash below is local and does not
 # export the Sheet again.
 #
-# Neon: after the rebuild, hash the generated json, geojson, and csv files.
-# The last published hash is kept in the Actions cache (prefix
-# workbook-sync-published-), not in Neon and not in a commit. Restoring
-# that cache does not open a database connection. A match skips the publish,
-# the shadow import, and the cache refresh. GitHub drops a cache that is
-# not restored for 7 days. An unchanged sheet restores it every run, so the
-# entry stays. If the cache is missing, one read of the live snapshot's
-# file hashes runs. A match still skips the write and the refresh, and the
-# hash is then saved. The cache is saved after a successful publish, or
-# after the live snapshot already matches. That save still runs when a later
-# step is cancelled, so a cancelled mirror does not publish the same snapshot
-# again. When WORKBOOK_MIRROR_ENABLED is 1, that same run still reads
-# Neon and can write the cut-over cells. The mirror is the only workbook
-# writer. The drift step does not copy sheet edits into the database.
-# The mirror does not publish a snapshot.
+# Compare the rebuilt text to the actual live Neon snapshot. With private photo
+# storage active, compare referenced Drive checksums to that revision's stored
+# metadata too. The runner keeps the verified photo plan only for this job.
+# A matching revision skips publish and drift. The workbook mirror keeps its
+# normal schedule. A photo-only revision does not re-import workbook rows.
 #
 # Generated data is published only to the private snapshot. Failures retain
 # the previous snapshot. Public Actions logs report the failed step only.
@@ -107,66 +97,17 @@ jobs:
           if [ -f data/source/space-layouts.json ]; then
             cp data/source/space-layouts.json data/generated/space-layouts.json
           fi
-      - name: Hash the generated data
-        id: hash
-        run: python scripts/snapshot_hash.py > /tmp/snapshot-hash
-      - name: Restore the last published hash
-        uses: actions/cache/restore@v4
-        with:
-          path: .workbook-sync-cache/published-hash
-          key: workbook-sync-published-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            workbook-sync-published-
-      - name: Compare with the last published snapshot
-        id: same
-        run: |
-          current=$(tr -d '[:space:]' < /tmp/snapshot-hash)
-          if ! printf '%s' "$current" | grep -Eq '^[0-9a-f]{64}$'; then
-            echo "The generated hash is not a sha256." >&2
-            exit 1
-          fi
-          previous=""
-          if [ -f .workbook-sync-cache/published-hash ]; then
-            previous=$(tr -d '[:space:]' < .workbook-sync-cache/published-hash)
-          fi
-          if ! printf '%s' "$previous" | grep -Eq '^[0-9a-f]{64}$'; then
-            previous=""
-          fi
-          if [ -n "$previous" ] && [ "$previous" = "$current" ]; then
-            echo "unchanged=true" >> "$GITHUB_OUTPUT"
-            echo "cached=true" >> "$GITHUB_OUTPUT"
-            echo "Generated data matches the last published snapshot. Skipping publish and the shadow import."
-            {
-              echo "## Snapshot unchanged"
-              echo
-              echo "The generated data matches the last published snapshot. The snapshot was not published, and the cache was not refreshed."
-              echo "The workbook mirror still runs on main when WORKBOOK_MIRROR_ENABLED is 1."
-            } >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          echo "unchanged=false" >> "$GITHUB_OUTPUT"
-          if [ -n "$previous" ]; then
-            echo "cached=true" >> "$GITHUB_OUTPUT"
-            echo "Generated data differs from the last published snapshot."
-          else
-            echo "cached=false" >> "$GITHUB_OUTPUT"
-            echo "No published hash is cached."
-          fi
-      - name: Compare with the live snapshot when no hash is cached
+      - name: Compare the protected build with the live revision
         id: live
-        if: steps.same.outputs.unchanged != 'true' && steps.same.outputs.cached != 'true'
         env:
           NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
-        run: |
-          if [ -z "$NEON_DATABASE_URL" ]; then
-            echo "unchanged=false" >> "$GITHUB_OUTPUT"
-            echo "No cached hash, and NEON_DATABASE_URL is not set."
-            exit 0
-          fi
-          bash scripts/private_sync_step.sh npx tsx scripts/snapshot-match.ts
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          E2E_USERNAME: ${{ secrets.E2E_USERNAME }}
+          E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+        run: bash scripts/private_sync_step.sh npx tsx scripts/snapshot-match.ts --prepare "$RUNNER_TEMP/snapshot-photos.json"
       - name: Data checks
         id: checks
-        if: steps.same.outputs.unchanged != 'true' && steps.live.outputs.unchanged != 'true'
+        if: steps.live.outputs.unchanged != 'true'
         continue-on-error: true
         run: |
           python scripts/run_sync_checks.py /tmp/sync-test-results.md
@@ -184,7 +125,7 @@ jobs:
           echo "::error::Data checks failed. No snapshot was published."
       - name: Located deals without a universe row
         id: gap
-        if: steps.same.outputs.unchanged != 'true' && steps.live.outputs.unchanged != 'true'
+        if: steps.live.outputs.unchanged != 'true'
         continue-on-error: true
         run: |
           if ! python scripts/build_data.py --gap-gate > /tmp/gap-gate.txt 2>&1; then
@@ -200,12 +141,13 @@ jobs:
           echo "Universe-row check passed."
       - name: Publish the snapshot
         id: publish
-        if: steps.same.outputs.unchanged != 'true' && steps.live.outputs.unchanged != 'true' && steps.checks.outcome == 'success' && steps.gap.outcome == 'success'
+        if: steps.live.outputs.unchanged != 'true' && steps.checks.outcome == 'success' && steps.gap.outcome == 'success'
         env:
           NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
           E2E_USERNAME: ${{ secrets.E2E_USERNAME }}
           E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+          PRIVATE_PHOTO_PLAN_PATH: ${{ runner.temp }}/snapshot-photos.json
           GITHUB_RUN_ID: ${{ github.run_id }}
           GITHUB_SHA: ${{ github.sha }}
         run: |
@@ -219,22 +161,23 @@ jobs:
             id=$(grep '^snapshot_id=' "$GITHUB_OUTPUT" | tail -n 1 | cut -d= -f2-)
             echo "snapshot_id=$id" >> "$GITHUB_OUTPUT"
           fi
-      - name: Verify private text snapshot digests
-        id: verify-text
+      - name: Verify the published text and photo revision
+        id: verify-revision
         if: steps.publish.outputs.published == 'true'
         env:
           NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+          SNAPSHOT_ID: ${{ steps.publish.outputs.snapshot_id }}
         run: |
           receipt=$(mktemp)
           trap 'rm -f "$receipt"' EXIT
-          GITHUB_OUTPUT="$receipt" bash scripts/private_sync_step.sh npx tsx scripts/snapshot-match.ts
+          GITHUB_OUTPUT="$receipt" bash scripts/private_sync_step.sh npx tsx scripts/snapshot-match.ts --verify "$RUNNER_TEMP/snapshot-photos.json"
           grep -Fxq 'unchanged=true' "$receipt" || {
             echo "::error::The live private snapshot did not match the protected build."
             exit 1
           }
           echo "The live snapshot matches the protected build." >> "$GITHUB_STEP_SUMMARY"
       - name: Report workbook drift
-        if: steps.publish.outputs.published == 'true' && github.ref == 'refs/heads/main'
+        if: steps.publish.outputs.published == 'true' && steps.live.outputs.text_unchanged != 'true' && github.ref == 'refs/heads/main'
         env:
           NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
           NEON_PRODUCTION_HOST: ${{ vars.NEON_PRODUCTION_HOST }}
@@ -274,26 +217,9 @@ jobs:
             npm ci
           fi
           bash scripts/private_sync_step.sh npx tsx scripts/workbook-mirror.ts
-      # always() still runs after a cancelled mirror or drift step. The hash
-      # file is the snapshot fingerprint. A cancel during publish leaves the
-      # output unset, and this step does not save a partial fingerprint.
-      - name: Record the published hash
-        id: record-hash
-        if: always() && (steps.verify-text.outcome == 'success' || steps.live.outputs.unchanged == 'true')
-        run: |
-          mkdir -p .workbook-sync-cache
-          tr -d '[:space:]' < /tmp/snapshot-hash > .workbook-sync-cache/published-hash
-          echo >> .workbook-sync-cache/published-hash
-      - name: Save the published hash
-        if: always() && steps.record-hash.outcome == 'success'
-        continue-on-error: true
-        uses: actions/cache/save@v4
-        with:
-          path: .workbook-sync-cache/published-hash
-          key: workbook-sync-published-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Check whether these financial inputs passed signed-in production readback
         id: purchase-readback
-        if: always() && !cancelled() && github.ref == 'refs/heads/main' && hashFiles('data/generated/purchase-review.json') != '' && (steps.publish.outputs.published == 'true' || steps.same.outputs.unchanged == 'true' || steps.live.outputs.unchanged == 'true')
+        if: always() && !cancelled() && github.ref == 'refs/heads/main' && hashFiles('data/generated/purchase-review.json') != '' && (steps.verify-revision.outcome == 'success' || steps.live.outputs.unchanged == 'true')
         uses: actions/cache@v4
         with:
           path: .purchase-review-readback
@@ -306,7 +232,7 @@ jobs:
         run: bash scripts/private_sync_step.sh node scripts/verify-purchase-review.mjs
       - name: Check whether this layout file has passed signed-in production readback
         id: layouts
-        if: github.ref == 'refs/heads/main' && hashFiles('data/generated/space-layouts.json') != '' && (steps.publish.outputs.published == 'true' || steps.same.outputs.unchanged == 'true' || steps.live.outputs.unchanged == 'true')
+        if: github.ref == 'refs/heads/main' && hashFiles('data/generated/space-layouts.json') != '' && (steps.verify-revision.outcome == 'success' || steps.live.outputs.unchanged == 'true')
         uses: actions/cache@v4
         with:
           path: .space-layouts-readback
@@ -319,7 +245,7 @@ jobs:
         run: bash scripts/private_sync_step.sh node scripts/verify-space-layouts.mjs
       - name: Check whether the offering research passed signed-in readback
         id: research-readback
-        if: always() && !cancelled() && github.ref == 'refs/heads/main' && hashFiles('data/generated/selection-evidence.json') != '' && (steps.publish.outputs.published == 'true' || steps.same.outputs.unchanged == 'true' || steps.live.outputs.unchanged == 'true')
+        if: always() && !cancelled() && github.ref == 'refs/heads/main' && hashFiles('data/generated/selection-evidence.json') != '' && (steps.verify-revision.outcome == 'success' || steps.live.outputs.unchanged == 'true')
         uses: actions/cache@v4
         with:
           path: .selection-readback
@@ -333,7 +259,7 @@ jobs:
           if [ ! -d node_modules/tsx ]; then npm ci; fi
           bash scripts/private_sync_step.sh node --import tsx scripts/verify-selection-evidence.mjs --live
       - name: Verify published opportunity reviews
-        if: always() && !cancelled() && github.ref == 'refs/heads/main' && (steps.publish.outputs.published == 'true' || steps.same.outputs.unchanged == 'true' || steps.live.outputs.unchanged == 'true')
+        if: always() && !cancelled() && github.ref == 'refs/heads/main' && (steps.verify-revision.outcome == 'success' || steps.live.outputs.unchanged == 'true')
         env:
           E2E_USERNAME: ${{ secrets.E2E_USERNAME }}
           E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
@@ -343,3 +269,6 @@ jobs:
       - name: Fail when the data checks failed
         if: steps.checks.outcome == 'failure' || steps.gap.outcome == 'failure'
         run: exit 1
+      - name: Remove the runner's private photo plan
+        if: always()
+        run: rm -f "$RUNNER_TEMP/snapshot-photos.json" "$RUNNER_TEMP/snapshot-photos.json.partial"

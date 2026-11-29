@@ -1,10 +1,9 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 
 const root = process.cwd();
 const build = join(root, ".next");
 const data = join(root, "data") + sep;
-const photoTrace = join(build, "server/app/api/data/photos/[id]/route.js.nft.json");
 let checked = 0;
 let unexpected = 0;
 
@@ -18,9 +17,7 @@ function checkManifests(dir) {
       const trace = JSON.parse(readFileSync(file, "utf8"));
       for (const item of trace.files) {
         const source = resolve(dirname(file), item);
-        if (!source.startsWith(data)) continue;
-        const name = relative(data, source).split(sep).join("/");
-        if (file !== photoTrace || !/^generated\/photos\/[a-f0-9]{20}\.(?:jpe?g|png|webp|gif)$/.test(name)) unexpected++;
+        if (source.startsWith(data)) unexpected++;
       }
     }
   }

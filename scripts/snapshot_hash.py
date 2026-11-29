@@ -2,8 +2,7 @@
 
 The digest matches lib/snapshot/hash.ts. Files are the json, geojson, and csv
 files publish-snapshot.ts would write, in name order. Each file contributes
-its name, a NUL, the sha256 of its bytes, and a NUL. The workflow compares
-this line with the Actions cache and skips Neon when they match.
+its name, a NUL, the sha256 of its bytes, and a NUL. This standalone helper can compare a source build with the text digest from Neon.
 """
 
 from __future__ import annotations

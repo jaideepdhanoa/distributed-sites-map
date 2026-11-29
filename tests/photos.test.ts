@@ -13,7 +13,7 @@ import {
 } from "../lib/photos.ts";
 import type { SitePhoto } from "../lib/types.ts";
 
-const FILE = "1Ut6cymlK5at0_Cte8awd109tRnBBzcOM";
+const FILE = "examplePublicFixtureDriveImage001";
 const PANO = "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=33.306,-111.841";
 const THUMB = `https://drive.google.com/thumbnail?id=${FILE}&sz=w1600`;
 const STILL = "https://maps.googleapis.com/maps/api/streetview?size=600x400&location=33.3,-111.8";
@@ -26,7 +26,7 @@ test("image candidates use the cached site path and skip Drive hosts", () => {
   assert.equal(isDirectImageUrl(STILL), false);
   assert.equal(isDirectImageUrl("https://drive.google.com/drive/folders/abc"), false);
   assert.equal(isDirectImageUrl("https://drive.google.com/uc?export=view&id=" + FILE), false);
-  const local = "/api/data/photos/25a9a143d91c73b53d28.jpg";
+  const local = "/api/data/photos/" + "d".repeat(20) + ".jpg";
   assert.deepEqual(imageCandidates(photo({ role: "lot_aerial", file_id: FILE, view_url: local }), "thumb"), [local]);
   assert.deepEqual(imageCandidates(photo({ role: "lot_aerial", file_id: FILE, view_url: THUMB }), "full"), []);
   assert.deepEqual(imageCandidates(photo({ role: "lot_aerial", view_url: "https://lh3.googleusercontent.com/d/" + FILE }), "full"), []);

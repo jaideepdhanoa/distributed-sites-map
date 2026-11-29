@@ -9,7 +9,7 @@ import { SAFE_FILE_NAME, contentSha256 } from "./pack";
  * Files are ordered by name. Each one contributes its name, a NUL, the
  * sha256 of its UTF-8 bytes (the same digest stored on snapshot_files),
  * and a NUL. scripts/snapshot_hash.py computes this same digest with no
- * database connection. The workflow stores the result in the Actions cache.
+ * database connection. The workbook sync compares these digests with the live revision.
  */
 export function hashFileDigests(entries: { name: string; sha256: string }[]): string {
   const hash = createHash("sha256");

@@ -95,25 +95,25 @@ test("vercel cron matches the two dispatch routes and keeps the digest", () => {
   assert.equal(readFileSync("lib/cron/dispatch.ts", "utf8").includes("github_pat_"), false);
 });
 
-test("the github schedules stay, and a cancelled run still saves the snapshot fingerprint", () => {
+test("scheduled and retried syncs verify the live revision before publishing or mirroring", () => {
   const sync = readFileSync(".github/workflows/workbook-sync.yml", "utf8");
   const flush = readFileSync(".github/workflows/alert-flush.yml", "utf8");
   assert.match(sync, /cron: "\*\/15 \* \* \* \*"/);
   assert.match(sync, /workflow_dispatch:/);
   assert.match(sync, /cancel-in-progress: false/);
-  assert.match(sync, /always\(\) && \(steps\.verify-text\.outcome == 'success' \|\| steps\.live\.outputs\.unchanged == 'true'\)/);
-  assert.match(sync, /always\(\) && steps\.record-hash\.outcome == 'success'/);
+  assert.match(sync, /snapshot-match\.ts --prepare/);
+  assert.match(sync, /snapshot-match\.ts --verify/);
+  assert.doesNotMatch(sync, /workbook-sync-published-/);
+  assert.match(sync, /steps\.live\.outputs\.text_unchanged != 'true'/);
   assert.match(flush, /cron: "\*\/5 \* \* \* \*"/);
   assert.match(flush, /workflow_dispatch:/);
   const names = [...sync.matchAll(/^ {6}- name: (.+)$/gm)].map((hit) => hit[1]);
-  const publish = names.indexOf("Publish the snapshot");
-  const verify = names.indexOf("Verify private text snapshot digests");
   const mirror = names.indexOf("Mirror database rows into the workbook");
-  const record = names.indexOf("Record the published hash");
-  const save = names.indexOf("Save the published hash");
-  assert.ok(publish > 0 && verify > publish && mirror > verify);
-  assert.equal(save, record + 1);
-  assert.ok(record > mirror);
+  const preflight = names.indexOf("Compare the protected build with the live revision");
+  const publish = names.indexOf("Publish the snapshot");
+  const readback = names.indexOf("Verify the published text and photo revision");
+  assert.ok(preflight >= 0 && preflight < publish);
+  assert.ok(publish < readback && readback < mirror);
 });
 
 test("an active run skips dispatch and the log is only that run id", async () => {

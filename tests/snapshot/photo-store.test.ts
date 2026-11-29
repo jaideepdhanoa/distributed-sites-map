@@ -5,9 +5,11 @@ import type { QueryResultRow } from "pg";
 import type { Sql } from "../../lib/actions/db";
 import { migrate } from "../../lib/actions/migrate";
 import { attachSnapshotPhotos, photoStoreEnabled, storedPhotoStream, storePhoto } from "../../lib/photos/store";
+import { generatedContentHash } from "../../lib/snapshot/hash";
+import { compareLiveRevision, prepareRevision } from "../../scripts/snapshot-revision";
 import { publishSnapshot, selectLive } from "../../lib/snapshot/store";
 import { collectLivePhotoEvidence } from "../../scripts/live-photo-evidence";
-import { referencedSources, summarizePlan } from "../../scripts/private-photo-plan";
+import { driveMetadataResponse, referencedSources, stagePhotos, summarizePlan } from "../../scripts/private-photo-plan";
 import { memorySql } from "../helpers/sql";
 
 async function readStoredPhoto(sql: Sql, id: string, key: string): Promise<Buffer | null> {
@@ -141,4 +143,88 @@ test("a signed-in overlay can reference an eligible workbook source or a visibil
   assert.deepEqual(new Set(referencedSources(files, live).map(s => s.fileId)), new Set([fromBook, fromOverlay]));
   const privateOnly = collectLivePhotoEvidence([{ view_url: path(fromOverlay), file_id: fromOverlay, visibility: "drive_only" }]);
   assert.throws(() => referencedSources(files, privateOnly), /Missing: 1/);
+});
+
+test("unchanged text follows the live photo revision across edits, interrupted staging, and rollback", async t => {
+  const sql = await memorySql(t);
+  await migrate(sql);
+  const textHash = generatedContentHash(input.files);
+  const source = { name, fileId: "example-image", bytes: body.length, md5, sha256 };
+
+  let reads = 0;
+  const inactive = await prepareRevision(sql, textHash, async () => { reads++; return [source]; });
+  assert.deepEqual(inactive, { textHash, photos: null });
+  assert.equal(reads, 0);
+  const first = await publishSnapshot(sql, input);
+  assert.deepEqual(await compareLiveRevision(sql, inactive, first.id), { unchanged: true, textMatches: true });
+
+  await storePhoto(sql, body, source);
+  await attachSnapshotPhotos(sql, first.id, [{ name, sha256 }]);
+  await assert.rejects(compareLiveRevision(sql, inactive), /activation changed/);
+  const checked = await prepareRevision(sql, textHash, async () => { reads++; return [source]; });
+  assert.equal(reads, 1);
+  assert.deepEqual(await compareLiveRevision(sql, checked), { unchanged: true, textMatches: true });
+  assert.deepEqual(await stagePhotos(sql, [source, { ...source, name: "10000000000000000000.jpg", sha256: undefined }], ""), [
+    { name, sha256 }, { name: "10000000000000000000.jpg", sha256 },
+  ]);
+
+  const changed = Buffer.from(body);
+  changed[11] ^= 1;
+  const next = {
+    ...source, sha256: createHash("sha256").update(changed).digest("hex"),
+    md5: createHash("md5").update(changed).digest("hex"),
+  };
+  const nextRevision = { textHash, photos: [next] };
+  assert.deepEqual(await compareLiveRevision(sql, nextRevision), { unchanged: false, textMatches: true });
+  assert.deepEqual(await compareLiveRevision(sql, { textHash, photos: [{ ...next, sha256: undefined }] }), { unchanged: false, textMatches: true });
+  await storePhoto(sql, changed, next);
+  assert.deepEqual(await compareLiveRevision(sql, nextRevision), { unchanged: false, textMatches: true });
+  const staged = await stagePhotos(sql, [next], "");
+  const second = await publishSnapshot(sql, input, (db, id) => attachSnapshotPhotos(db, id, staged));
+  assert.deepEqual(await compareLiveRevision(sql, nextRevision, second.id), { unchanged: true, textMatches: true });
+  assert.deepEqual(await compareLiveRevision(sql, nextRevision, first.id), { unchanged: false, textMatches: true });
+  assert.deepEqual(await readStoredPhoto(sql, first.id, name), body);
+  assert.deepEqual(await readStoredPhoto(sql, second.id, name), changed);
+
+  await sql.exec("BEGIN");
+  await sql.query("UPDATE snapshots SET status='archived' WHERE id=$1", [second.id]);
+  await sql.query("UPDATE snapshots SET status='live' WHERE id=$1", [first.id]);
+  await sql.exec("COMMIT");
+  assert.deepEqual(await compareLiveRevision(sql, nextRevision), { unchanged: false, textMatches: true });
+  assert.deepEqual(await compareLiveRevision(sql, checked), { unchanged: true, textMatches: true });
+  assert.deepEqual(await compareLiveRevision(sql, { ...checked, textHash: "0".repeat(64) }), { unchanged: false, textMatches: false });
+
+  // A rollback to a revision with no approved copy leaves only archived photo refs.
+  const noPhotos = await publishSnapshot(sql, input);
+  const archivedOnly = await prepareRevision(sql, textHash, async () => assert.fail("Inactive storage read Drive."));
+  assert.deepEqual(archivedOnly, inactive);
+  assert.deepEqual(await compareLiveRevision(sql, archivedOnly, noPhotos.id), { unchanged: true, textMatches: true });
+});
+
+test("Drive metadata retries transient failures within bounds and returns permanent failures immediately", async () => {
+  const waits: number[] = [];
+  let calls = 0;
+  const request = async () => {
+    calls++;
+    if (calls === 1) return new Response(null, { status: 429, headers: { "retry-after": "30" } });
+    if (calls === 2) throw new Error("temporary outage");
+    return new Response(null, { status: 200 });
+  };
+  assert.equal((await driveMetadataResponse(request, async ms => { waits.push(ms); })).status, 200);
+  assert.equal(calls, 3);
+  assert.deepEqual(waits, [5000, 500]);
+  calls = 0;
+  const denied = await driveMetadataResponse(async () => {
+    calls++;
+    return new Response(null, { status: 403 });
+  }, async () => assert.fail("Permission errors must not retry."));
+  assert.equal(denied.status, 403);
+  assert.equal(calls, 1);
+  calls = 0;
+  const unavailable = await driveMetadataResponse(async () => {
+    calls++;
+    return new Response(null, { status: 503 });
+  }, async () => {});
+  assert.equal(unavailable.status, 503);
+  assert.equal(calls, 3);
 });

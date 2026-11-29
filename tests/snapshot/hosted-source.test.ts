@@ -14,7 +14,7 @@ import {
 } from "../../lib/snapshot/read";
 import { loadTagBackfill } from "../../lib/tags/backfill";
 
-test("hosted text requires the private snapshot while authenticated photos can use the deployment", async (t) => {
+test("production and preview only serve private snapshot text and stored photos", async (t) => {
   const cwd = process.cwd();
   const root = mkdtempSync(join(tmpdir(), "synthetic-hosted-data-"));
   const env = new Map(["SNAPSHOT_READ", "VERCEL_ENV", "GOOGLE_SERVICE_ACCOUNT_JSON"].map(name => [name, process.env[name]]));
@@ -41,6 +41,10 @@ test("hosted text requires the private snapshot while authenticated photos can u
   writeFileSync("data/generated/sites.geojson", disk);
   writeFileSync("data/note_rewrites.json", JSON.stringify({ notes: {}, deals: { "raw sample": "disk-only rule" } }));
   writeFileSync(join("data/generated/photos", photo), Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 0]));
+
+  delete process.env.VERCEL_ENV;
+  assert.equal((await sourcePhoto(photo))?.source, "local");
+  assert.equal(await sourcePhoto(photo, true), null);
 
   for (const environment of ["production", "preview"]) {
     process.env.VERCEL_ENV = environment;
@@ -72,7 +76,7 @@ test("hosted text requires the private snapshot while authenticated photos can u
     assert.equal(loadOpenLoops().source, "sample-snapshot");
     assert.equal(displayNote("raw sample"), "Private-source test result");
     assert.throws(() => readGeneratedText("note-rewrites.json"), /not a public snapshot file/);
-    assert.equal((await sourcePhoto(photo))?.source, "deployment");
+    assert.equal(await sourcePhoto(photo), null);
     assert.equal(await sourcePhoto(photo, true), null);
   }
 });

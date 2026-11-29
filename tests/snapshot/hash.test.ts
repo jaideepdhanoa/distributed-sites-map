@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -63,4 +63,32 @@ test("the live snapshot hash matches the files that were published", async () =>
     await liveContentHash(sql),
     generatedContentHash([{ name: "a.json", body: "[1]" }]),
   );
+});
+
+test("an inactive photo store compares the actual restored live text offline, including a rolled-back digest", t => {
+  const dir = mkdtempSync(join(tmpdir(), "snapshot-offline-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const previous = join(dir, "data/source/previous");
+  const generated = join(dir, "data/generated");
+  mkdirSync(previous, { recursive: true });
+  mkdirSync(generated, { recursive: true });
+  for (const item of files) writeFileSync(join(generated, item.name), item.body);
+  const plan = join(dir, "protected-plan.json");
+  const hash = generatedContentHash(files);
+  for (const [digest, unchanged] of [[hash, true], ["0".repeat(64), false]] as const) {
+    writeFileSync(join(previous, "live-revision.json"), JSON.stringify({ textHash: digest, photosActive: false }));
+    const receipt = join(dir, "receipt");
+    writeFileSync(receipt, "");
+    const result = spawnSync(process.execPath, [
+      "--import", require.resolve("tsx"), join(process.cwd(), "scripts/snapshot-match.ts"), "--prepare", plan,
+    ], {
+      cwd: dir, encoding: "utf8",
+      env: { ...process.env, NEON_DATABASE_URL: "unused-no-connection", GOOGLE_SERVICE_ACCOUNT_JSON: "",
+        TSX_TSCONFIG_PATH: join(process.cwd(), "tsconfig.json"), GITHUB_OUTPUT: receipt },
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(readFileSync(receipt, "utf8"), `unchanged=${unchanged}\ntext_unchanged=${unchanged}\n`);
+    assert.deepEqual(JSON.parse(readFileSync(plan, "utf8")), { textHash: hash, photos: null });
+    assert.equal(statSync(plan).mode & 0o777, 0o600);
+  }
 });

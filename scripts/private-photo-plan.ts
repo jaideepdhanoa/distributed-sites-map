@@ -1,5 +1,6 @@
 import { readLivePhotoEvidence, type LivePhotoEvidence } from "./live-photo-evidence";
 import { createHash } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 import type { Sql } from "../lib/actions/db";
 import { MAX_PHOTO_BYTES, photoContentType, referencedPhotoNames } from "../lib/photos/bytes";
 import { indexedPhotoId, readDrivePhoto } from "../lib/photos/drive";
@@ -25,6 +26,27 @@ export function referencedSources(files: SnapshotFileInput[], live: LivePhotoEvi
   return result;
 }
 
+/** Metadata requests use a short bounded retry for transient provider failures. */
+export async function driveMetadataResponse(
+  request: () => Promise<Response>,
+  wait: (ms: number) => Promise<void> = ms => sleep(ms),
+): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    let retryAfter = 0;
+    try {
+      const result = await request();
+      const retryable = result.status === 408 || result.status === 429 || result.status >= 500;
+      if (!retryable || attempt === 2) return result;
+      const header = result.headers.get("retry-after") || "";
+      retryAfter = /^\d+$/.test(header) ? Number(header) * 1000 : (Date.parse(header) - Date.now()) || 0;
+      await result.body?.cancel();
+    } catch (error) {
+      if (attempt === 2) throw error;
+    }
+    await wait(Math.min(5000, Math.max(250 * 2 ** attempt, retryAfter)));
+  }
+}
+
 export async function photoPlan(files: SnapshotFileInput[], account: string): Promise<PhotoMetadata[]> {
   const sources = referencedSources(files, await readLivePhotoEvidence());
   await driveToken(account);
@@ -35,7 +57,9 @@ export async function photoPlan(files: SnapshotFileInput[], account: string): Pr
       const token = await driveToken(account);
       const query = "?supportsAllDrives=true&fields=size,mimeType,md5Checksum,sha256Checksum,trashed";
       const url = "https://www.googleapis.com/drive/v3/files/" + fileId + query;
-      const response = await fetch(url, { headers: { Authorization: "Bearer " + token }, signal: AbortSignal.timeout(25000) });
+      const response = await driveMetadataResponse(() => fetch(url, {
+        headers: { Authorization: "Bearer " + token }, signal: AbortSignal.timeout(25000),
+      }));
       if (response.status === 401 || response.status === 403) throw new Error("access_denied");
       // Drive can return the same 404 for a nonexistent file and a hidden one.
       if (response.status === 404) throw new Error("missing_or_unshared");
@@ -79,15 +103,33 @@ export function summarizePlan(plan: PhotoMetadata[]) {
 
 export async function stagePhotos(sql: Sql, plan: PhotoMetadata[], account: string): Promise<PhotoRef[]> {
   const refs: PhotoRef[] = [];
+  // Source checksums are enough to reuse verified blobs, including those staged by
+  // an interrupted run. If MD5 is the only provider checksum, require a unique
+  // stored SHA-256 for that size and MD5; resolve any ambiguity from the source.
+  const stored = await sql.query<{ sha256: string; md5: string; bytes: number }>(
+    "SELECT sha256,md5,bytes FROM snapshot_photo_blobs WHERE sha256=ANY($1::text[]) OR md5=ANY($2::text[])",
+    [plan.flatMap(photo => photo.sha256 ? [photo.sha256] : []), plan.filter(photo => !photo.sha256).map(photo => photo.md5)],
+  );
+  const bySha = new Map<string, { sha256: string; md5: string; bytes: number }>();
+  const weak = new Map<string, string | null>();
+  const remember = (sha: string, md5: string, bytes: number) => {
+    bySha.set(sha, { sha256: sha, md5, bytes });
+    const key = md5 + ":" + bytes;
+    weak.set(key, !weak.has(key) || weak.get(key) === sha ? sha : null);
+  };
+  for (const row of stored.rows) remember(row.sha256, row.md5, row.bytes);
   for (const p of plan) {
-    const known = p.sha256 && (await sql.query("SELECT 1 FROM snapshot_photo_blobs WHERE sha256=$1 AND bytes=$2", [p.sha256, p.bytes])).rows.length > 0;
-    if (known && p.sha256) {
-      refs.push({ name: p.name, sha256: p.sha256 });
+    const sha = p.sha256 ?? weak.get(p.md5 + ":" + p.bytes);
+    const known = sha && bySha.get(sha);
+    if (known && known.bytes === p.bytes && known.md5 === p.md5) {
+      refs.push({ name: p.name, sha256: known.sha256 });
       continue;
     }
     const body = await readDrivePhoto(p.fileId, await driveToken(account));
     if (!body) throw new Error("Private image transfer is incomplete.");
-    refs.push({ name: p.name, sha256: await storePhoto(sql, body, p) });
+    const digest = await storePhoto(sql, body, p);
+    remember(digest, p.md5, p.bytes);
+    refs.push({ name: p.name, sha256: digest });
   }
   return refs;
 }

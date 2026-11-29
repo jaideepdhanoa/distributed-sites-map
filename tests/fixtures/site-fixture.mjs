@@ -44,9 +44,12 @@ function catalogs() {
         pipeline_stage: stage, lot_ac: 1, pass: true, usable_stalls: 5 }, coords));
     }
   }
-  for (const number of [189, 645, 9801, 9802]) {
+  // Comparisons reserve separate unlinked rows for desktop, phone and each evidence workflow.
+  const unlinkedNumbers = [189, 645, ...Array.from({ length: 12 }, (_, index) => 9801 + index)];
+  for (const number of unlinkedNumbers) {
     sites.push(feature({site_id:"PHX-U"+number, city:"PHX", name:"Example census site "+number, origin:"universe",
       listed:false, business_type:"Car wash", in_area:true, service_area_class:"inside", lot_ac:1, parcel_acres:1, pass:true,
+      counts_as_site: true, land_tier: "L10",
       county_url: number === 189 ? "https://county.example.test/fixture-parcel" : "",
       address:"Example census block "+number, spare_ac_own:0.4},[-112.065 - (number % 4)*0.002,33.406 + (number % 5)*0.002]));
   }

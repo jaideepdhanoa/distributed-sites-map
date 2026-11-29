@@ -480,7 +480,7 @@ for (const width of [1440, 390]) {
     const ids = ["PHX-U189", "PHX-U645", ...extra.map(site => site.site_id), deal];
     expect(new Set(ids).size).toBe(5);
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
-    await openAs(page, "contributor", "/?funnel=universe&city=PHX");
+    await openAs(page, "contributor", "/?funnel=universe&city=PHX&view=list");
     await mkdir("review-shots", { recursive: true });
     for (const [index, id] of ids.entries()) {
       const inQueue = id === deal;
@@ -488,7 +488,7 @@ for (const width of [1440, 390]) {
         await request.post("/api/queue/snooze", { data: { siteId: id, until: "2000-01-01" } });
         await request.post("/api/queue", { data: { siteId: id, undo: true } });
       }
-      await page.goto(inQueue ? `/?review=1&rsite=${id}&qstage=any&qmarket=all&sheet=full` : `/?funnel=universe&site=${id}&city=PHX&sheet=full${index === 0 ? "&panel=finding" : ""}`);
+      await page.goto(inQueue ? `/?review=1&rsite=${id}&qstage=any&qmarket=all&sheet=full&view=list` : `/?funnel=universe&site=${id}&city=PHX&sheet=full&view=list${index === 0 ? "&panel=finding" : ""}`);
       const record = page.locator("aside.drawer");
       await expect(record).toHaveAttribute("data-record", id);
       const before = inQueue ? await page.getByTestId("review-position").innerText() : "";
@@ -529,7 +529,7 @@ for (const width of [1440, 390]) {
         }
       }
     }
-    await openAs(page, "viewer", "/?site=PHX-U189&sheet=full");
+    await openAs(page, "viewer", "/?site=PHX-U189&sheet=full&view=list");
     await expect(page.getByRole("region", { name: "Screening decision" }).getByRole("status")).toContainText("Finding saved");
     await expect(page.getByRole("button", { name: "Record finding", exact: true })).toHaveCount(0);
   });
@@ -538,6 +538,7 @@ for (const width of [1440, 390]) {
 test("opening the shortlist defers the map and Show on map preserves the canvas on return", async ({ page }) => {
   await login(page.request, "contributor");
   await page.setViewportSize({ width: 1440, height: 900 });
+  await useLocalActionMap(page);
   await page.goto("/?view=list&funnel=universe&city=PHX&stage=land");
   await hideDevOverlay(page);
   const row = page.locator(".pipeline-list [data-site-row]").first();

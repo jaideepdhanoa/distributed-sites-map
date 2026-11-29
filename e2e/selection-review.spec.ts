@@ -334,6 +334,7 @@ test("compare asking prices and offers across utility budgets", async ({page}, i
   expect(params.get("layoutKey")).toBe("1");
   expect(params.get("offer")).toBe("1");
   expect(params.get("offerSource")).toBe("synthetic-shortlist");
+  expect(params.get("utilityRates")).toBe("utility-planning/1");
   // The four-stall default and the eight-stall offer must open different layouts.
   const selected=rows[3];
   const layouts=[{stalls:4,condition:"Four spaces at the entrance",cost:27},
@@ -349,6 +350,12 @@ test("compare asking prices and offers across utility budgets", async ({page}, i
   }));
   await comparison.getByRole("link",{name:"Test price and upgrade cost"}).click();
   const panel=page.getByRole("region",{name:"Charging layout comparison"});
+  const comparedTerms=panel.getByRole("region",{name:"Purchase terms comparison"});
+  await expect(comparedTerms).toContainText("At asking price$21.60/charge");
+  await expect(comparedTerms).toContainText("At modeled offer$20.00/charge");
+  await expect(comparedTerms).toContainText("$500,000 lower utility budget");
+  await expect(panel).not.toContainText("No drawn layout meets depot cost");
+  await page.screenshot({path:"review-shots/"+info.project.name+"-shortlist-calculation.png",animations:"disabled"});
   const trial=panel.locator(".utility-offer-trial");
   await expect(trial).toContainText("8 stalls");
   const price=trial.getByLabel("Trial purchase price ($)",{exact:true});

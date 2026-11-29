@@ -11,7 +11,7 @@ export const evidenceMeasures = {
   asking: "Asking", revenue: "Revenue", ebitda: "EBITDA", cash_flow: "Cash flow",
   land_estimate: "Land estimate", reporting_period: "Reporting period",
   figure_basis: "Figure basis", financial_source: "Financial source",
-  traffic: "Traffic", land: "Land", property_owner: "Property owner",
+  traffic: "Traffic", land: "Parcel area", property_owner: "Property owner",
 } as const;
 export type EvidenceMeasure = keyof typeof evidenceMeasures;
 export type EvidenceTarget = {

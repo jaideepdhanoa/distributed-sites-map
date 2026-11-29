@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { workbookUpdateLabel } from "../lib/actions/time";
 import { readFileSync } from "node:fs";
 import { isProtectedId } from "../lib/protectedSite";
 
@@ -50,5 +51,6 @@ test("API stage counts match the workbook", async ({ page }) => {
   };
   expect(count("pipeline")).toEqual(workbookCount("pipeline"));
   expect(count("land")).toEqual(workbookCount("land"));
-  await expect(page.locator("body")).toContainText(`Data as of ${JSON.parse(readFileSync("data/generated/funnel.json", "utf8")).workbook_as_of}`);
+  const funnel = JSON.parse(readFileSync("data/generated/funnel.json", "utf8"));
+  await expect(page.locator("body")).toContainText(workbookUpdateLabel(funnel.workbook_as_of, funnel.workbook_modified_at));
 });

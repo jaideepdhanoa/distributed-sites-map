@@ -838,6 +838,7 @@ export default function MapView(props: Props) {
     let resizeTimer = 0;
     let resizeStop = 0;
     let areaDwell = 0;
+    let tileDeadline = 0;
     let cancelled = false;
     const boot = async () => {
     let canDraw = false;
@@ -890,6 +891,32 @@ export default function MapView(props: Props) {
     setMapFailed("");
     propsRef.current.onMapFailed?.("");
     active = map;
+    const baseSources = new Set(Object.entries(style.sources)
+      .filter(([, source]) => source.type === "vector" || source.type === "raster")
+      .map(([id]) => id));
+    // MapLibre can finish loading after every tile returned an error. Wait for one usable basemap tile.
+    const firstTile = () => {
+      window.clearTimeout(tileDeadline);
+      map.off("sourcedata", tileLoaded);
+    };
+    const tileLoaded = (event: import("maplibre-gl").MapSourceDataEvent) => {
+      if (baseSources.has(event.sourceId) && event.tile?.state === "loaded") firstTile();
+    };
+    const checkTiles = () => {
+      if (cancelled) return;
+      if (document.hidden || node.current?.closest(".list-open, .table-open, .reviewing, .nda-open, .loops-open")) {
+        tileDeadline = window.setTimeout(checkTiles, 15000);
+        return;
+      }
+      const message = "The basemap tiles did not load.";
+      setMapFailed(message);
+      propsRef.current.onMapFailed?.(message);
+      map.off("sourcedata", tileLoaded);
+    };
+    if (baseSources.size) {
+      map.on("sourcedata", tileLoaded);
+      tileDeadline = window.setTimeout(checkTiles, 15000);
+    }
     map.on("webglcontextlost", () => {
       if (cancelled) return;
       const message = "The map lost its graphics connection.";
@@ -1425,6 +1452,7 @@ export default function MapView(props: Props) {
       window.clearInterval(resizeTimer);
       window.clearTimeout(resizeStop);
       window.clearTimeout(areaDwell);
+      window.clearTimeout(tileDeadline);
       observer?.disconnect();
       if (active) {
         keptCamera.current = cameraAt(active);

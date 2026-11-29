@@ -59,6 +59,7 @@ export type CommsLine = {
 };
 
 export type ActivityInput = {
+  stageOrigin?: "workbook" | "app";
   date: string;
   type: string;
   summary: string;
@@ -68,6 +69,7 @@ export type ActivityInput = {
 };
 
 export type MergedLine = {
+  stageOrigin?: "workbook" | "app";
   kind: "activity" | "comms";
   at: string;
   summary: string;
@@ -349,6 +351,7 @@ export function compareLines(a: MergedLine, b: MergedLine): number {
 function activityLine(item: ActivityInput): MergedLine {
   return {
     kind: "activity",
+    ...(item.stageOrigin ? {stageOrigin: item.stageOrigin} : {}),
     at: item.date,
     summary: item.summary,
     eventId: item.eventId,

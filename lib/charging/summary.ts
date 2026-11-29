@@ -1,7 +1,7 @@
 import { caseWithSpaceEvidence, pricingFitReview, type FitReview } from "./fitEvidence";
 import { headlineLayout } from "./headlineLayout";
 import { acquisitionPrice } from "../selection/acquisitionPrice";
-import { acquisitionOffer, legacyAcquisitionOffer, type AcquisitionOfferCase } from "./acquisitionOffer";
+import { acquisitionOffer, workbookOfferRows, type AcquisitionOfferCase } from "./acquisitionOffer";
 import { compareUtility, utilityLayouts, utilityEvidence, utilityHeadline, parcelGap, type UtilityEvidence, type UtilityHeadline } from "./utility";
 import type { SiteProps } from "../types";
 import { preliminaryCost, type PreliminaryCost, type ScreenTenure } from "./preliminary";
@@ -24,7 +24,7 @@ export function summarize(deal:DealProps,sourceRevision:string,active?:SavedCase
   const comparison=grid ? compareUtility(utilityLayouts(preliminary),grid) : undefined;
   const utility=grid && comparison ? utilityHeadline(preliminary,grid,comparison) : undefined;
   const ask=acquisitionPrice(deal).comparable;
-  const offerCase=comparison ? acquisitionOffer(comparison.rows,ask) : legacyAcquisitionOffer(preliminary,ask);
+  const offerCase=acquisitionOffer(comparison?.rows ?? workbookOfferRows(preliminary),ask);
   const inputs=active?.inputs ?? initialCase(deal,headlineLayout(preliminary,utility?.key));
   const a=deal.purchase?.assumptions;
   const screen=fitReview ? [] : paidScreen(deal);

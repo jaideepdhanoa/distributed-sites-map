@@ -1,3 +1,5 @@
+import { currentUtilityRates } from "@/lib/charging/utility";
+import { chargingActionLabel } from "@/lib/charging/merit";
 import { AcquisitionOfferTerms, compactMoney as compact, offerStatus } from "./AcquisitionOfferTerms";
 import type { AcquisitionOfferCase } from "@/lib/charging/acquisitionOffer";
 import { diligenceLayout } from "@/lib/charging/diligenceLayout";
@@ -58,6 +60,7 @@ export default function ShortlistCard({ row, review, option, origin }:Props) {
     params.set("layoutKey",offer.key);
     params.set("offer","1");
     params.set("offerSource",charging.sourceRevision);
+    if (u) params.set("utilityRates",currentUtilityRates.version);
   }
   if (!u && layout) {
     params.set("layout",layout.mixId || layout.condition);
@@ -115,7 +118,7 @@ export default function ShortlistCard({ row, review, option, origin }:Props) {
       {row.quickLube && row.priority !== "Screen fleet service" && <p>Check retained lifts and fleet-service rights separately.</p>}
       {row.mirrorStage && row.stage !== row.mirrorStage && <p>Workbook stage · {row.mirrorStage}</p>}
       {row.financeVisible && !charging?.fitReview && <p>{row.readiness} · Workbook base savings {row.amount == null ? "unmodeled" : (100*row.amount).toFixed(1)+"%"}</p>}
-      {charging && <><h4>Charging case · {charging.name}</h4><p><b>{charging.merit.action === "Suggest drop" ? "Set this charging case aside" : charging.merit.action}</b></p><p>{charging.merit.next}</p>
+      {charging && <><h4>Charging case · {charging.name}</h4><p><b>{chargingActionLabel(charging.merit.action)}</b></p><p>{charging.merit.next}</p>
         <p>{cost.value}{cost.amount != null && "/charge"} · {cost.basis}{!charging.stale && charging.merit.netValue != null && " · Standalone downside network value "+amounts(charging.merit.netValue)}</p>
         {!charging.selected && <p>{filedScreenLabel(charging.screen)}</p>}<ChargingLink site={row.id} revision={charging.selected} returnTo={origin}/></>}
       {row.research && <SelectionResearch row={row.research} fitReview={charging?.fitReview}/>}

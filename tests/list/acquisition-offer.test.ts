@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { acquisitionOffer, legacyAcquisitionOffer, offerPointAtUtility, utilityBudgetAtPrice } from "../../lib/charging/acquisitionOffer";
+import { acquisitionOffer, purchaseTermsAtUtility, workbookOfferRows, offerPointAtUtility, utilityBudgetAtPrice } from "../../lib/charging/acquisitionOffer";
 import { screenLedger, higherUpgradeCase, type LedgerBasis } from "../../lib/charging/screenLedger";
 import { compareUtility, utilityLayouts, utilityEvidence } from "../../lib/charging/utility";
 import type { PreliminaryCost } from "../../lib/charging/preliminary";
@@ -46,8 +46,8 @@ test("35% qualifies inclusively, and a further reduction needs the layout's own 
   const combined = acquisitionOffer([priced(1_299_999.99)],ask)!;
   assert.equal(combined.tier,"lower-utility");
   assert.ok(combined.offer! > combined.central.ceiling && combined.offer! === combined.low!.ceiling);
-  assert.equal(legacyAcquisitionOffer(estimate(1_300_000),ask)?.tier,"negotiated");
-  assert.equal(legacyAcquisitionOffer(estimate(1_299_999.99),ask),undefined);
+  assert.equal(acquisitionOffer(workbookOfferRows(estimate(1_300_000)),ask)?.tier,"negotiated");
+  assert.equal(acquisitionOffer(workbookOfferRows(estimate(1_299_999.99)),ask),undefined);
   assert.equal(acquisitionOffer([priced(0)],ask),undefined);
 });
 
@@ -64,4 +64,14 @@ test("drawn purchase layouts keep at-ask priority; modeled terms alone never cre
   for (const patch of [{stalls:3},{terms:"lease" as const},{drawn:false},{assumed:true}]) {
     assert.equal(acquisitionOffer([{...good, layout:{...good.layout,...patch}}],ask),undefined);
   }
+});
+
+test("offer explanation uses one layout and utility budget at both purchase prices", () => {
+  const row = priced(1_299_999.99);
+  const offer = acquisitionOffer([row],ask)!;
+  const terms = purchaseTermsAtUtility(row,offer.low!.upgrade,ask)!;
+  assert.equal(terms.atAsk.atAsk,offer.low!.atAsk);
+  assert.equal(terms.offerPrice,Math.floor(offer.offer!));
+  assert.ok(terms.atOffer!.atAsk<=row.layout.target!);
+  assert.equal(terms.atOffer!.upgrade,terms.atAsk.upgrade);
 });

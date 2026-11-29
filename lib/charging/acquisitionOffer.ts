@@ -31,6 +31,16 @@ export function offerPointAtUtility(row: CentralPrice, upgrade: number, ask?: nu
   return Number.isFinite(ceiling) && Number.isFinite(atAsk) ? {upgrade, ceiling, atAsk} : null;
 }
 
+/** Compare two purchase prices with the same layout, utility budget and annual charges. */
+export function purchaseTermsAtUtility(row: CentralPrice, upgrade: number, ask: number | null) {
+  const atAsk = offerPointAtUtility(row, upgrade, ask);
+  if (!atAsk) return null;
+  const askingPrice = ask ?? row.layout.price;
+  const offerPrice = atAsk.ceiling >= 0 ? Math.min(askingPrice, Math.floor(atAsk.ceiling)) : null;
+  const atOffer = offerPrice == null ? null : offerPointAtUtility(row, upgrade, offerPrice);
+  return { askingPrice, atAsk, offerPrice, atOffer };
+}
+
 export function utilityBudgetAtPrice(row: PricedLayout, purchasePrice: number): number | null {
   const {price, annualFactor, purchaseFactor, terms} = row.layout;
   if (terms !== "purchase" || row.ceiling == null || !purchaseFactor || purchaseFactor <= 0 ||
@@ -82,12 +92,11 @@ export function acquisitionOffer(rows: OfferRow[], comparableAsk: number | null)
 }
 
 /** The older workbook screen has a base and a higher upgrade allowance, but no scoped low estimate. */
-export function legacyAcquisitionOffer(estimate: PreliminaryCost | undefined, comparableAsk: number | null) {
-  if (!estimate || !("layouts" in estimate)) return undefined;
-  const rows = utilityLayouts(estimate).map((layout, index) => {
+export function workbookOfferRows(estimate: PreliminaryCost | undefined): OfferRow[] {
+  if (!estimate || !("layouts" in estimate)) return [];
+  return utilityLayouts(estimate).map((layout, index) => {
     const {base, downside} = estimate.layouts[index];
     return {layout, central:base.upgrade, low:null, high:downside.upgrade,
       priceCentral:base.perCharge, basis:"Workbook upgrade allowance"};
   });
-  return acquisitionOffer(rows, comparableAsk);
 }

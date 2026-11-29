@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { ChipFace, TipTrigger } from "./ChipFace";
 import { LAND_PAUSED_LABEL, LAND_PAUSED_NOTE, UNIVERSE_STAGE_LABEL, typeChip } from "@/lib/listLook";
 import { storedScoreView, type StoredScoreInput } from "@/lib/scoreDisplay";
+import { stageChipLabel } from "@/lib/chips";
 import { stageTone } from "@/lib/labels";
 
 export function TypeChip({ value }: { value: string }) {
@@ -26,7 +27,7 @@ export function StageChip({
     <ChipFace
       className={`stage-pill tone-${quiet ? "quiet" : stageTone({ stage_group: group })}`}
       testId="stage-chip"
-      label={stage}
+      label={stageChipLabel(stage, group)}
       detail={detail}
     />
   );

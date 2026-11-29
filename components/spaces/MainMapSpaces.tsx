@@ -36,7 +36,7 @@ import OutlineTools from "./OutlineTools";
 import ParcelInventory from "./ParcelInventory";
 import SpaceGeography from "./SpaceGeography";
 
-const cohorts = { active: "Active pipeline", "off-market": "Off market", dropped: "Dropped" } as const;
+const cohorts = { active: "Open sites for layout review", "off-market": "Off market", dropped: "Dropped" } as const;
 const markets = { PHX: "Phoenix", LAS: "Las Vegas", MIA: "Miami", SNA: "Orange County" } as Record<
   string,
   string

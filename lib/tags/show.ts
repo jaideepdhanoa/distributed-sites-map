@@ -1,4 +1,4 @@
-import { dealRecord, dropReasonCode, mapTags, type TagView } from "./map";
+import { dealRecord, dropReasonCode, deriveTags, type TagView } from "./mapping";
 import { tagCode, tagFamily } from "./vocab";
 
 function text(value: unknown): string {
@@ -18,7 +18,7 @@ function asChips(value: unknown): TagView[] {
 export function chipsFromDeal(props: Record<string, unknown>, signedIn: boolean): TagView[] {
   const record = dealRecord(props as Parameters<typeof dealRecord>[0]);
   record.stageReason = text(props.stage_reason);
-  return presentChips(mapTags(record).chips, signedIn);
+  return presentChips(deriveTags(record).chips, signedIn);
 }
 
 /** Stored tags replace the derived chip for that family. An empty tag table keeps the derived set. */

@@ -1,7 +1,13 @@
+import originalPlanningRates from "../../config/utility-planning-v1.json";
 import { mapPower } from "../mapPower";
 import { annualRecovery } from "./model";
 import type { DealProps, SiteProps } from "../types";
 import type { PreliminaryCost } from "./preliminary";
+
+// Earlier saved trials used these exact rates without storing them in their snapshots.
+export const legacyUtilityRates = originalPlanningRates;
+export const currentUtilityRates = originalPlanningRates;
+export type UtilityRates = typeof originalPlanningRates;
 
 export const profiles = {"Managed 15%":170, "Unmanaged":200, "Managed 10%":180, "Managed 20%":160, "Ledger 171":171} as const;
 export type Profile = keyof typeof profiles;
@@ -47,7 +53,7 @@ type Grid = Pick<UtilityEvidence,"spare"|"frontage"|"nearby"|"conflict">;
 const finite=(n:unknown):n is number=>typeof n==="number" && Number.isFinite(n) && n>=0;
 const ordered=(low?:number,high?:number)=>finite(low) && finite(high) && high>=low;
 
-export function priceLayout(layout:UtilityLayout,grid:Grid,trial:UtilityTrial) {
+export function priceLayout(layout:UtilityLayout,grid:Grid,trial:UtilityTrial,rates:UtilityRates=currentUtilityRates) {
   const t=trial.overrides[layout.key]??{}, profile=t.profile??trial.profile;
   const peak=t.cap??layout.stalls*profiles[profile];
   const managed=t.cap!=null || profile!=="Unmanaged";
@@ -57,8 +63,9 @@ export function priceLayout(layout:UtilityLayout,grid:Grid,trial:UtilityTrial) {
     grid.nearby!=null && grid.nearby*1000>=extra?"Nearby indicated":
     grid.frontage!=null && grid.nearby!=null?"Both below request":"Incomplete forecast";
   const scoped=!!(t.source?.trim() && t.date && t.scope?.trim() && ordered(t.minKW,t.maxKW) && peak>=t.minKW! && peak<=t.maxKW!);
-  const large=peak>2500 || feeder==="Both below request";
-  let basis=large?"Larger-service estimate":"Small-service estimate", low=large?1500000:500000, high=large?3000000:1500000;
+  const large=peak>rates.largeServiceThresholdKW || feeder==="Both below request";
+  let basis=large?"Larger-service estimate":"Small-service estimate";
+  let {low, high}=large ? rates.largeServiceUSD : rates.smallServiceUSD;
   let applied=false;
   if(spare!=null && extra===0) {basis="Existing service";low=0;high=0;}
   if(scoped && t.method==="quote" && ordered(t.quoteLow,t.quoteHigh)) {
@@ -67,7 +74,10 @@ export function priceLayout(layout:UtilityLayout,grid:Grid,trial:UtilityTrial) {
     ordered(t.equipmentLow,t.equipmentHigh) && finite(t.share) && t.share<=100 && ordered(t.otherLow,t.otherHigh)) {
     const route=(oh:number,ug:number,equipment:number,other:number)=>
       Math.max(0,(t.overhead!*oh+t.underground!*ug+equipment)*t.share!/100-(t.credit??0))+other;
-    basis="Routed estimate";low=route(150,500,t.equipmentLow!,t.otherLow!);high=route(250,900,t.equipmentHigh!,t.otherHigh!);applied=true;
+    basis="Routed estimate";
+    low=route(rates.overheadUSDPerFoot.low,rates.undergroundUSDPerFoot.low,t.equipmentLow!,t.otherLow!);
+    high=route(rates.overheadUSDPerFoot.high,rates.undergroundUSDPerFoot.high,t.equipmentHigh!,t.otherHigh!);
+    applied=true;
   }
   const central=(low+high)/2;
   const controls=managed?(t.controls??trial.controls??0):0, fees=managed?(t.fees??trial.fees??0):0;
@@ -81,8 +91,8 @@ export function priceLayout(layout:UtilityLayout,grid:Grid,trial:UtilityTrial) {
     evidenceSkipped:!!t.method && !applied};
 }
 export type PricedLayout=ReturnType<typeof priceLayout>;
-export function compareUtility(layouts:UtilityLayout[],grid:Grid,trial=defaultUtilityTrial) {
-  const rows=layouts.map(l=>priceLayout(l,grid,trial));
+export function compareUtility(layouts:UtilityLayout[],grid:Grid,trial=defaultUtilityTrial,rates:UtilityRates=currentUtilityRates) {
+  const rows=layouts.map(l=>priceLayout(l,grid,trial,rates));
   function winner(field:"priceCentral"|"priceHigh") {
     return rows.filter(r=>r.layout.drawn && r.layout.target!=null && r[field]<=r.layout.target)
       .sort((a,b)=>b.layout.stalls-a.layout.stalls || a[field]-b[field])[0];

@@ -1281,24 +1281,28 @@ def source_workbook() -> Path:
     raise SystemExit("The source folder needs the pipeline workbook.")
 
 
-def workbook_as_of() -> str:
-    """The workbook's own modified date. A sync can leave the Drive date in workbook_as_of.txt."""
+def workbook_modified_at() -> str:
+    """Keep the source timestamp and its offset when the workbook supplies one."""
     note = SRC / "workbook_as_of.txt"
     if note.exists():
         text = note.read_text().strip()
         if text:
-            return text[:10]
+            return text
     path = source_workbook()
     try:
         with zipfile.ZipFile(path) as archive:
             xml = archive.read("docProps/core.xml")
         found = re.search(br"<dcterms:modified[^>]*>([^<]+)", xml)
         if found:
-            return found.group(1).decode()[:10]
+            return found.group(1).decode()
     except (KeyError, OSError):
         pass
     stamp = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc)
-    return stamp.strftime("%Y-%m-%d")
+    return stamp.isoformat(timespec="seconds")
+
+
+def workbook_as_of() -> str:
+    return workbook_modified_at()[:10]
 
 
 _DELISTED_STATUS = re.compile(r"(?i)delist|listing removed|stale/delisted|sold or withdrawn")
@@ -5038,10 +5042,12 @@ def build(write: bool, refresh_parcels: bool, muse_file: str | None = None) -> d
     pending_fits = [site for site in land_fits if site["verification"] != "county-checked"]
     eliminated = [site for site in in_area if site.get("verdict") == "NOT_A_WASH"]
     service_area = service_area_breakdown(sites)
+    modified_at = workbook_modified_at()
 
     funnel = {
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "workbook_as_of": workbook_as_of(),
+        "workbook_as_of": modified_at[:10],
+        "workbook_modified_at": modified_at,
         "stages": [
             {
                 "id": "census",

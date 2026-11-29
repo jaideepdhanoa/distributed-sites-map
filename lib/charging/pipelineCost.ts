@@ -42,7 +42,7 @@ export function displayedFit(fit?:PipelineFit, c?:ChargingSummary, estimate:Prel
 
 /** Summary links open the priced layout that supplied the headline. */
 export function screenBasis(c?:ChargingSummary) {
-  if(c?.fitReview || c?.utility || c?.parcelGap || (c?.grid && !c.selected))return "utility";
+  if(c?.fitReview || c?.utility || c?.parcelGap || (c?.grid && (!c.selected || (c.preliminary && "reason" in c.preliminary))))return "utility";
   return c?.preliminary && "layouts" in c.preliminary ? "screen" : undefined;
 }
 

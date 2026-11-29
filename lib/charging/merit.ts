@@ -20,6 +20,12 @@ export const actionColors = {
   "Evidence needed":"#827a70", "Suggest drop":"#9e4b3e", "Dropped":"#756c66",
 };
 type Action=keyof typeof actionColors;
+
+export function chargingActionLabel(action: Action) {
+  if (action === "Dropped") return "Commercial route closed";
+  if (action === "Suggest drop") return "Review this charging case for closure";
+  return action;
+}
 type LoadCase = {sessions:number; peak:number; annualFixed:number; variable:number};
 export type NetworkCase = {
   pool:string; annualNeed:number; peakNeed:number; avoided:number; years:number; rate:number; depot:number;

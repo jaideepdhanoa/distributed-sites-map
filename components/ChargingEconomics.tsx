@@ -2,11 +2,11 @@
 import { caseWithSpaceEvidence, verifiedStalls, pricingFitReview } from "@/lib/charging/fitEvidence";
 import { acquisitionPrice } from "@/lib/selection/acquisitionPrice";
 import { UtilityComparison } from "./UtilityComparison";
-import { utilityEvidence,utilityLayouts } from "@/lib/charging/utility";
+import { currentUtilityRates,legacyUtilityRates,utilityEvidence,utilityLayouts } from "@/lib/charging/utility";
 import type { SavedUtility } from "@/lib/charging/utilityStore";
 import { PreliminaryChargingCost } from "./PreliminaryChargingCost";
 import { displayedDepot, pipelineCost, screenBasis } from "@/lib/charging/pipelineCost";
-import { siteMerit } from "@/lib/charging/merit";
+import { chargingActionLabel, siteMerit } from "@/lib/charging/merit";
 import { MeritEditor } from "./SiteMerit";
 import { useEffect,useRef,useState } from "react";
 import { amounts,calculate,diligenceDrivers,fields,groups,initialCase,keys,modelVersion,type CalculationTrace,type Evidence,type Inputs,type Key,type SavedCase } from "@/lib/charging/model";
@@ -31,11 +31,11 @@ export function ChargingSiteSection({deal}:{deal:DealProps}) {
   if(!c)return null;
   const cost=pipelineCost(c),depot=displayedDepot(c);
   return <section className="charging-preview" aria-label="Charging economics"><strong>Charging economics</strong>
-    <p>{c.merit.action} · {c.name}</p>
+    <p>{chargingActionLabel(c.merit.action)}</p>
     <p>{cost.value}{cost.amount!=null && " per charge"} · {amounts(depot.amount,2)} {depot.label}</p>
     <small>{cost.basis}</small><p>{c.merit.next}</p>{!c.selected && <p className="layer-meta">{filedScreenLabel(c.screen)}</p>}<ChargingLink site={deal.deal_id} basis={screenBasis(c)} revision={c.selected}/></section>;
 }
-export function ChargingEditor({site,revision,explain=false,screenId,basis,layoutName,omitted,utilityCase,offerLayoutKey,offerSource}:{site:string;offerLayoutKey?:string|null;offerSource?:string|null;utilityCase?:string|null;revision?:string|null;explain?:boolean;screenId?:string|null;basis?:string|null;layoutName?:string|null;omitted?:string[]}) {
+export function ChargingEditor({site,revision,explain=false,screenId,basis,layoutName,omitted,utilityCase,offerLayoutKey,offerSource,offerRates}:{site:string;offerRates?:string|null;offerLayoutKey?:string|null;offerSource?:string|null;utilityCase?:string|null;revision?:string|null;explain?:boolean;screenId?:string|null;basis?:string|null;layoutName?:string|null;omitted?:string[]}) {
   const [payload,setPayload]=useState<Payload|null>(null),[failed,setFailed]=useState(false),[attempt,retry]=useState(0);
   useEffect(()=>{
     const ac=new AbortController();
@@ -52,17 +52,19 @@ export function ChargingEditor({site,revision,explain=false,screenId,basis,layou
   const c=payload.site.charging;
   const inspectLink=c?.grid && <ChargingLink site={site} basis="utility">Compare layouts and utility costs</ChargingLink>;
   if(utilityCase && !payload.utilities?.saved)return <p role="status">This saved layout comparison is unavailable. <ChargingLink site={site} basis="utility">Current estimate</ChargingLink></p>;
-  if ((basis==="utility" || basis==="screen") && offerLayoutKey != null && (!c?.offerCase || c.offerCase.key!==offerLayoutKey || (offerSource && offerSource!==c.sourceRevision))) {
+  const ratesChanged=basis==="utility" && (offerRates??legacyUtilityRates.version)!==currentUtilityRates.version;
+  if ((basis==="utility" || basis==="screen") && offerLayoutKey != null && (!c?.offerCase || c.offerCase.key!==offerLayoutKey || ratesChanged || (offerSource && offerSource!==c.sourceRevision))) {
     return <p role="status">The shortlist terms for this layout have changed. {inspectLink}</p>;
   }
-  if(utilityCase || basis==="utility" || (explain && !basis && !screenId && !revision && (c?.utility || c?.parcelGap || c?.fitReview)))return <UtilityComparison
+  if(utilityCase || basis==="utility" || (explain && !basis && !screenId && !revision && screenBasis(c)==="utility"))return <UtilityComparison
     key={[site,utilityCase,offerLayoutKey].join(":")} site={site}
     asking={utilityCase ? null : acquisitionPrice(payload.site).comparable} initialOfferKey={offerLayoutKey}
     lowerUtilityOffer={offerLayoutKey!=null && c?.offerCase?.tier==="lower-utility"} title={payload.site.opportunityReview?.name||payload.site.name||site}
     snapshot={{layouts:utilityLayouts(c?.preliminary),evidence:c?.grid??utilityEvidence(payload.site)}} source={payload.utilitySource}
     canWrite={payload.canWrite} saved={payload.utilities?.saved} history={payload.utilities?.history??[]}
     reason={[c?.parcelGap?.reason,c?.parcelGap?.detail|| (c?.preliminary && "reason" in c.preliminary?c.preliminary.reason:"")].filter(Boolean).join(" · ")}
-    next={c?.fitReview ? undefined : payload.site.opportunityReview?.primary.next}/>;
+    next={c?.fitReview ? undefined : payload.site.opportunityReview?.primary.next}
+    selectedCase={payload.history?.find(row=>row.selected)}/>;
   const listTrial=basis==="list"?readListTrial(window.location.hash):undefined;
   if(listTrial===null)return <p role="status">These list assumptions are unavailable. <a className="text-link" href={explanationUrl(site)}>Open current estimate</a></p>;
   const estimate=listTrial?listScreen(payload.site,listTrial).estimate:c?.preliminary;
@@ -87,7 +89,7 @@ export function ChargingEditor({site,revision,explain=false,screenId,basis,layou
       {alternatives}
       <a className="text-link" href={"?"+href}>Open detailed operating case</a></section>;
   }
-  return <>{inspectLink}<Editor key={site+":"+attempt} data={payload} revision={revision} explain={explain} updateHistory={history=>setPayload({...payload,history})} reload={()=>retry(attempt+1)}/>{alternatives}</>;
+  return <><div className="charging-screen-link">{inspectLink}</div><Editor key={site+":"+attempt} data={payload} revision={revision} explain={explain} updateHistory={history=>setPayload({...payload,history})} reload={()=>retry(attempt+1)}/>{alternatives}</>;
 }
 
 const defaultEvidence=planning;
@@ -231,7 +233,7 @@ function Editor({data,reload,revision,explain,updateHistory}:{updateHistory:(row
       : <a className="text-link" href={explanationUrl(site.deal_id)+"&basis=screen"}>Open current screening ledger</a>)}
     <div className="charging-controls">
       <label>Work on a case<select className="secondary" value={parent?keyOf(parent):""} onChange={e=>{const row=history.find(r=>keyOf(r)===e.target.value);load(row);pin(row);}}>
-        <option value="">New planning case</option>{history.map(r=><option key={keyOf(r)} value={keyOf(r)}>{r.name} · v{r.revision}{r.selected?" · on site card":""}</option>)}</select></label>
+        <option value="">New planning case</option>{history.map(r=><option key={keyOf(r)} value={keyOf(r)}>{r.name} · v{r.revision}{r.selected?" · selected operating case":""}</option>)}</select></label>
       {!explaining && history.length>0 && <label>Compare with<select className="secondary" value={other} onChange={e=>setOther(e.target.value)}>
         <option value="">Choose saved revision</option>{history.map(r=><option key={keyOf(r)} value={keyOf(r)}>{r.name} · v{r.revision}</option>)}</select></label>}
     </div>

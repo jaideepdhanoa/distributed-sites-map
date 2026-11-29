@@ -1,14 +1,14 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
-import { offerPointAtUtility, utilityBudgetAtPrice } from "@/lib/charging/acquisitionOffer";
+import { offerPointAtUtility, purchaseTermsAtUtility, utilityBudgetAtPrice } from "@/lib/charging/acquisitionOffer";
 import type { PricedLayout } from "@/lib/charging/utility";
-import { amounts } from "@/lib/charging/model";
-import { compareUtility, defaultUtilityTrial, profiles, type CostEvidence, type LayoutTrial, type Profile, type UtilityTrial } from "@/lib/charging/utility";
+import { amounts, type SavedCase } from "@/lib/charging/model";
+import { compareUtility, currentUtilityRates, defaultUtilityTrial, legacyUtilityRates, profiles, type CostEvidence, type LayoutTrial, type Profile, type UtilityTrial } from "@/lib/charging/utility";
 import type { SavedUtility, UtilitySnapshot } from "@/lib/charging/utilityStore";
 
 type Props={snapshot:UtilitySnapshot; site:string; title:string; source:string; canWrite:boolean; saved?:SavedUtility;
-  history:Omit<SavedUtility,"inputs">[]; asking?:number|null; initialOfferKey?:string|null; lowerUtilityOffer?:boolean; reason?:string; next?:string};
+  selectedCase?:SavedCase; history:Omit<SavedUtility,"inputs">[]; asking?:number|null; initialOfferKey?:string|null; lowerUtilityOffer?:boolean; reason?:string; next?:string};
 const mw=(kw:number)=>(kw/1000).toLocaleString("en-US",{maximumFractionDigits:3})+" MW";
 const num=(n:number)=>n.toLocaleString("en-US",{maximumFractionDigits:0});
 const money=(n:number)=>amounts(n,2);
@@ -22,10 +22,10 @@ function PurchaseUtilityTrial({row,asking,expanded,lower}:{
   const [offerInput,setOfferInput]=useState<string|null>(null);
   const [upgradeInput,setUpgradeInput]=useState<string|null>(null);
   const defaultUpgrade=lower ? row.low : row.central;
-  const startingPoint=offerPointAtUtility(row,defaultUpgrade,asking);
-  if (!startingPoint || row.layout.target==null) return null;
-  const referencePrice=asking ?? row.layout.price;
-  const startingOffer=expanded && startingPoint.ceiling>=0 ? Math.min(referencePrice,Math.floor(startingPoint.ceiling)) : referencePrice;
+  const terms=purchaseTermsAtUtility(row,defaultUpgrade,asking);
+  if (!terms || row.layout.target==null) return null;
+  const referencePrice=terms.askingPrice;
+  const startingOffer=expanded ? terms.offerPrice ?? referencePrice : referencePrice;
   const offer=offerInput ?? String(startingOffer);
   const upgrade=upgradeInput ?? String(defaultUpgrade);
   const dollars=(value:string)=>value.trim()!=="" && Number.isFinite(Number(value)) && Number(value)>=0 ? Number(value) : null;
@@ -63,13 +63,14 @@ function viewUrl(site:string,basis:string,extra:Record<string,string>={}) {
   return "/charging?"+params;
 }
 
-export function UtilityComparison({snapshot,site,title,source,canWrite,saved,history,reason,next,asking=null,initialOfferKey=null,lowerUtilityOffer=false}:Props) {
+export function UtilityComparison({snapshot,site,title,source,canWrite,saved,history,selectedCase,reason,next,asking=null,initialOfferKey=null,lowerUtilityOffer=false}:Props) {
   const {layouts,evidence}=saved?.inputs??snapshot;
+  const rates=saved ? saved.inputs.rates??legacyUtilityRates : snapshot.rates??currentUtilityRates;
   const initial=saved?.inputs.trial??defaultUtilityTrial;
   const [trial,setTrial]=useState<UtilityTrial>(initial),[selected,setSelected]=useState<string|null>(initialOfferKey);
   const [status,setStatus]=useState(""),[saving,setSaving]=useState(false),[name,setName]=useState("");
   const retry=useRef<{key:string;id:string}|null>(null);
-  const original=compareUtility(layouts,evidence,initial), current=compareUtility(layouts,evidence,trial);
+  const original=compareUtility(layouts,evidence,initial,rates), current=compareUtility(layouts,evidence,trial,rates);
   const row=current.rows.find(r=>r.layout.key===selected)??current.reference;
   const changed=JSON.stringify(trial)!==JSON.stringify(initial);
   function edit(update:Partial<UtilityTrial>){setTrial({...trial,...update});setStatus("");}
@@ -95,28 +96,44 @@ export function UtilityComparison({snapshot,site,title,source,canWrite,saved,his
   const header=<header><p className="eyebrow">Charging layout comparison</p><h2>{title}</h2></header>;
   const savedLinks=<>{history.length>0 && <details className="disclosure"><summary className="disclosure">Saved layout comparisons ({history.length})</summary>
     {history.map(h=><p key={h.id}><a className="text-link" href={viewUrl(site,"utility",{utilityCase:h.id})}>{h.name}</a> · {h.author} · {new Date(h.at).toLocaleDateString()}</p>)}</details>}</>;
+  const operatingCase=<a className="text-link" href={viewUrl(site,"detail",selectedCase ? {case:selectedCase.id+":"+selectedCase.revision} : {})}>
+    {selectedCase ? "Open saved operating case · "+selectedCase.name+" · v"+selectedCase.revision+" · "+new Date(selectedCase.at).toLocaleDateString() : "Open detailed operating case"}</a>;
   if(!row)return <section className="utility-inspect">{header}<h3>Layout estimate pending</h3><p>{reason||"A usable footprint and property terms are needed."}</p>
     <p>A priced layout pairs a stall count and usable approach with a cost per completed charge.</p>{next && <p><b>Next check</b> · {next}</p>}{savedLinks}
-    <a className="text-link" href={viewUrl(site,"detail")}>Open operating case</a></section>;
+    {operatingCase}</section>;
   const target=row.layout.target, chosen=current.central, high=current.higher, old=original.central;
   const titleOf=(r:typeof row)=>r.layout.stalls+" stalls · "+r.layout.name;
   const baseline=original.rows.find(r=>r.layout.key===row.layout.key)!;
   const delta=row.priceCentral-baseline.priceCentral;
   const bounded=t.cap!=null;
   const serviceLabel=row.basis==="Written net quote"?"Quoted":row.basis==="Routed estimate"?"Measured route, estimated rates":row.basis==="Existing service"?"Documented spare service":"Planning assumption";
-  const guided=!row.layout.drawn?"Validate the stall footprint and its vehicle approach before counting these stalls toward the shortlist.":row.ceiling!=null && row.ceiling<0?"Even a free utility connection exceeds depot cost. Check the property price, retained income or another footprint first.":
+  const guided=!row.layout.drawn?"Validate the stall footprint and its vehicle approach before counting these stalls toward the shortlist.":row.ceiling!=null && row.ceiling<0?"With a $0 utility upgrade, this layout still costs "+money(row.priceFree)+"/charge. Check the property price, retained income or another footprint first.":
     row.remaining!=null && row.remaining<0?"The higher utility cost exceeds the budget. Obtain a net price at this load and compare the next layout.":
     "Obtain a utility price at this load, confirm the usable aisle and price any displaced operations.";
   const power=evidence.power;
+  const headlineRow=chosen??row;
+  const atAskingPrice=asking!=null && headlineRow.layout.terms==="purchase" && headlineRow.layout.price===asking;
+  const offerSelected=initialOfferKey===row.layout.key;
+  const offerUpgrade=lowerUtilityOffer ? row.low : row.central;
+  const terms=offerSelected && purchaseTermsAtUtility(row,offerUpgrade,asking);
+  const planningBand=row.basis==="Small-service estimate" || row.basis==="Larger-service estimate";
+  const rateNote=planningBand || row.basis==="Routed estimate";
+
   return <section className="utility-inspect" aria-label="Charging layout comparison">{header}
     {saved && <p><b>{saved.name}</b> · Saved by {saved.author} on {new Date(saved.at).toLocaleDateString()}.
       {source!==saved.sourceRevision && " The site evidence has changed since this trial was saved."} <a className="text-link" href={viewUrl(site,"utility")}>Open current estimate</a></p>}
-    <div className="utility-result" aria-live="polite"><span className="eyebrow">Stalls at depot cost · modeled property terms</span>
-      <h3>{chosen?chosen.layout.stalls+" stalls · "+money(chosen.priceCentral)+"/charge":target==null?"Depot benchmark needed":layouts.some(l=>l.drawn)?"No drawn layout meets depot cost":"Footprint needs confirmation"}</h3>
-      <p>{chosen?chosen.layout.name+". ":""}{target!=null && "Depot benchmark "+money(target)+"/charge. "}
-        {high?"At the higher utility estimate, "+high.layout.stalls+" stalls qualify at "+money(high.priceHigh)+"/charge.": "No drawn layout qualifies at the higher estimate."}</p></div>
-    <PurchaseUtilityTrial key={row.layout.key} row={row} asking={asking} expanded={initialOfferKey===row.layout.key}
-      lower={lowerUtilityOffer && initialOfferKey===row.layout.key}/>
+    {terms && terms.atOffer && terms.offerPrice != null && target!=null ? <section className="utility-result" aria-label="Purchase terms comparison" aria-live="polite">
+      <h3>{row.layout.stalls} stalls · {row.layout.name}</h3>
+      <p>{money(target)}/charge depot benchmark · {amounts(offerUpgrade)} {lowerUtilityOffer ? "lower" : "central"} utility budget</p>
+      <dl className="utility-purchase-terms">
+        <div><dt>{asking == null ? "At modeled price" : "At asking price"}</dt><dd>{money(terms.atAsk.atAsk)}/charge<small>{amounts(terms.askingPrice)} purchase</small></dd></div>
+        <div><dt>At modeled offer</dt><dd>{money(terms.atOffer.atAsk)}/charge<small>{amounts(terms.offerPrice)} purchase</small></dd></div>
+      </dl>
+    </section> : <div className="utility-result" aria-live="polite"><span className="eyebrow">{atAskingPrice?"At asking price":"Modeled property terms"}</span>
+      <h3>{headlineRow.layout.stalls} stalls · {money(headlineRow.priceCentral)}/charge</h3>
+      <p>{headlineRow.layout.name}. {target==null ? "Depot benchmark needed." : "Depot benchmark "+money(target)+"/charge."} {high?"At the higher utility estimate, "+high.layout.stalls+" stalls qualify at "+money(high.priceHigh)+"/charge.":layouts.some(l=>l.drawn) ? "No drawn layout reaches depot cost at the higher utility estimate." : "Footprint needs confirmation."}</p></div>}
+    <PurchaseUtilityTrial key={row.layout.key} row={row} asking={asking} expanded={offerSelected}
+      lower={lowerUtilityOffer && offerSelected}/>
     <label>Site charging profile<select className="secondary" value={trial.profile} onChange={e=>edit({profile:e.target.value as Profile})}>{profileOptions()}</select></label>
     <p className="layer-meta">The model tests {profiles[trial.profile]} kW per stall. Every layout uses the same utilization. Check arrivals, energy needed and departure times at the proposed cap.</p>
     <h3>Compare layouts</h3>
@@ -130,9 +147,12 @@ export function UtilityComparison({snapshot,site,title,source,canWrite,saved,his
     <div className="utility-ledger"><div><span>{bounded?"Layout cap trial":"Profile assumption · "+row.profile}</span><b>{bounded?num(row.peak)+" kW":num(profiles[row.profile])+" kW/stall"}</b></div><div><span>Charging peak / additional service</span><b>{mw(row.peak)} / {mw(row.extra)}</b></div>
       <div><span>{row.basis} · lower to higher</span><b>{amounts(row.low)} – {amounts(row.high)}</b></div>
       <div><span>Central utility budget · midpoint</span><b>{amounts(row.central)}</b></div>
+      <div><span>Annual net cost before utility</span><b>{amounts(row.priceFree*row.layout.sessions)}</b></div>
+      <div><span>Annual cost of the central utility upgrade</span><b>{amounts(row.central*row.layout.annualFactor)}</b></div>
       <div><span>Annual net cost / completed charges</span><b>{amounts(row.priceCentral*row.layout.sessions)} / {num(row.layout.sessions)}</b></div>
       <div><span>Maximum net utility spend at depot cost</span><b>{row.ceiling==null?"Unknown":amounts(row.ceiling)}</b></div>
       <div><span>{row.remaining!=null && row.remaining<0?"Annual shortfall":"Annual budget remaining"} at higher utility cost</span><b>{row.remaining==null?"Unknown":amounts(Math.abs(row.remaining))+"/yr"}</b></div></div>
+    {rateNote && <p className="layer-meta">{rates.basis} · {rates.version}. {planningBand ? "The service budget uses the standard cost band." : "Route lengths and equipment use the supplied scope. Line unit rates use the planning schedule."}</p>}
     <p>{guided}</p>
     {row.remaining!=null && row.remaining>=0 && <p>At {amounts(row.high)} of utility work, this layout has {amounts(row.remaining)}/year for additional lost income, controls fees and annualized construction before crossing depot cost.</p>}
     <details className="disclosure"><summary className="disclosure">Power evidence and financial inputs</summary>
@@ -143,7 +163,7 @@ export function UtilityComparison({snapshot,site,title,source,canWrite,saved,his
       {power.service.map((s,i)=><p key={i}>{s.status} · {s.facts} · {s.evidence.label||"Source unrecorded"} · {s.date||"undated"}</p>)}
       {power.load.map((s,i)=><p key={i}>Recorded peak · {s.peak==null?"unknown":s.peak+" kW"} · {s.source.label||"Source unrecorded"} · {s.date||"undated"}</p>)}
       {power.distances.map((d,i)=><p key={i}>Mapped line · {d.line==null?"unknown":num(d.line)+" ft"} · substation · {d.sub==null?"unknown":d.sub+" mi"} · {d.source.label||"Source unrecorded"} · {d.date||"undated"}</p>)}
-      <p>Only a buildable route to a usable connection enters the routed estimate. The planning range changes above 2.5 MW or when both feeder readings fall short. A lower peak saves money only when it changes the cost of service.</p>
+      <p>Only a buildable route to a usable connection enters the routed estimate. The planning range changes above {mw(rates.largeServiceThresholdKW)} or when both feeder readings fall short. A lower peak saves money only when it changes the cost of service.</p>
       <p>{row.layout.terms==="lease"?"Monthly rent":"Purchase price"} · {amounts(row.layout.price)} · {row.layout.priceBasis} · {row.layout.priceDate||"date unrecorded"}. {row.layout.cashBasis}.
       {row.layout.priceSource?.startsWith("https://") && <> <a className="text-link" href={row.layout.priceSource}>Property source</a></>}</p>
       <p>Net annual cost before utility and trial additions · {amounts(row.layout.annualWithoutUtility)}. Incremental capital carries {(row.layout.annualFactor*100).toFixed(2)}% per year including infrastructure tax. Electricity and demand charges are excluded.</p>
@@ -175,12 +195,12 @@ export function UtilityComparison({snapshot,site,title,source,canWrite,saved,his
         {t.method==="quote"?<>{field("quoteLow","Net quote, lower ($)")}{field("quoteHigh","Net quote, higher ($)")}</>:<>
           {field("overhead","Routed overhead feet")}{field("underground","Routed underground feet")}{field("equipmentLow","Equipment, lower ($)")}{field("equipmentHigh","Equipment, higher ($)")}
           {field("share","Customer share (%)",{max:100})}{field("credit","Confirmed upfront credit ($)")}{field("otherLow","Other customer work, lower ($)")}{field("otherHigh","Other customer work, higher ($)")}</>}
-      </div><p>{t.method==="quote"?"Enter the total net customer payment after allowances.":"Planning rates are $150–250 per overhead foot and $500–900 per underground foot. Apply the customer share to line and equipment, deduct the confirmed upfront credit, then add other customer work."}</p>
+      </div><p>{t.method==="quote"?"Enter the total net customer payment after allowances.":<>Overhead {amounts(rates.overheadUSDPerFoot.low)}–{amounts(rates.overheadUSDPerFoot.high)}/ft and underground {amounts(rates.undergroundUSDPerFoot.low)}–{amounts(rates.undergroundUSDPerFoot.high)}/ft use {rates.version} ({rates.basis.toLowerCase()}). The customer share applies to line and equipment. The calculation deducts upfront credit and adds other customer work.</>}</p>
       {row.evidenceSkipped && <p role="status">Using {row.basis.toLowerCase()}. Check the dated scope, load interval and complete cost range. Enter explicit zeroes for unused route items.</p>}</>}
     </details>
     {changed && <div className="utility-trial" aria-live="polite"><b>Trial impact</b><p>{old?.layout.stalls??0} → {chosen?.layout.stalls??0} qualifying stalls · selected layout {money(baseline.priceCentral)} → {money(row.priceCentral)}/charge ({delta>=0?"+":"−"}{money(Math.abs(delta))}).</p>
       <button type="button" className="text-link" onClick={()=>{setTrial(initial);setStatus("");}}>Reset trial</button></div>}
     {changed && canWrite && !saved && <div className="utility-save"><label>Alternative name<input className="field" required maxLength={80} value={name} onChange={e=>setName(e.target.value)}/></label>
       <button className="primary" type="submit" disabled={saving}>{saving?"Saving…":"Save alternative"}</button></div>}{status && <p role="status">{status}</p>}</form>
-    {savedLinks}<a className="text-link" href={viewUrl(site,"detail")}>Open detailed operating case</a></section>;
+    {savedLinks}{operatingCase}</section>;
 }

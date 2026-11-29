@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import { registerTestReviewer } from "../helpers/reviewer";
 import { readdirSync } from "node:fs";
+import test from "node:test";
 import { listAudit } from "../../lib/actions/audit";
 import { migrate, migrationDir } from "../../lib/actions/migrate";
 import { createNote, deleteNote, editNote, listNotes, reopenNote, resolveNote } from "../../lib/actions/notes";
@@ -70,6 +71,8 @@ async function ready() {
     "034_nda_dossier.sql",
     "035_chatgpt_stage_guard.sql",
     "036_charging_cases.sql",
+    "037_human_drop_decision.sql",
+    "038_agent_feed_cutover.sql",
   ];
   assert.deepEqual(applied.slice(0, requiredSchema.length), requiredSchema);
   assert.deepEqual(applied, readdirSync(migrationDir()).filter(name => name.endsWith(".sql")).sort());
@@ -110,7 +113,8 @@ test("posting the same note again returns the one already stored", async () => {
   assert.notEqual(restored.id, first.id);
 });
 
-test("a suggestion never writes the record and can be marked applied when data matches", async () => {
+test("a suggestion never writes the record and can be marked applied when data matches", async (context) => {
+  registerTestReviewer(context, "editor");
   const sql = await ready();
   const created = await createSuggestion(sql, {
     targetKind: "deal",

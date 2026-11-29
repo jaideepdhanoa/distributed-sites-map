@@ -37,6 +37,6 @@ async function main(): Promise<void> {
 
 main().catch(error => {
   const message = error instanceof Error ? error.message : "";
-  console.error(/^Private (?:photo|image|source|snapshot) [^\n:]{1,110}[.]$/.test(message) ? message : "Private photo storage operation failed.");
+  console.error(/^Private (?:photo|image|source|snapshot) [A-Za-z0-9 .,:-]{1,140}[.]$/.test(message) ? message : "Private photo storage operation failed.");
   process.exitCode = 1;
 });

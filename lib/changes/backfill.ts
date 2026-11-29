@@ -134,6 +134,12 @@ export async function importChanged(sql: Sql, slice: WorkbookSlice, snapshotId: 
         continue;
       }
       const prior = currentStage.get(row.site_id);
+      // The workbook may describe an existing decision, but cannot create, revise, or reopen a drop.
+      if (row.stage === "Dropped" || prior?.stage === "Dropped") {
+        if (prior?.stage === row.stage) counts.unchanged.stage += 1;
+        else counts.invalid.stage += 1;
+        continue;
+      }
       if (prior && sameFields(stageFields(prior), stageFields(row), ["stage", "market", "service_area_class", "reason"])) {
         counts.unchanged.stage += 1;
         continue;

@@ -6,6 +6,7 @@ import type { Sql } from "../../lib/actions/db";
 import { migrate } from "../../lib/actions/migrate";
 import { attachSnapshotPhotos, photoStoreEnabled, storedPhotoStream, storePhoto } from "../../lib/photos/store";
 import { publishSnapshot, selectLive } from "../../lib/snapshot/store";
+import { collectLivePhotoEvidence } from "../../scripts/live-photo-evidence";
 import { referencedSources, summarizePlan } from "../../scripts/private-photo-plan";
 import { memorySql } from "../helpers/sql";
 
@@ -20,8 +21,8 @@ const md5 = createHash("md5").update(body).digest("hex");
 const sha256 = createHash("sha256").update(body).digest("hex");
 const input = { sourceRunId: "fixture", workbookModifiedAt: null, gitSha: "fixture", files: [{ name: "funnel.json", body: "{}" }] };
 
-test("exact bytes, deduplication, atomic activation and one prior revision", async () => {
-  const sql = await memorySql();
+test("exact bytes, deduplication, atomic activation and one prior revision", async t => {
+  const sql = await memorySql(t);
   assert.equal(await photoStoreEnabled(sql), false);
   await migrate(sql);
   assert.equal(await photoStoreEnabled(sql), false);
@@ -54,8 +55,8 @@ test("approved scope changes with referenced source bytes and deduplicates alias
   assert.notEqual(out.planDigest, summarizePlan([{ ...image, bytes: body.length + 1 }]).planDigest);
 });
 
-test("partial staging remains invisible and retries reuse the committed bytes", async () => {
-  const sql = await memorySql();
+test("partial staging remains invisible and retries reuse the committed bytes", async t => {
+  const sql = await memorySql(t);
   await migrate(sql);
   const active = await publishSnapshot(sql, input);
   await storePhoto(sql, body, { bytes: body.length, sha256, md5 });
@@ -81,8 +82,8 @@ test("only currently published references are admitted from the private photo in
 });
 
 
-test("a large private image streams exact bytes with bounded database reads and backpressure", async () => {
-  const sql = await memorySql();
+test("a large private image streams exact bytes with bounded database reads and backpressure", async t => {
+  const sql = await memorySql(t);
   await migrate(sql);
   const image = Buffer.alloc(8_019_808, 0x5a);
   body.copy(image);
@@ -126,4 +127,18 @@ test("a large private image streams exact bytes with bounded database reads and 
   await abandoned.read();
   await abandoned.cancel();
   assert.equal(reads, readsBeforeCancel + 1);
+});
+
+
+test("a signed-in overlay can reference an eligible workbook source or a visibility-approved private source", () => {
+  const key = (v: string) => createHash("sha256").update(v).digest("hex").slice(0, 20) + ".jpg";
+  const fromBook = "synthetic-workbook-overlay";
+  const fromOverlay = "synthetic-overlay-only";
+  const path = (id: string) => "/api/data/photos/" + key(id);
+  const views = [{ photos: [{ view_url: path(fromBook) }, { view_url: path(fromOverlay), file_id: fromOverlay, visibility: "map" }] }];
+  const live = collectLivePhotoEvidence(views);
+  const files = [{ name: "photo-sources.json", body: JSON.stringify({ [key(fromBook)]: fromBook }) }];
+  assert.deepEqual(new Set(referencedSources(files, live).map(s => s.fileId)), new Set([fromBook, fromOverlay]));
+  const privateOnly = collectLivePhotoEvidence([{ view_url: path(fromOverlay), file_id: fromOverlay, visibility: "drive_only" }]);
+  assert.throws(() => referencedSources(files, privateOnly), /Missing: 1/);
 });

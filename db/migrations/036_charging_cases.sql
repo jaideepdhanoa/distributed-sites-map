@@ -1,4 +1,4 @@
-CREATE TABLE charging_case_revisions (
+CREATE TABLE IF NOT EXISTS charging_case_revisions (
   site_id text NOT NULL,
   case_id uuid NOT NULL,
   revision integer NOT NULL CHECK (revision > 0),
@@ -14,7 +14,7 @@ CREATE TABLE charging_case_revisions (
   result jsonb NOT NULL,
   PRIMARY KEY (site_id, case_id, revision)
 );
-CREATE TABLE charging_site_case (
+CREATE TABLE IF NOT EXISTS charging_site_case (
   site_id text PRIMARY KEY,
   case_id uuid NOT NULL,
   revision integer NOT NULL,

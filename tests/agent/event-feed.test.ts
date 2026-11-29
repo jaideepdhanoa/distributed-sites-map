@@ -10,6 +10,7 @@ import {
   formatFeedDrain,
   runFeedDrain,
 } from "../../lib/agent/feedDrain";
+import { projectProspectiveFeed, feedCutover } from "../../lib/agent/prospectiveFeed";
 import { listInbox } from "../../lib/agent/inbox";
 import { migrate } from "../../lib/actions/migrate";
 import type { Sql } from "../../lib/actions/db";
@@ -229,6 +230,8 @@ test("dry run counts the flood and apply resets timestamps without deleting rows
   assert.equal(preview.timestampsToReset, 5);
   assert.equal(preview.floodRows, 6);
   assert.equal(preview.unprocessed, 1);
+  const routed = { events: 1, skipped: 0, museRows: 1, indieRows: 0 };
+  assert.deepEqual(preview.preview, { ...routed, byType: { comms: routed } });
   const printed = formatFeedDrain(preview);
   assert.equal(printed.includes(TOKEN), false);
   assert.equal(printed.includes("PIPE-PHX"), false);
@@ -324,4 +327,78 @@ test("a preview and an unconfirmed production write are refused", () => {
       else process.env[name] = value;
     }
   }
+});
+
+test("the prospective worker preserves its activation boundary and historical work is explicit", async () => {
+  const sql = await ready();
+  await sql.exec("UPDATE agent_feed_cutover SET starts_at = '2026-11-15T12:00:00Z'");
+  const from = await feedCutover(sql);
+  await insertEvent(sql, { id: "EV-70000001", type: "stage", payload: {}, at: "2026-11-15T11:59:59Z" });
+  await insertEvent(sql, { id: "EV-70000002", type: "comms", payload: {}, at: "2026-11-15T12:00:00Z" });
+  await insertEvent(sql, { id: "EV-70000003", type: "activity", payload: { type: "legal" }, at: "2026-11-15T12:00:01Z" });
+  const result = await projectProspectiveFeed(sql);
+  assert.equal(result.enabled && result.scanned, 2);
+  assert.equal(result.enabled && result.projected, 1);
+  assert.equal((await runFeedDrain(sql, { apply: false })).preview?.indieRows, 1);
+  assert.equal(await countUnprocessedEvents(sql), 1);
+  assert.equal((await listInbox(sql, {})).items.length, 1);
+  const again = await projectProspectiveFeed(sql);
+  assert.equal(again.enabled && again.scanned, 0);
+  assert.equal(await feedCutover(sql), from);
+  await sql.exec("DROP TABLE agent_feed_cutover");
+  assert.deepEqual(await projectProspectiveFeed(sql), { enabled: false });
+  assert.equal(await countUnprocessedEvents(sql), 1);
+});
+
+test("a projection failure rolls back every audience so the next batch can retry", async () => {
+  const sql = await ready();
+  await insertEvent(sql, { id: "EV-70000004", type: "comms", payload: { name: "Sample" }, at: "2026-11-15T12:12:12Z" });
+  let writes = 0;
+  const failing = { ...sql, query: (...args: Parameters<Sql["query"]>) => {
+    if (/INSERT INTO agent_inbox/.test(args[0]) && ++writes === 2) throw Error("Interrupted");
+    return sql.query(...args);
+  } } as Sql;
+  await assert.rejects(() => syncEventFeed(failing), /Interrupted/);
+  assert.equal((await listInbox(sql, {})).items.length, 0);
+  assert.equal(await countUnprocessedEvents(sql), 1);
+  assert.equal((await syncEventFeed(sql)).projected, 2);
+});
+
+test("the preview pages every event, reports exact recipient counts, and backlog warnings are bounded", async () => {
+  const sql = await ready();
+  await sql.exec("UPDATE agent_feed_cutover SET starts_at = now() - interval '1 day'");
+  await sql.exec(`INSERT INTO events (id, entity_type, entity_id, site_id, payload, source, actor, idempotency_key, created_at)
+    SELECT 'sample-' || n, 'activity', 'sample-' || n, 'portfolio', '{}'::jsonb, 'fixture', 'system', 'key-' || n,
+           now() - interval '2 hours' FROM generate_series(1, 401) n`);
+  await sql.exec("UPDATE agent_feed_cutover SET starts_at = now()");
+  const preview = await runFeedDrain(sql, { apply: false });
+  const skipped = { events: 401, skipped: 401, museRows: 0, indieRows: 0 };
+  assert.deepEqual(preview.preview, { ...skipped, byType: { activity: skipped } });
+  assert.equal(await countUnprocessedEvents(sql), 401);
+  await sql.exec("UPDATE agent_feed_cutover SET starts_at = now() - interval '1 day'");
+  const batch = await projectProspectiveFeed(sql);
+  assert.equal(batch.enabled && batch.backlog.count, 201);
+  assert.equal(batch.enabled && batch.threshold, true);
+  await projectProspectiveFeed(sql);
+  const warnings = await sql.query("SELECT id FROM agent_inbox WHERE subtype = 'feed_backlog'");
+  assert.equal(warnings.rows.length, 1);
+});
+
+
+test("the historical preview distinguishes an NDA status skip from an event with two recipients", async () => {
+  const sql = await ready();
+  const at = "2026-11-01T00:00:00Z";
+  await insertEvent(sql, { id: "EV-80010001", type: "nda", at, payload: { stage: "requested", note: TOKEN } });
+  await insertEvent(sql, { id: "EV-80010002", type: "comms", at, payload: { direction: "out", name: TOKEN } });
+  const preview = await runFeedDrain(sql, { apply: false });
+  assert.deepEqual(preview.preview, {
+    events: 2, skipped: 1, museRows: 1, indieRows: 1,
+    byType: {
+      nda: { events: 1, skipped: 1, museRows: 0, indieRows: 0 },
+      comms: { events: 1, skipped: 0, museRows: 1, indieRows: 1 },
+    },
+  });
+  assert.equal(formatFeedDrain(preview).includes(TOKEN), false);
+  assert.equal((await listInbox(sql, {})).items.length, 0);
+  assert.equal(await countUnprocessedEvents(sql), 2);
 });

@@ -1,10 +1,12 @@
+import { readLivePhotoEvidence } from "./live-photo-evidence";
+import { referencedSources } from "./private-photo-plan";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { withConnectionString } from "../lib/actions/db";
-import { referencedPhotoNames, looksLikeImage } from "../lib/photos/bytes";
+import { looksLikeImage } from "../lib/photos/bytes";
 import { unpackFile } from "../lib/snapshot/pack";
 import { selectLiveBundle } from "../lib/snapshot/store";
-import { signedInReleaseReader } from "./verify-space-layouts.mjs";
+import { signedInReleaseReader } from "./signed-in-release-reader.mjs";
 
 async function verify(): Promise<void> {
   const url = process.env.NEON_DATABASE_URL;
@@ -12,14 +14,13 @@ async function verify(): Promise<void> {
   const bundle = await withConnectionString(url, selectLiveBundle);
   if (!bundle?.files["photo-sources.json"]) throw new Error("The current snapshot is missing its private photo index.");
   const files = Object.entries(bundle.files).map(([name, packed]) => ({ name, body: unpackFile(packed) }));
-  const names = referencedPhotoNames(files.filter(file => file.name !== "workbook-build-state.json"));
   const index: Record<string, string> = JSON.parse(unpackFile(bundle.files["photo-sources.json"]));
-  const missing = names.filter(name => !Object.hasOwn(index, name)).length;
-  if (missing) throw new Error("Photo references missing from private storage: " + missing);
-  if (!names.length) throw new Error("The released snapshot contains no photo references.");
   const read = await signedInReleaseReader("https://distributedsites.com", {
     username: process.env.E2E_USERNAME, password: process.env.E2E_PASSWORD,
   });
+  const visible = await readLivePhotoEvidence(read);
+  const names = referencedSources(files, visible).map(r => r.name);
+  console.log("Signed-in site and deal photo references: " + visible.names.length + ".");
   const funnel = await read("/api/data/funnel");
   if (!funnel.ok || (await funnel.json()).meta?.snapshot_id !== bundle.id) {
     throw new Error("The signed-in application is not using the expected private snapshot.");

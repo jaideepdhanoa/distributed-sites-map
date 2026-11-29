@@ -36,6 +36,8 @@ jobs:
         env:
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
           NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+          E2E_USERNAME: ${{ secrets.E2E_USERNAME }}
+          E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
           APPROVED_PLAN: ${{ inputs.approved_plan }}
           CONFIRM: ${{ inputs.confirm }}
         run: npx tsx scripts/private-photo-storage.ts ${{ inputs.mode == 'apply' && '--apply' || '' }}

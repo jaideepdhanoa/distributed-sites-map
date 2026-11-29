@@ -22,6 +22,7 @@ import * as agentInbox from "@/lib/api/handlers/agent/inbox";
 import * as agentSearch from "@/lib/api/handlers/agent/search";
 import * as agentSite from "@/lib/api/handlers/agent/sites-id";
 import * as cronSearch from "@/lib/api/handlers/cron/search";
+import * as cronAgentFeed from "@/lib/api/handlers/cron/agent-feed";
 import * as cronStale from "@/lib/api/handlers/cron/stale";
 import * as search from "@/lib/api/handlers/search";
 import * as agentInboxAck from "@/lib/api/handlers/agent/inbox-ack";
@@ -144,6 +145,7 @@ export const apiRoutes: ApiRoute[] = [
   route("/api/data/timeline", { GET: timeline.GET as Handler }),
   route("/api/data/unscreened", { GET: unscreened.GET as Handler }),
   route("/api/cron/search", { GET: cronSearch.GET as Handler }),
+  route("/api/cron/agent-feed", { GET: cronAgentFeed.GET as Handler }),
   route("/api/cron/stale", { GET: cronStale.GET as Handler }),
   route("/api/search", { GET: search.GET as Handler }),
   route("/api/ask/status", { GET: askStatus.GET as Handler }),

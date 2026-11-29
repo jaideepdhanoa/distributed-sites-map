@@ -24,7 +24,7 @@ function funnelTotals(value: unknown): Record<string, number> {
   return totals;
 }
 
-test("the site reads the same counts from a database snapshot as from the files", async () => {
+test("the site reads the same counts from a database snapshot as from the files", async t => {
   const dir = join(process.cwd(), "data", "generated");
   const files = readdirSync(dir, { withFileTypes: true })
     .filter((entry) => entry.isFile())
@@ -42,7 +42,7 @@ test("the site reads the same counts from a database snapshot as from the files"
     funnel: funnelTotals(JSON.parse(files.find((file) => file.name === "funnel.json")!.body)),
   };
 
-  const sql = await memorySql();
+  const sql = await memorySql(t);
   await migrate(sql);
   const published = await publishSnapshot(sql, {
     sourceRunId: "counts",

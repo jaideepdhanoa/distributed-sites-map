@@ -67,6 +67,7 @@ export default function NdaQueue({
   onMenu,
   backLabel,
   names = {},
+  actor,
 }: {
   openId: string;
   onOpen: (id: string) => void;
@@ -76,6 +77,7 @@ export default function NdaQueue({
   onMenu: () => void;
   backLabel: string;
   names?: Record<string, string>;
+  actor?: string;
 }) {
   const [rows, setRows] = useState<NdaQueueItem[]>(remembered);
   const [loaded, setLoaded] = useState(remembered.length > 0);
@@ -258,6 +260,7 @@ export default function NdaQueue({
           <NdaDetail
             key={`${open.nda_id}:${open.version}:${open.contact_email || ""}:${open.contact_phone || ""}`}
             row={open}
+            actor={actor}
             today={today}
             names={names}
             onOpenSite={(id) => { setMenu(false); onOpen(id); }}

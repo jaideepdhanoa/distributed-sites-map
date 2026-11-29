@@ -25,10 +25,7 @@ async function main(): Promise<void> {
   }
   const url = process.env.NEON_DATABASE_URL?.trim() || "";
   if (!url) {
-    const message = "NEON_DATABASE_URL is not set. Skipping the database snapshot. Add the repository secret NEON_DATABASE_URL (the Neon production pooled connection string). Until then, the sync opens a pull request.";
-    console.log(message);
-    summary(`## Snapshot skipped\n\n${message}\n`);
-    process.exit(0);
+    throw new Error("Private snapshot storage is unavailable.");
   }
   const files = collectGenerated(join(process.cwd(), "data", "generated"));
   const funnel = files.find((file) => file.name === "funnel.json")?.body;

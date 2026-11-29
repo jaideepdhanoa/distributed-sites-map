@@ -3,6 +3,7 @@ import { EVENT_FEED_LIMIT, eventSkipKey } from "@/lib/agent/feedKeys";
 import { isExcludedSite } from "@/lib/alerts/excluded";
 import { RECEIPT_ACTIVITY_SUMMARY } from "@/lib/changes/schema";
 import { CHECK_FIELDS, PHOTO_FIELDS, SCHEMA_FIELDS } from "@/lib/changes/site";
+import { ENTITY_TYPES } from "@/lib/changes/vocab";
 import { insertFeedRow, type FeedInsert } from "@/lib/agent/inbox";
 
 const DISTANCE_FIELDS = new Set(["miles_to_depot", "service_area_distance_mi"]);
@@ -200,22 +201,35 @@ export async function countUnprocessedEvents(sql: Sql): Promise<number> {
   return (await feedBacklog(sql)).count;
 }
 
+type RouteCounts = { events: number; skipped: number; museRows: number; indieRows: number };
+const emptyCounts = (): RouteCounts => ({ events: 0, skipped: 0, museRows: 0, indieRows: 0 });
+
 export async function previewFeed(sql: Sql, window: EventWindow = {}) {
-  const summary = { events: 0, skipped: 0, museRows: 0, indieRows: 0 };
+  const byType: Record<string, RouteCounts> = {};
   let cursor: Cursor | undefined;
   for (;;) {
     const events = await pendingPage(sql, window, EVENT_FEED_LIMIT, cursor);
     for (const event of events) {
-      summary.events++;
+      const category = ENTITY_TYPES.find(type => type === event.entity_type) ?? "other";
+      const counts = byType[category] ??= emptyCounts();
+      counts.events++;
       for (const row of plannedRows(event)) {
-        if (row.subtype === "skip") summary.skipped++;
-        else if (row.audience === "muse") summary.museRows++;
-        else summary.indieRows++;
+        if (row.subtype === "skip") counts.skipped++;
+        else if (row.audience === "muse") counts.museRows++;
+        else counts.indieRows++;
       }
     }
-    if (events.length < EVENT_FEED_LIMIT) return summary;
+    if (events.length < EVENT_FEED_LIMIT) break;
     cursor = events[events.length - 1];
   }
+  const totals = emptyCounts();
+  for (const counts of Object.values(byType)) {
+    totals.events += counts.events;
+    totals.skipped += counts.skipped;
+    totals.museRows += counts.museRows;
+    totals.indieRows += counts.indieRows;
+  }
+  return { ...totals, byType };
 }
 
 /** Commit a whole batch together. A failure cannot leave a partially routed event marked complete. */

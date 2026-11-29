@@ -322,7 +322,7 @@ test("compare asking prices and offers across utility budgets", async ({page}, i
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
   await mkdir("review-shots",{recursive:true});
   await page.addStyleTag({content:"nextjs-portal { display:none !important; }"});
-  await page.screenshot({path:"review-shots/"+info.project.name+"-asking-and-offers.png",animations:"disabled"});
+  await page.locator("main").screenshot({path:"review-shots/"+info.project.name+"-asking-and-offers.png",animations:"disabled"});
   await lower.getByText("Site details",{exact:true}).click();
   const comparison=lower.getByRole("region",{name:"Offer by utility cost"});
   await expect(comparison.getByRole("row",{name:/Low/})).toContainText("$1,600,000");

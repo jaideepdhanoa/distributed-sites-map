@@ -305,7 +305,7 @@ The workbook is protected in intent. **Workbook protect** is shipped off. Dry ru
 
 The quarantined pipeline row stays untouched. The id in code is `PIPE-PHX-0006`. Do not write it, link to it, or include it. Row 10 on Pipeline and Land Sites stays untouched. Activity and Comms Log may use row 10, except a row for that quarantined site.
 
-A UI change is walked on the desktop preview and the phone preview before merge. Put the screenshots in the PR. Crop the address bar. The Review screenshots workflow is a separate CI job. It does not replace those shots.
+A UI change is walked on the desktop preview and the phone preview before merge. Record the deployed revision and results in the private Run Log. Only synthetic desktop and phone examples belong in the public PR. The required Review screenshots job verifies those examples on both viewports.
 
 ## Gotchas
 
@@ -348,7 +348,7 @@ Validate data also runs the Python files named in `.github/workflows/validate-da
 
 `npm run test:e2e` needs a signed-in server. CI builds, starts `next start -p 3456`, and points Playwright at it, unless `E2E_BASE_URL` is set.
 
-Before a UI merge, walk the preview on a desktop width and a phone width. Crop the address bar out of the screenshots you attach to the PR.
+Before a UI merge, walk the preview on a desktop width and a phone width. Keep signed-in deployment screenshots private. Attach only synthetic test screenshots to the public PR.
 
 ## Pull requests
 

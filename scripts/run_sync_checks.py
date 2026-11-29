@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the data checks and write a short markdown report for the sync pull request.
+"""Run the data checks and write a status-only report for the workbook sync.
 
 The process exits 1 when a check fails. The report is still written.
 """
@@ -48,13 +48,6 @@ NODE = [
 ]
 
 
-def _clip(text: str, limit: int = 3500) -> str:
-    text = text.strip()
-    if len(text) <= limit:
-        return text
-    return text[-limit:]
-
-
 def _run(args: list[str]) -> tuple[str, int, str]:
     completed = subprocess.run(
         args,
@@ -87,13 +80,6 @@ def main() -> None:
         lines.extend(["", "All data checks passed."])
     else:
         lines.extend(["", "These checks failed. No snapshot was published. The previous live snapshot stays.", ""])
-        for label, _code, output in failed:
-            lines.append(f"### {label}")
-            lines.append("")
-            lines.append("```")
-            lines.append(_clip(output) or "(no output)")
-            lines.append("```")
-            lines.append("")
     target.write_text("\n".join(lines).rstrip() + "\n")
     print(target.read_text())
     if failed:

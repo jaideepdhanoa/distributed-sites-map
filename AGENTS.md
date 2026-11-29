@@ -45,7 +45,7 @@ On a pull request, from the rollup on #178:
 | commit status `Vercel` | Preview deployment |
 | `Vercel Preview Comments` | Vercel |
 
-`e2e` and `screenshots` skip the browser when `E2E_USERNAME` and `E2E_PASSWORD` are unset, and the job still succeeds. `functions` runs `npx vercel build` and `node scripts/check-function-count.mjs` (fail above 10 Node functions). Neon preview cleanup runs when the PR closes. It is not a merge gate.
+The required browser checks run the local app with disposable credentials on both desktop and phone. Release readback uses the team's signed-in production account and publishes only pass/fail. `functions` runs `npx vercel build` and `node scripts/check-function-count.mjs` (fail above 10 Node functions). Neon preview cleanup runs when the PR closes. It is not a merge gate.
 
 ## Pull requests
 
@@ -53,7 +53,7 @@ Branch from `main`. Write the PR so another agent can see what changed and which
 
 Squash-merge after the checks above are green. History uses that shape (`(#NNN)` on the subject). If `POST /repos/{owner}/{repo}/pulls/{n}/merge` returns 403 and the message is about stacked PRs, call `POST /repos/{owner}/{repo}/pulls/{n}/merge-async` with the same squash body.
 
-A UI change is walked on the desktop preview and the phone preview before merge. Put those screenshots in the PR and crop the address bar. After a merge that touches the build or `guard_deal_text`, read the next Workbook sync run.
+A UI change is walked on the desktop preview and the phone preview before merge. Attach only synthetic examples to the public PR. Record the signed-in deployment walkthrough privately. After a merge that touches the build or `guard_deal_text`, read the next Workbook sync run.
 
 ## Hard rules
 

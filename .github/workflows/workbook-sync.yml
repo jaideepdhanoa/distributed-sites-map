@@ -32,12 +32,8 @@ name: Workbook sync
 # writer. The drift step does not copy sheet edits into the database.
 # The mirror does not publish a snapshot.
 #
-# Pull requests: when the data checks fail, or the publish did not happen,
-# update the open bot sync pull request if every commit on it since main is
-# by github-actions[bot]. Do not open a second pull request, and do not
-# force-push over anyone else's commits. An unchanged hash does not open a
-# pull request. A failed universe-row check updates that same pull request
-# and does not open a new one.
+# Generated data is published only to the private snapshot. Failures retain
+# the previous snapshot. Public Actions logs report the failed step only.
 #
 # Snapshots: 14 rows at a publish every 15 minutes would be about 3.5 hours.
 # Unchanged runs no longer publish, so a quiet sheet's 14 rows can span
@@ -62,19 +58,16 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write
-  pull-requests: write
-  actions: write
+  contents: read
 
 jobs:
   sync:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          # The publish script compares the remote branch with main. A
-          # one-commit checkout cannot see that history.
-          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -95,10 +88,10 @@ jobs:
             echo "GOOGLE_SERVICE_ACCOUNT_JSON is not set."
             exit 1
           fi
-          python scripts/sync_workbook.py
-          python scripts/build_data.py
-          python -m scripts.selection_inputs
-          python -m scripts.opportunity_reviews
+          bash scripts/private_sync_step.sh python scripts/sync_workbook.py
+          bash scripts/private_sync_step.sh python scripts/build_data.py
+          bash scripts/private_sync_step.sh python -m scripts.selection_inputs
+          bash scripts/private_sync_step.sh python -m scripts.opportunity_reviews
           if [ -f data/source/selection-evidence.json ]; then
             cp data/source/selection-evidence.json data/generated/selection-evidence.json
           fi
@@ -164,15 +157,15 @@ jobs:
             echo "No cached hash, and NEON_DATABASE_URL is not set."
             exit 0
           fi
-          npx tsx scripts/snapshot-match.ts
+          bash scripts/private_sync_step.sh npx tsx scripts/snapshot-match.ts
       - name: Data checks
         id: checks
         if: steps.same.outputs.unchanged != 'true' && steps.live.outputs.unchanged != 'true'
         continue-on-error: true
         run: |
           python scripts/run_sync_checks.py /tmp/sync-test-results.md
-          node --import tsx scripts/verify-selection-evidence.mjs
-          node --import tsx scripts/verify-opportunities.mjs
+          bash scripts/private_sync_step.sh node --import tsx scripts/verify-selection-evidence.mjs
+          bash scripts/private_sync_step.sh node --import tsx scripts/verify-opportunities.mjs
       - name: Report failed data checks
         if: steps.checks.outcome == 'failure'
         run: |
@@ -181,7 +174,6 @@ jobs:
             echo
             echo "No snapshot was published. The previous live snapshot stays."
             echo
-            cat /tmp/sync-test-results.md
           } >> "$GITHUB_STEP_SUMMARY"
           echo "::error::Data checks failed. No snapshot was published."
       - name: Located deals without a universe row
@@ -195,13 +187,11 @@ jobs:
               echo
               echo "No snapshot was published. The previous live snapshot stays."
               echo
-              cat /tmp/gap-gate.txt
             } >> "$GITHUB_STEP_SUMMARY"
-            cat /tmp/gap-gate.txt
             echo "::error::Universe-row check failed. No snapshot was published."
             exit 1
           fi
-          cat /tmp/gap-gate.txt
+          echo "Universe-row check passed."
       - name: Publish the snapshot
         id: publish
         if: steps.same.outputs.unchanged != 'true' && steps.live.outputs.unchanged != 'true' && steps.checks.outcome == 'success' && steps.gap.outcome == 'success'
@@ -211,20 +201,10 @@ jobs:
           GITHUB_SHA: ${{ github.sha }}
         run: |
           if [ -z "$NEON_DATABASE_URL" ]; then
-            echo "NEON_DATABASE_URL is not set. Skipping the database snapshot."
-            echo "Add the repository secret NEON_DATABASE_URL: the Neon production pooled connection string."
-            echo "Until that secret is set, this job still opens a pull request."
-            {
-              echo "## Snapshot skipped"
-              echo
-              echo "NEON_DATABASE_URL is not set, so no snapshot was written."
-              echo "Add the repository secret NEON_DATABASE_URL (Neon production pooled connection string)."
-              echo "Until then, this job opens a pull request."
-            } >> "$GITHUB_STEP_SUMMARY"
-            echo "published=false" >> "$GITHUB_OUTPUT"
-            exit 0
+            echo "::error::Private snapshot storage is unavailable. The previous snapshot stays live."
+            exit 1
           fi
-          npx tsx scripts/publish-snapshot.ts
+          bash scripts/private_sync_step.sh npx tsx scripts/publish-snapshot.ts
           echo "published=true" >> "$GITHUB_OUTPUT"
           if [ -f "$GITHUB_OUTPUT" ]; then
             id=$(grep '^snapshot_id=' "$GITHUB_OUTPUT" | tail -n 1 | cut -d= -f2-)
@@ -246,13 +226,13 @@ jobs:
           CHANGES_API_ENABLED: ${{ vars.CHANGES_API_ENABLED || '0' }}
           SITE_SHEET_PATH: /tmp/site_sheet.json
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
-        run: npx tsx scripts/import-shadow.ts
+        run: bash scripts/private_sync_step.sh npx tsx scripts/import-shadow.ts
       - name: Refresh the production cache
         if: steps.publish.outputs.published == 'true'
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           SNAPSHOT_REVALIDATE_URL: ${{ vars.SNAPSHOT_REVALIDATE_URL }}
-        run: npx tsx scripts/revalidate-snapshot.ts
+        run: bash scripts/private_sync_step.sh npx tsx scripts/revalidate-snapshot.ts
       - name: Mirror database rows into the workbook
         if: github.ref == 'refs/heads/main' && vars.WORKBOOK_MIRROR_ENABLED == '1'
         env:
@@ -270,7 +250,7 @@ jobs:
           if [ ! -d node_modules/pg ]; then
             npm ci
           fi
-          npx tsx scripts/workbook-mirror.ts
+          bash scripts/private_sync_step.sh npx tsx scripts/workbook-mirror.ts
       # always() still runs after a cancelled mirror or drift step. The hash
       # file is the snapshot fingerprint. A cancel during publish leaves the
       # output unset, and this step does not save a partial fingerprint.
@@ -288,83 +268,6 @@ jobs:
         with:
           path: .workbook-sync-cache/published-hash
           key: workbook-sync-published-${{ github.run_id }}-${{ github.run_attempt }}
-      - name: Open or update the sync pull request
-        if: steps.same.outputs.unchanged != 'true' && steps.live.outputs.unchanged != 'true' && (steps.checks.outcome == 'failure' || steps.gap.outcome == 'failure' || (steps.checks.outcome == 'success' && steps.gap.outcome == 'success' && (steps.publish.outputs.published != 'true' || vars.WORKBOOK_SYNC_OPEN_PR == 'true')))
-        env:
-          # Pull requests opened with github.token are authored by
-          # github-actions[bot]. On this public repository those pull_request
-          # workflows are created and then left at action_required until a
-          # maintainer approves them. GITHUB_TOKEN is not allowed to approve
-          # its own runs. Set the repository secret SYNC_GITHUB_TOKEN to a
-          # fine-grained personal access token owned by a collaborator with
-          # write access (Jaideep). Repository: jaideepdhanoa/distributed-sites-map
-          # only. Permissions: Contents read and write, Pull requests read and
-          # write. The pull request is then opened as that user and Validate
-          # data, Actions, Timeline, and Review screenshots start on their own.
-          # Do not print the token. A GitHub App installed on this repository
-          # with the same two permissions is the same fix if a token that
-          # expires is a problem; mint an installation token in this step and
-          # pass it as GH_TOKEN.
-          GH_TOKEN: ${{ secrets.SYNC_GITHUB_TOKEN || github.token }}
-          SYNC_DISCOVER_PR: "1"
-          SYNC_UPDATE_ONLY: ${{ (steps.checks.outcome == 'failure' || steps.gap.outcome == 'failure') && '1' || '' }}
-        run: |
-          DATE=$(date -u +%Y-%m-%d)
-          BRANCH="workbook-sync-$DATE"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git config user.name "github-actions[bot]"
-          git checkout -B "$BRANCH"
-          git add data/generated data/drift_report.csv data/workbook_stages.json
-          if [ -f data/generated/timeline.json ]; then
-            git add data/generated/timeline.json
-          fi
-          if git diff --cached --quiet; then
-            echo "Nothing to commit. No pull request."
-            exit 0
-          fi
-          git commit -m "Workbook sync $DATE"
-          TITLE="Workbook sync $DATE"
-          python scripts/sync_workbook.py --pr-body /tmp/sync-pr-body.md
-          if [ -f /tmp/sync-test-results.md ]; then
-            printf '\n%s\n' "$(cat /tmp/sync-test-results.md)" >> /tmp/sync-pr-body.md
-          fi
-          export SYNC_PR_TITLE="$TITLE"
-          export SYNC_PR_BODY="$(cat /tmp/sync-pr-body.md)"
-          bash scripts/open_sync_pr.sh "$BRANCH"
-          if [ ! -s /tmp/sync-pr-number ]; then
-            echo "No sync pull request to comment on."
-            exit 0
-          fi
-          BRANCH="$(cat /tmp/sync-branch)"
-          echo "branch=$BRANCH" >> "$GITHUB_ENV"
-          python scripts/sync_workbook.py --comment
-          gh pr comment "$(cat /tmp/sync-pr-number)" --body-file /tmp/drift-comment.md
-      - name: Start the checks the bot pull request cannot start itself
-        if: steps.same.outputs.unchanged != 'true' && steps.live.outputs.unchanged != 'true' && steps.checks.outcome == 'success' && steps.gap.outcome == 'success' && (steps.publish.outputs.published != 'true' || vars.WORKBOOK_SYNC_OPEN_PR == 'true')
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SYNC_TOKEN_IS_DEFAULT: ${{ secrets.SYNC_GITHUB_TOKEN == '' && 'true' || 'false' }}
-        run: |
-          if [ "$SYNC_TOKEN_IS_DEFAULT" != "true" ]; then
-            echo "SYNC_GITHUB_TOKEN is set. pull_request workflows start on their own."
-            exit 0
-          fi
-          if [ ! -s /tmp/sync-branch ]; then
-            echo "No sync branch to dispatch."
-            exit 0
-          fi
-          # workflow_dispatch is the one event GITHUB_TOKEN is allowed to
-          # create. The runs use the sync branch and show on its head commit.
-          # The pull_request copies stay at action_required until the secret
-          # above is set. A dispatch failure does not hide the data pull request.
-          BRANCH="$(cat /tmp/sync-branch)"
-          for workflow in validate-data.yml actions.yml timeline.yml review-screenshots.yml; do
-            if gh workflow run "$workflow" --ref "$BRANCH"; then
-              echo "Dispatched $workflow on $BRANCH."
-            else
-              echo "Could not dispatch $workflow on $BRANCH."
-            fi
-          done
       - name: Check whether these financial inputs passed signed-in production readback
         id: purchase-readback
         if: always() && !cancelled() && github.ref == 'refs/heads/main' && hashFiles('data/generated/purchase-review.json') != '' && (steps.publish.outputs.published == 'true' || steps.same.outputs.unchanged == 'true' || steps.live.outputs.unchanged == 'true')
@@ -377,7 +280,7 @@ jobs:
         env:
           E2E_USERNAME: ${{ secrets.E2E_USERNAME }}
           E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
-        run: node scripts/verify-purchase-review.mjs
+        run: bash scripts/private_sync_step.sh node scripts/verify-purchase-review.mjs
       - name: Check whether this layout file has passed signed-in production readback
         id: layouts
         if: github.ref == 'refs/heads/main' && hashFiles('data/generated/space-layouts.json') != '' && (steps.publish.outputs.published == 'true' || steps.same.outputs.unchanged == 'true' || steps.live.outputs.unchanged == 'true')
@@ -390,7 +293,7 @@ jobs:
         env:
           E2E_USERNAME: ${{ secrets.E2E_USERNAME }}
           E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
-        run: node scripts/verify-space-layouts.mjs
+        run: bash scripts/private_sync_step.sh node scripts/verify-space-layouts.mjs
       - name: Check whether the offering research passed signed-in readback
         id: research-readback
         if: always() && !cancelled() && github.ref == 'refs/heads/main' && hashFiles('data/generated/selection-evidence.json') != '' && (steps.publish.outputs.published == 'true' || steps.same.outputs.unchanged == 'true' || steps.live.outputs.unchanged == 'true')
@@ -405,7 +308,7 @@ jobs:
           E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
         run: |
           if [ ! -d node_modules/tsx ]; then npm ci; fi
-          node --import tsx scripts/verify-selection-evidence.mjs --live
+          bash scripts/private_sync_step.sh node --import tsx scripts/verify-selection-evidence.mjs --live
       - name: Verify published opportunity reviews
         if: always() && !cancelled() && github.ref == 'refs/heads/main' && (steps.publish.outputs.published == 'true' || steps.same.outputs.unchanged == 'true' || steps.live.outputs.unchanged == 'true')
         env:
@@ -413,7 +316,7 @@ jobs:
           E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
         run: |
           if [ ! -d node_modules/tsx ]; then npm ci; fi
-          node --import tsx scripts/verify-opportunities.mjs --live
+          bash scripts/private_sync_step.sh node --import tsx scripts/verify-opportunities.mjs --live
       - name: Fail when the data checks failed
         if: steps.checks.outcome == 'failure' || steps.gap.outcome == 'failure'
         run: exit 1

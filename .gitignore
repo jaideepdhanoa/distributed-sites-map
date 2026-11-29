@@ -36,3 +36,6 @@ data/generated/selection-evidence.json
 
 # Private commercial reviews and their evidence links
 data/generated/opportunity-reviews.json
+
+# Production workbook inputs, generated exports and synchronized media.
+/data/

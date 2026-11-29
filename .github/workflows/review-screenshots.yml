@@ -25,94 +25,48 @@ on:
 
 permissions:
   contents: read
-  issues: read
-  pull-requests: read
 
 jobs:
   screenshots:
     runs-on: ubuntu-latest
-    env:
-      HAS_PREVIEW_ACCESS: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET != '' }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: npm
-      - name: Check browser-test secrets
-        id: gate
-        env:
-          E2E_USERNAME: ${{ secrets.E2E_USERNAME }}
-          E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Walk a synthetic shortlist on desktop and phone
         run: |
-          if [ -z "$E2E_USERNAME" ] || [ -z "$E2E_PASSWORD" ]; then
-            echo "run=false" >> "$GITHUB_OUTPUT"
-            echo "Screenshots skipped. Add secrets E2E_USERNAME and E2E_PASSWORD."
-          else
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          fi
-      - if: steps.gate.outputs.run == 'true'
-        run: npm ci
-      - if: steps.gate.outputs.run == 'true'
-        run: npx playwright install --with-deps chromium
-      - if: steps.gate.outputs.run == 'true' && github.event_name != 'push'
-        name: Screenshot the local build
-        env:
-          E2E_USERNAME: ${{ secrets.E2E_USERNAME }}
-          E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
-        run: |
-          node scripts/write-e2e-env.mjs
-          npm run build
-          npx next start -p 3456 &
-          for i in $(seq 1 40); do
-            curl -sf -o /dev/null http://localhost:3456/login && break
-            sleep 2
-          done
-          export E2E_BASE_URL=http://localhost:3456
-          npx playwright test e2e/review-shots.spec.ts e2e/map-journey.spec.ts e2e/layout-options.spec.ts e2e/selection-review.spec.ts e2e/purchase-review.spec.ts e2e/charging-parity.spec.ts e2e/acquisition-navigation.spec.ts e2e/pipeline-overview.spec.ts
-      - if: steps.gate.outputs.run == 'true' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-        name: Find the Vercel preview for this commit
-        id: preview
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: |
-          for attempt in {1..6}; do
-            comment=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" --jq '.[] | select(.user.login == "vercel[bot]") | .body')
-            if [[ "$comment" =~ (https://distributed-sites-map-git-[a-z0-9-]+-jaideepdhanoas-projects\.vercel\.app)[/\?\)[:space:]] ]]; then
-              preview_url=${BASH_REMATCH[1]}
-              if [[ "$HAS_PREVIEW_ACCESS" != "true" ]]; then
-                status=$(curl -sS -o /dev/null -w '%{http_code}' "$preview_url/login")
-                if [[ "$status" != 200 ]]; then
-                  echo "The preview sign-in page is protected. Retaining the local walkthrough."
-                  exit 0
-                fi
-              fi
-              echo "url=$preview_url" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            sleep 10
-          done
-          echo "Vercel has not posted a preview for this pull request."
-          exit 1
-      - if: steps.preview.outputs.url
-        name: Walk the deployed preview on desktop and phone
-        env:
-          E2E_BASE_URL: ${{ steps.preview.outputs.url }}
-          MAP_DEPLOYED_PREVIEW: "1"
-          E2E_EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
-          E2E_USERNAME: ${{ secrets.E2E_USERNAME }}
-          E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
-          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
-        run: |
-          if [[ "$HAS_PREVIEW_ACCESS" != "true" ]]; then
-            npx playwright test e2e/pipeline-overview.spec.ts
-            npx playwright test e2e/selection-review.spec.ts --grep "compare asking prices and offers"
-          else
-            npx playwright test e2e/map-journey.spec.ts e2e/layout-options.spec.ts e2e/selection-review.spec.ts e2e/purchase-review.spec.ts e2e/charging-parity.spec.ts e2e/acquisition-navigation.spec.ts e2e/pipeline-overview.spec.ts
-          fi
-      - if: steps.gate.outputs.run == 'true' && github.event_name == 'push'
-        name: Walk the released map on desktop and phone
+          bash scripts/run-local-browser.sh e2e/selection-review.spec.ts --grep "compare asking prices and offers"
+          test -s review-shots/desktop-asking-and-offers.png
+          test -s review-shots/mobile-asking-and-offers.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-shortlist-desktop-and-phone
+          path: |
+            review-shots/desktop-asking-and-offers.png
+            review-shots/mobile-asking-and-offers.png
+          if-no-files-found: error
+          retention-days: 5
+
+  production-readback:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Verify the released revision and signed-in journeys
         env:
           E2E_BASE_URL: https://distributedsites.com
           E2E_EXPECTED_SHA: ${{ github.sha }}
@@ -124,15 +78,7 @@ jobs:
             if curl -fsS "$E2E_BASE_URL/login" | grep -F "name=\"build-sha\" content=\"$E2E_EXPECTED_SHA\"" > /dev/null; then break; fi
             sleep 10
           done
-          npx playwright test e2e/map-journey.spec.ts
-          npx playwright test e2e/acquisition-navigation.spec.ts --grep "open the released map record"
-          npx playwright test e2e/layout-options.spec.ts --grep "open a released outline"
-          npx playwright test e2e/selection-review.spec.ts --grep "released selection"
-          npx playwright test e2e/purchase-review.spec.ts --grep "open released financials"
-          npx playwright test e2e/charging-parity.spec.ts --grep "open released charging"
-      - if: steps.gate.outputs.run == 'true' && github.event_name != 'push'
-        uses: actions/upload-artifact@v4
-        with:
-          name: review-screenshots
-          path: review-shots/
-          if-no-files-found: error
+          bash scripts/private_sync_step.sh npx playwright test \
+            e2e/acquisition-navigation.spec.ts e2e/charging-parity.spec.ts \
+            e2e/layout-options.spec.ts e2e/map-journey.spec.ts \
+            e2e/purchase-review.spec.ts e2e/selection-review.spec.ts --grep "released"

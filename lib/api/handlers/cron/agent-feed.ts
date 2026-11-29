@@ -13,6 +13,11 @@ export async function GET(request: Request) {
   if (blocked) return blocked;
   try {
     const result = await withSql(sql => projectProspectiveFeed(sql));
+    // A quiet queue still needs a visible receipt that the scheduler ran.
+    console.info(JSON.stringify(result.enabled
+      ? { event: "agent_feed_tick", enabled: true, scanned: result.scanned, projected: result.projected,
+          pending: result.backlog.count, oldestSeconds: result.backlog.oldestSeconds }
+      : { event: "agent_feed_tick", enabled: false }));
     if (result.enabled && result.threshold) {
       console.warn(JSON.stringify({ event: "agent_feed_backlog", ...result.backlog }));
     }

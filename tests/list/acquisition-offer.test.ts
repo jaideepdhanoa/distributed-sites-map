@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { acquisitionOffer, purchaseTermsAtUtility, workbookOfferRows, offerPointAtUtility, utilityBudgetAtPrice } from "../../lib/charging/acquisitionOffer";
 import { screenLedger, higherUpgradeCase, type LedgerBasis } from "../../lib/charging/screenLedger";
-import { compareUtility, utilityLayouts, utilityEvidence } from "../../lib/charging/utility";
+import { compareUtility, defaultUtilityTrial, legacyUtilityRates, priceLayout, utilityLayouts, utilityEvidence } from "../../lib/charging/utility";
 import type { PreliminaryCost } from "../../lib/charging/preliminary";
 import type { DealProps } from "../../lib/types";
 
@@ -90,4 +90,18 @@ test("whole-dollar ceilings preserve exact parity and round a genuinely fraction
   assert.equal(purchaseTermsAtUtility(fractional, utility, 2_000_000)?.offerPrice, 1_599_999);
   assert.ok(offerPointAtUtility(fractional,utility,1_600_000)!.atAsk > 20);
   assert.equal(Math.floor(utilityBudgetAtPrice(fractional,1_600_000)!), 499_999);
+});
+
+test("a saved utility layout before purchase factors retains the current layout's cost at unchanged terms", () => {
+  const [current] = utilityLayouts(estimate(ask));
+  const {purchaseFactor, ...savedLayout} = current;
+  assert.ok(purchaseFactor > 0);
+  const saved = priceLayout(savedLayout, grid, defaultUtilityTrial, legacyUtilityRates);
+  const row = priceLayout(current, grid, defaultUtilityTrial);
+  // The synthetic screen carries the purchase at 11% and the upgrade at 12%.
+  // (2_000_000 * 0.11 + 1_000_000 * 0.12) / 4_000 completed charges = 85.
+  assert.equal(saved.priceCentral, 85);
+  assert.equal(row.priceCentral, 85);
+  assert.equal(offerPointAtUtility(row, row.central, ask)?.atAsk, 85);
+  assert.equal(offerPointAtUtility(saved, saved.central, ask), null);
 });

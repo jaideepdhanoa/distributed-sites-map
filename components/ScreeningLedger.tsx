@@ -1,4 +1,5 @@
 "use client";
+import { costPerCompletedCharge } from "@/lib/charging/costPerCharge";
 import {useRef,useState, type CSSProperties, type FormEvent} from "react";
 import type {ListAssumptions} from "@/lib/charging/preliminary";
 import {displayedPriceDelta} from "@/lib/charging/pipelineCost";
@@ -175,7 +176,7 @@ export function ScreeningLedger({bases,initialIndex,excluded,saveContext,initial
       {linesByPriority.map(line=>{const impact=diff(screenLedger(basis,{...changes,...line.test}).perCharge);
         const secondary=line.fields.slice(1).filter(k=>line.key!=="construction" || lease || (k!=="years" && k!=="rate"));
         return <section key={line.key} aria-label={line.label} className="screen-item"><div className="screen-line"><div><b>{line.label}</b><small>{source(line)}{line.fields.some(k=>changes[k]!=null)?" · trial override":""}</small></div>
-          <span>{amounts(r.costs[line.key])}</span><b>{priced?amounts(r.costs[line.key]/r.sessions,2):"—"}</b></div>
+          <span>{amounts(r.costs[line.key])}</span><b>{priced?amounts(costPerCompletedCharge(r.costs[line.key], r.sessions),2):"—"}</b></div>
           <p className="ledger-math">{line.fact}</p>
           {line.key==="cash" && basis.withheldOperatingCash!=null && <p>The source carries {amounts(basis.withheldOperatingCash)}/year before conversion. Entering a loss tests how much of that cash survives.</p>}
           {line.key==="property" && basis.source?.startsWith("https://") && <a className="text-link" href={basis.source} target="_blank" rel="noopener noreferrer">Property source ↗</a>}

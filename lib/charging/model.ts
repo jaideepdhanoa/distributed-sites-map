@@ -1,6 +1,9 @@
+import { annualRecovery, costPerCompletedCharge } from "./costPerCharge";
 import { headlineLayout } from "./headlineLayout";
 import { acquisitionPrice } from "../selection/acquisitionPrice";
 import type { DealProps } from "../types";
+
+export { annualRecovery };
 
 export const modelVersion = "site-parity/1";
 export const groups = ["Layout and opening", "Power and throughput", "Staffing", "Conversion and cash", "Deal and depot"] as const;
@@ -56,7 +59,7 @@ export function initialCase(d: Partial<DealProps>, preferred?:import("./prelimin
     conversion:mix?.conversionCost??0,interruption:0,loss:mix?.lostAnnualCash??0, ask:prices.comparable ?? (!prices.conflict && prices.primary?.kind === "restricted" && !/business only|leasehold/i.test(d.selectionResearch?.scope ?? "") ? prices.primary.value : null),
     cash:w?.cash ?? null,assetCap:w?.landCap ?? null,build:ref?.unitBuild!=null && stalls!=null ? stalls*ref.unitBuild : null,
     tax:ref?.tax!=null ? ref.tax*100:null,rate:a?.capital!=null ? a.capital*100:null,closing:a?.closing!=null ? a.closing*100:null,
-    years:a?.horizon ?? null, depot:a?.hub!=null && ref?.charges ? a.hub/ref.charges : null});
+    years:a?.horizon ?? null, depot:a?.hub!=null && ref?.charges ? costPerCompletedCharge(a.hub, ref.charges) : null});
   if(source) Object.assign(values,{cash:source.ledger.inputs.cash,conversion:source.ledger.inputs.conversion,loss:source.ledger.inputs.displaced,upgrade:source.ledger.inputs.upgrade,
     ...(source.ledger.terms==="purchase"?{ask:source.ledger.inputs.price}:{rent:source.ledger.inputs.price,ask:null})});
   const evidence:Inputs["evidence"]={};
@@ -83,9 +86,6 @@ export const decisions=["Evidence needed","Verify a condition","Reprice","Advanc
 export type Decision=typeof decisions[number];
 export type CalculationLine = {label:string; keys:Key[]; value:number|null; excluded?:boolean};
 export type CalculationTrace = {annual:CalculationLine[]; throughput:CalculationLine[]; total:number|null; hours:number|null; perHour:number|null};
-export function annualRecovery(rate: number, years: number) {
-  return rate === 0 ? 1 / years : rate / (1 - Math.pow(1 + rate, -years));
-}
 export function verifiedZeroFit(c:Inputs) {
   const stalls=c.evidence.stalls;
   return c.values.stalls===0 && c.allOptionsReviewed && stalls?.status==="verified" && Boolean(stalls.source.trim() && stalls.date);
@@ -125,7 +125,8 @@ export function calculate(c:Inputs, trace?:CalculationTrace) {
   const closing=c.terms==="purchase"?need("closing")/100:0;
   const factor=c.terms==="purchase" ? recovery*(1+closing):12;
   const price=c.terms==="purchase"?v.ask:v.rent;
-  const siteCost=sessions && sessions>0 && !missing.length && price!=null ? (beforeProperty+price*factor)/sessions:null;
+  const siteCost = sessions && sessions > 0 && !missing.length && price != null
+    ? costPerCompletedCharge(beforeProperty + price * factor, sessions) : null;
   if(trace){
     const line=(label:string,value:number,keys:Key[],excluded=false):CalculationLine=>({
       label,keys,excluded,value:excluded || !Number.isFinite(value) || keys.some(k=>v[k]==null || missing.includes(fields[k].label))?null:value

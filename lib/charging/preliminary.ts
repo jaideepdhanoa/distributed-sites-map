@@ -1,3 +1,4 @@
+import { costPerCompletedCharge } from "./costPerCharge";
 import { measuredLayouts, spaceRequest } from "./fitEvidence";
 import { acquisitionPrice } from "../selection/acquisitionPrice";
 import { planningPriceCases, type PlanningPrice } from "./planningInputs";
@@ -93,7 +94,7 @@ function costCase(d: DealProps, a?: PurchaseAssumptions, selected?: ScreenTenure
       parcel:layout.parcel, conversionRecorded:layout.conversionCost!=null, displacedRecorded:layout.lostAnnualCash!=null,
       workbookDefaults:trial ? {volume:100,unitBuild:c.unitBuild,postCost:c.attendant,upgrade:c.upgrade,cash:credited??0} : undefined,
       source:planning ? planning.source : lease || filed ? null : offer?.source, date:planning ? planning.date : lease || filed ? null : offer?.date,
-      proxy:a.hub!=null ? a.hub/c.charges : null,
+      proxy:a.hub!=null ? costPerCompletedCharge(a.hub, c.charges) : null,
       inputs:{stalls:layout.stalls, volume:100, benchmark:c.charges, referenceYears:a.horizon, referenceStalls:a.demand,
         price, years:a.horizon, rate:a.capital*100, closing:a.closing*100, unitBuild:trial?.assumptions.unitBuild??c.unitBuild, upgrade,
         tax:c.tax*100, postCost:trial?.assumptions.attendant??c.attendant, perPost:c.perPost, fixed:c.fixed, insurance:c.insurance,

@@ -1,3 +1,4 @@
+import { costPerCompletedCharge } from "./costPerCharge";
 import { caseWithSpaceEvidence, pricingFitReview, type FitReview } from "./fitEvidence";
 import { headlineLayout } from "./headlineLayout";
 import { acquisitionPrice } from "../selection/acquisitionPrice";
@@ -27,6 +28,7 @@ export function summarize(deal:DealProps,sourceRevision:string,active?:SavedCase
   const offerCase=acquisitionOffer(comparison?.rows ?? workbookOfferRows(preliminary),ask);
   const inputs=active?.inputs ?? initialCase(deal,headlineLayout(preliminary,utility?.key));
   const a=deal.purchase?.assumptions;
+  const screenDepot = a?.hub && a.charging?.charges ? costPerCompletedCharge(a.hub, a.charging.charges) : null;
   const screen=fitReview ? [] : paidScreen(deal);
   const fit=inputs.values.stalls;
   const supported=screen.filter(s=>fit!=null && s.stalls<=fit).sort((a,b)=>b.stalls-a.stalls)[0];
@@ -40,7 +42,7 @@ export function summarize(deal:DealProps,sourceRevision:string,active?:SavedCase
   }
   const workingResult = pricedInputs === inputs && active ? active.result : calculate(pricedInputs);
   const result = fitReview ? {...workingResult,decision:fitReview.status === "insufficient" ? "Suggest drop" as const : "Evidence needed" as const,next:fitReview.next} : workingResult;
-  return {fitReview,grid,utility,offerCase,parcelGap:acquisition?parcelGap(deal,preliminary):undefined,selectedMix:active?.inputs.mixId,selectedStalls:active?.inputs.values.stalls,screenTenure:active && !stale ? {rights:inputs.rights, terms:inputs.terms, values:{rent:inputs.values.rent}} : undefined,screenAssumptions:deal.purchase ? undefined : assumptions,preliminary,energyScope:inputs.energyScope,merit,screen,screenDepot:a?.hub && a.charging?.charges?a.hub/a.charging.charges:null,name:active?.name??"Moove staffed · planning",sourceRevision,selected:active?active.id+":"+active.revision:null,
+  return {fitReview,grid,utility,offerCase,parcelGap:acquisition?parcelGap(deal,preliminary):undefined,selectedMix:active?.inputs.mixId,selectedStalls:active?.inputs.values.stalls,screenTenure:active && !stale ? {rights:inputs.rights, terms:inputs.terms, values:{rent:inputs.values.rent}} : undefined,screenAssumptions:deal.purchase ? undefined : assumptions,preliminary,energyScope:inputs.energyScope,merit,screen,screenDepot,name:active?.name??"Moove staffed · planning",sourceRevision,selected:active?active.id+":"+active.revision:null,
     stale,result,term:inputs.terms,comparator:inputs.comparator};
 }
 export function filedScreenLabel(screen:ReturnType<typeof paidScreen>) {

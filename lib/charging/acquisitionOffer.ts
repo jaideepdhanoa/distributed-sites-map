@@ -1,3 +1,4 @@
+import { annualCostWithUpgrade, costPerCompletedCharge } from "./costPerCharge";
 import type { PreliminaryCost } from "./preliminary";
 import { utilityLayouts, type PricedLayout } from "./utility";
 
@@ -27,9 +28,9 @@ export function offerPointAtUtility(row: CentralPrice, upgrade: number, ask?: nu
       !Number.isFinite(upgrade) || upgrade < 0) return null;
   // Solve in annual dollars before dividing by charge volume. Inverting the per-charge
   // quotient can move an exact whole-dollar ceiling just below the integer.
-  const annual = row.annualBeforeUtility + upgrade * annualFactor;
+  const annual = annualCostWithUpgrade(row.annualBeforeUtility, upgrade, annualFactor);
   const ceiling = price + (target * sessions - annual) / purchaseFactor;
-  const atAsk = (annual + ((ask ?? price) - price) * purchaseFactor) / sessions;
+  const atAsk = costPerCompletedCharge(annual + ((ask ?? price) - price) * purchaseFactor, sessions);
   return Number.isFinite(ceiling) && Number.isFinite(atAsk) ? {upgrade, ceiling, atAsk} : null;
 }
 

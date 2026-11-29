@@ -1,3 +1,4 @@
+import { costPerCompletedCharge } from "./costPerCharge";
 import type { DealProps } from "../types";
 import type { PipelineFit } from "../spaces/pipelineFit";
 import { amounts } from "./model";
@@ -33,7 +34,7 @@ export function listScreen(d: DealProps, assumptions = defaultListAssumptions) {
     preliminaryCost(d, a, c.screenTenure, {assumptions, hypothetical:false});
   if (!("layouts" in estimate)) return result(original, originalGroup);
   const layout = estimate.layouts[0];
-  const proxy = a.hub != null && a.charging?.charges ? a.hub / a.charging.charges : null;
+  const proxy = a.hub != null && a.charging?.charges ? costPerCompletedCharge(a.hub, a.charging.charges) : null;
   const detail = layout.ledger?.validation ? "Conditional estimate · "+layout.stalls+" stalls · "+layout.condition+" · "+layout.ledger.priceBasis+" · "+layout.ledger.validation :
     (custom ? "Trial" : c.stale ? "System estimate · selected case needs recalculation" : "Lowest base cost") + " · " + layout.stalls + " spaces · " + layout.condition;
   return result({amount:layout.base.perCharge, value:costRange(layout), basis:detail + " · excludes electricity"}, layout.ledger?.validation ? "conditional" : "priced", estimate, proxy);

@@ -5582,7 +5582,7 @@ def gap_fill_problems(props: list[dict]) -> list[str]:
     return problems
 
 
-def validate_committed() -> None:
+def validate_committed(*, reference_sites: tuple[tuple[str, ...], str] | None = None) -> None:
     """Check the files in git. Used when the raw source folder is not present."""
     problems: list[str] = []
     required = [
@@ -5727,7 +5727,7 @@ def validate_committed() -> None:
     for feature in deal_features:
         deal_props = feature.get("properties") or {}
         problems.extend(service_area_record_problems(str(deal_props.get("deal_id") or "?"), deal_props))
-    problems.extend(funnel_subset_problems(sites, loaded["funnel.json"], loaded.get("deals.geojson", {}).get("features", [])))
+    problems.extend(funnel_subset_problems(sites, loaded["funnel.json"], loaded.get("deals.geojson", {}).get("features", []), reference_sites=reference_sites))
     problems.extend(gap_fill_problems(props))
     if problems:
         raise SystemExit("Data check failed.\n" + "\n".join(problems[:30]))
@@ -5828,7 +5828,10 @@ def _universe_stage(site: dict, stage: str) -> bool:
     }[stage]
 
 
-def funnel_subset_problems(features: list[dict], funnel: dict, deals: list[dict] | None = None) -> list[str]:
+def funnel_subset_problems(
+    features: list[dict], funnel: dict, deals: list[dict] | None = None,
+    *, reference_sites: tuple[tuple[str, ...], str] | None = None,
+) -> list[str]:
     """Universe through Cleared: each step is a subset of the previous one and matches its pins.
 
     Universe is the unique-site count. The census row count stays in the hover note.
@@ -5892,13 +5895,14 @@ def funnel_subset_problems(features: list[dict], funnel: dict, deals: list[dict]
         if held:
             problems.append(f"{label} held sites are inside the service area")
     by_id = {(feature.get("properties") or {}).get("site_id"): feature.get("properties") or {} for feature in features}
-    for sid in ("LAS-U1516", "PHX-U519"):
+    pending, cleared = reference_sites or (("LAS-U1516", "PHX-U519"), "LAS-U100")
+    for sid in pending:
         props = by_id.get(sid) or {}
         if props.get("verdict") != "MAYBE" or props.get("network_status") == "cleared":
             problems.append(f"{sid} must stay Maybe until reviewed")
-    terrible = by_id.get("LAS-U100") or {}
-    if terrible.get("verdict") != "PASS" or terrible.get("network_status") != "cleared":
-        problems.append("LAS-U100 Terrible's #153 must stay cleared")
+    cleared_site = by_id.get(cleared) or {}
+    if cleared_site.get("verdict") != "PASS" or cleared_site.get("network_status") != "cleared":
+        problems.append(f"{cleared} must stay cleared")
     in_area_rows = [feature for feature in features if _universe_stage(feature, "in_area")]
     in_area_by_city = dict(Counter((feature.get("properties") or {}).get("city") for feature in in_area_rows))
     in_area_stage = stages.get("in_area") or {}

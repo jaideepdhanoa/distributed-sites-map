@@ -11,11 +11,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/data/
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: npm
       - run: npm ci
+      - name: Install synthetic site snapshots
+        run: node scripts/setup-ci-fixtures.mjs
       - run: npm test
       - name: Site read type parity
         run: npx tsx scripts/parity-site-types.ts

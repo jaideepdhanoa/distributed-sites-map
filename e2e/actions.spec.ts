@@ -1,3 +1,4 @@
+import { useLocalActionMap } from "./action-map";
 import { randomUUID } from "node:crypto";
 import { initialCase } from "../lib/charging/model";
 import type { SelectionRow } from "../lib/selection/screen";
@@ -30,12 +31,9 @@ async function phoneSheet(page: import("@playwright/test").Page) {
 }
 
 async function openAs(page: import("@playwright/test").Page, username: string, path: string) {
-  await page.goto("/login");
-  await page.getByLabel("Username").fill(username);
-  await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await page.waitForURL((url) => url.pathname === "/");
-  await page.goto(path);
+  await login(page.request, username);
+  await useLocalActionMap(page);
+  await page.goto(path, { waitUntil: "domcontentloaded" });
   await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
 }
 
@@ -151,7 +149,7 @@ test("a cold in-queue review link highlights that row", async ({ page }) => {
   await expect(page.getByTestId("review-position")).toContainText(/\d+ of \d+/);
   const highlighted = page.locator(".review-row.on");
   await expect(highlighted).toHaveCount(1);
-  await expect(highlighted).toContainText("Former car wash building, now four tenants");
+  await expect(highlighted).toContainText("Example Car wash LAS 73");
   await expect.poll(() => page.url()).toMatch(/city=LAS/);
   await expect.poll(() => page.url()).toMatch(/review=1/);
   await expect.poll(() => page.url()).not.toMatch(/view=review/);
@@ -259,11 +257,11 @@ test("viewer is read only on the server and in the card", async ({ page, request
   await openDiscussion(page, site);
   await expect(page.getByText("Notes are read only for this login.")).toBeVisible();
   await expect(page.getByTestId("suggest-change")).toHaveCount(0);
-  await mkdir("/opt/cursor/artifacts", { recursive: true });
-  await page.getByTestId("record-actions").screenshot({ path: "/opt/cursor/artifacts/actions-viewer-desktop.png" });
+  await mkdir("review-shots", { recursive: true });
+  await page.getByTestId("record-actions").screenshot({ path: "review-shots/actions-viewer-desktop.png" });
   await page.setViewportSize({ width: 390, height: 844 });
   await phoneSheet(page);
-  await page.getByTestId("record-actions").screenshot({ path: "/opt/cursor/artifacts/actions-viewer-mobile.png" });
+  await page.getByTestId("record-actions").screenshot({ path: "review-shots/actions-viewer-mobile.png" });
 });
 
 test("a comment with team language is stored", async ({ page, request }) => {
@@ -280,11 +278,11 @@ test("a comment with team language is stored", async ({ page, request }) => {
   await expect(page.getByTestId("note-body")).toBeVisible();
   await expect(page.getByRole("button", { name: "Comment" })).toBeVisible();
   await expect(page.getByText(teamNote)).toBeVisible();
-  await mkdir("/opt/cursor/artifacts", { recursive: true });
-  await page.getByTestId("record-actions").screenshot({ path: "/opt/cursor/artifacts/actions-contributor-desktop.png" });
+  await mkdir("review-shots", { recursive: true });
+  await page.getByTestId("record-actions").screenshot({ path: "review-shots/actions-contributor-desktop.png" });
   await page.setViewportSize({ width: 390, height: 844 });
   await phoneSheet(page);
-  await page.getByTestId("record-actions").screenshot({ path: "/opt/cursor/artifacts/actions-contributor-mobile.png" });
+  await page.getByTestId("record-actions").screenshot({ path: "review-shots/actions-contributor-mobile.png" });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByTestId("note-body").fill("The power details and the hold can stay in one comment.");
   await page.getByRole("button", { name: "Comment" }).click();
@@ -343,9 +341,9 @@ test("a reviewer accepting a stage change overlays the map and leaves the workbo
   await expect(panel).toContainText(proposed);
   await expect(panel).toContainText(targetId);
   await expect(panel).not.toContainText("Nothing in this filter.");
-  await page.getByTestId("suggestions-panel").screenshot({ path: "/opt/cursor/artifacts/actions-suggestions-desktop.png" });
+  await page.getByTestId("suggestions-panel").screenshot({ path: "review-shots/actions-suggestions-desktop.png" });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByTestId("suggestions-panel").screenshot({ path: "/opt/cursor/artifacts/actions-suggestions-mobile.png" });
+  await page.getByTestId("suggestions-panel").screenshot({ path: "review-shots/actions-suggestions-mobile.png" });
 });
 
 test("a contributor can reply, and a non-reviewer cannot approve a next step", async ({ page, request }) => {
@@ -378,10 +376,10 @@ test("a contributor can reply, and a non-reviewer cannot approve a next step", a
   await openAs(page, "contributor", `/?site=${site}&panel=discussion`);
   await openDiscussion(page, site);
   await expect(page.getByTestId("note-threads")).toContainText("The driveway is the tight part.");
-  await page.getByTestId("note-threads").screenshot({ path: "/opt/cursor/artifacts/actions-thread-desktop.png" });
+  await page.getByTestId("note-threads").screenshot({ path: "review-shots/actions-thread-desktop.png" });
   await page.setViewportSize({ width: 390, height: 844 });
   await phoneSheet(page);
-  await page.getByTestId("note-threads").screenshot({ path: "/opt/cursor/artifacts/actions-thread-mobile.png" });
+  await page.getByTestId("note-threads").screenshot({ path: "review-shots/actions-thread-mobile.png" });
 });
 
 test("a reviewer approval shows the next step on the card", async ({ page, request }) => {
@@ -412,10 +410,10 @@ test("a reviewer approval shows the next step on the card", async ({ page, reque
   const next = page.getByTestId("next-step");
   await expect(next).toContainText("Ask the broker for the sales package");
   await expect(next).toContainText("Nov 20");
-  await next.screenshot({ path: "/opt/cursor/artifacts/actions-next-step-desktop.png" });
+  await next.screenshot({ path: "review-shots/actions-next-step-desktop.png" });
   await page.setViewportSize({ width: 390, height: 844 });
   await phoneSheet(page);
-  await next.screenshot({ path: "/opt/cursor/artifacts/actions-next-step-mobile.png" });
+  await next.screenshot({ path: "review-shots/actions-next-step-mobile.png" });
 });
 
 test("discussion stays a comment box, and a reviewer can accept a knock off", async ({ page, request }) => {
@@ -481,13 +479,13 @@ test("an approved stage move shows on the open card without a reload", async ({ 
 });
 
 test("an explicit category exclusion hides c-stores until restored, and review leads with approvals", async ({ page, request }) => {
-  await mkdir("/opt/cursor/artifacts", { recursive: true });
+  await mkdir("review-shots", { recursive: true });
   await openAs(page, "reviewer", "/?funnel=pipeline&pstage=desk&view=list&cats=wash%7Clube%7Cauto");
   await expect(page.getByTestId("pipeline-list")).toBeVisible();
-  await expect(page.getByTestId("pipeline-list")).not.toContainText("Sinclair");
+  await expect(page.getByTestId("pipeline-list")).not.toContainText("Example Convenience store PHX 67");
   await page.getByTestId("scope-search").locator("visible=true").first().click();
   const palette = page.getByTestId("command-search");
-  await palette.getByLabel("Search everything").fill("Sinclair");
+  await palette.getByLabel("Search everything").fill("Example Convenience store PHX 67");
   await expect(palette).toBeVisible();
   await expect(palette).not.toContainText("PIPE-PHX-0067");
   await palette.getByLabel("Search everything").fill("PIPE-MIA-0075");
@@ -495,16 +493,16 @@ test("an explicit category exclusion hides c-stores until restored, and review l
   await page.keyboard.press("Escape");
   await expect(palette).toBeHidden();
   await expect(page).not.toHaveURL(/[?&]q=/);
-  await page.screenshot({ path: "/opt/cursor/artifacts/cstore-hidden-list.png" });
+  await page.screenshot({ path: "review-shots/cstore-hidden-list.png" });
   await page.getByRole("button", { name: "Map", exact: true }).click();
   await page.locator("button.tool", { hasText: "Filters" }).click();
   await page.getByTestId("cstore-category").click();
   await expect(page).not.toHaveURL(/[?&]cats=/);
   await page.getByRole("button", { name: "List", exact: true }).click();
-  const sinclair = page.getByTestId("pipeline-list").getByText("Sinclair").first();
+  const sinclair = page.getByTestId("pipeline-list").getByText("Example Convenience store PHX 67").first();
   await expect(sinclair).toBeVisible();
   await sinclair.scrollIntoViewIfNeeded();
-  await page.screenshot({ path: "/opt/cursor/artifacts/cstore-shown-list.png" });
+  await page.screenshot({ path: "review-shots/cstore-shown-list.png" });
   await page.setViewportSize({ width: 390, height: 800 });
   const summary = await page.getByTestId("summary-row").boundingBox();
   const controls = await page.locator(".pipeline-list .list-bar").boundingBox();
@@ -543,7 +541,7 @@ test("an explicit category exclusion hides c-stores until restored, and review l
   await openAs(page, "reviewer", "/?review=1&qmarket=all&qviable=0");
   await expect(page.getByTestId("review-approvals")).toBeVisible();
   const firstCard = page.getByTestId("review-approvals").locator("button").first();
-  await expect(firstCard).toContainText("Wash N Go");
+  await expect(firstCard).toContainText("Example Car wash LAS 16");
   await page.setViewportSize({ width: 390, height: 800 });
   const searchBox = await page.getByTestId("scope-search").locator("visible=true").first().boundingBox();
   const stageBox = await page.locator(".phone-step").boundingBox();
@@ -554,7 +552,7 @@ test("an explicit category exclusion hides c-stores until restored, and review l
   if (searchBox && reviewBox) expect(overlaps(searchBox, reviewBox)).toBe(false);
   if (stageBox && reviewBox) expect(overlaps(stageBox, reviewBox)).toBe(false);
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.screenshot({ path: "/opt/cursor/artifacts/review-order.png" });
+  await page.screenshot({ path: "review-shots/review-order.png" });
 
   await page.goto("/?funnel=pipeline&pstage=desk");
   await page.getByRole("button", { name: /Account menu/ }).click();
@@ -563,7 +561,7 @@ test("an explicit category exclusion hides c-stores until restored, and review l
   await expect(settings).toBeVisible();
   await expect(settings).toContainText("Approvals");
   await expect(settings).toContainText("Instant");
-  await settings.screenshot({ path: "/opt/cursor/artifacts/alert-settings.png" });
+  await settings.screenshot({ path: "review-shots/alert-settings.png" });
 });
 
 test("the account menu stays above the review bar", async ({ page }) => {
@@ -642,8 +640,8 @@ test("a mention with no mail credentials is logged as would-send", async ({ page
   await expect(preview).toContainText("would-send");
   await expect(preview).toContainText(deal);
   await expect(preview).toContainText("Please look at the frontage.");
-  await mkdir("/opt/cursor/artifacts", { recursive: true });
-  await page.screenshot({ path: "/opt/cursor/artifacts/alert-would-send.png" });
+  await mkdir("review-shots", { recursive: true });
+  await page.screenshot({ path: "review-shots/alert-would-send.png" });
 });
 
 test("a saved view round-trips the current link", async ({ request }) => {
@@ -669,7 +667,7 @@ test("the review queue omits gas stations and c-stores", async ({ request }) => 
   for (const id of ["PIPE-LAS-0070", "PIPE-LAS-0071", "PIPE-MIA-0075", "PIPE-MIA-0076", "PIPE-PHX-0067", "PIPE-PHX-0068", "PIPE-PHX-0069"]) {
     expect(ids, id).not.toContain(id);
   }
-  expect(names.join("\n")).not.toMatch(/c-store|Sinclair|ARCO|service station/i);
+  expect(names.join("\n")).not.toMatch(/c-store|Example Convenience store PHX 67|ARCO|service station/i);
   expect(ids).toContain("PIPE-LAS-0073");
   expect(ids).toContain("PIPE-LAS-0016");
 });

@@ -61,7 +61,7 @@ class CommsReadTest(unittest.TestCase):
             "Date/time": "2026-11-11 08:55",
             "Direction": "out",
             "Channel": "Gmail",
-            "Link": "https://mail.google.com/mail/u/0/#inbox/1a1cb8944d8350a0",
+            "Link": "https://example.test/messages/sample",
             "Summary": "Initial inquiry on two land listings.",
         })
         junk = normalize_row({

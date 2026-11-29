@@ -34,10 +34,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/data/
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: npm
+      - name: Install synthetic site snapshots
+        run: node scripts/setup-ci-fixtures.mjs
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - name: Walk the synthetic shortlist and pipeline on desktop and phone
@@ -67,6 +73,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/data/
       - uses: actions/setup-node@v4
         with:
           node-version: "22"

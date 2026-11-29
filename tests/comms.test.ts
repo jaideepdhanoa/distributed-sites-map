@@ -20,7 +20,9 @@ import {
   type MergedLine,
 } from "../lib/comms.ts";
 
-const snapshot = JSON.parse(readFileSync("data/generated/comms.json", "utf8")) as CommsSnapshot;
+import { snapshotFiles } from "./fixtures/site-fixture.mjs";
+
+const snapshot = snapshotFiles()["generated/comms.json"] as CommsSnapshot;
 const route = readFileSync("lib/api/handlers/data/comms.ts", "utf8");
 const ui = readFileSync("components/timeline/Timeline.tsx", "utf8");
 
@@ -64,6 +66,7 @@ function newestFirst(lines: MergedLine[]): boolean {
 }
 
 test("the snapshot is keyed by site id and keeps internal rows", () => {
+  const snapshot = JSON.parse(readFileSync("data/generated/comms.json", "utf8")) as CommsSnapshot;
   assert.equal(snapshot.source, "workbook");
   assert.match(snapshot.label, /Comms Log/);
   const byId = new Map(snapshot.rows.map((item) => [item.comms_id, item]));
@@ -179,8 +182,8 @@ test("a blank summary still appears, without a fabricated body or a gmail link",
 test("no mailbox or raw body is added beyond the summary and counterparty columns", () => {
   const line = toCommsLine(row({
     summary: "Called the listing broker.",
-    person: "Art Rullo",
-    firm: "Marcus & Millichap",
+    person: "Example Broker",
+    firm: "Example Realty",
     source: "note hidden.person@example.com Activity A-000001",
     asks_made: "send the file to other.person@example.com",
     subject: "Mailbox other.person@example.com",
@@ -199,7 +202,7 @@ test("no mailbox or raw body is added beyond the summary and counterparty column
   const kept = toCommsLine(row({ summary: "Reply to broker@example.com" }));
   assert.match(kept.summary, /broker@example.com/);
   const shared = linesForSites(snapshot, ["LAND-PHX-0059"]).find((item) => item.commsId === "CM-0377");
-  assert.equal(shared?.href, "https://mail.google.com/mail/u/0/#inbox/1a1cb8944d8350a0");
+  assert.equal(shared?.href, `https://mail.google.com/mail/u/0/#inbox/${"f".repeat(16)}`);
   assert.equal(shared?.href.includes("@"), false);
   const other = toCommsLine(row({ direction: "Broker", summary: "Unexpected direction" }));
   assert.equal(mergeActivity([], [other], { includeInternal: false }).length, 0);
@@ -221,7 +224,7 @@ test("the gmail link is only returned for the allowlisted account", () => {
     const hidden = teammate.rows.find((line) => line.commsId === "CM-0377");
     assert.ok(linked);
     assert.ok(hidden);
-    assert.equal(linked.href, "https://mail.google.com/mail/u/0/#inbox/1a1cb8944d8350a0");
+    assert.equal(linked.href, `https://mail.google.com/mail/u/0/#inbox/${"f".repeat(16)}`);
     assert.equal(hidden.summary, linked.summary);
     assert.equal(hidden.direction, linked.direction);
     assert.equal(hidden.firm, linked.firm);

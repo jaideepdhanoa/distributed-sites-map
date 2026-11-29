@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
+import type { TestContext } from "node:test";
 import { NextRequest } from "next/server";
 import { seesRecommendations, showSuggestedBlock, RECOMMENDATION_RECIPIENTS, canReadFinancials, FINANCIALS_ROLES } from "../../lib/agent/access";
 import { authorizeInbox } from "../../lib/agent/auth";
@@ -25,8 +26,8 @@ const lookup: RecordLookup = (kind, id) => {
   return null;
 };
 
-async function ready() {
-  const sql = await memorySql();
+async function ready(context: TestContext) {
+  const sql = await memorySql(context);
   await migrate(sql);
   return sql;
 }
@@ -56,8 +57,8 @@ function filesUnder(dir: string): string[] {
   return out;
 }
 
-test("an inbox event is stored once and a later reply supersedes the open row", async () => {
-  const sql = await ready();
+test("an inbox event is stored once and a later reply supersedes the open row", async (context) => {
+  const sql = await ready(context);
   await ingestNote(sql, {
     noteId: "note-1",
     siteId: "PIPE-PHX-0008",
@@ -106,8 +107,8 @@ test("an inbox event is stored once and a later reply supersedes the open row", 
   assert.equal(rest.items.some((item) => item.id === page.items[0].id), false);
 });
 
-test("ack moves new rows to picked or done and leaves superseded rows", async () => {
-  const sql = await ready();
+test("ack moves new rows to picked or done and leaves superseded rows", async (context) => {
+  const sql = await ready(context);
   await ingestNote(sql, {
     noteId: "note-1", siteId: "PIPE-PHX-0008", body: "A note.", authorId: "cindel", parentId: null, mentionIds: [],
   });
@@ -154,8 +155,8 @@ test("the session proxy lets the bearer reach the agent routes", async () => {
   assert.notEqual(response.status, 401);
 });
 
-test("a recommendation is rejected once the proposal is closed", async () => {
-  const sql = await ready();
+test("a recommendation is rejected once the proposal is closed", async (context) => {
+  const sql = await ready(context);
   const suggestion = await createSuggestion(sql, {
     targetKind: "deal",
     targetId: "PIPE-PHX-0008",
@@ -173,8 +174,8 @@ test("a recommendation is rejected once the proposal is closed", async () => {
   await assert.rejects(() => addRecommendation(sql, row.id, parseRecommendation(draft({ kind: "decision", decision: "approve" }))), /no longer open/);
 });
 
-test("a superseded inbox row rejects a new recommendation", async () => {
-  const sql = await ready();
+test("a superseded inbox row rejects a new recommendation", async (context) => {
+  const sql = await ready(context);
   await ingestNote(sql, {
     noteId: "note-1", siteId: "PIPE-PHX-0008", body: "A note.", authorId: "cindel", parentId: null, mentionIds: [],
   });
@@ -186,7 +187,7 @@ test("a superseded inbox row rejects a new recommendation", async () => {
   await assert.rejects(async () => parseRecommendation(draft({ sources: [] })), /source/);
 });
 
-test("only jaideep is offered a suggested block, and use this does not post", async () => {
+test("only jaideep is offered a suggested block, and use this does not post", async (context) => {
   assert.deepEqual(RECOMMENDATION_RECIPIENTS, ["jaideep"]);
   assert.equal(seesRecommendations("jaideep"), true);
   assert.equal(seesRecommendations("Jaideep"), true);
@@ -195,7 +196,7 @@ test("only jaideep is offered a suggested block, and use this does not post", as
   assert.deepEqual(showSuggestedBlock("cindel", [row]), []);
   assert.equal(showSuggestedBlock("jaideep", [row]).length, 1);
 
-  const sql = await ready();
+  const sql = await ready(context);
   await ingestNote(sql, {
     noteId: "note-1", siteId: "PIPE-PHX-0008", recordId: "PIPE-PHX-0008", body: "A note.", authorId: "cindel", parentId: null, mentionIds: [],
   });
@@ -256,8 +257,8 @@ test("only jaideep is offered a suggested block, and use this does not post", as
   assert.equal(other.rows[0].drafted_by_agent, null);
 });
 
-test("Jaideep approving a stage move emits a workbook decision", async () => {
-  const sql = await ready();
+test("Jaideep approving a stage move emits a workbook decision", async (context) => {
+  const sql = await ready(context);
   const suggestion = await createSuggestion(sql, {
     targetKind: "deal",
     targetId: "PIPE-PHX-0008",
@@ -368,8 +369,8 @@ test("a feed item links to the site and panel for that kind", () => {
   }
 });
 
-test("ingestDecision is callable for a rejected proposal", async () => {
-  const sql = await ready();
+test("ingestDecision is callable for a rejected proposal", async (context) => {
+  const sql = await ready(context);
   const suggestion = await createSuggestion(sql, {
     targetKind: "deal",
     targetId: "PIPE-PHX-0008",
@@ -399,8 +400,8 @@ test("ingestDecision is callable for a rejected proposal", async () => {
   assert.equal(Number(rows.rows[0].n), 1);
 });
 
-test("recommendation drafts cover a status reply and the new outcomes", async () => {
-  const sql = await ready();
+test("recommendation drafts cover a status reply and the new outcomes", async (context) => {
+  const sql = await ready(context);
   const suggestion = await createSuggestion(sql, {
     targetKind: "deal",
     targetId: "PIPE-PHX-0008",

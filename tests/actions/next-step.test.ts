@@ -10,6 +10,7 @@ import { listBringBackHistory, listRecordedHistory } from "../../lib/queue/event
 import { presentCard } from "../../lib/timeline/filter";
 import { mergeBringBackHistory } from "../../lib/timeline/history";
 import { memorySql } from "../helpers/sql";
+import { registerTestReviewer } from "../helpers/reviewer";
 
 const site = Object.freeze({ site_id: "PHX-U180", name: "Sinclair", pipeline_stage: "1 Desk screen", linked_deal_id: "PIPE-PHX-0008" });
 const lookup: RecordLookup = (kind, id) => (kind === "site" && id === site.site_id ? site : null);
@@ -20,7 +21,8 @@ async function ready() {
   return sql;
 }
 
-test("a knock off needs a reason and exports Dropped", async () => {
+test("a knock off needs a reason and exports Dropped", async (context) => {
+  registerTestReviewer(context, "editor");
   const sql = await ready();
   await assert.rejects(
     () => createSuggestion(sql, {

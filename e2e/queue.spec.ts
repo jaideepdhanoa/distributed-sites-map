@@ -1,3 +1,4 @@
+import { useLocalActionMap } from "./action-map";
 import { mkdir, readFile } from "node:fs/promises";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
@@ -40,12 +41,9 @@ async function login(request: APIRequestContext, username: string) {
 }
 
 async function openAs(page: Page, username: string, path: string) {
-  await page.goto("/login");
-  await page.getByLabel("Username").fill(username);
-  await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await page.waitForURL((url) => url.pathname === "/");
-  await page.goto(path);
+  await login(page.request, username);
+  await useLocalActionMap(page);
+  await page.goto(path, { waitUntil: "domcontentloaded" });
   await hideDevOverlay(page);
 }
 
@@ -73,12 +71,12 @@ async function queue(request: APIRequestContext, query = "market=all&stage=any&v
   const response = await request.get(`/api/queue?${query}`);
   expect(response.ok()).toBeTruthy();
   return (await response.json()) as {
-    items: { siteId: string; reasons: { summary: string; type: string }[]; snapshot: { lng?: number | null; lat?: number | null; assignments?: { title: string; date: string }[] } | null }[];
+    items: { siteId: string; reasons: { summary: string; type: string }[]; snapshot: { name: string; lng?: number | null; lat?: number | null; assignments?: { title: string; date: string }[] } | null }[];
   };
 }
 
 test("a new site can be reviewed, and a later note puts it back", async ({ page, request }) => {
-  await mkdir("/opt/cursor/artifacts", { recursive: true });
+  await mkdir("review-shots", { recursive: true });
   await login(request, "contributor");
   const deal = await activePipelineDeal(request);
   // A failed later test retries this whole file, which can leave the site reviewed or snoozed.
@@ -303,7 +301,7 @@ test("the queue card shows a change, a mention, and a pending next step", async 
     }
   })).toBeGreaterThan(0);
   await page.waitForTimeout(400);
-  await page.screenshot({ path: "/opt/cursor/artifacts/queue-desktop.png" });
+  await page.screenshot({ path: "review-shots/queue-desktop.png" });
   const position = page.getByTestId("review-position");
   const first = await position.innerText();
   const move = placed < fresh.items.length - 1 ? "Next" : "Previous";
@@ -319,7 +317,7 @@ test("the queue card shows a change, a mention, and a pending next step", async 
     }
   })).toBeGreaterThan(0);
   await page.waitForTimeout(400);
-  await page.screenshot({ path: "/opt/cursor/artifacts/queue-desktop-next.png" });
+  await page.screenshot({ path: "review-shots/queue-desktop-next.png" });
 
   // Model an unlocated site even when every current queue record has been mapped.
   const noLocationId = fresh.items[placed].siteId;
@@ -343,7 +341,7 @@ test("the queue card shows a change, a mention, and a pending next step", async 
   await expect(page.getByTestId("review-noloc")).toBeVisible();
   await page.locator(".maplibregl-canvas").waitFor();
   await page.waitForTimeout(1500);
-  await page.screenshot({ path: "/opt/cursor/artifacts/queue-noloc.png" });
+  await page.screenshot({ path: "review-shots/queue-noloc.png" });
   await page.unrouteAll({ behavior: "wait" });
 
   await page.setViewportSize({ width: 390, height: 844 });
@@ -371,10 +369,10 @@ test("the queue card shows a change, a mention, and a pending next step", async 
     expect(label.fontSize).not.toBe("0px");
     expect(label.text.length).toBeGreaterThan(0);
   }
-  await page.screenshot({ path: "/opt/cursor/artifacts/queue-mobile.png" });
+  await page.screenshot({ path: "review-shots/queue-mobile.png" });
   await page.getByTestId("review-position").click();
   await expect(page.getByTestId("review-feed")).toBeVisible();
-  await page.screenshot({ path: "/opt/cursor/artifacts/queue-mobile-feed.png" });
+  await page.screenshot({ path: "review-shots/queue-mobile-feed.png" });
 });
 
 test("the empty queue and the phone layout", async ({ page, request }) => {
@@ -384,10 +382,10 @@ test("the empty queue and the phone layout", async ({ page, request }) => {
   await openAs(page, "contributor", "/?review=1&qmarket=all&qstage=any");
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(page.getByTestId("queue-empty")).toContainText("All caught up");
-  await page.screenshot({ path: "/opt/cursor/artifacts/queue-empty-desktop.png" });
+  await page.screenshot({ path: "review-shots/queue-empty-desktop.png" });
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByTestId("queue-empty")).toBeVisible();
-  await page.screenshot({ path: "/opt/cursor/artifacts/queue-empty-mobile.png" });
+  await page.screenshot({ path: "review-shots/queue-empty-mobile.png" });
 });
 
 test("the review inbox keeps its sections, and an approval ignores market and stage", async ({ page, request }) => {
@@ -405,14 +403,15 @@ test("the review inbox keeps its sections, and an approval ignores market and st
   expect(created.status()).toBe(201);
   await login(request, "reviewer");
   const queued = await queue(request, "market=LAS&stage=dropped&viable=1");
-  expect(queued.items.some((item) => item.siteId === "PIPE-PHX-0081")).toBeTruthy();
+  const proposedName = queued.items.find((item) => item.siteId === "PIPE-PHX-0081")?.snapshot?.name;
+  expect(proposedName).toBeTruthy();
   expect(queued.items.some((item) => item.siteId === "PIPE-PHX-0067")).toBeFalsy();
 
   await openAs(page, "reviewer", "/?review=1&qmarket=LAS&qstage=dropped");
   await expect(page.getByTestId("review-approvals")).toContainText("Needs my approval");
   await expect(page.getByTestId("review-mentions")).toContainText("Mentions");
   await expect(page.getByTestId("review-assigned")).toContainText("Assigned");
-  const approval = page.getByTestId("review-approvals").getByRole("button", { name: /Rinse My Ride/ });
+  const approval = page.getByTestId("review-approvals").getByRole("button").filter({ hasText: proposedName! });
   await expect(approval).toBeVisible();
   await expect(approval.locator(".queue-dot")).toBeVisible();
 });
@@ -481,7 +480,7 @@ for (const width of [1440, 390]) {
     const ids = ["PHX-U189", "PHX-U645", ...extra.map(site => site.site_id), deal];
     expect(new Set(ids).size).toBe(5);
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
-    await openAs(page, "contributor", "/?funnel=universe&city=PHX");
+    await openAs(page, "contributor", "/?funnel=universe&city=PHX&view=list");
     await mkdir("review-shots", { recursive: true });
     for (const [index, id] of ids.entries()) {
       const inQueue = id === deal;
@@ -489,7 +488,7 @@ for (const width of [1440, 390]) {
         await request.post("/api/queue/snooze", { data: { siteId: id, until: "2000-01-01" } });
         await request.post("/api/queue", { data: { siteId: id, undo: true } });
       }
-      await page.goto(inQueue ? `/?review=1&rsite=${id}&qstage=any&qmarket=all&sheet=full` : `/?funnel=universe&site=${id}&city=PHX&sheet=full${index === 0 ? "&panel=finding" : ""}`);
+      await page.goto(inQueue ? `/?review=1&rsite=${id}&qstage=any&qmarket=all&sheet=full&view=list` : `/?funnel=universe&site=${id}&city=PHX&sheet=full&view=list${index === 0 ? "&panel=finding" : ""}`);
       const record = page.locator("aside.drawer");
       await expect(record).toHaveAttribute("data-record", id);
       const before = inQueue ? await page.getByTestId("review-position").innerText() : "";
@@ -530,7 +529,7 @@ for (const width of [1440, 390]) {
         }
       }
     }
-    await openAs(page, "viewer", "/?site=PHX-U189&sheet=full");
+    await openAs(page, "viewer", "/?site=PHX-U189&sheet=full&view=list");
     await expect(page.getByRole("region", { name: "Screening decision" }).getByRole("status")).toContainText("Finding saved");
     await expect(page.getByRole("button", { name: "Record finding", exact: true })).toHaveCount(0);
   });
@@ -539,6 +538,7 @@ for (const width of [1440, 390]) {
 test("opening the shortlist defers the map and Show on map preserves the canvas on return", async ({ page }) => {
   await login(page.request, "contributor");
   await page.setViewportSize({ width: 1440, height: 900 });
+  await useLocalActionMap(page);
   await page.goto("/?view=list&funnel=universe&city=PHX&stage=land");
   await hideDevOverlay(page);
   const row = page.locator(".pipeline-list [data-site-row]").first();
@@ -564,7 +564,9 @@ for (const width of [1440, 390]) {
     const catalog = await (await request.get("/api/data/sites?city=PHX")).json();
     type Site = { properties: { site_id: string; name: string; counts_as_site: boolean; linked_deal_id?: string; city: string; origin: string } };
     const names = ["Canyon Wash", "Desert Palm Wash", "Mesa Wash", "North Valley Wash", "Sonoran Wash", "Valley Wash"];
-    const cohort = (catalog.features as Site[]).filter(f => f.properties.city === "PHX" && f.properties.origin === "universe" && f.properties.counts_as_site && !f.properties.linked_deal_id).slice(0, 6).map((f, i) => ({
+    // These records receive persistent notes; give each viewport its own unused cohort.
+    const start = width === 390 ? 20 : 14;
+    const cohort = (catalog.features as Site[]).filter(f => f.properties.city === "PHX" && f.properties.origin === "universe" && f.properties.counts_as_site && !f.properties.linked_deal_id).slice(start, start + 6).map((f, i) => ({
       ...f, properties: { ...f.properties, name: names[i], address: (100 + i) + " Example Ave", business_type: "Car wash", counts_as_site: true,
         land_only: false, duplicate_of: "", in_area: true, service_area_class: "inside", land_tier: i < 5 ? "L10" : "", tenure_fail: false,
         spare_ac_own: i < 5 ? (i + 3) / 10 : null, spare_ac_own_text: "", verdict: "", owner: "", asking_price: i === 0 ? 0 : null, asking_price_display: "", asking_price_source: "", summary_why: "" },

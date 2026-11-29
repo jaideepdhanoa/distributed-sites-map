@@ -308,7 +308,7 @@ test("scores match the generated deals and the scorecard is not applied", { time
     assert.notEqual(sourced.rows[0].fact_sources.lat, "workbook snapshot snap-scores");
   }
   const sample = byId.get("PIPE-PHX-0001");
-  assert.equal(sample?.county_value, "2236814");
+  assert.equal(sample?.county_value, "432100");
   assert.equal(sample?.land_value, "");
   const untouched = byId.get("PIPE-LAS-0099");
   assert.equal(untouched?.score, "72");
@@ -406,7 +406,7 @@ test("the public next step drops outreach, names, and package text", () => {
   assert.match(kept, /The land check is not finished/);
   assert.doesNotMatch(kept, /Package/);
   assert.equal(displayNote("Confirm the title report."), "");
-  assert.equal(displayNote("Street view and the Dec 2025 deed to confirm the use; then owner outreach once Cindel approves the wording"), "Confirm use from street view and the deed.");
+  assert.equal(displayNote("Check the sample drawing with reviewer approval."), "Check the sample drawing.");
 });
 
 test("the raw site sheet is not a snapshot file and is not served", () => {
@@ -427,10 +427,10 @@ test("the raw site sheet is not a snapshot file and is not served", () => {
   assert.equal(mirrorHeaderAllowed("Deal points"), false);
   assert.equal(mirrorHeaderAllowed("Stalls that fit"), false);
   const writes = mirrorWrites(
-    { county_value: "2236814", service_area_class: "inside", broker: "Ada Broker", miles_to_depot: "3.2" },
+    { county_value: "432100", service_area_class: "inside", broker: "Ada Broker", miles_to_depot: "3.2" },
     { cap_a_substation_mi: "1.5", land_acres_basis: "Estimated" },
   );
-  assert.equal(writes["County value ($)"], "2236814");
+  assert.equal(writes["County value ($)"], "432100");
   assert.equal(writes["Inside the service area"], "Inside");
   assert.equal(writes["pwr_a_substation_mi"], "1.5");
   assert.equal(writes["Land basis"], "Estimated");
@@ -466,21 +466,21 @@ test("a site diff without the private sheet ignores raw-cell fields", () => {
 
 test("splitBroker matches the workbook parser", () => {
   const cases: [string, string, string][] = [
-    ["Ignite Commercial Real Estate (Jesse Rozio)", "Jesse Rozio", "Ignite Commercial Real Estate"],
-    ["Jesse Rozio, Ignite Commercial Real Estate", "Jesse Rozio", "Ignite Commercial Real Estate"],
-    ["Jesse Rozio, Ignite Commercial Real Estate (jesse@ignite-cre.com)", "Jesse Rozio", "Ignite Commercial Real Estate"],
-    ["Jesse Rozio (Ignite Commercial Real Estate)", "Jesse Rozio", "Ignite Commercial Real Estate"],
-    ["Roger Pardo", "Roger Pardo", ""],
-    ["Alan Grobman", "Alan Grobman", ""],
-    ["Ivy Seto & Xavier Seto", "Ivy Seto & Xavier Seto", ""],
-    ["Ivy Seto and Xavier Seto", "Ivy Seto and Xavier Seto", ""],
-    ["Marcus & Millichap (John Smith)", "John Smith", "Marcus & Millichap"],
-    ["Car Wash Brokers Inc (Pencek)", "Pencek", "Car Wash Brokers Inc"],
-    ["Ignite Commercial Real Estate (Jesse Rozio) 602-555-0199", "Jesse Rozio", "Ignite Commercial Real Estate"],
+    ["Sample Commercial Realty (Avery Example)", "Avery Example", "Sample Commercial Realty"],
+    ["Avery Example, Sample Commercial Realty", "Avery Example", "Sample Commercial Realty"],
+    ["Avery Example, Sample Commercial Realty (avery@example.test)", "Avery Example", "Sample Commercial Realty"],
+    ["Avery Example (Sample Commercial Realty)", "Avery Example", "Sample Commercial Realty"],
+    ["Robin Example", "Robin Example", ""],
+    ["Avery Example", "Avery Example", ""],
+    ["Ivy Example & Xavier Example", "Ivy Example & Xavier Example", ""],
+    ["Ivy Example and Xavier Example", "Ivy Example and Xavier Example", ""],
+    ["Example Realty (John Smith)", "John Smith", "Example Realty"],
+    ["Example Brokers Inc (Sample)", "Sample", "Example Brokers Inc"],
+    ["Sample Commercial Realty (Avery Example) 602-555-0199", "Avery Example", "Sample Commercial Realty"],
     ["None yet", "", ""],
     ["", "", ""],
-    ["Emily Brun, Cushman & Wakefield — emily.brun@cushwake.com; Marlene Fujita Winkel (LoopNet listing)", "LoopNet listing", "Emily Brun, Cushman & Wakefield; Marlene Fujita Winkel"],
-    ["Matthews, exclusive (John Smith)", "John Smith", "Matthews, exclusive"],
+    ["Evelyn Example, Example Properties — evelyn@example.test; Morgan Sample Partner (LoopNet listing)", "LoopNet listing", "Evelyn Example, Example Properties; Morgan Sample Partner"],
+    ["Sample Realty, exclusive (John Smith)", "John Smith", "Sample Realty, exclusive"],
     ["None yet (off-market)", "", ""],
     ["Not shown (BizBuySell)", "BizBuySell", "Not shown"],
   ];
@@ -492,13 +492,13 @@ test("splitBroker matches the workbook parser", () => {
 
 test("a broker edit keeps the cell's own layout", () => {
   const formats = [
-    "Ignite Commercial Real Estate (Jesse Rozio)",
-    "Jesse Rozio, Ignite Commercial Real Estate",
-    "Jesse Rozio (Ignite Commercial Real Estate)",
-    "Marcus & Millichap (John Smith)",
-    "Car Wash Brokers Inc (Pencek)",
-    "Roger Pardo",
-    "Ignite Commercial Real Estate (Jesse Rozio) 602-555-0199",
+    "Sample Commercial Realty (Avery Example)",
+    "Avery Example, Sample Commercial Realty",
+    "Avery Example (Sample Commercial Realty)",
+    "Example Realty (John Smith)",
+    "Example Brokers Inc (Sample)",
+    "Robin Example",
+    "Sample Commercial Realty (Avery Example) 602-555-0199",
   ];
   for (const cell of formats) {
     const parsed = splitBroker(cell);
@@ -512,13 +512,13 @@ test("a broker edit keeps the cell's own layout", () => {
     assert.equal(planSiteMirror([table], [{ site_id: "PIPE-PHX-0001", writes: { Broker: cell } }]).changes.length, 0, cell);
   }
 
-  const usual = "Ignite Commercial Real Estate (Jesse Rozio)";
+  const usual = "Sample Commercial Realty (Avery Example)";
   const edited = mirrorWrites({ broker: "Jane Doe" }, {}, { cell: usual });
-  assert.equal(edited.Broker, "Ignite Commercial Real Estate (Jane Doe)");
+  assert.equal(edited.Broker, "Sample Commercial Realty (Jane Doe)");
   const table = sheet(["Site ID", "Broker"], [["PIPE-PHX-0001", usual]]);
   const plan = planSiteMirror([table], [{ site_id: "PIPE-PHX-0001", writes: { Broker: edited.Broker || "" } }]);
   assert.equal(plan.changes.length, 1);
-  assert.equal(plan.changes[0]?.after, "Ignite Commercial Real Estate (Jane Doe)");
+  assert.equal(plan.changes[0]?.after, "Sample Commercial Realty (Jane Doe)");
 
   const placeholder = "None yet (off-market)";
   const skipped = mirrorWrites({ firm: "NewFirm" }, {}, { cell: placeholder });
@@ -608,11 +608,11 @@ test("agents write only their fields, and a new site needs a Phoenix, Las Vegas,
   );
 });
 
-/** Shadow diff 43760617475: these three per-acre strings differed. The second hash is the database value. */
+/** Synthetic regressions for cents that change when acreage is rounded before division. */
 const PER_ACRE_CASES = [
-  { id: "LAND-PHX-0064", asking: "395000", acres: "0.562", rounded: "0.56", perAcre: "702846.98", workbookHash: "d6795b6b7631", databaseHash: "4abcea3de329" },
-  { id: "LAND-PHX-0084", asking: "1300000", acres: "1.347", rounded: "1.35", perAcre: "965107.65", workbookHash: "be7fdc486132", databaseHash: "313591b55cac" },
-  { id: "PIPE-PHX-0086", asking: "850000", acres: "0.974", rounded: "0.97", perAcre: "872689.94", workbookHash: "a30d562f255a", databaseHash: "5dbc66b421a0" },
+  { id: "LAND-PHX-9401", asking: "112000", acres: "0.553", rounded: "0.55", perAcre: "202531.65", workbookHash: "b7bb2d990440", databaseHash: "d7f98c0361c1" },
+  { id: "LAND-PHX-9402", asking: "220000", acres: "1.213", rounded: "1.21", perAcre: "181368.51", workbookHash: "5239b6f4acc7", databaseHash: "5b430e788819" },
+  { id: "PIPE-PHX-9403", asking: "330000", acres: "0.887", rounded: "0.89", perAcre: "372040.59", workbookHash: "bd2ae1ff3240", databaseHash: "e38678a7c947" },
 ] as const;
 
 test("per-acre copies the snapshot figure from the unrounded acres", async () => {

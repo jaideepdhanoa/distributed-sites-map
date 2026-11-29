@@ -1,22 +1,22 @@
+import { useLocalActionMap } from "./action-map";
 import { expect, test, type Page } from "@playwright/test";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 
 const password = process.env.E2E_PASSWORD || "e2e-pass-actions";
-const site = "PHX-U189";
-const shots = "/opt/cursor/artifacts";
+const site = "PHX-U9801";
+let center: [number, number];
+const shots = "review-shots";
 
 async function openAs(page: Page, path: string) {
-  await page.goto("/login");
-  await page.getByLabel("Username").fill("contributor");
-  await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await page.waitForURL((url) => url.pathname === "/");
-  await page.goto(path);
+  const response = await page.request.post("/api/login", { data: { username: "contributor", password } });
+  expect(response.ok()).toBeTruthy();
+  await useLocalActionMap(page);
+  await page.goto(path, { waitUntil: "domcontentloaded" });
   await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
 }
 
 async function markSample(page: Page) {
-  return page.evaluate(async (siteId) => {
+  return page.evaluate(async ({ siteId, coordinates }) => {
     const response = await fetch("/api/changes", {
       method: "POST",
       headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
@@ -27,8 +27,8 @@ async function markSample(page: Page) {
           expected_version: 0,
           source: "Site aerial",
           payload: {
-            center_lng: -112.070527,
-            center_lat: 33.407157,
+            center_lng: coordinates[0],
+            center_lat: coordinates[1],
             length_ft: 90,
             width_ft: 60,
             rotation_deg: 12,
@@ -40,7 +40,7 @@ async function markSample(page: Page) {
     });
     const body = await response.json() as { error?: string; results?: { entity_id?: string }[] };
     return { status: response.status, id: body.results?.[0]?.entity_id || "", error: body.error || "" };
-  }, site);
+  }, { siteId: site, coordinates: center });
 }
 
 async function closeLayers(page: Page) {
@@ -50,6 +50,11 @@ async function closeLayers(page: Page) {
 
 test.beforeAll(() => {
   mkdirSync(shots, { recursive: true });
+  const sites: { features: { properties: { site_id: string }; geometry?: { coordinates: [number, number] } }[] } =
+    JSON.parse(readFileSync("data/generated/sites.geojson", "utf8"));
+  const coordinates = sites.features.find((feature) => feature.properties.site_id === site)?.geometry?.coordinates;
+  if (!coordinates) throw new Error("The synthetic space-test site needs a map point.");
+  center = coordinates;
 });
 
 test("desktop summary opens drawing on the main map", async ({ page }) => {
@@ -80,10 +85,10 @@ test("desktop summary opens drawing on the main map", async ({ page }) => {
   const canvas = page.locator(".stage-map canvas");
   await expect(canvas).toBeVisible();
   const box = await canvas.boundingBox();
-  const point = await page.evaluate(() => {
+  const point = await page.evaluate((coordinates) => {
     const map = (window as unknown as { __sitesMap?: { project: (lnglat: [number, number]) => { x: number; y: number } } }).__sitesMap;
-    return map?.project([-112.070527, 33.407157]) ?? null;
-  });
+    return map?.project(coordinates) ?? null;
+  }, center);
   if (!box || !point) throw new Error("map has no box");
   await page.mouse.move(box.x + point.x + 130, box.y + point.y + 70);
   await page.mouse.down();
@@ -125,7 +130,7 @@ test("phone mark space uses the full map and can comment", async ({ page }) => {
   await expect(page.getByTestId("space-cancel")).toBeVisible();
   await expect(page.locator("aside.drawer")).toBeHidden();
   await expect(async () => {
-    const point = await page.evaluate(() => {
+    const point = await page.evaluate((coordinates) => {
       const map = (window as unknown as {
         __sitesMap?: {
           getZoom: () => number;
@@ -137,15 +142,15 @@ test("phone mark space uses the full map and can comment", async ({ page }) => {
       }).__sitesMap;
       if (!map) return null;
       if (map.getZoom() <= 17) {
-        map.jumpTo({ center: [-112.070527, 33.407157], zoom: 18 });
+        map.jumpTo({ center: coordinates, zoom: 18 });
         return null;
       }
       map.resize();
-      map.jumpTo({ center: [-112.070527, 33.407157], zoom: Math.max(map.getZoom(), 18) });
-      const projected = map.project([-112.070527, 33.407157]);
+      map.jumpTo({ center: coordinates, zoom: Math.max(map.getZoom(), 18) });
+      const projected = map.project(coordinates);
       if (!projected || !map?.queryRenderedFeatures([projected.x, projected.y], { layers: ["space-fill"] }).length) return null;
       return { x: projected.x, y: projected.y };
-    });
+    }, center);
     if (!point) throw new Error("marked space is not under the site yet");
     const mapBox = await page.locator(".stage-map .map").boundingBox();
     if (!mapBox) throw new Error("map has no box");
@@ -169,7 +174,7 @@ test("phone mark space uses the full map and can comment", async ({ page }) => {
 
 async function clickSavedLot(page: Page) {
   await expect(async () => {
-    const point = await page.evaluate(() => {
+    const point = await page.evaluate((coordinates) => {
       const map = (window as unknown as {
         __sitesMap?: {
           jumpTo: (camera: { center: [number, number]; zoom: number }) => void;
@@ -178,11 +183,11 @@ async function clickSavedLot(page: Page) {
         };
       }).__sitesMap;
       if (!map) return null;
-      map.jumpTo({ center: [-112.070527, 33.407157], zoom: 18 });
-      const projected = map.project([-112.070527, 33.407157]);
+      map.jumpTo({ center: coordinates, zoom: 18 });
+      const projected = map.project(coordinates);
       if (!map.queryRenderedFeatures([projected.x, projected.y], { layers: ["space-fill"] }).length) return null;
       return { x: projected.x, y: projected.y };
-    });
+    }, center);
     if (!point) throw new Error("saved lot is not on the map");
     const mapBox = await page.locator(".stage-map .map").boundingBox();
     if (!mapBox) throw new Error("map has no box");

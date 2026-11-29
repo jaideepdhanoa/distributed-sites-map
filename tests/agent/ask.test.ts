@@ -211,7 +211,7 @@ test("portfolio context lists a stage for every in-play listed deal", async () =
   assert.equal(financial.rows.every((row) => /financial/i.test(row.stage)), true);
 });
 
-test("getSite returns the card facts for 3520 N 16th St without restaging it", async () => {
+test("getSite returns the card facts for an evidenced fixture without restaging it", async () => {
   const file = JSON.parse(readFileSync("data/generated/deals.geojson", "utf8")) as {
     features: { properties: Record<string, unknown> }[];
   };
@@ -231,15 +231,15 @@ test("getSite returns the card facts for 3520 N 16th St without restaging it", a
   assert.equal(result.card?.baysThatFit, props.bays_that_fit);
   assert.equal(result.card?.packageStatus, "Package on file");
   assert.equal(result.card?.cashFlow, "Not in package");
-  assert.match(String(result.card?.spareLand), /9,000 sq ft/);
+  assert.match(String(result.card?.spareLand), /8,000 sq ft/);
   assert.match(String(result.card?.photoSet), /Photo set: complete/);
-  assert.match(String(result.card?.photoSet), /6 site photos/);
-  assert.match(String(result.card?.photoSet), /6 listing photos/);
+  assert.match(String(result.card?.photoSet), /2 site photos/);
+  assert.match(String(result.card?.photoSet), /3 listing photos/);
   assert.equal(JSON.stringify(result).includes("timeline"), false);
   const scope = await siteScopeLine("PIPE-PHX-0084");
-  assert.match(scope, /\$1,750,000/);
+  assert.match(scope, /\$120,000/);
   assert.match(scope, /Package on file/);
-  assert.match(scope, /9,000 sq ft/);
+  assert.match(scope, /8,000 sq ft/);
   assert.match(scope, /no events were recorded/i);
   const activity = await runAskTool("activity", { id: "PIPE-PHX-0084" }, "reviewer") as { timeline?: unknown[]; events?: unknown[]; note?: string };
   if (!(activity.timeline || []).length && !(activity.events || []).length) {

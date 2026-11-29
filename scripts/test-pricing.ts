@@ -199,7 +199,9 @@ for (const market of [phx, las]) {
 assert.ok(mia);
 assert.equal(mia.enough, mia.count >= 5);
 const miaSite = priceWorkbook(workbook.sites, workbook.facts, built.markets)["PIPE-MIA-0080"];
-assert.equal(miaSite.county_value, 728180);
+const input = workbook.sites.find(row => row.id === "PIPE-MIA-0080");
+assert.ok(input?.countyValue, "Expected an independent county assessment in the source rows");
+assert.equal(miaSite.county_value, Number(String(input.countyValue).replaceAll(",", "")));
 assert.equal(miaSite.business_multiple_display, "—");
 if (mia.count < 5) {
   assert.equal(mia.enough, false);

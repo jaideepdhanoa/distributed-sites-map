@@ -6,8 +6,10 @@ import { linkedPnlIds, loadPnlStatement } from "../../lib/pnl/read.ts";
 
 test("a pipeline deal and its universe site share one P&L id list", async () => {
   const links = await recordLinks();
-  assert.deepEqual(linkedPnlIds("PIPE-LAS-0011", links), ["PIPE-LAS-0011", "LAS-U858"]);
-  assert.deepEqual(linkedPnlIds("LAS-U858", links), ["LAS-U858", "PIPE-LAS-0011"]);
+  const pair = links.find(row => row.dealId.startsWith("PIPE-") && row.siteId && links.filter(link => link.siteId === row.siteId).length === 1);
+  assert.ok(pair, "Expected a pipeline row with one linked census site");
+  assert.deepEqual(linkedPnlIds(pair.dealId, links), [pair.dealId, pair.siteId]);
+  assert.deepEqual(linkedPnlIds(pair.siteId, links), [pair.siteId, pair.dealId]);
   assert.deepEqual(linkedPnlIds("PIPE-LAS-0099", [{ dealId: "PIPE-LAS-0099", siteId: "" }]), ["PIPE-LAS-0099"]);
 });
 

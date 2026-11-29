@@ -47,6 +47,7 @@ function catalogs() {
   for (const number of [189, 645, 9801, 9802]) {
     sites.push(feature({site_id:"PHX-U"+number, city:"PHX", name:"Example census site "+number, origin:"universe",
       listed:false, business_type:"Car wash", in_area:true, service_area_class:"inside", lot_ac:1, parcel_acres:1, pass:true,
+      county_url: number === 189 ? "https://county.example.test/fixture-parcel" : "",
       address:"Example census block "+number, spare_ac_own:0.4},[-112.065 - (number % 4)*0.002,33.406 + (number % 5)*0.002]));
   }
   deals.push(feature({ deal_id: "LAND-PHX-0003", kind: "land", city: "PHX", name: "Example test lot", address: "10 Fixture Circle",

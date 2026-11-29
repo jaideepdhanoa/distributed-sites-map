@@ -109,7 +109,7 @@ test("a workspace retry recovers required data and allows an unavailable layer t
   );
 
   await page.goto("/?funnel=pipeline&city=PHX&view=list");
-  await expect(page.getByRole("alert")).toHaveText("Your workspace could not be loaded.");
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText("Your workspace could not be loaded.");
   failDeals = false;
   await page.getByRole("button", { name: "Retry workspace" }).click();
   const warning = page.getByRole("status").filter({ hasText: "Unavailable · unscreened listings" });

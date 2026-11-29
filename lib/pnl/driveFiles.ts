@@ -156,7 +156,7 @@ export async function resolveFileNames(
 
 let tokenCache: { token: string; exp: number } | null = null;
 
-async function driveToken(raw: string): Promise<string> {
+export async function driveToken(raw: string): Promise<string> {
   if (tokenCache && tokenCache.exp > Date.now()) return tokenCache.token;
   const token = await sheetsAccessToken(raw, SYNC_DRIVE_SCOPE);
   tokenCache = { token, exp: Date.now() + 45 * 60 * 1000 };

@@ -38,6 +38,12 @@ _STEM = {name.rsplit(".", 1)[0]: name for name in REQUIRED_SOURCE if name.endswi
 _STEM["opportunity-reviews"] = "opportunity-reviews.xlsx"
 
 
+# Imported both as a script and as a module by the workbook tests.
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from scripts.private_build_inputs import BUNDLE, restore as restore_build_inputs
+
+
 def _b64(raw: bytes) -> str:
     return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
 
@@ -125,7 +131,7 @@ def _target_for(name: str, mime: str) -> str | None:
         return None
     if mime == SHEET:
         return _STEM.get(name)
-    if name in {"space-layouts.json", "selection-evidence.json", "opportunity-reviews.xlsx"} or name in _REQUIRED or name.lower().endswith(".kmz"):
+    if name in {BUNDLE, "space-layouts.json", "selection-evidence.json", "opportunity-reviews.xlsx"} or name in _REQUIRED or name.lower().endswith(".kmz"):
         return name
     return None
 
@@ -154,7 +160,8 @@ def fetch_source_folder(token: str, source_dir: Path | None = None) -> None:
         if target in chosen:
             raise SystemExit(f"{target} duplicate in Map sync inputs")
         chosen[target] = item
-    missing = [name for name in REQUIRED_SOURCE if name not in chosen]
+    required = (*REQUIRED_SOURCE, BUNDLE) if os.environ.get("REQUIRE_PRIVATE_BUILD_INPUTS") == "1" else REQUIRED_SOURCE
+    missing = [name for name in required if name not in chosen]
     if not any(name.lower().endswith(".kmz") for name in chosen):
         missing.append("kmz/*.kmz")
     if missing:
@@ -181,6 +188,8 @@ def fetch_source_folder(token: str, source_dir: Path | None = None) -> None:
             path = src / "reviews" / target
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(blob)
+        if target == BUNDLE:
+            restore_build_inputs(path, src.parent)
         if target == "opportunity-reviews.xlsx" and mime == SHEET:
             path.with_suffix(".url").write_text(f"https://docs.google.com/spreadsheets/d/{file_id}/edit")
         print(f"Fetched {target}")

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import { listAudit } from "../../lib/actions/audit";
 import { migrate } from "../../lib/actions/migrate";
 import { createNote, deleteNote, editNote, listNotes, reopenNote, resolveNote } from "../../lib/actions/notes";
@@ -29,8 +29,8 @@ const lookup: RecordLookup = (kind, id) => {
 
 const TEAM_NOTE = "Under 4 stalls fit. Waiting on an NDA. The offer covers charging and utility bills.";
 
-async function ready() {
-  const sql = await memorySql();
+async function ready(context: TestContext) {
+  const sql = await memorySql(context);
   const applied = await migrate(sql);
   assert.deepEqual(applied, [
     "001_actions.sql",
@@ -74,8 +74,8 @@ async function ready() {
   return sql;
 }
 
-test("notes store the author and team language", async () => {
-  const sql = await ready();
+test("notes store the author and team language", async (context) => {
+  const sql = await ready(context);
   const note = await createNote(sql, {
     targetKind: "site",
     targetId: "PHX-U180",
@@ -92,8 +92,8 @@ test("notes store the author and team language", async () => {
   assert.equal((await listNotes(sql, "site", "PHX-U180")).length, 2);
 });
 
-test("posting the same note again returns the one already stored", async () => {
-  const sql = await ready();
+test("posting the same note again returns the one already stored", async (context) => {
+  const sql = await ready(context);
   const first = await createNote(sql, { targetKind: "site", targetId: "PHX-U180", body: TEAM_NOTE, authorId: "writer" }, lookup);
   const again = await createNote(sql, { targetKind: "site", targetId: "PHX-U180", body: TEAM_NOTE, authorId: "writer" }, lookup);
   assert.equal(again.id, first.id);
@@ -107,8 +107,8 @@ test("posting the same note again returns the one already stored", async () => {
   assert.notEqual(restored.id, first.id);
 });
 
-test("a suggestion never writes the record and can be marked applied when data matches", async () => {
-  const sql = await ready();
+test("a suggestion never writes the record and can be marked applied when data matches", async (context) => {
+  const sql = await ready(context);
   const created = await createSuggestion(sql, {
     targetKind: "deal",
     targetId: "PIPE-PHX-0008",
@@ -154,8 +154,8 @@ test("a suggestion never writes the record and can be marked applied when data m
   assert.equal(rows.find((row) => row.id === rejected.id)?.status, "rejected");
 });
 
-test("saved views keep a query string and stay personal unless allowed", async () => {
-  const sql = await ready();
+test("saved views keep a query string and stay personal unless allowed", async (context) => {
+  const sql = await ready(context);
   const view = await createView(sql, {
     name: "Phoenix spare land",
     query: "?city=PHX&stage=land",
@@ -177,8 +177,8 @@ test("saved views keep a query string and stay personal unless allowed", async (
   assert.throws(() => cleanQuery("https://example.test"), InputError);
 });
 
-test("the suggestion csv is for a person to apply in the workbook", async () => {
-  const sql = await ready();
+test("the suggestion csv is for a person to apply in the workbook", async (context) => {
+  const sql = await ready(context);
   await createSuggestion(sql, {
     targetKind: "site",
     targetId: "PHX-U180",
@@ -193,8 +193,8 @@ test("the suggestion csv is for a person to apply in the workbook", async () => 
   assert.equal(csv.split("\n")[0], "id,target_kind,target_id,field,detail,current_value,proposed_value,reason,status,author_id,created_at,decided_by,decided_at,applied_at");
 });
 
-test("a note can take one level of replies, and the author can edit or remove it", async () => {
-  const sql = await ready();
+test("a note can take one level of replies, and the author can edit or remove it", async (context) => {
+  const sql = await ready(context);
   const root = await createNote(sql, { targetKind: "site", targetId: "PHX-U180", body: "The frontage needs another look.", authorId: "writer" }, lookup);
   const reply = await createNote(sql, { targetKind: "site", targetId: "PHX-U180", parentId: root.id, body: "The driveway is the tight part.", authorId: "writer" }, lookup);
   assert.equal(reply.parentId, root.id);
@@ -221,8 +221,8 @@ test("a note can take one level of replies, and the author can edit or remove it
   await assert.rejects(() => reopenNote(sql, { id: root.id, actorId: "editor" }), InputError);
 });
 
-test("an approved next step stays on the card and earlier approvals remain history", async () => {
-  const sql = await ready();
+test("an approved next step stays on the card and earlier approvals remain history", async (context) => {
+  const sql = await ready(context);
   const first = await createSuggestion(sql, {
     targetKind: "site",
     targetId: "PHX-U180",

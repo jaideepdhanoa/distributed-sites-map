@@ -71,7 +71,7 @@ async function queue(request: APIRequestContext, query = "market=all&stage=any&v
   const response = await request.get(`/api/queue?${query}`);
   expect(response.ok()).toBeTruthy();
   return (await response.json()) as {
-    items: { siteId: string; reasons: { summary: string; type: string }[]; snapshot: { lng?: number | null; lat?: number | null; assignments?: { title: string; date: string }[] } | null }[];
+    items: { siteId: string; reasons: { summary: string; type: string }[]; snapshot: { name: string; lng?: number | null; lat?: number | null; assignments?: { title: string; date: string }[] } | null }[];
   };
 }
 
@@ -403,14 +403,15 @@ test("the review inbox keeps its sections, and an approval ignores market and st
   expect(created.status()).toBe(201);
   await login(request, "reviewer");
   const queued = await queue(request, "market=LAS&stage=dropped&viable=1");
-  expect(queued.items.some((item) => item.siteId === "PIPE-PHX-0081")).toBeTruthy();
+  const proposedName = queued.items.find((item) => item.siteId === "PIPE-PHX-0081")?.snapshot?.name;
+  expect(proposedName).toBeTruthy();
   expect(queued.items.some((item) => item.siteId === "PIPE-PHX-0067")).toBeFalsy();
 
   await openAs(page, "reviewer", "/?review=1&qmarket=LAS&qstage=dropped");
   await expect(page.getByTestId("review-approvals")).toContainText("Needs my approval");
   await expect(page.getByTestId("review-mentions")).toContainText("Mentions");
   await expect(page.getByTestId("review-assigned")).toContainText("Assigned");
-  const approval = page.getByTestId("review-approvals").getByRole("button", { name: /Rinse My Ride/ });
+  const approval = page.getByTestId("review-approvals").getByRole("button").filter({ hasText: proposedName! });
   await expect(approval).toBeVisible();
   await expect(approval.locator(".queue-dot")).toBeVisible();
 });

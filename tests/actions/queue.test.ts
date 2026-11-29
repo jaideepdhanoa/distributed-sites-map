@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readdirSync } from "node:fs";
 import { listAudit } from "../../lib/actions/audit";
-import { migrate } from "../../lib/actions/migrate";
+import { migrate, migrationDir } from "../../lib/actions/migrate";
 import { createNote, deleteNote, editNote, listNotes, reopenNote, resolveNote } from "../../lib/actions/notes";
 import type { RecordLookup } from "../../lib/actions/records";
 import { valuesMatch } from "../../lib/actions/records";
@@ -32,7 +33,7 @@ const TEAM_NOTE = "Under 4 stalls fit. Waiting on an NDA. The offer covers charg
 async function ready() {
   const sql = await memorySql();
   const applied = await migrate(sql);
-  assert.deepEqual(applied, [
+  const requiredSchema = [
     "001_actions.sql",
     "002_threads.sql",
     "003_queue.sql",
@@ -69,7 +70,9 @@ async function ready() {
     "034_nda_dossier.sql",
     "035_chatgpt_stage_guard.sql",
     "036_charging_cases.sql",
-  ]);
+  ];
+  assert.deepEqual(applied.slice(0, requiredSchema.length), requiredSchema);
+  assert.deepEqual(applied, readdirSync(migrationDir()).filter(name => name.endsWith(".sql")).sort());
   assert.deepEqual(await migrate(sql), []);
   return sql;
 }

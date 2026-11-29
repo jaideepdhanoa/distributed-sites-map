@@ -1149,7 +1149,7 @@ function parseNda(actor: Actor, index: number, payload: unknown): NdaPayload {
     if (!NDA_PAYLOAD_FIELDS.has(key)) throw new InputError(`Change ${index + 1}: That field is not accepted.`, 400, key);
   }
   const action = raw.action;
-  if (agent && actor.id === "chatgpt" && (action === "assign" || "owner" in raw)) {
+  if ((agent || isWriteAgent(actor.id.trim().toLowerCase())) && (action === "assign" || "owner" in raw)) {
     throw new InputError(`Change ${index + 1}: A person sets the NDA owner.`, 403, "owner");
   }
   if (action !== "status" && action !== "assign" && action !== "next_step" && action !== "edit") {
@@ -1381,7 +1381,7 @@ function assertStageActor(
 ): PackageReceipt | undefined {
   // R-097. A drop is a reviewer decision with a reason. Agents cannot make it,
   // and nothing in the capture path may set Dropped on its own.
-  if (stage === "Dropped" && (actor.kind !== "human" || actor.id === "system")) {
+  if (stage === "Dropped" && (actor.kind !== "human" || actor.id === "system" || isWriteAgent(actor.id.trim().toLowerCase()))) {
     throw new InputError(`Change ${index + 1}: An agent cannot set Stage to Dropped.`, 403);
   }
   if (stage === "Dropped" && !reason?.trim()) {

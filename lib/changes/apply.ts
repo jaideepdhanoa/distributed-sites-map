@@ -1,4 +1,6 @@
-import { canMaintainSites } from "@/lib/agent/identity";
+import { canDecide, resolveActionRole } from "@/lib/actions/roles";
+import { getUsers } from "@/lib/users";
+import { canMaintainSites, isWriteAgent } from "@/lib/agent/identity";
 import { createHash, randomUUID } from "node:crypto";
 import type { Sql } from "@/lib/actions/db";
 import { InputError } from "@/lib/actions/text";
@@ -1018,8 +1020,17 @@ async function applyOne(
   const version = change.expected_version + 1;
   let payload: Record<string, unknown>;
   if (change.entity_type === "stage") {
-    const written = await applyStage(sql, change, actor.id, version, mode);
     const stageBody = change.payload as StagePayload;
+    if (stageBody.stage === "Dropped") {
+      const account = getUsers().find(user => user.u === actor.id);
+      if (mode !== "api" || actor.kind !== "human" || isWriteAgent(actor.id) ||
+          !actor.role || !canDecide(actor.role) || !account || !canDecide(resolveActionRole(account))) {
+        throw new InputError("Only a signed-in human reviewer can drop a site.", 403);
+      }
+      // The trigger checks this exact site and reviewer. The setting expires at transaction end.
+      await sql.query("SELECT set_config('moove.drop_decision', jsonb_build_array($1::text, $2::text)::text, true)", [change.site_id, actor.id]);
+    }
+    const written = await applyStage(sql, change, actor.id, version, mode);
     if (stageBody.decision_source === "agent" && written.previousStage !== "1 Desk screen") {
       throw new InputError("An agent can only move a site from Desk screen to Financial screen.", 403);
     }

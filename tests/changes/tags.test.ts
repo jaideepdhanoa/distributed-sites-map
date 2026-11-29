@@ -70,7 +70,7 @@ test("Dropped still needs a human actor and a reason in the database", async () 
     ),
     /Dropped needs a reason/,
   );
-  for (const actor of ["muse", "indie", "chatgpt"]) {
+  for (const actor of ["muse", "indie", "chatgpt", "workbook-sync", "unknown-writer", "ada"]) {
     await assert.rejects(
       () => sql.query(
         "INSERT INTO site_stages (site_id, market, stage, reason, version, updated_by) VALUES ($1, 'PHX', 'Dropped', 'Sample reason', 1, $2)",
@@ -79,16 +79,13 @@ test("Dropped still needs a human actor and a reason in the database", async () 
       /Dropped needs a human actor/,
     );
   }
-  await sql.query(
-    `INSERT INTO site_stages (site_id, market, stage, reason, version, updated_by) VALUES ('PIPE-PHX-0108', 'PHX', 'Dropped', 'Lot too small', 1, 'ada')`,
-  );
-  const row = await sql.query<{ stage: string }>(`SELECT stage FROM site_stages WHERE site_id = 'PIPE-PHX-0108'`);
-  assert.equal(row.rows[0]?.stage, "Dropped");
+  const row = await sql.query("SELECT site_id FROM site_stages WHERE stage = 'Dropped'");
+  assert.equal(row.rows.length, 0);
 });
 
 test("015 still adds tag after 016 through 020 are already recorded", async () => {
   const sql = await memorySql();
-  const pending = ["015_tags.sql", "035_chatgpt_stage_guard.sql"];
+  const pending = ["015_tags.sql", "035_chatgpt_stage_guard.sql", "037_human_drop_decision.sql"];
   const files = readdirSync(migrationDir()).filter((name) => name.endsWith(".sql") && !pending.includes(name)).sort();
   await sql.exec(`
     CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -104,7 +101,19 @@ test("015 still adds tag after 016 through 020 are already recorded", async () =
   assert.ok(recorded.rows.some((row) => row.id === "016_search.sql"));
   assert.ok(recorded.rows.some((row) => row.id === "020_proposal_close.sql"));
   await assert.rejects(() => migrate(sql, { onlyPending: pending[1] }), /pending migrations differ/i);
-  assert.deepEqual(await migrate(sql), pending);
+  await assert.rejects(() => migrate(sql, { onlyPending: pending.slice(1).join(",") }), /pending migrations differ/i);
+  await assert.rejects(() => migrate(sql, { onlyPending: [...pending, "unknown.sql"].join(",") }), /pending migrations differ/i);
+  const failSecond = {
+    ...sql, exec: async (statement: string) => {
+      if (statement.includes(`VALUES ('${pending[1]}')`)) {
+        await sql.exec("BEGIN; SELECT * FROM absent_for_simulated_failure;");
+      }
+      await sql.exec(statement);
+    },
+  };
+  await assert.rejects(() => migrate(failSecond, { onlyPending: pending.join(", ") }), /absent_for_simulated_failure/);
+  assert.deepEqual(await migrate(sql, { onlyPending: pending.join(", ") }), pending.slice(1));
+  assert.deepEqual(await migrate(sql, { onlyPending: pending.join(", ") }), []);
   assert.deepEqual(await migrate(sql, { onlyPending: pending[1] }), []);
   const check = await sql.query<{ def: string }>(
     `SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conname = 'events_entity_type_check'`,

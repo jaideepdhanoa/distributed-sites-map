@@ -1,0 +1,41 @@
+name: Private photo storage
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Plan counts and bytes, or copy the approved plan
+        type: choice
+        default: plan
+        options: [plan, apply]
+      approved_plan:
+        description: Exact dry-run digest required to apply
+        type: string
+      confirm:
+        description: Type copy-active-photos to apply
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: workbook-sync
+  cancel-in-progress: false
+jobs:
+  photos:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - name: Verify metadata and report the exact scope
+        env:
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+          APPROVED_PLAN: ${{ inputs.approved_plan }}
+          CONFIRM: ${{ inputs.confirm }}
+        run: npx tsx scripts/private-photo-storage.ts ${{ inputs.mode == 'apply' && '--apply' || '' }}

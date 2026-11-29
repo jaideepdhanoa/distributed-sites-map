@@ -1,0 +1,62 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import test from "node:test";
+import { migrate } from "../../lib/actions/migrate";
+import { attachSnapshotPhotos, photoStoreEnabled, readStoredPhoto, storePhoto } from "../../lib/photos/store";
+import { publishSnapshot, selectLive } from "../../lib/snapshot/store";
+import { summarizePlan } from "../../scripts/private-photo-plan";
+import { memorySql } from "../helpers/sql";
+
+const body = Buffer.from([255,216,255,224,0,16,74,70,73,70,0,1,255,217]);
+const name = "00000000000000000000.jpg";
+const md5 = createHash("md5").update(body).digest("hex");
+const sha256 = createHash("sha256").update(body).digest("hex");
+const input = { sourceRunId: "fixture", workbookModifiedAt: null, gitSha: "fixture", files: [{ name: "funnel.json", body: "{}" }] };
+
+test("exact bytes, deduplication, atomic activation and one prior revision", async () => {
+  const sql = await memorySql();
+  assert.equal(await photoStoreEnabled(sql), false);
+  await migrate(sql);
+  assert.equal(await photoStoreEnabled(sql), false);
+  const meta = { bytes: body.length, sha256, md5 };
+  await assert.rejects(() => storePhoto(sql, body, { ...meta, sha256: "0".repeat(64) }), /checksum/);
+  assert.equal(await storePhoto(sql, body, meta), sha256);
+  assert.equal(await storePhoto(sql, body, meta), sha256);
+  assert.equal((await sql.query("SELECT COUNT(*)::int AS n FROM snapshot_photo_blobs")).rows[0].n, 1);
+  const publish = () => publishSnapshot(sql, input, (db, id) => attachSnapshotPhotos(db, id, [{ name, sha256 }]));
+  const first = await publish();
+  const second = await publish();
+  assert.equal(await photoStoreEnabled(sql), true);
+  assert.deepEqual(await readStoredPhoto(sql, first.id, name), body);
+  await assert.rejects(() => publishSnapshot(sql, input, (db, id) => attachSnapshotPhotos(db, id, [{ name, sha256: "a".repeat(64) }])));
+  assert.equal((await selectLive(sql))?.id, second.id);
+  assert.deepEqual(await readStoredPhoto(sql, second.id, name), body);
+  const third = await publish();
+  assert.deepEqual(await readStoredPhoto(sql, third.id, name), body);
+  assert.deepEqual(await readStoredPhoto(sql, second.id, name), body);
+  assert.equal(await readStoredPhoto(sql, first.id, name), null);
+  assert.equal(await readStoredPhoto(sql, third.id, "outside.jpg"), null);
+});
+
+test("approved scope changes with referenced source bytes and deduplicates aliases", () => {
+  const image = { name, fileId: "synthetic-drive-id", bytes: body.length, md5, sha256 };
+  const out = summarizePlan([image, { ...image, name: "10000000000000000000.jpg" }]);
+  assert.equal(out.references, 2);
+  assert.equal(out.sourceBytes, body.length * 2);
+  assert.equal(out.maximumUniqueBytes, body.length);
+  assert.notEqual(out.planDigest, summarizePlan([{ ...image, bytes: body.length + 1 }]).planDigest);
+});
+
+test("partial staging remains invisible and retries reuse the committed bytes", async () => {
+  const sql = await memorySql();
+  await migrate(sql);
+  const active = await publishSnapshot(sql, input);
+  await storePhoto(sql, body, { bytes: body.length, sha256, md5 });
+  assert.equal(await readStoredPhoto(sql, active.id, name), null);
+  assert.equal(await photoStoreEnabled(sql), false);
+  await assert.rejects(() => storePhoto(sql, body, { bytes: body.length + 1, sha256, md5 }));
+  await sql.exec("BEGIN");
+  await attachSnapshotPhotos(sql, active.id, [{ name, sha256 }]);
+  await sql.exec("COMMIT");
+  assert.deepEqual(await readStoredPhoto(sql, active.id, name), body);
+});

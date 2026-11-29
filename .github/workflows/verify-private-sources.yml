@@ -19,7 +19,7 @@ jobs:
           node-version: "22"
           cache: npm
       - run: npm ci
-      - name: Check the private snapshot and all referenced photos
+      - name: Check private access and compare every referenced photo digest
         env:
           NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
           E2E_USERNAME: ${{ secrets.E2E_USERNAME }}

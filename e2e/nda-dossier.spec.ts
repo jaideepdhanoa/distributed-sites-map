@@ -102,7 +102,23 @@ test("a cleared field shows on the dossier and an emptied link is posted blank",
   expect(body.changes[0]?.payload.contact_phone).toBeUndefined();
 });
 
-test("a next step retries the same edit without repeating existing fields", async ({ page }) => {
+test("a next step retries the same edit without repeating existing fields", async ({ page }, info) => {
+  const geography = { type: "FeatureCollection", features: [] };
+  // No API read uses the signed-in catalog when this example is captured on a preview.
+  await page.route("**/api/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (route.request().method() !== "GET") return route.abort();
+    const response: Record<string, unknown> = {
+      "/api/me": { u: "Example reviewer", role: "admin", actionRole: "reviewer", actionsEnabled: true },
+      "/api/actions/status": { enabled: true, actionRole: "reviewer", username: "Example reviewer" },
+      "/api/data/funnel": { funnel: { stages: [], candidates: [] }, meta: {} },
+      "/api/data/spaces": { spaces: [] },
+      "/api/data/timeline/summary": { records: {} },
+      "/api/actions/notes": { notes: [] },
+      "/api/queue": { items: [] },
+    };
+    return route.fulfill({ json: response[path] ?? (path.startsWith("/api/data/") ? geography : {}) });
+  });
   const existing = { ...row, version: 7, owner: "sample-owner", nda_status: "Signed copy pending", contact_email: "", source_ref: "Earlier document" };
   await page.route("**/api/data/nda**", (route) => route.fulfill({ json: new URL(route.request().url()).searchParams.has("activity")
     ? { items: [], contact_email: "derived@example.test" } : { queue: [existing] } }));
@@ -114,7 +130,7 @@ test("a next step retries the same edit without repeating existing fields", asyn
   });
   await page.goto("/?nda=NDA-902", { waitUntil: "domcontentloaded" });
   await page.getByTestId("nda-edit").click();
-  await expect(page.getByTestId("nda-edit-form")).toContainText("Saving as ");
+  await expect(page.getByTestId("nda-edit-form")).toContainText("Saving as Example reviewer");
   await expect(page.getByTestId("nda-save")).toBeDisabled();
   await page.getByLabel("NDA owner").selectOption("");
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -123,6 +139,9 @@ test("a next step retries the same edit without repeating existing fields", asyn
   await expect(page.getByLabel("Contact email")).toHaveValue("");
   await page.getByLabel("Next step", { exact: true }).fill("Review the signed copy.");
   await page.getByLabel("Source reference").fill("Existing signed copy");
+  await page.getByTestId("nda-edit-form").screenshot({
+    path: `review-shots/nda-next-step-${info.project.name === "mobile" ? "phone" : "desktop"}.png`,
+  });
   await page.getByTestId("nda-save").click();
   await expect(page.getByTestId("nda-edit-form").getByRole("alert")).toHaveText("Try again");
   await page.getByTestId("nda-save").click();

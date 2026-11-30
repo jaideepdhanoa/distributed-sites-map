@@ -1670,7 +1670,7 @@ export default function MapView(props: Props) {
       if (!map.getLayer("market-labels")) map.addLayer({
         id:"market-labels", type:"symbol", source:"pins", minzoom:12, filter:["has","market_label"],
         layout:{
-          "text-field":["get","market_label"], "text-font":["Noto Sans Regular"], "text-offset":[0,-1.1], "text-anchor":"bottom", "text-size":12,
+          "text-field":["get","market_label"], "text-font":["Noto Sans Regular"], "text-offset":[0,-1.15], "text-anchor":"bottom", "text-size":13,
           "text-allow-overlap": false, "text-ignore-placement": false, "text-optional": true, "text-padding": 4,
           "symbol-sort-key": ["case", ["==", ["get", "has_reading"], 1], 0, 1],
         },

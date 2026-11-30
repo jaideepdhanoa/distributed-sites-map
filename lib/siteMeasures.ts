@@ -1,3 +1,4 @@
+import { amounts } from "./charging/model";
 import { displayedDepot, displayedFit, displayedPriceDelta, pipelineCost } from "./charging/pipelineCost";
 import type { LayoutCost } from "./charging/preliminary";
 import type { ChargingSummary } from "./charging/summary";
@@ -108,6 +109,18 @@ function spaceBand(count: number) {
   return spaceBands.find(band => count <= band.max) ?? spaceBands[spaceBands.length - 1];
 }
 
+/** The pin shows the headline dollar, not the base-to-higher range. */
+export function chargePin(amount: number) {
+  return amounts(amount, 2);
+}
+
+/** A count on the pin. A range stays short when the full phrase would crowd its neighbors. */
+export function spacePin(count: number, value: string) {
+  const range = value.match(/\d+\s*–\s*\d+/)?.[0]?.replace(/\s/g, "");
+  if (range) return range.length <= 5 ? range + " spaces" : range;
+  return count + " spaces";
+}
+
 function blankPin(label: string, basis = ""): SitePin {
   return { sort: null, known: false, pin: "—", label, detail: "", basis, color: missingColor, mark: "solid", estimate: false, needsPerson: true, band: "Missing" };
 }
@@ -133,7 +146,7 @@ export function siteReadings(deal?: DealProps | null): SiteReadings {
     const next = stalls.reason && stalls.reason !== stalls.value && stalls.reason !== stalls.basis ? stalls.reason : "";
     return {
       sort: stalls.count, known: true,
-      pin: stalls.value.includes("–") ? stalls.value.replace(/\s*spaces$/, "") : String(stalls.count),
+      pin: spacePin(stalls.count, stalls.value),
       label: stalls.value,
       detail: [qualifier, next].filter(Boolean).join(" · ") || (stalls.reason !== stalls.value ? stalls.reason : ""),
       basis: stalls.reason,
@@ -148,7 +161,7 @@ export function siteReadings(deal?: DealProps | null): SiteReadings {
     const priced = cost.amount != null;
     return {
       cost: priced ? {
-        sort: cost.amount, known: true, pin: cost.value, label: cost.value,
+        sort: cost.amount, known: true, pin: chargePin(cost.amount), label: cost.value,
         detail: "Depot benchmark needed", basis: cost.basis, color: missingColor,
         mark: "ring", estimate: true, needsPerson: true, band: "No depot benchmark",
       } : { ...blankPin(cost.value || "No charging case", cost.basis), band: "No figure" },
@@ -162,7 +175,7 @@ export function siteReadings(deal?: DealProps | null): SiteReadings {
   const qualifier = planning ? "Utility estimated" : stallDetail(stalls.kind);
   return {
     cost: {
-      sort: cost.amount, known: true, pin: cost.value, label: cost.value,
+      sort: cost.amount, known: true, pin: chargePin(cost.amount), label: cost.value,
       detail: qualifier, basis: cost.basis, color: band.color,
       mark: firm ? "solid" : "ring", estimate: !firm, needsPerson: !firm, band: band.label,
     },

@@ -124,4 +124,5 @@ jobs:
             e2e/acquisition-navigation.spec.ts e2e/charging-parity.spec.ts \
             e2e/layout-options.spec.ts e2e/pipeline-overview.spec.ts \
             e2e/purchase-review.spec.ts e2e/selection-review.spec.ts e2e/reconciliation.spec.ts \
+            e2e/overview-frame.spec.ts \
             --grep-invert "released"

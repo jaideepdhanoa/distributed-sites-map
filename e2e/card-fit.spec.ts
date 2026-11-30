@@ -29,7 +29,7 @@ test("number values stay whole in the drawer and on a phone", async ({ page }) =
   const covered = await page.evaluate(() => {
     const bar = document.querySelector(".bar");
     const title = document.querySelector("aside.drawer h2");
-    const photo = document.querySelector("aside.drawer .hero-frame");
+    const photo = document.querySelector("details.record-imagery .hero-frame");
     if (!bar || !title || !photo) return "missing";
     const limit = bar.getBoundingClientRect().bottom;
     if (photo.getBoundingClientRect().top < limit - 1) return `photo under the bar (${photo.getBoundingClientRect().top} < ${limit})`;
@@ -37,7 +37,7 @@ test("number values stay whole in the drawer and on a phone", async ({ page }) =
     return "";
   });
   expect(covered).toBe("");
-  const hero = await page.locator("aside.drawer .hero-frame").evaluate((node) => {
+  const hero = await page.locator("details.record-imagery .hero-frame").evaluate((node) => {
     const box = node.getBoundingClientRect();
     const tabs = node.parentElement?.querySelector(".hero-tabs")?.getBoundingClientRect();
     const overlap = tabs ? Math.min(box.bottom, tabs.bottom) - Math.max(box.top, tabs.top) : 0;

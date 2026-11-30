@@ -17,7 +17,7 @@ async function photoSite(page: Page) {
 }
 
 async function heroLayout(page: Page) {
-  return page.locator("aside.drawer .hero-slot").evaluate((slot) => {
+  return page.locator("details.record-imagery .hero-slot").evaluate((slot) => {
     const frameNode = slot.querySelector(".hero-frame");
     const tabNode = slot.querySelector(".hero-tabs");
     if (!frameNode || !tabNode) return null;
@@ -116,7 +116,7 @@ test("phone hero overlays the view toggles on a 4:3 frame", async ({ page }, inf
     expect(covered).toBe(true);
     expect(hero?.scrollable).toBe(true);
     expect(hero?.overflows).toBe(true);
-    await page.locator("aside.drawer .hero-slot").screenshot({ path: `review-shots/phone-hero-${width}.png` });
+    await page.locator("details.record-imagery .hero-slot").screenshot({ path: `review-shots/phone-hero-${width}.png` });
     await page.getByRole("tab", { name: "Aerial" }).click();
     const aerial = page.getByTestId("aerial-thumb");
     await expect(aerial).toBeVisible();

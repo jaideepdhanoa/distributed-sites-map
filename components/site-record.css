@@ -108,3 +108,19 @@
 .site-record .record-snapshot dl > div:has(.figure-hold), .site-record .record-snapshot dl > div:has(dd > strong) {
   min-height: 72px;
 }
+.site-record .overview-frame.site-photos { margin: 0 0 14px; }
+.site-record .overview-frame .hero-slot {
+  margin: 0;
+  border: 1px solid var(--record-rule);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.site-record .overview-frame .hero-frame:has([data-testid="street-view-error"]) {
+  min-height: 120px;
+  padding: 16px 12px 52px;
+}
+@media (min-width: 768px) {
+  .site-record .overview-frame .hero-tabs { bottom: 30px; }
+  .site-record .overview-frame .hero-info,
+  .site-record .overview-frame .hero-expand { bottom: 28px; }
+}

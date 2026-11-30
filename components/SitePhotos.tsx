@@ -56,8 +56,9 @@ function photoKey(photo: SitePhoto, index: number) {
 }
 
 type HeroMode = "street" | "photos" | "aerial";
+type Slide = { photo: SitePhoto; index: number; key: string };
 
-/** Prefer captured photos and aerial imagery when available. */
+/** Gallery first. The full record then prefers aerial; Overview passes none, so Street View is next. */
 function firstHero(showGallery: boolean, embed: string, aerial: string): HeroMode {
   if (showGallery) return "photos";
   if (aerial) return "aerial";
@@ -65,9 +66,22 @@ function firstHero(showGallery: boolean, embed: string, aerial: string): HeroMod
   return "photos";
 }
 
-export default function SitePhotos({ card, between, allowStreetEmbed = true, emptyNote = "", aerialUrl = "", siteKey = "" }: { card: PhotoCard; between?: ReactNode; allowStreetEmbed?: boolean; emptyNote?: string; aerialUrl?: string; siteKey?: string }) {
+const OVERVIEW_LEAD = ["building", "street_level", "listing", "access_spare", "electrical"];
+
+/** A ground-level or listing photo, when one is filed, so Overview does not open on an overhead shot. */
+function overviewLead(slides: Slide[]): Slide | null {
+  for (const role of OVERVIEW_LEAD) {
+    const found = slides.find((item) => item.photo.role === role);
+    if (found) return found;
+  }
+  return slides[0] || null;
+}
+
+export default function SitePhotos({ card, between, allowStreetEmbed = true, emptyNote = "", aerialUrl = "", siteKey = "", layout = "full" }: { card: PhotoCard; between?: ReactNode; allowStreetEmbed?: boolean; emptyNote?: string; aerialUrl?: string; siteKey?: string; layout?: "full" | "frame" }) {
+  const frame = layout === "frame";
   const model = galleryModel(card);
   const embed = allowStreetEmbed && model.frontageUrl ? streetViewEmbedSrc(model.frontageUrl) : "";
+  const shownAerial = frame ? "" : aerialUrl;
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
   const slideKey = model.slides.map((photo, index) => photoKey(photo, index)).join("|");
   useEffect(() => {
@@ -92,11 +106,12 @@ export default function SitePhotos({ card, between, allowStreetEmbed = true, emp
   const hiddenListing = Math.max(0, listing.length - listingThumbs.length);
   const [open, setOpen] = useState<number | null>(null);
   const [streetOpen, setStreetOpen] = useState(false);
-  const [hero, setHero] = useState<HeroMode>(firstHero(model.showGallery, embed, aerialUrl));
+  const [hero, setHero] = useState<HeroMode>(firstHero(model.showGallery, embed, shownAerial));
   const [streetFailed, setStreetFailed] = useState(false);
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const streetRef = useRef<HTMLDialogElement>(null);
+  const frameRef = useRef<HTMLIFrameElement>(null);
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
@@ -108,13 +123,13 @@ export default function SitePhotos({ card, between, allowStreetEmbed = true, emp
   }, [open]);
   useEffect(() => {
     if (!siteKey) return;
-    setHero(firstHero(model.showGallery, embed, aerialUrl));
-  }, [siteKey, model.showGallery, embed, aerialUrl]);
+    setHero(firstHero(model.showGallery, embed, shownAerial));
+  }, [siteKey, model.showGallery, embed, shownAerial]);
   useEffect(() => {
-    if (hero === "street" && !embed) setHero(firstHero(model.showGallery, embed, aerialUrl));
-    if (hero === "aerial" && !aerialUrl) setHero(firstHero(model.showGallery, embed, aerialUrl));
-    if (hero === "photos" && !slides.length && (embed || aerialUrl)) setHero(firstHero(false, embed, aerialUrl));
-  }, [hero, embed, aerialUrl, slides.length, model.showGallery]);
+    if (hero === "street" && !embed) setHero(firstHero(model.showGallery, embed, shownAerial));
+    if (hero === "aerial" && !shownAerial) setHero(firstHero(model.showGallery, embed, shownAerial));
+    if (hero === "photos" && !slides.length && (embed || shownAerial)) setHero(firstHero(false, embed, shownAerial));
+  }, [hero, embed, shownAerial, slides.length, model.showGallery]);
   useEffect(() => {
     if (hero !== "street" || !embed) {
       setStreetFailed(false);
@@ -124,21 +139,21 @@ export default function SitePhotos({ card, between, allowStreetEmbed = true, emp
     const timer = window.setTimeout(() => {
       if (!opened) {
         if (slides.length) setHero("photos");
-        else if (aerialUrl) setHero("aerial");
+        else if (shownAerial) setHero("aerial");
         else setStreetFailed(true);
       }
     }, 8000);
-    const frame = document.querySelector<HTMLIFrameElement>("[data-testid='street-view-frame']");
+    const node = frameRef.current;
     const onLoad = () => {
       opened = true;
       setStreetFailed(false);
     };
-    frame?.addEventListener("load", onLoad);
+    node?.addEventListener("load", onLoad);
     return () => {
       window.clearTimeout(timer);
-      frame?.removeEventListener("load", onLoad);
+      node?.removeEventListener("load", onLoad);
     };
-  }, [hero, embed, slides.length, aerialUrl]);
+  }, [hero, embed, slides.length, shownAerial]);
   useEffect(() => {
     const dialog = streetRef.current;
     if (!dialog) return;
@@ -150,10 +165,10 @@ export default function SitePhotos({ card, between, allowStreetEmbed = true, emp
   }, [streetOpen]);
 
   const credits = Array.from(new Set(slides.map((item) => item.photo.attribution || esriCredit(item.photo)).filter(Boolean)));
-  if (streetFailed && !slides.length && !aerialUrl) return (
+  if (!frame && streetFailed && !slides.length && !shownAerial) return (
     <section className="site-photos"><p className="note">Street View unavailable. <a className="text-link" href={model.frontageUrl} target="_blank" rel="noopener noreferrer">Open in Maps</a></p>{between}</section>
   );
-  if ((!model.visible || (!slides.length && !embed)) && !aerialUrl) {
+  if (!frame && (!model.visible || (!slides.length && !embed)) && !shownAerial) {
     if (emptyNote) {
       return (
         <section className="site-photos">
@@ -187,9 +202,13 @@ export default function SitePhotos({ card, between, allowStreetEmbed = true, emp
     if (index >= 0) setOpen(index);
   }
 
-  function openGallery() {
+  const lead = (frame ? overviewLead(slides) : null) || slides[0] || null;
+  const quietEmpty = frame ? (model.showGallery ? "Site photos did not load" : "No site photos yet") : (emptyNote || "No street view or photos on file");
+
+  function openLead() {
     setHero("photos");
-    if (slides.length) setOpen(0);
+    if (lead) openAt(lead.key);
+    else if (slides.length) setOpen(0);
   }
 
   function expandHero() {
@@ -197,17 +216,18 @@ export default function SitePhotos({ card, between, allowStreetEmbed = true, emp
       setStreetOpen(true);
       return;
     }
-    openGallery();
+    openLead();
   }
 
   return (
-    <section className="site-photos card-hero" data-testid="site-photos">
+    <section className={frame ? "site-photos card-hero overview-frame" : "site-photos card-hero"} data-testid={frame ? "overview-hero" : "site-photos"} aria-label={frame ? "Site picture" : undefined}>
       <div className="hero-slot">
         <div className="hero-frame">
           {embed && hero === "street" && !streetFailed ? (
             <iframe
+              ref={frameRef}
               title="Street View"
-              data-testid="street-view-frame"
+              data-testid={frame ? "overview-street-frame" : "street-view-frame"}
               src={embed}
               loading="lazy"
               referrerPolicy="no-referrer-when-downgrade"
@@ -220,35 +240,35 @@ export default function SitePhotos({ card, between, allowStreetEmbed = true, emp
               <a className="text-link" href={model.frontageUrl} target="_blank" rel="noopener noreferrer">Open Street View ↗</a>
             </p>
           ) : null}
-          {hero === "aerial" && aerialUrl ? (
+          {hero === "aerial" && shownAerial ? (
             <>
-              <img className="hero-aerial" data-testid="aerial-thumb" src={aerialUrl} alt="" />
+              <img className="hero-aerial" data-testid="aerial-thumb" src={shownAerial} alt="" />
               <span className="aerial-credit">Esri</span>
             </>
           ) : null}
-          {hero === "photos" && slides[0] ? (
-            <button type="button" className="hero-still" onClick={() => openAt(slides[0].key)}>
-              <Frame photo={slides[0].photo} size="full" onMissing={() => hide(slides[0].key)} />
+          {hero === "photos" && lead ? (
+            <button type="button" className="hero-still" onClick={() => openAt(lead.key)}>
+              <Frame key={lead.key} photo={lead.photo} size="full" onMissing={() => hide(lead.key)} />
             </button>
           ) : null}
           {!embed && !slides.length && hero !== "aerial" ? (
             <div className="empty-hero">
-              <p>{emptyNote || "No street view or photos on file"}</p>
+              <p>{quietEmpty}</p>
             </div>
           ) : null}
         </div>
         <div className="hero-chrome">
           <div className="hero-tabs" role="tablist" aria-label="Site view">
             {embed ? <button type="button" role="tab" aria-selected={hero === "street"} className={hero === "street" ? "chip on" : "chip"} onClick={() => setHero("street")}>Street View</button> : null}
-            {aerialUrl ? <button type="button" role="tab" aria-selected={hero === "aerial"} className={hero === "aerial" ? "chip on" : "chip"} data-testid="aerial-tab" onClick={() => setHero("aerial")}>Aerial</button> : null}
+            {shownAerial ? <button type="button" role="tab" aria-selected={hero === "aerial"} className={hero === "aerial" ? "chip on" : "chip"} data-testid="aerial-tab" onClick={() => setHero("aerial")}>Aerial</button> : null}
             {slides.length ? (
-              <button type="button" role="tab" aria-selected={hero === "photos"} className={hero === "photos" ? "chip on" : "chip"} data-testid="photo-tab" onClick={openGallery}>
+              <button type="button" role="tab" aria-selected={hero === "photos"} className={hero === "photos" ? "chip on" : "chip"} data-testid="photo-tab" onClick={frame ? () => setHero("photos") : openLead}>
                 Photos · {slides.length}
               </button>
             ) : null}
           </div>
           {(hero === "street" && embed) || (hero === "photos" && slides.length) ? (
-            <button type="button" className="hero-expand" data-testid="hero-expand" aria-label={hero === "street" && embed ? "Expand Street View" : "Expand photos"} onClick={expandHero}>
+            <button type="button" className="hero-expand" data-testid={frame ? "overview-expand" : "hero-expand"} aria-label={hero === "street" && embed ? "Expand Street View" : "Expand photos"} onClick={expandHero}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4H4v4M16 4h4v4M8 20H4v-4M16 20h4v-4" /></svg>
             </button>
           ) : null}
@@ -286,7 +306,8 @@ export default function SitePhotos({ card, between, allowStreetEmbed = true, emp
           ) : null}
         </dialog>
       ) : null}
-      {between}
+      {frame ? null : between}
+      {frame ? null : (
       <div className="photo-rest">
       {statusLine ? <p className="photo-status" data-testid="photo-status" title="Photo set on file: the site photos and listing photos shown below.">{statusLine}</p> : null}
       {slides.length ? (
@@ -321,6 +342,11 @@ export default function SitePhotos({ card, between, allowStreetEmbed = true, emp
               </div>
             </div>
           ) : null}
+        </>
+      ) : null}
+      </div>
+      )}
+      {slides.length ? (
           <dialog
             ref={dialogRef}
             className="photo-dialog"
@@ -356,9 +382,7 @@ export default function SitePhotos({ card, between, allowStreetEmbed = true, emp
               </div>
             ) : null}
           </dialog>
-        </>
       ) : null}
-      </div>
     </section>
   );
 }

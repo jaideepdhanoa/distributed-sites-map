@@ -32,7 +32,7 @@ export function pricingFitReview(d: DealProps, selected?: Inputs) {
   const siteWideZero = count === 0 && selected?.allOptionsReviewed;
   const belowMinimum = acquisition && selected?.terms === "purchase" && count != null && count < 4 && selected.siteMaximumStalls === count;
   if (siteWideZero || (belowMinimum && !layouts.some(layout => layout.stalls >= 4))) {
-    return {status:"insufficient" as const, count, next:`The verified site-wide maximum is ${count} stalls. Submit the layout and source for human review of a Lot too small recommendation.`};
+    return {status:"insufficient" as const, count, next:`The verified site-wide maximum is ${count} ${count === 1 ? "stall" : "stalls"}. Submit the layout and source for human review of a Lot too small recommendation.`};
   }
   if (layouts.length || (count != null && count > 0)) return;
   return {status:"unmeasured" as const, count:null, next:spaceRequest(d)};

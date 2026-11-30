@@ -1,5 +1,5 @@
 import { amounts } from "./charging/model";
-import { displayedDepot, displayedFit, displayedPriceDelta, pipelineCost } from "./charging/pipelineCost";
+import { counted, displayedDepot, displayedFit, displayedPriceDelta, pipelineCost } from "./charging/pipelineCost";
 import type { LayoutCost } from "./charging/preliminary";
 import type { ChargingSummary } from "./charging/summary";
 import { marketColors, missingColor, readMarketMetric, type MarketMetric } from "./marketContext";
@@ -118,7 +118,7 @@ export function chargePin(amount: number) {
 export function spacePin(count: number, value: string) {
   const range = value.match(/\d+\s*–\s*\d+/)?.[0]?.replace(/\s/g, "");
   if (range) return range.length <= 5 ? range + " spaces" : range;
-  return count + " spaces";
+  return counted(count, "space", "spaces");
 }
 
 function blankPin(label: string, basis = ""): SitePin {

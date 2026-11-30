@@ -617,11 +617,21 @@ test("an admin can preview a sample alert without mailing anyone else", async ({
 
   await openAs(page, "reviewer", "/admin/alerts");
   const preview = page.getByTestId("alert-preview");
-  await expect(preview.getByTestId("send-test-alert")).toBeVisible();
+  const send = preview.getByTestId("send-test-alert");
+  await expect(send).toBeVisible();
   await expect(preview).toContainText("[Test]");
   await expect(preview).toContainText("Sample site");
-  await preview.getByTestId("send-test-alert").click();
-  await expect(preview.getByTestId("test-alert-result")).toContainText("five minutes");
+  // The button is in the first paint, before its handler is attached. A click in
+  // that gap does nothing, and a dropped request leaves no rate-limit line, so
+  // try again until the refusal is both returned and shown.
+  await expect(async () => {
+    const posted = page.waitForResponse((response) => {
+      return new URL(response.url()).pathname === "/api/alerts/test" && response.request().method() === "POST";
+    }, { timeout: 8_000 });
+    await send.click({ timeout: 8_000 });
+    expect((await posted).status()).toBe(429);
+    await expect(preview.getByTestId("test-alert-result")).toContainText("five minutes", { timeout: 8_000 });
+  }).toPass({ timeout: 30_000 });
 });
 
 test("a mention with no mail credentials is logged as would-send", async ({ page, request }) => {

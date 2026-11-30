@@ -9,10 +9,15 @@ export function TestAlertButton() {
   async function send() {
     setPending(true);
     setMessage("");
-    const response = await fetch("/api/alerts/test", { method: "POST" });
-    const payload = (await response.json().catch(() => ({}))) as { error?: string; message?: string };
-    setPending(false);
-    setMessage(payload.message || payload.error || "The test alert could not be sent.");
+    try {
+      const response = await fetch("/api/alerts/test", { method: "POST" });
+      const payload = (await response.json().catch(() => ({}))) as { error?: string; message?: string };
+      setMessage(payload.message || payload.error || "The test alert could not be sent.");
+    } catch {
+      setMessage("The test alert could not be sent.");
+    } finally {
+      setPending(false);
+    }
   }
 
   return (

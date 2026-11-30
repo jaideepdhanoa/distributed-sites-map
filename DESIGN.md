@@ -51,7 +51,7 @@ Columns is a `paper-btn` that opens a menu. It is not a `<details>` triangle. In
 
 ## Panel header
 
-A panel header is a 12px caps eyebrow (class `eyebrow`) on the left and the quiet ✕ on the right. Group the rows under their own eyebrows. The Layers panel is the reference: Basemap, Sites, Context.
+A panel header is a 12px caps eyebrow (class `eyebrow`) on the left and the quiet ✕ on the right. Group the rows under their own eyebrows. The Layers panel is the reference: Basemap on a phone, Map analysis, Pin labels, On the map, and Context. Map analysis holds Market context and, when signed in, Browse spaces.
 
 The collapsed Layers and Legend controls are secondary pills (`paper-btn`), not a second header.
 
@@ -163,3 +163,5 @@ Power view is a signed-in map layer. Filter property-service evidence independen
 ### Market context
 
 Market context is a map mode beside Layers. It replaces the five Area data switches. One measure colors the filtered shortlist using fixed bands, with gray for missing and an explicit reading count on clusters. Sites in view uses the same mapped records, supports numeric sorting and opens the ordinary pin preview. On a phone the list starts collapsed. Workbook nearest-segment traffic, the 800 m maximum and linked census readings retain their separate sources. Wash totals within one and three miles are cumulative. Mapped census locations have their own count and radius. Market context in the record and Compare reads the same measures and units.
+
+Signed-in viewers can also choose Cost per charge or Charging spaces from a Site measures select under the Traffic, Nearby washes, and Trade area controls. A fourth segment does not fit the panel, including at 390px, so those two stay in that select. They color the same filtered shortlist and do not recolor ordinary stage or merit pins. Turning Market context off restores those pins. Cost per charge uses the figure already on the card, compared with that site's own depot benchmark: below in both the base and higher-upgrade cases, below at the base case only, or at or above. A blank figure stays gray and the short reason shows in Sites in view and the preview. The preview still shows the asking price. Clusters keep a reading count and do not average dollars. Charging spaces uses four count bands: under 4, 4–6, 7–20, and over 20. Under 4 is the acquisition minimum. A blank count is gray and is never shown as zero. A solid pin is a map-drawn or verified layout, and for cost it is also a firm price. A ring is a system estimate, a workbook estimate, an assumed count, or a planning-rate utility estimate that does not yet have a written quote or routed estimate. Estimate only, on Sites in view for Charging spaces, lists those rings. A charging-spaces row opens Spaces for that site.

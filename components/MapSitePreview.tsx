@@ -18,7 +18,8 @@ import type { DealProps, SiteProps, UnscreenedProps } from "@/lib/types";
 import MarketEvidence, { type WashInspection } from "./MarketEvidence";
 
 type PreviewProps = {
-  marketMode?: import("@/lib/marketContext").MarketMetric | null; washInspection?: WashInspection;
+  marketMode?: import("@/lib/siteMeasures").MapMeasure | null; washInspection?: WashInspection;
+  onOpenSpaces?: () => void;
   site?: SiteProps | null;
   deal?: DealProps | null;
   listing?: UnscreenedProps | null;
@@ -74,7 +75,7 @@ export default function MapSitePreview(props: PreviewProps) {
         <button type="button" className={`segmented ${!showingPower ? "on" : ""}`} aria-pressed={!showingPower} onClick={() => {if (props.grid.open) props.onGrid(); setTab("site");}}>Site fit</button>
         <button type="button" className={`segmented ${showingPower ? "on" : ""}`} aria-pressed={showingPower} onClick={() => setTab("power")}>Power</button>
       </div>}
-      {!showingPower && props.marketMode && !listing && <MarketEvidence metric={props.marketMode} deal={powerDeal} site={site} inspection={props.washInspection} expanded={Boolean(props.washInspection?.radius)} />}
+      {!showingPower && props.marketMode && !listing && <MarketEvidence metric={props.marketMode} deal={powerDeal} site={site} inspection={props.washInspection} expanded={Boolean(props.washInspection?.radius)} onOpenSpaces={props.onOpenSpaces} />}
       {showingPower ? <MapPowerCard deal={props.powerDeal} site={props.powerSite} grid={props.grid} onGrid={props.onGrid}/> : <dl className="preview-facts">
         {commercial && <div><dt>Opportunity register recommendation</dt><dd>{recommendation(commercial.primary)}<small className="preview-missing">{offeredTransaction(commercial.primary, powerDeal?.selectionResearch?.scope)}</small></dd></div>}
         {commercial && powerDeal?.pendingDrop && <div><dt>Drop proposal</dt><dd>Awaiting approval</dd></div>}

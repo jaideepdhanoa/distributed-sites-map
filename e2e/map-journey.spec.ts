@@ -401,7 +401,7 @@ test("scan market readings and open the mapped wash radius", async ({page}, info
   await panel.getByRole("button",{name:/Washes · 1 mi/}).click();
   await expect(panel.locator('th[aria-sort="ascending"]')).toContainText("Washes");
   await panel.getByRole("button",{name:"Trade area",exact:true}).click();
-  await panel.getByRole("combobox").selectOption("income");
+  await panel.getByRole("combobox", { name: "Trade-area measure" }).selectOption("income");
   await expect(panel).toContainText("median within 3 mi");
   await panel.getByRole("button",{name:"Traffic",exact:true}).click();
   await expect(panel.getByRole("button",{name:"Traffic",exact:true})).toHaveAttribute("aria-pressed","true");

@@ -44,7 +44,8 @@ import { areaQuery, inMapArea, savedListArea, parseMapArea, type MapArea } from 
 import { isProtectedId } from "@/lib/protectedSite";
 import { relatedRecords } from "@/lib/related";
 import { readSearches, readShortlists, removeSearch, removeShortlist } from "@/lib/savedSets";
-import { marketEvidence, marketLabels, readMarketMetric, type MarketMetric, type MarketRow } from "@/lib/marketContext";
+import { marketEvidence, marketLabels, readMarketMetric, type MarketRow } from "@/lib/marketContext";
+import { readMapMeasure, siteReadings, type MapMeasure } from "@/lib/siteMeasures";
 import MarketMapPanel from "./MarketMapPanel";
 import type { WashInspection } from "./MarketEvidence";
 import { displayAddress, folderHref, listingHref } from "@/lib/format";
@@ -1228,12 +1229,22 @@ export default function Explorer() {
     return coords ? inMapArea(coords[0], coords[1], mapArea) : false;
   });
   const drawnDeals = areaDeals;
-  const marketMetric = readMarketMetric(params);
+  const marketMetric = readMapMeasure(params, Boolean(me?.u));
   const washRadius = params.get("washRadius") === "3" ? 3 : 1;
-  function chooseMarketMetric(next: MarketMetric | null) {
+  function chooseMarketMetric(next: MapMeasure | null) {
     write({marketMetric: next, overlay: null, washRadius: null});
     chooseLayers(false);
     closeMenus();
+  }
+  function openSpaces(id: string) {
+    const mapped = siteById.get(id);
+    const spaceId = (mapped && dealForSite(mapped)?.deal_id) || dealBundle.byId.get(id)?.deal_id || id;
+    closeMenus();
+    chooseLayers(false);
+    setPreviewId(id);
+    setSelected(id);
+    setSheetSnap("peek");
+    write({spaces:"1", spaceScope:"map", spaceSite:spaceId, site:id, view:null, panel:null});
   }
   const handedOff = useRef("");
   const stepKey = `${funnel}|${stage}|${pipeStage}|${listed}|${allStages}|${allPipes}|${outsideGroup}`;
@@ -1801,7 +1812,7 @@ export default function Explorer() {
     if (!row.point) return [];
     const site = siteById.get(row.id);
     const deal = site ? dealForSite(site) : dealBundle.byId.get(row.id);
-    return [{...row, point: row.point, evidence: marketEvidence(deal, site || siteById.get(deal?.universe_id || ""))}];
+    return [{...row, point: row.point, evidence: marketEvidence(deal, site || siteById.get(deal?.universe_id || "")), site: me?.u ? siteReadings(deal) : undefined}];
   }) : [];
   const washInspection: WashInspection | undefined = selected && !selectedUnscreened && spacePoint() ? {
     radius: activeMetric === "washes" ? washRadius : null,
@@ -3000,6 +3011,7 @@ export default function Explorer() {
           <div className={'map-corner' + (!activeMetric && !selected && !inReview && !ringsOutside ? ' map-summary' : '')}>
             {activeMetric && !selected && !stepsOpen && !filtersOpen && !unplacedOpen && !layersOpen && !ndaVisible && !loopsVisible && compareIds.length < 2 &&
               <MarketMapPanel metric={activeMetric} choose={chooseMarketMetric} clustered={mapZoom < PIN_SPLIT_ZOOM} missingLocations={unplacedInView.length}
+                signedIn={Boolean(me?.u)} openSpaces={openSpaces}
                 showMissing={()=>{closeMenus();setUnplacedOpen(true);}} rows={marketRows} area={liveArea} spot={highlightNearby} pick={id=>nearbyPicker.current?.(id)} />}
             {!activeMetric && mapZoom >= 6 && liveArea?.kind === "polygon" && !selected && !inReview && !marking && !stepsOpen && !filtersOpen && !layersOpen && !ndaVisible && !loopsVisible && compareIds.length < 2 && (
               <NearbySites key={selectedMarket + "/" + funnel} locations={locationRows} area={liveArea}
@@ -3078,7 +3090,7 @@ export default function Explorer() {
               retry:()=>setGridAttempt(n=>n+1)}}
             onGrid={() => setGridFocusId(gridOpen ? null : selected)}
             compared={Boolean(selected && compareIds.includes(selected))}
-            marketMode={activeMetric} washInspection={washInspection}
+            marketMode={activeMetric} washInspection={washInspection} onOpenSpaces={selected ? () => openSpaces(selected) : undefined}
             comparisonFull={compareIds.length >= 4}
             onCompare={selected && !selectedUnscreened ? () => {
               const next = compareIds.includes(selected) ? compareIds.filter(id => id !== selected) : [...compareIds, selected];

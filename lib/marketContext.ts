@@ -46,7 +46,10 @@ export function marketEvidence(deal?: DealProps | null, site?: SiteProps | null)
   };
 }
 export type MarketEvidence = ReturnType<typeof marketEvidence>;
-export type MarketRow = { id: string; name: string; city: string; point: [number, number]; evidence: MarketEvidence };
+export type MarketRow = {
+  id: string; name: string; city: string; point: [number, number]; evidence: MarketEvidence;
+  site?: import("./siteMeasures").SiteReadings;
+};
 
 export function formatMarket(value: number | null, metric: MarketMetric) {
   if (value == null) return "—";

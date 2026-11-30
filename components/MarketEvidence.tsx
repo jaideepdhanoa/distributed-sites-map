@@ -1,20 +1,34 @@
 import { useState } from "react";
 import { marketEvidence, formatMarket, workbookSource, marketMeasures, type MarketMetric } from "@/lib/marketContext";
+import { isSiteMeasure, siteReadings, type MapMeasure } from "@/lib/siteMeasures";
 import type { DealProps, SiteProps } from "@/lib/types";
 
 export type WashInspection = {
   radius: 1 | 3 | null; mapped: number | null; select: (miles: 1 | 3) => void;
 };
 
-export default function MarketEvidence({deal, site, inspection, metric, expanded = false}: {
-  metric?: MarketMetric;
+export default function MarketEvidence({deal, site, inspection, metric, expanded = false, onOpenSpaces}: {
+  metric?: MapMeasure;
   deal?: DealProps | null; site?: SiteProps | null; inspection?: WashInspection; expanded?: boolean;
+  onOpenSpaces?: () => void;
 }) {
-  const e = marketEvidence(deal,site);
   const [details,setDetails] = useState(expanded);
+  if (isSiteMeasure(metric)) {
+    const reading = siteReadings(deal)[metric];
+    const title = metric === "cost" ? "Cost per charge" : "Charging spaces";
+    return <section className="market-evidence" aria-label="Market context" data-evidence="market-context">
+      <h3>Market context</h3>
+      <p className="market-selected-reading"><strong>{title}</strong> {reading.label}</p>
+      {reading.band && <p className="market-source">{reading.band}{reading.detail && reading.detail !== reading.label ? " · " + reading.detail : ""}</p>}
+      {reading.basis && reading.basis !== reading.label && reading.basis !== reading.detail && <p className="market-source">{reading.basis}</p>}
+      {metric === "spaces" && onOpenSpaces && <button type="button" className="text-link" onClick={onOpenSpaces}>Open spaces</button>}
+    </section>;
+  }
+  const marketMetric = metric as MarketMetric | undefined;
+  const e = marketEvidence(deal,site);
   return <section className="market-evidence" aria-label="Market context" data-evidence="market-context">
     <h3>Market context</h3>
-    {metric && <p className="market-selected-reading"><strong>{marketMeasures[metric].title} · {e[metric] == null ? "Not on file" : formatMarket(e[metric],metric)}</strong> {marketMeasures[metric].unit}</p>}
+    {marketMetric && <p className="market-selected-reading"><strong>{marketMeasures[marketMetric].title} · {e[marketMetric] == null ? "Not on file" : formatMarket(e[marketMetric],marketMetric)}</strong> {marketMeasures[marketMetric].unit}</p>}
     <dl className="market-facts">
       <div><dt>{e.trafficBasis || "Road traffic"}</dt><dd>{formatMarket(e.traffic,"traffic")}<small>vehicles/day</small></dd></div>
       <div><dt>Washes within 1 mi</dt><dd>{formatMarket(e.washes,"washes")}</dd></div>

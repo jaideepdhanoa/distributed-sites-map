@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { displayedPriceDelta, pipelineCost } from "../../lib/charging/pipelineCost";
 import { missingColor } from "../../lib/marketContext";
-import { pinNeedsPerson, readMapMeasure, siteReadings, sortSiteRows, spaceBands, type SiteReadings } from "../../lib/siteMeasures";
+import { chargePin, pinNeedsPerson, readMapMeasure, siteReadings, sortSiteRows, spaceBands, spacePin, type SiteReadings } from "../../lib/siteMeasures";
 import type { ChargingSummary } from "../../lib/charging/summary";
 import type { DealProps } from "../../lib/types";
 
@@ -22,6 +22,10 @@ test("a blank cost stays blank and a missing stall count is not zero", () => {
   const none = siteReadings(undefined);
   assert.equal(none.cost.label, "No charging case");
   assert.equal(none.cost.pin, "—");
+  assert.equal(none.spaces.pin, "—");
+  assert.equal(chargePin(4.2), "$4.20");
+  assert.equal(spacePin(6, "6 spaces"), "6 spaces");
+  assert.equal(spacePin(4, "4–6 spaces"), "4–6 spaces");
   assert.equal(none.cost.color, missingColor);
   assert.equal(none.cost.sort, null);
   assert.equal(none.spaces.label, "Needs measurement");
@@ -59,6 +63,8 @@ test("cost color follows this site's depot benchmark and does not treat a planni
     result: { siteCost: null },
   } as unknown as Partial<ChargingSummary>).charging);
   assert.equal(priced(8, 9).cost.label, shown.value);
+  assert.equal(priced(8, 9).cost.pin, "$8.00");
+  assert.notEqual(priced(8, 9).cost.pin, priced(8, 9).cost.label);
 
   const utility = (basis: string, drawn = true) => siteReadings(deal({
     utility: { basis, price: 8, highPrice: 9, target: 10, stalls: 8, assumed: false, drawn, key: "0" },
@@ -83,6 +89,7 @@ test("charging spaces use the acquisition bands and keep estimates as rings", ()
   assert.equal(spaces(3, { basis: "System estimate · parking", layouts: [{ stalls: 3, system: true, parcel: true, condition: "System" }] }).mark, "ring");
   assert.equal(spaces(3, { basis: "System estimate · parking", layouts: [{ stalls: 3, system: true, parcel: true, condition: "System" }] }).estimate, true);
   assert.equal(spaces(4).band, "4–6");
+  assert.equal(spaces(6).pin, "6 spaces");
   assert.equal(spaces(6).band, "4–6");
   assert.equal(spaces(7).band, "7–20");
   assert.equal(spaces(20).band, "7–20");

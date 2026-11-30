@@ -523,6 +523,50 @@ test("a market action after leaving spaces does not reopen it", async ({page}) =
   await expect(page).not.toHaveURL(/[?&]spaces=/);
 });
 
+test("cost and charging-space pins are labeled with the figure", async ({page}) => {
+  await page.goto("/?city=PHX&funnel=pipeline&pstage=all&marketMetric=cost");
+  const panel = page.getByRole("complementary", {name:"Market context map"});
+  await expect(panel.getByRole("button", {name:"Cost per charge", exact:true})).toHaveAttribute("aria-pressed","true");
+  await page.waitForFunction(() => {
+    const map = (window as unknown as MapWindow).__sitesMap;
+    return Boolean(map?.getLayer("market-labels") && !map.isMoving());
+  });
+  const costLabels = await page.evaluate(async () => {
+    const map = (window as unknown as MapWindow).__sitesMap;
+    const data = await map.getSource<GeoJSONSource>("pins")?.getData();
+    if (data?.type !== "FeatureCollection") return [];
+    return data.features.map((feature: {properties?: {market_label?: string} | null}) => String(feature.properties?.market_label ?? ""));
+  });
+  expect(costLabels.length).toBeGreaterThan(0);
+  for (const label of costLabels) expect(label === "—" || /^\$\d/.test(label)).toBe(true);
+  expect(costLabels.includes("0")).toBe(false);
+  await panel.getByRole("button", {name:"Charging spaces", exact:true}).click();
+  await expect(page).toHaveURL(/marketMetric=spaces/);
+  await page.waitForFunction(() => {
+    const map = (window as unknown as MapWindow).__sitesMap;
+    return Boolean(map && !map.isMoving());
+  });
+  const spaceLabels = await page.evaluate(async () => {
+    const map = (window as unknown as MapWindow).__sitesMap;
+    const data = await map.getSource<GeoJSONSource>("pins")?.getData();
+    if (data?.type !== "FeatureCollection") return [];
+    return data.features.map((feature: {properties?: {market_label?: string} | null}) => String(feature.properties?.market_label ?? ""));
+  });
+  expect(spaceLabels.length).toBeGreaterThan(0);
+  for (const label of spaceLabels) expect(label === "—" || /\d/.test(label) && /space/.test(label)).toBe(true);
+  const layout = await page.evaluate(() => {
+    const map = (window as unknown as MapWindow).__sitesMap;
+    return {
+      minzoom: map.getLayer("market-labels")?.minzoom,
+      optional: map.getLayoutProperty("market-labels", "text-optional"),
+      overlap: map.getLayoutProperty("market-labels", "text-allow-overlap"),
+    };
+  });
+  expect(layout.minzoom).toBe(12);
+  expect(layout.optional).toBe(true);
+  expect(layout.overlap).toBe(false);
+});
+
 test("move the map key without panning and restore its position", async ({ page }, info) => {
   await page.goto("/?city=all&funnel=universe&stage=in_area");
   const key = page.locator('[data-map-panel="key"]');

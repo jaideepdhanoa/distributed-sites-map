@@ -20,7 +20,7 @@ import { MeritCard } from "./SiteMerit";
 import { PendingFigure, usePnlTiles, type PnlTiles } from "./FinancialsEntry";
 import { basisBadge } from "@/lib/pricing";
 import { nearestSheetSnap, stepSheet, type SheetSnap } from "@/lib/sheetSnap";
-import { cardPhotos, isPanoUrl } from "@/lib/photos";
+import { cardPhotos, isPanoUrl, type PhotoCard } from "@/lib/photos";
 import { aerialTile, streetViewHref } from "@/lib/aerial";
 import KeyStrip, { CapacityFacts, SitePacket } from "./KeyStrip";
 import PanelSections, { RecordNavigation } from "./PanelSections";
@@ -355,6 +355,12 @@ function streetHref(lat?: number | null, lng?: number | null, streetViewUrl?: st
   return `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${lat},${lng}`;
 }
 
+function withPano(card: PhotoCard, lat?: number | null, lng?: number | null, streetViewUrl?: string | null): PhotoCard {
+  if (card.frontageUrl) return card;
+  const frontage = streetHref(lat, lng, streetViewUrl);
+  return frontage ? { ...card, frontageUrl: frontage } : card;
+}
+
 function mapsLinks(
   lat?: number | null,
   lng?: number | null,
@@ -544,6 +550,7 @@ export default function Detail({
         economics={<>{signedIn && linkedDeal?.charging && (linkedDeal.kind !== "pipeline" || site.land_only) && <MeritCard deal={linkedDeal}/>}<Economics pnl={pnl} deal={linkedDeal} site={site} signedIn={signedIn} /></>}
         overview={
           <>
+            <SitePhotos layout="frame" card={withPano(card, lat, lng, site.street_view_url)} siteKey={site.site_id} />
             <RecordBrief power={power} target={{ kind: "site", id: site.site_id }} pnl={pnl} site={site} deal={linkedDeal} signedIn={signedIn}
               snapshot={figuresReady ? <SiteSnapshot site={site} deal={linkedDeal} signedIn={signedIn} tiles={pnl.tiles} pending={figuresPending} /> : <FigureSkeleton />} />
             <details className="disclosure record-disclosure">
@@ -851,6 +858,7 @@ export function DealDetail({
         economics={<>{signedIn && deal.kind !== "pipeline" && deal.charging && <MeritCard deal={deal}/>}<Economics pnl={pnl} deal={deal} site={universeSite} signedIn={signedIn} /></>}
         overview={
           <>
+            <SitePhotos layout="frame" card={withPano(photos, lat, lng, deal.street_view_url)} siteKey={deal.deal_id} />
             <RecordBrief power={power} target={{ kind: "deal", id: deal.deal_id }} pnl={pnl} deal={deal} site={universeSite} signedIn={signedIn}
               snapshot={figuresReady ? <SiteSnapshot site={universeSite} deal={deal} signedIn={signedIn} tiles={pnl.tiles} pending={figuresPending} /> : <FigureSkeleton />} />
             <details className="disclosure record-disclosure">

@@ -15,6 +15,7 @@ import { mutedPositronStyle } from "@/lib/mutedStyle";
 import { AREA_TIP_DWELL_MS, mapChromeBoxes, placeReadableTip } from "@/lib/tipPlace";
 import { dealLabelFeatures, publicDeal, type PinLabel } from "@/lib/keyNumbers";
 import { formatMarket, marketColor, type MarketMetric, type MarketRow } from "@/lib/marketContext";
+import { isSiteMeasure, type MapMeasure } from "@/lib/siteMeasures";
 import { ringLine, depotRingFeatures, ringFrameCoordinates, ringStrokeMeets, type LngLatBounds } from "@/lib/depotRings";
 import type { MapArea } from "@/lib/geoFilter";
 import type { DealFeature, GeoFeature, SiteFeature, UnscreenedFeature } from "@/lib/types";
@@ -77,8 +78,9 @@ type Props = {
   shortlistPoints: { city: string; point: [number, number] }[];
   area?: MapArea | null;
   onArea?: (area: MapArea | null) => void;
-  marketMetric: MarketMetric | null;
+  marketMetric: MapMeasure | null;
   marketRows: MarketRow[];
+  notConfirmed?: boolean;
   washRing: {point: [number,number]; miles: 1 | 3} | null;
   washPoints?: NearbyWash[];
   gridFeatures?: GeoFeature[];
@@ -1519,15 +1521,23 @@ export default function MapView(props: Props) {
         properties: { ...publicDeal(feature.properties), ...(props.signedIn ? {asking_price_display:askingView(feature.properties).text} : {}), ...(feature.properties.charging?.merit ? {merit_action:feature.properties.charging.merit.action} : {}), pin_kind: "deal" },
       }));
       const metric = props.marketMetric;
+      const siteMeasure = isSiteMeasure(metric);
       (map.getSource("sites") as GeoJSONSource).setData({ type: "FeatureCollection", features: metric ? [] : siteFeatures });
       (map.getSource("offmarket") as GeoJSONSource).setData({ type: "FeatureCollection", features: metric ? [] : offFeatures });
       (map.getSource("deals") as GeoJSONSource).setData({ type: "FeatureCollection", features: metric ? [] : dealFeatures });
       const groupedSelection = Boolean(props.reviewFocus) || (props.reviewMarkers || []).length > 0;
-      const counted = metric ? props.marketRows.map(row => {
-        const value = row.evidence[metric];
-        return {type:"Feature" as const, geometry:{type:"Point" as const,coordinates:row.point}, properties:{
-          site_id:row.id, market_label:formatMarket(value,metric), market_color:marketColor(metric,value), has_reading:value == null ? 0 : 1,
-        }};
+      const counted = metric ? props.marketRows.flatMap(row => {
+        const reading = siteMeasure ? row.site?.[metric] : undefined;
+        if (props.notConfirmed && siteMeasure && reading && !reading.needsPerson) return [];
+        const value = !siteMeasure && metric ? row.evidence[metric] : null;
+        return [{type:"Feature" as const, geometry:{type:"Point" as const,coordinates:row.point}, properties:{
+          site_id:row.id,
+          market_label: reading ? reading.pin : formatMarket(value, metric as MarketMetric),
+          market_color: reading ? reading.color : marketColor(metric as MarketMetric, value),
+          market_mark: reading?.mark ?? "solid",
+          market_firm: reading && !reading.needsPerson ? 1 : 0,
+          has_reading: reading ? (reading.known ? 1 : 0) : value == null ? 0 : 1,
+        }}];
       }) : countedPins({
         group: props.groupPins === "sites" ? "sites" : "deals", sites: siteFeatures, offMarket: offFeatures, deals: dealFeatures,
       });
@@ -1643,17 +1653,27 @@ export default function MapView(props: Props) {
           paint: { "text-color": "#1d4e89", "text-halo-color": "#f7f4ee", "text-halo-width": 3 },
         });
       }
-      for (const [id, source] of [["market-readings", "pins"], ["market-selected", "focus-pin"]]) {
+      for (const [id, source] of [["market-readings", "pins"], ["market-selected", "focus-pin"]] as const) {
+        const selected = id === "market-selected";
+        const ring = ["==", ["get", "market_mark"], "ring"] as ExpressionSpecification;
         if (!map.getLayer(id)) map.addLayer({
           id, source, type:"circle", filter:["has","market_color"],
-          paint:{"circle-color":["get","market_color"], "circle-radius": id === "market-selected" ? 11 : 8,
-            "circle-stroke-width":id === "market-selected" ? 4 : 2, "circle-stroke-color":id === "market-selected" ? "#173f35" : "#fffdf8"},
+          paint: {
+            "circle-radius": selected ? 11 : 8,
+            "circle-color": ["case", ring, "#fffdf8", ["get", "market_color"]] as ExpressionSpecification,
+            "circle-stroke-width": ["case", ring, selected ? 4 : 3, selected ? 4 : 2] as ExpressionSpecification,
+            "circle-stroke-color": ["case", ring, ["get", "market_color"], selected ? "#173f35" : "#fffdf8"] as ExpressionSpecification,
+          },
         });
         map.moveLayer(id);
       }
       if (!map.getLayer("market-labels")) map.addLayer({
-        id:"market-labels", type:"symbol", source:"pins", minzoom:PIN_SPLIT_ZOOM, filter:["has","market_label"],
-        layout:{"text-field":["get","market_label"], "text-font":["Noto Sans Regular"], "text-offset":[0,-1.1], "text-anchor":"bottom", "text-size":12},
+        id:"market-labels", type:"symbol", source:"pins", minzoom:12, filter:["has","market_label"],
+        layout:{
+          "text-field":["get","market_label"], "text-font":["Noto Sans Regular"], "text-offset":[0,-1.1], "text-anchor":"bottom", "text-size":12,
+          "text-allow-overlap": false, "text-ignore-placement": false, "text-optional": true, "text-padding": 4,
+          "symbol-sort-key": ["case", ["==", ["get", "has_reading"], 1], 0, 1],
+        },
         paint:{"text-color":"#173f35","text-halo-color":"#fffdf8","text-halo-width":2},
       });
       map.moveLayer("market-labels");
@@ -1773,7 +1793,7 @@ export default function MapView(props: Props) {
       cancel = true;
       map.off("idle", push);
     };
-  }, [mapGeneration, props.signedIn, props.sites, props.deals, props.areas, props.depots, props.parcels, props.offMarket, props.unscreened, props.selectedId, props.groupPins, props.pinLabel, props.shortlistPoints, props.fitAll, props.scopeOpen, props.preserveCamera, props.mapScope, props.previewName, props.marketMetric, props.marketRows, props.washRing, props.washPoints, props.gridFeatures, props.queueIds, focusToken, reviewToken, props.focusLng, props.focusLat, props.focusZoom, props.reviewFocus]);
+  }, [mapGeneration, props.signedIn, props.sites, props.deals, props.areas, props.depots, props.parcels, props.offMarket, props.unscreened, props.selectedId, props.groupPins, props.pinLabel, props.shortlistPoints, props.fitAll, props.scopeOpen, props.preserveCamera, props.mapScope, props.previewName, props.marketMetric, props.marketRows, props.notConfirmed, props.washRing, props.washPoints, props.gridFeatures, props.queueIds, focusToken, reviewToken, props.focusLng, props.focusLat, props.focusZoom, props.reviewFocus]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -1870,7 +1890,8 @@ export default function MapView(props: Props) {
 
   const availableByMarket = new globalThis.Map<string,number>();
   if (props.marketMetric) for (const row of props.marketRows) {
-    if (row.evidence[props.marketMetric] != null) availableByMarket.set(row.city,(availableByMarket.get(row.city) || 0)+1);
+    const known = isSiteMeasure(props.marketMetric) ? row.site?.[props.marketMetric].known : row.evidence[props.marketMetric] != null;
+    if (known) availableByMarket.set(row.city,(availableByMarket.get(row.city) || 0)+1);
   }
   const markets = new globalThis.Map<string, { count: number; lng: number; lat: number }>();
   for (const { city, point } of props.fitAll ? props.shortlistPoints : []) {

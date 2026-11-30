@@ -21,6 +21,7 @@ import {
 import { remainingBasis, screenLedger, higherUpgradeCase } from "@/lib/charging/screenLedger";
 import { amounts } from "@/lib/charging/model";
 import { costRange } from "@/lib/charging/pipelineCost";
+import { rememberSearch } from "@/lib/navSearch";
 import { navigateSpaces } from "@/lib/spaces/navigation";
 import { reviewLabel, reviewReturn } from "@/lib/reviewNavigation";
 import { outlineId } from "@/lib/spaces/outlineAnchor";
@@ -135,6 +136,7 @@ export default function MainMapSpaces({
     url.searchParams.delete("omit");
     for(const label of omitted) url.searchParams.append("omit",label);
     window.history.replaceState(null,"",url);
+    rememberSearch(url.pathname + url.search);
   };
   const recommended=estimate && "layouts" in estimate ? estimate.layouts[0]?.mixId : undefined;
   const preferred=recommended ?? (charging?.selected && !charging.stale ? charging.selectedMix : undefined);
@@ -519,6 +521,7 @@ export default function MainMapSpaces({
                   url.searchParams.delete("spaceSite");
                   setRegion(""); setCohort("active"); setSearch(""); setFitCheck("");
                   window.history.pushState(null, "", url);
+                  rememberSearch(url.pathname + url.search);
                 }}>Browse all analyzed sites</button></p>}
                 {!fromMap && <div className="space-map-filters">
                   <label>

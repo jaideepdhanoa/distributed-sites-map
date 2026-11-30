@@ -481,6 +481,43 @@ test("spaces opened from a site row returns to the same market view", async ({pa
   expect(Math.abs(after[2] - before[2])).toBeLessThan(0.5);
 });
 
+test("a market action after leaving spaces does not reopen it", async ({page}) => {
+  await page.goto("/?city=PHX&funnel=pipeline&pstage=all&marketMetric=spaces&needsPerson=1");
+  const panel = page.getByRole("complementary", {name:"Market context map"});
+  await expect(panel).toBeVisible();
+  const list = panel.getByRole("button", {name:/Sites in view/});
+  if (await list.getAttribute("aria-expanded") === "false") await list.click();
+  await panel.locator("[data-market-site]").first().click();
+  await expect(page.getByTestId("map-spaces-workspace")).toBeVisible();
+  await page.getByRole("button", {name:"Main map"}).click();
+  await expect(page.getByTestId("map-spaces-workspace")).toHaveCount(0);
+  await expect(page).not.toHaveURL(/[?&]spaces=/);
+  await expect(page).not.toHaveURL(/spaceSite=/);
+  await expect(page).not.toHaveURL(/spaceScope=/);
+  await expect(page).toHaveURL(/needsPerson=1/);
+  await panel.getByRole("combobox", {name:"Site measure"}).selectOption("cost");
+  await expect(page).toHaveURL(/marketMetric=cost/);
+  await expect(page).toHaveURL(/needsPerson=1/);
+  await expect(page).not.toHaveURL(/[?&]spaces=/);
+  await expect(page.getByTestId("map-spaces-workspace")).toHaveCount(0);
+  await panel.getByRole("combobox", {name:"Site measure"}).selectOption("spaces");
+  if (await list.getAttribute("aria-expanded") === "false") await list.click();
+  await panel.locator("[data-market-site]").first().click();
+  await expect(page.getByTestId("map-spaces-workspace")).toBeVisible();
+  await page.getByRole("button", {name:"Main map"}).click();
+  await expect(page.getByTestId("map-spaces-workspace")).toHaveCount(0);
+  await panel.getByRole("button", {name:"Close market context"}).click();
+  await expect(panel).toHaveCount(0);
+  await expect(page).not.toHaveURL(/[?&]spaces=/);
+  await expect(page).not.toHaveURL(/spaceSite=/);
+  await expect(page).not.toHaveURL(/spaceScope=/);
+  await expect(page).not.toHaveURL(/marketMetric=/);
+  await expect(page).not.toHaveURL(/needsPerson=/);
+  await page.getByRole("button", {name:"Market context", exact:true}).click();
+  await expect(page.getByTestId("map-spaces-workspace")).toHaveCount(0);
+  await expect(page).not.toHaveURL(/[?&]spaces=/);
+});
+
 test("move the map key without panning and restore its position", async ({ page }, info) => {
   await page.goto("/?city=all&funnel=universe&stage=in_area");
   const key = page.locator('[data-map-panel="key"]');

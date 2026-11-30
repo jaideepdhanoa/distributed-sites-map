@@ -4597,11 +4597,12 @@ button.mobile-search { white-space: nowrap; overflow: hidden; text-overflow: ell
   .map-corner:has(.market-panel) { bottom: max(12px, env(safe-area-inset-bottom)); left: 8px; right: 8px; max-width: none; }
   .map-corner:has(.market-panel) > .only-mobile, .shell:has(.market-panel) .phone-peek { display: none; }
   .market-unplaced { font-size: 12px; }
-  .market-panel { width: 100%; max-height: 50dvh; padding: 8px 12px; }
+  .market-panel { width: 100%; max-height: 70dvh; padding: 8px 12px; }
   .market-panel header { margin-bottom: 3px; }
   .market-panel button, .market-evidence button, .market-panel select { min-height: 44px; }
   .market-panel .market-unit { margin-top: 6px; }
   .market-panel .market-view-toggle { margin-top: 6px; padding: 2px 0; }
+  .market-table-scroll { max-height: none; overflow: visible; }
 }
 
 @media (min-width: 768px) {

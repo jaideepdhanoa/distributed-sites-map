@@ -1232,13 +1232,23 @@ export default function Explorer() {
   const marketMetric = readMapMeasure(params, Boolean(me?.u));
   const washRadius = params.get("washRadius") === "3" ? 3 : 1;
   function chooseMarketMetric(next: MapMeasure | null) {
-    write({marketMetric: next, overlay: null, washRadius: null});
+    write({
+      marketMetric: next,
+      overlay: null,
+      washRadius: null,
+      ...(next ? {} : {needsPerson: null}),
+      spaces: null,
+      spaceScope: null,
+      spaceSite: null,
+      spaceArea: null,
+      spaceLayout: null,
+    });
     chooseLayers(false);
     closeMenus();
   }
   const needsPerson = params.get("needsPerson") === "1";
   function setNeedsPerson(on: boolean) {
-    write({needsPerson: on ? "1" : null});
+    write({needsPerson: on ? "1" : null, spaces: null, spaceScope: null, spaceSite: null, spaceArea: null, spaceLayout: null});
   }
   function openSpaces(id: string) {
     const mapped = siteById.get(id);

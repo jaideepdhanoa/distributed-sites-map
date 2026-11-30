@@ -1,3 +1,4 @@
+import { rememberSearch } from "../navSearch";
 import type { Option } from "./options";
 
 export function navigateSpaces(open: boolean, site?: string, area?: string, layout?: Option) {
@@ -15,4 +16,5 @@ export function navigateSpaces(open: boolean, site?: string, area?: string, layo
   if (area) url.searchParams.set("spaceArea", area);
   if (layout) url.searchParams.set("spaceLayout", layout);
   window.history.pushState(null, "", url);
+  rememberSearch(url.pathname + url.search);
 }

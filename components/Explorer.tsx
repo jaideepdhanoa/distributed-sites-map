@@ -45,7 +45,7 @@ import { isProtectedId } from "@/lib/protectedSite";
 import { relatedRecords } from "@/lib/related";
 import { readSearches, readShortlists, removeSearch, removeShortlist } from "@/lib/savedSets";
 import { marketEvidence, marketLabels, readMarketMetric, type MarketRow } from "@/lib/marketContext";
-import { readMapMeasure, siteReadings, type MapMeasure } from "@/lib/siteMeasures";
+import { isSiteMeasure, readMapMeasure, siteReadings, type MapMeasure } from "@/lib/siteMeasures";
 import MarketMapPanel from "./MarketMapPanel";
 import type { WashInspection } from "./MarketEvidence";
 import { displayAddress, folderHref, listingHref } from "@/lib/format";
@@ -1236,15 +1236,16 @@ export default function Explorer() {
     chooseLayers(false);
     closeMenus();
   }
+  const needsPerson = params.get("needsPerson") === "1";
+  function setNeedsPerson(on: boolean) {
+    write({needsPerson: on ? "1" : null});
+  }
   function openSpaces(id: string) {
     const mapped = siteById.get(id);
     const spaceId = (mapped && dealForSite(mapped)?.deal_id) || dealBundle.byId.get(id)?.deal_id || id;
     closeMenus();
     chooseLayers(false);
-    setPreviewId(id);
-    setSelected(id);
-    setSheetSnap("peek");
-    write({spaces:"1", spaceScope:"map", spaceSite:spaceId, site:id, view:null, panel:null});
+    write({spaces:"1", spaceScope:"map", spaceSite:spaceId, view:null, panel:null});
   }
   const handedOff = useRef("");
   const stepKey = `${funnel}|${stage}|${pipeStage}|${listed}|${allStages}|${allPipes}|${outsideGroup}`;
@@ -2700,6 +2701,7 @@ export default function Explorer() {
           onArea={(next) => write(areaQuery(next))}
           marketMetric={activeMetric}
           marketRows={marketRows}
+          needsPerson={isSiteMeasure(activeMetric) && needsPerson}
           washRing={activeMetric === "washes" && washOrigin ? {point:washOrigin, miles:washRadius} : null}
           washPoints={activeMetric === "washes" ? washPoints : []}
           gridFeatures={selectedGrid} gridFocusId={gridOpen ? selected : null}
@@ -3011,7 +3013,7 @@ export default function Explorer() {
           <div className={'map-corner' + (!activeMetric && !selected && !inReview && !ringsOutside ? ' map-summary' : '')}>
             {activeMetric && !selected && !stepsOpen && !filtersOpen && !unplacedOpen && !layersOpen && !ndaVisible && !loopsVisible && compareIds.length < 2 &&
               <MarketMapPanel metric={activeMetric} choose={chooseMarketMetric} clustered={mapZoom < PIN_SPLIT_ZOOM} missingLocations={unplacedInView.length}
-                signedIn={Boolean(me?.u)} openSpaces={openSpaces}
+                signedIn={Boolean(me?.u)} needsPerson={needsPerson} setNeedsPerson={setNeedsPerson} openSpaces={openSpaces}
                 showMissing={()=>{closeMenus();setUnplacedOpen(true);}} rows={marketRows} area={liveArea} spot={highlightNearby} pick={id=>nearbyPicker.current?.(id)} />}
             {!activeMetric && mapZoom >= 6 && liveArea?.kind === "polygon" && !selected && !inReview && !marking && !stepsOpen && !filtersOpen && !layersOpen && !ndaVisible && !loopsVisible && compareIds.length < 2 && (
               <NearbySites key={selectedMarket + "/" + funnel} locations={locationRows} area={liveArea}

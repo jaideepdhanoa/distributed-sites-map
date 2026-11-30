@@ -436,6 +436,51 @@ test("scan market readings and open the mapped wash radius", async ({page}, info
   await expect(panel).toBeVisible();
 });
 
+test("spaces opened from a site row returns to the same market view", async ({page}) => {
+  await page.goto("/?city=PHX&funnel=pipeline&pstage=all&marketMetric=spaces");
+  const panel = page.getByRole("complementary", {name:"Market context map"});
+  await expect(panel).toBeVisible();
+  await expect(panel.getByRole("combobox", {name:"Site measure"})).toHaveValue("spaces");
+  await page.waitForFunction(() => {
+    const map = (window as unknown as MapWindow).__sitesMap;
+    return Boolean(map?.getLayer("market-readings") && !map.isMoving());
+  });
+  const before = await camera(page);
+  await panel.getByRole("checkbox", {name:"Needs a person"}).check();
+  await expect(page).toHaveURL(/needsPerson=1/);
+  await expect(panel.getByRole("button", {name:/Sites in view/})).toContainText("need a person");
+  await page.waitForFunction(() => {
+    const map = (window as unknown as MapWindow).__sitesMap;
+    return Boolean(map && !map.isMoving());
+  });
+  const firm = await page.evaluate(async () => {
+    const map = (window as unknown as MapWindow).__sitesMap;
+    const data = await map.getSource<GeoJSONSource>("pins")?.getData();
+    if (data?.type !== "FeatureCollection") return -1;
+    return data.features.filter((feature: {properties?: {market_firm?: number | string} | null}) => Number(feature.properties?.market_firm) === 1).length;
+  });
+  expect(firm).toBe(0);
+  const list = panel.getByRole("button", {name:/Sites in view/});
+  if (await list.getAttribute("aria-expanded") === "false") await list.click();
+  await panel.locator("[data-market-site]").first().click();
+  await expect(page.getByTestId("map-spaces-workspace")).toBeVisible();
+  await page.getByRole("button", {name:"Main map"}).click();
+  await expect(page.getByTestId("map-spaces-workspace")).toHaveCount(0);
+  await expect(panel).toBeVisible();
+  await expect(panel.getByRole("combobox", {name:"Site measure"})).toHaveValue("spaces");
+  await expect(panel.getByRole("checkbox", {name:"Needs a person"})).toBeChecked();
+  await expect(page).toHaveURL(/marketMetric=spaces/);
+  await expect(page).toHaveURL(/needsPerson=1/);
+  await page.waitForFunction(() => {
+    const map = (window as unknown as MapWindow).__sitesMap;
+    return Boolean(map?.getLayer("market-readings") && !map.isMoving());
+  });
+  const after = await camera(page);
+  expect(Math.abs(after[0] - before[0])).toBeLessThan(0.05);
+  expect(Math.abs(after[1] - before[1])).toBeLessThan(0.05);
+  expect(Math.abs(after[2] - before[2])).toBeLessThan(0.5);
+});
+
 test("move the map key without panning and restore its position", async ({ page }, info) => {
   await page.goto("/?city=all&funnel=universe&stage=in_area");
   const key = page.locator('[data-map-panel="key"]');

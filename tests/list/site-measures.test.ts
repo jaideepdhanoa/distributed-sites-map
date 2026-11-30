@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { displayedPriceDelta, pipelineCost } from "../../lib/charging/pipelineCost";
 import { missingColor } from "../../lib/marketContext";
-import { readMapMeasure, siteReadings, sortSiteRows, spaceBands, type SiteReadings } from "../../lib/siteMeasures";
+import { pinNeedsPerson, readMapMeasure, siteReadings, sortSiteRows, spaceBands, type SiteReadings } from "../../lib/siteMeasures";
 import type { ChargingSummary } from "../../lib/charging/summary";
 import type { DealProps } from "../../lib/types";
 
@@ -27,6 +27,9 @@ test("a blank cost stays blank and a missing stall count is not zero", () => {
   assert.equal(none.spaces.label, "Needs measurement");
   assert.notEqual(none.spaces.label, "0");
   assert.equal(none.spaces.sort, null);
+  assert.equal(none.cost.needsPerson, true);
+  assert.equal(none.spaces.needsPerson, true);
+  assert.equal(pinNeedsPerson(none.cost), true);
   const unverifiedCharging = { fitReview: { status: "unmeasured", count: null, next: "Measure the aisle" }, result: { siteCost: null } } as Partial<ChargingSummary>;
   const unverified = siteReadings(deal(unverifiedCharging));
   assert.equal(unverified.cost.label, pipelineCost(deal(unverifiedCharging).charging).value);
@@ -45,6 +48,7 @@ test("cost color follows this site's depot benchmark and does not treat a planni
   assert.ok(displayedPriceDelta(8, proxy) < 0);
   assert.equal(priced(8, 9).cost.band, "Below both");
   assert.equal(priced(8, 9).cost.mark, "solid");
+  assert.equal(priced(8, 9).cost.needsPerson, false);
   assert.equal(priced(8, 11).cost.band, "Base only");
   assert.equal(priced(12, 13).cost.band, "At or above");
   assert.equal(priced(8, 9, { system: true }).cost.mark, "ring");
@@ -62,6 +66,7 @@ test("cost color follows this site's depot benchmark and does not treat a planni
     result: { siteCost: null },
   } as unknown as Partial<ChargingSummary>));
   assert.equal(utility("Small-service estimate").cost.mark, "ring");
+  assert.equal(utility("Small-service estimate").cost.needsPerson, true);
   assert.equal(utility("Small-service estimate").cost.detail, "Utility estimated");
   assert.equal(utility("Larger-service estimate").cost.color, utility("Written net quote", true).cost.color);
   assert.notEqual(utility("Small-service estimate").cost.mark, utility("Written net quote").cost.mark);
@@ -86,6 +91,7 @@ test("charging spaces use the acquisition bands and keep estimates as rings", ()
   const filed = spaces(8, { layouts: [{ stalls: 8, parcel: true, condition: "Filed row" }] });
   assert.equal(filed.mark, "solid");
   assert.equal(filed.estimate, false);
+  assert.equal(filed.needsPerson, false);
   const workbook = spaces(5, { basis: "Earlier workbook estimate", layouts: undefined });
   assert.equal(workbook.mark, "ring");
   assert.equal(workbook.detail, "Workbook estimate");
@@ -97,6 +103,7 @@ test("charging spaces use the acquisition bands and keep estimates as rings", ()
   assert.match(open.spaces.detail, /North pad/);
   const verified = siteReadings(deal({ fitReview: { status: "insufficient", count: 2, next: "The verified site-wide maximum is 2 stalls." }, result: { siteCost: null } } as Partial<ChargingSummary>, { count: 2, value: "2 stalls site-wide", basis: "Verified" }));
   assert.equal(verified.spaces.mark, "solid");
+  assert.equal(verified.spaces.needsPerson, false);
   assert.equal(verified.spaces.band, "Under 4");
   assert.equal(verified.spaces.label, "2 stalls site-wide");
   assert.match(verified.spaces.basis, /verified site-wide maximum/);

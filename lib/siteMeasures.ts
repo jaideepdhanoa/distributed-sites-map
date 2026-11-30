@@ -35,6 +35,8 @@ export type SitePin = {
   color: string;
   mark: PinMark;
   estimate: boolean;
+  /** Gray or a ring. A solid colored pin is a firm figure and stays off this list. */
+  needsPerson: boolean;
   band: string;
 };
 
@@ -107,7 +109,14 @@ function spaceBand(count: number) {
 }
 
 function blankPin(label: string, basis = ""): SitePin {
-  return { sort: null, known: false, pin: "—", label, detail: "", basis, color: missingColor, mark: "solid", estimate: false, band: "Missing" };
+  return { sort: null, known: false, pin: "—", label, detail: "", basis, color: missingColor, mark: "solid", estimate: false, needsPerson: true, band: "Missing" };
+}
+
+/** Firm pins are solid and colored. Gray and rings need a person. */
+export function pinNeedsPerson(pin?: { mark: PinMark; color: string; needsPerson?: boolean }) {
+  if (!pin) return true;
+  if (pin.needsPerson != null) return pin.needsPerson;
+  return pin.mark === "ring" || pin.color === missingColor;
 }
 
 export function siteReadings(deal?: DealProps | null): SiteReadings {
@@ -131,6 +140,7 @@ export function siteReadings(deal?: DealProps | null): SiteReadings {
       color: band.color,
       mark: stalls.solid ? "solid" : "ring",
       estimate: !stalls.solid,
+      needsPerson: !stalls.solid,
       band: band.label,
     };
   })();
@@ -140,7 +150,7 @@ export function siteReadings(deal?: DealProps | null): SiteReadings {
       cost: priced ? {
         sort: cost.amount, known: true, pin: cost.value, label: cost.value,
         detail: "Depot benchmark needed", basis: cost.basis, color: missingColor,
-        mark: "ring", estimate: true, band: "No depot benchmark",
+        mark: "ring", estimate: true, needsPerson: true, band: "No depot benchmark",
       } : { ...blankPin(cost.value || "No charging case", cost.basis), band: "No figure" },
       spaces,
     };
@@ -154,7 +164,7 @@ export function siteReadings(deal?: DealProps | null): SiteReadings {
     cost: {
       sort: cost.amount, known: true, pin: cost.value, label: cost.value,
       detail: qualifier, basis: cost.basis, color: band.color,
-      mark: firm ? "solid" : "ring", estimate: !firm, band: band.label,
+      mark: firm ? "solid" : "ring", estimate: !firm, needsPerson: !firm, band: band.label,
     },
     spaces,
   };

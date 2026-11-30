@@ -8,7 +8,7 @@ import type { DealProps } from "./types";
 
 /** Signed-in map measures. They stay inside Market context and do not recolor ordinary pins. */
 export type SiteMeasure = "cost" | "spaces";
-export type MapMeasure = MarketMetric | SiteMeasure;
+export type MapMeasure = MarketMetric;
 export type PinMark = "solid" | "ring";
 
 export const costBands = [
@@ -47,9 +47,9 @@ export function isSiteMeasure(metric: string | null | undefined): metric is Site
   return metric === "cost" || metric === "spaces";
 }
 
-export function readMapMeasure(params: { get(name: string): string | null }, signedIn: boolean): MapMeasure | null {
+export function readMapMeasure(params: { get(name: string): string | null }, _signedIn: boolean): MapMeasure | null {
   const value = params.get("marketMetric");
-  if (value === "cost" || value === "spaces") return signedIn ? value : null;
+  if (value === "cost" || value === "spaces") return null;
   return readMarketMetric(params);
 }
 
@@ -107,6 +107,21 @@ function stallDetail(kind: StallKind) {
 
 function spaceBand(count: number) {
   return spaceBands.find(band => count <= band.max) ?? spaceBands[spaceBands.length - 1];
+}
+
+/** Pin text for the Layers choices. A missing figure stays an em dash, same as the card. */
+export function sitePinFeatures<T extends { geometry: { type: string; coordinates: number[] } | null; properties: DealProps }>(
+  deals: T[],
+  mode: SiteMeasure,
+) {
+  return deals.flatMap((feature) => {
+    if (!feature.geometry) return [];
+    return [{
+      type: "Feature" as const,
+      properties: { pill: siteReadings(feature.properties)[mode].pin },
+      geometry: feature.geometry,
+    }];
+  });
 }
 
 /** The pin shows the headline dollar, not the base-to-higher range. */

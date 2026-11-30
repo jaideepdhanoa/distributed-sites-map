@@ -1,29 +1,17 @@
 import { useState } from "react";
 import { marketEvidence, formatMarket, workbookSource, marketMeasures, type MarketMetric } from "@/lib/marketContext";
-import { isSiteMeasure, siteReadings, type MapMeasure } from "@/lib/siteMeasures";
+import type { MapMeasure } from "@/lib/siteMeasures";
 import type { DealProps, SiteProps } from "@/lib/types";
 
 export type WashInspection = {
   radius: 1 | 3 | null; mapped: number | null; select: (miles: 1 | 3) => void;
 };
 
-export default function MarketEvidence({deal, site, inspection, metric, expanded = false, onOpenSpaces}: {
+export default function MarketEvidence({deal, site, inspection, metric, expanded = false}: {
   metric?: MapMeasure;
   deal?: DealProps | null; site?: SiteProps | null; inspection?: WashInspection; expanded?: boolean;
-  onOpenSpaces?: () => void;
 }) {
   const [details,setDetails] = useState(expanded);
-  if (isSiteMeasure(metric)) {
-    const reading = siteReadings(deal)[metric];
-    const title = metric === "cost" ? "Cost per charge" : "Charging spaces";
-    return <section className="market-evidence" aria-label="Market context" data-evidence="market-context">
-      <h3>Market context</h3>
-      <p className="market-selected-reading"><strong>{title}</strong> {reading.label}</p>
-      {reading.band && <p className="market-source">{reading.band}{reading.detail && reading.detail !== reading.label ? " · " + reading.detail : ""}</p>}
-      {reading.basis && reading.basis !== reading.label && reading.basis !== reading.detail && <p className="market-source">{reading.basis}</p>}
-      {metric === "spaces" && onOpenSpaces && <button type="button" className="text-link" onClick={onOpenSpaces}>Open spaces</button>}
-    </section>;
-  }
   const marketMetric = metric as MarketMetric | undefined;
   const e = marketEvidence(deal,site);
   return <section className="market-evidence" aria-label="Market context" data-evidence="market-context">

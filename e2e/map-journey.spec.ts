@@ -438,8 +438,8 @@ test("scan market readings and open the mapped wash radius", async ({page}, info
 
 test("market measure toggles stay on one line", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "This test sets 1440, 390, and 360 itself");
-  const names = ["Traffic", "Nearby washes", "Trade area", "Cost per charge", "Charging spaces"];
-  const labels = ["Traffic", "Washes", "Trade area", "$/charge", "Spaces"];
+  const names = ["Traffic", "Nearby washes", "Trade area"];
+  const labels = ["Traffic", "Washes", "Trade area"];
   for (const width of [1440, 390, 360]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/?city=PHX&funnel=pipeline&pstage=all&marketMetric=traffic");
@@ -482,135 +482,67 @@ test("market measure toggles stay on one line", async ({ page }, info) => {
   }
 });
 
-test("spaces opened from a site row returns to the same market view", async ({page}) => {
-  await page.goto("/?city=PHX&funnel=pipeline&pstage=all&marketMetric=spaces");
-  const panel = page.getByRole("complementary", {name:"Market context map"});
-  await expect(panel).toBeVisible();
-  for (const name of ["Traffic", "Nearby washes", "Trade area", "Cost per charge", "Charging spaces"]) {
-    await expect(panel.getByRole("button", {name, exact:true})).toBeVisible();
-  }
-  await expect(panel.getByRole("combobox", {name:"Site measure"})).toHaveCount(0);
-  await expect(panel.getByRole("button", {name:"Charging spaces", exact:true})).toHaveAttribute("aria-pressed","true");
-  await page.waitForFunction(() => {
-    const map = (window as unknown as MapWindow).__sitesMap;
-    return Boolean(map?.getLayer("market-readings") && !map.isMoving());
-  });
-  const before = await camera(page);
-  await panel.getByRole("checkbox", {name:"Not confirmed"}).check();
-  await expect(page).toHaveURL(/notConfirmed=1/);
-  await expect(panel.getByRole("button", {name:/Sites in view/})).toContainText("not confirmed");
-  await page.waitForFunction(() => {
-    const map = (window as unknown as MapWindow).__sitesMap;
-    return Boolean(map && !map.isMoving());
-  });
-  const firm = await page.evaluate(async () => {
-    const map = (window as unknown as MapWindow).__sitesMap;
-    const data = await map.getSource<GeoJSONSource>("pins")?.getData();
-    if (data?.type !== "FeatureCollection") return -1;
-    return data.features.filter((feature: {properties?: {market_firm?: number | string} | null}) => Number(feature.properties?.market_firm) === 1).length;
-  });
-  expect(firm).toBe(0);
-  const list = panel.getByRole("button", {name:/Sites in view/});
-  if (await list.getAttribute("aria-expanded") === "false") await list.click();
-  await panel.locator("[data-market-site]").first().click();
-  await expect(page.getByTestId("map-spaces-workspace")).toBeVisible();
-  await page.getByRole("button", {name:"Main map"}).click();
-  await expect(page.getByTestId("map-spaces-workspace")).toHaveCount(0);
-  await expect(panel).toBeVisible();
-  await expect(panel.getByRole("button", {name:"Charging spaces", exact:true})).toHaveAttribute("aria-pressed","true");
-  await expect(panel.getByRole("checkbox", {name:"Not confirmed"})).toBeChecked();
-  await expect(page).toHaveURL(/marketMetric=spaces/);
-  await expect(page).toHaveURL(/notConfirmed=1/);
-  await page.waitForFunction(() => {
-    const map = (window as unknown as MapWindow).__sitesMap;
-    return Boolean(map?.getLayer("market-readings") && !map.isMoving());
-  });
-  const after = await camera(page);
-  expect(Math.abs(after[0] - before[0])).toBeLessThan(0.05);
-  expect(Math.abs(after[1] - before[1])).toBeLessThan(0.05);
-  expect(Math.abs(after[2] - before[2])).toBeLessThan(0.5);
-});
-
 test("a market action after leaving spaces does not reopen it", async ({page}) => {
-  await page.goto("/?city=PHX&funnel=pipeline&pstage=all&marketMetric=spaces&notConfirmed=1");
+  await page.goto("/?city=PHX&funnel=pipeline&pstage=all");
+  await page.getByRole("button", {name:"Layers", exact:true}).click();
+  await page.getByRole("button", {name:"Browse spaces", exact:true}).click();
+  await expect(page.getByTestId("map-spaces-workspace")).toBeVisible();
+  await page.getByRole("button", {name:"Main map"}).click();
+  await expect(page.getByTestId("map-spaces-workspace")).toHaveCount(0);
+  await expect(page).not.toHaveURL(/[?&]spaces=/);
+  await page.getByRole("button", {name:"Market context", exact:true}).click();
   const panel = page.getByRole("complementary", {name:"Market context map"});
   await expect(panel).toBeVisible();
-  const list = panel.getByRole("button", {name:/Sites in view/});
-  if (await list.getAttribute("aria-expanded") === "false") await list.click();
-  await panel.locator("[data-market-site]").first().click();
-  await expect(page.getByTestId("map-spaces-workspace")).toBeVisible();
-  await page.getByRole("button", {name:"Main map"}).click();
-  await expect(page.getByTestId("map-spaces-workspace")).toHaveCount(0);
+  await expect(panel.getByRole("button", {name:"Cost per charge", exact:true})).toHaveCount(0);
+  await expect(panel.getByRole("button", {name:"Charging spaces", exact:true})).toHaveCount(0);
+  await expect(panel.getByRole("checkbox", {name:"Not confirmed"})).toHaveCount(0);
   await expect(page).not.toHaveURL(/[?&]spaces=/);
-  await expect(page).not.toHaveURL(/spaceSite=/);
-  await expect(page).not.toHaveURL(/spaceScope=/);
-  await expect(page).toHaveURL(/notConfirmed=1/);
-  await panel.getByRole("button", {name:"Cost per charge", exact:true}).click();
-  await expect(page).toHaveURL(/marketMetric=cost/);
-  await expect(page).toHaveURL(/notConfirmed=1/);
-  await expect(page).not.toHaveURL(/[?&]spaces=/);
-  await expect(page.getByTestId("map-spaces-workspace")).toHaveCount(0);
-  await panel.getByRole("button", {name:"Charging spaces", exact:true}).click();
-  if (await list.getAttribute("aria-expanded") === "false") await list.click();
-  await panel.locator("[data-market-site]").first().click();
-  await expect(page.getByTestId("map-spaces-workspace")).toBeVisible();
-  await page.getByRole("button", {name:"Main map"}).click();
   await expect(page.getByTestId("map-spaces-workspace")).toHaveCount(0);
   await panel.getByRole("button", {name:"Close market context"}).click();
   await expect(panel).toHaveCount(0);
-  await expect(page).not.toHaveURL(/[?&]spaces=/);
-  await expect(page).not.toHaveURL(/spaceSite=/);
-  await expect(page).not.toHaveURL(/spaceScope=/);
   await expect(page).not.toHaveURL(/marketMetric=/);
   await expect(page).not.toHaveURL(/notConfirmed=/);
-  await expect(page).not.toHaveURL(/needsPerson=/);
-  await page.getByRole("button", {name:"Market context", exact:true}).click();
-  await expect(page.getByTestId("map-spaces-workspace")).toHaveCount(0);
-  await expect(page).not.toHaveURL(/[?&]spaces=/);
 });
 
 test("cost and charging-space pins are labeled with the figure", async ({page}) => {
-  await page.goto("/?city=PHX&funnel=pipeline&pstage=all&marketMetric=cost");
-  const panel = page.getByRole("complementary", {name:"Market context map"});
-  await expect(panel.getByRole("button", {name:"Cost per charge", exact:true})).toHaveAttribute("aria-pressed","true");
-  await page.waitForFunction(() => {
-    const map = (window as unknown as MapWindow).__sitesMap;
-    return Boolean(map?.getLayer("market-labels") && !map.isMoving());
-  });
-  const costLabels = await page.evaluate(async () => {
-    const map = (window as unknown as MapWindow).__sitesMap;
-    const data = await map.getSource<GeoJSONSource>("pins")?.getData();
-    if (data?.type !== "FeatureCollection") return [];
-    return data.features.map((feature: {properties?: {market_label?: string} | null}) => String(feature.properties?.market_label ?? ""));
-  });
-  expect(costLabels.length).toBeGreaterThan(0);
-  for (const label of costLabels) expect(label === "—" || /^\$\d/.test(label)).toBe(true);
-  expect(costLabels.includes("0")).toBe(false);
-  await panel.getByRole("button", {name:"Charging spaces", exact:true}).click();
-  await expect(page).toHaveURL(/marketMetric=spaces/);
-  await page.waitForFunction(() => {
-    const map = (window as unknown as MapWindow).__sitesMap;
-    return Boolean(map && !map.isMoving());
-  });
-  const spaceLabels = await page.evaluate(async () => {
-    const map = (window as unknown as MapWindow).__sitesMap;
-    const data = await map.getSource<GeoJSONSource>("pins")?.getData();
-    if (data?.type !== "FeatureCollection") return [];
-    return data.features.map((feature: {properties?: {market_label?: string} | null}) => String(feature.properties?.market_label ?? ""));
-  });
-  expect(spaceLabels.length).toBeGreaterThan(0);
-  for (const label of spaceLabels) expect(label === "—" || /\d/.test(label) && /space/.test(label)).toBe(true);
-  const layout = await page.evaluate(() => {
-    const map = (window as unknown as MapWindow).__sitesMap;
+  await page.goto("/?city=PHX&funnel=pipeline&pstage=all");
+  await page.getByRole("button", {name:"Layers", exact:true}).click();
+  const pins = page.getByRole("group", {name:"Pin labels"});
+  const pinRow = await pins.evaluate((node) => {
+    const buttons = [...node.querySelectorAll("button")];
+    const tops = buttons.map((button) => button.getBoundingClientRect().top);
     return {
-      minzoom: map.getLayer("market-labels")?.minzoom,
-      optional: map.getLayoutProperty("market-labels", "text-optional"),
-      overlap: map.getLayoutProperty("market-labels", "text-allow-overlap"),
+      oneRow: Math.max(...tops) - Math.min(...tops) < 1,
+      clipped: buttons.some((button) => button.scrollWidth > button.clientWidth + 1),
+      scroll: node.scrollWidth - node.clientWidth,
     };
   });
-  expect(layout.minzoom).toBe(12);
-  expect(layout.optional).toBe(true);
-  expect(layout.overlap).toBe(false);
+  expect(pinRow.oneRow).toBe(true);
+  expect(pinRow.clipped).toBe(false);
+  expect(pinRow.scroll).toBeLessThanOrEqual(1);
+  await pins.getByRole("button", {name:"Cost per charge", exact:true}).click();
+  await expect(page).toHaveURL(/pill=cost/);
+  await page.waitForFunction(() => {
+    const map = (window as unknown as MapWindow).__sitesMap;
+    return Boolean(map?.getSource("deal-labels") && !map.isMoving());
+  });
+  const readPills = () => page.evaluate(async () => {
+    const map = (window as unknown as MapWindow).__sitesMap;
+    const data = await map.getSource<GeoJSONSource>("deal-labels")?.getData();
+    if (data?.type !== "FeatureCollection") return [];
+    return data.features.map((feature: {properties?: {pill?: string} | null}) => String(feature.properties?.pill ?? ""));
+  });
+  await expect.poll(async () => {
+    const labels = await readPills();
+    return labels.length > 0 && labels.every((label: string) => label === "—" || /^\$\d{1,3}(?:,\d{3})*\.\d{2}$/.test(label));
+  }).toBe(true);
+  const costLabels = await readPills();
+  expect(costLabels.includes("0")).toBe(false);
+  await pins.getByRole("button", {name:"Charging spaces", exact:true}).click();
+  await expect(page).toHaveURL(/pill=spaces/);
+  await expect.poll(async () => (await readPills()).every((label: string) => label === "—" || /^\d+(?:–\d+)? spaces?$/.test(label))).toBe(true);
+  const spaceLabels = await readPills();
+  expect(spaceLabels.includes("1 spaces")).toBe(false);
 });
 
 test("move the map key without panning and restore its position", async ({ page }, info) => {

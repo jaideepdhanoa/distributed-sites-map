@@ -4559,8 +4559,8 @@ button.mobile-search { white-space: nowrap; overflow: hidden; text-overflow: ell
 .market-panel header, .market-view-toggle, .market-inspect { display: flex; align-items: center; gap: 8px; }
 .market-panel header { justify-content: space-between; margin-bottom: 8px; }
 .market-panel h2, .market-evidence h3 { margin: 0; color: var(--pine); font-size: 19px; line-height: 1.2; }
-.market-tabs { width: 100%; }
-.market-tabs .segmented { flex: 1; white-space: nowrap; }
+.market-tabs { display: flex; flex-wrap: wrap; width: 100%; box-sizing: border-box; }
+.market-tabs > button.segmented { flex: 1 1 auto; white-space: nowrap; }
 .market-panel .secondary { display: block; width: 100%; max-width: 100%; box-sizing: border-box; margin-top: 8px; }
 .market-legend i.ring, .market-table-scroll i.ring { background: #fffdf8; border-width: 2px; box-sizing: border-box; }
 .market-estimate { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 14px; min-height: 44px; }

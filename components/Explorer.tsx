@@ -1236,7 +1236,7 @@ export default function Explorer() {
       marketMetric: next,
       overlay: null,
       washRadius: null,
-      ...(next ? {} : {needsPerson: null}),
+      ...(next ? {} : {notConfirmed: null, needsPerson: null}),
       spaces: null,
       spaceScope: null,
       spaceSite: null,
@@ -1246,9 +1246,9 @@ export default function Explorer() {
     chooseLayers(false);
     closeMenus();
   }
-  const needsPerson = params.get("needsPerson") === "1";
-  function setNeedsPerson(on: boolean) {
-    write({needsPerson: on ? "1" : null, spaces: null, spaceScope: null, spaceSite: null, spaceArea: null, spaceLayout: null});
+  const notConfirmed = params.get("notConfirmed") === "1";
+  function setNotConfirmed(on: boolean) {
+    write({notConfirmed: on ? "1" : null, needsPerson: null, spaces: null, spaceScope: null, spaceSite: null, spaceArea: null, spaceLayout: null});
   }
   function openSpaces(id: string) {
     const mapped = siteById.get(id);
@@ -2711,7 +2711,7 @@ export default function Explorer() {
           onArea={(next) => write(areaQuery(next))}
           marketMetric={activeMetric}
           marketRows={marketRows}
-          needsPerson={isSiteMeasure(activeMetric) && needsPerson}
+          notConfirmed={isSiteMeasure(activeMetric) && notConfirmed}
           washRing={activeMetric === "washes" && washOrigin ? {point:washOrigin, miles:washRadius} : null}
           washPoints={activeMetric === "washes" ? washPoints : []}
           gridFeatures={selectedGrid} gridFocusId={gridOpen ? selected : null}
@@ -3023,7 +3023,7 @@ export default function Explorer() {
           <div className={'map-corner' + (!activeMetric && !selected && !inReview && !ringsOutside ? ' map-summary' : '')}>
             {activeMetric && !selected && !stepsOpen && !filtersOpen && !unplacedOpen && !layersOpen && !ndaVisible && !loopsVisible && compareIds.length < 2 &&
               <MarketMapPanel metric={activeMetric} choose={chooseMarketMetric} clustered={mapZoom < PIN_SPLIT_ZOOM} missingLocations={unplacedInView.length}
-                signedIn={Boolean(me?.u)} needsPerson={needsPerson} setNeedsPerson={setNeedsPerson} openSpaces={openSpaces}
+                signedIn={Boolean(me?.u)} notConfirmed={notConfirmed} setNotConfirmed={setNotConfirmed} openSpaces={openSpaces}
                 showMissing={()=>{closeMenus();setUnplacedOpen(true);}} rows={marketRows} area={liveArea} spot={highlightNearby} pick={id=>nearbyPicker.current?.(id)} />}
             {!activeMetric && mapZoom >= 6 && liveArea?.kind === "polygon" && !selected && !inReview && !marking && !stepsOpen && !filtersOpen && !layersOpen && !ndaVisible && !loopsVisible && compareIds.length < 2 && (
               <NearbySites key={selectedMarket + "/" + funnel} locations={locationRows} area={liveArea}

@@ -9,8 +9,8 @@ type Props = {
   metric: MapMeasure; choose: (metric: MapMeasure | null) => void; rows: MarketRow[]; area: MapArea | null;
   clustered: boolean;
   signedIn: boolean;
-  needsPerson: boolean;
-  setNeedsPerson: (on: boolean) => void;
+  notConfirmed: boolean;
+  setNotConfirmed: (on: boolean) => void;
   missingLocations: number;
   showMissing: () => void;
   pick: (id: string) => void;
@@ -25,7 +25,7 @@ function shortDetail(text: string) {
   return first.length > 72 ? first.slice(0, 69) + "…" : first;
 }
 
-export default function MarketMapPanel({metric, choose, rows, area, pick, openSpaces, spot, clustered, signedIn, needsPerson, setNeedsPerson, missingLocations, showMissing}: Props) {
+export default function MarketMapPanel({metric, choose, rows, area, pick, openSpaces, spot, clustered, signedIn, notConfirmed, setNotConfirmed, missingLocations, showMissing}: Props) {
   const [open, setOpen] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 768px)").matches);
   const [limit,setLimit] = useState(12);
   const [sort,setSort] = useState<{key:MapMeasure; desc:boolean} | null>(null);
@@ -33,7 +33,7 @@ export default function MarketMapPanel({metric, choose, rows, area, pick, openSp
   const site = isSiteMeasure(metric);
   const measure = site ? null : marketMeasures[metric];
   const inView = rows.filter(row=>inMapArea(...row.point,area));
-  const listed = site && needsPerson ? inView.filter(row => row.site?.[metric].needsPerson !== false) : inView;
+  const listed = site && notConfirmed ? inView.filter(row => row.site?.[metric].needsPerson !== false) : inView;
   const sortKey = sort?.key ?? metric;
   const desc = sort?.desc ?? (metric !== "washes" && metric !== "cost");
   const ordered = site ? sortSiteRows(listed, metric, sortKey === metric ? desc : metric !== "cost") : sortMarketRows(listed, (sortKey === "cost" || sortKey === "spaces" ? metric : sortKey) as MarketMetric, desc);
@@ -53,20 +53,11 @@ export default function MarketMapPanel({metric, choose, rows, area, pick, openSp
   return <aside data-map-panel="market" className="market-panel" aria-label="Market context map">
     <header><div className="panel-grip-row"><MapPanelGrip label="Market context" /><h2>Market context</h2></div><button type="button" className="close" aria-label="Close market context" onClick={()=>choose(null)}>×</button></header>
     <div className="segmented market-tabs" role="group" aria-label="Market measure">
-      {([["traffic","Traffic"],["washes","Nearby washes"],["population","Trade area"]] as const).map(([key,label])=>{
-        const active = !site && (key === metric || (key === "population" && trade));
+      {([["traffic","Traffic"],["washes","Nearby washes"],["population","Trade area"], ...(signedIn ? [["cost","Cost per charge"],["spaces","Charging spaces"]] : [])] as [MapMeasure, string][]).map(([key,label])=>{
+        const active = key === "population" ? trade : metric === key;
         return <button type="button" key={key} className={active ? "segmented on" : "segmented"} aria-pressed={active} onClick={()=>change(key)}>{label}</button>;
       })}
     </div>
-    {signedIn && <select className="secondary" aria-label="Site measure" value={site ? metric : ""} onChange={event => {
-      const next = event.target.value;
-      if (next === "cost" || next === "spaces") change(next);
-      else if (site) change("traffic");
-    }}>
-      <option value="">Site measures</option>
-      <option value="cost">Cost per charge</option>
-      <option value="spaces">Charging spaces</option>
-    </select>}
     {trade && <select className="secondary" aria-label="Trade-area measure" value={metric} onChange={event=>change(event.target.value as MarketMetric)}>
       {(["population","growth","income"] as const).map(key=><option key={key} value={key}>{marketMeasures[key].title} · 3 miles</option>)}</select>}
     {measure && <p className="market-unit">{measure.title} · {measure.unit}</p>}
@@ -78,10 +69,10 @@ export default function MarketMapPanel({metric, choose, rows, area, pick, openSp
     </div>
     {site && <p className="market-keyline">Ring = estimate · Solid = firm · Gray = needs a figure</p>}
     {clustered && <p className="market-unit">{metric === "cost" ? "Group labels count sites with a figure. They do not average the price." : "Group labels show readings / mapped sites."}</p>}
-    {site && <label className="market-estimate"><input type="checkbox" className="check" checked={needsPerson} onChange={event => { setNeedsPerson(event.target.checked); setLimit(12); }} />Needs a person</label>}
+    {site && <label className="market-estimate"><input type="checkbox" className="check" checked={notConfirmed} onChange={event => { setNotConfirmed(event.target.checked); setLimit(12); }} />Not confirmed</label>}
     {missingLocations > 0 && <button type="button" className="text-link market-unplaced only-mobile" onClick={showMissing}>{missingLocations} {missingLocations === 1 ? "site needs" : "sites need"} a location</button>}
     <button type="button" className="paper-btn market-view-toggle" aria-expanded={open} onClick={()=>{setOpen(!open);spot(null);}}>
-      <span>Sites in view <b>{listed.length}</b></span><small>{needsPerson && site ? listed.length + " need a person · " + inView.length + " in view" : known + " with data"}</small><ChevronDown size={16}/></button>
+      <span>Sites in view <b>{listed.length}</b></span><small>{notConfirmed && site ? listed.length + " not confirmed · " + inView.length + " in view" : known + " with data"}</small><ChevronDown size={16}/></button>
     {open && <div className="market-table-scroll">
       {listed.length ? <table><thead><tr><th scope="col">Site</th>{site
         ? <th scope="col" aria-sort={sortKey !== metric ? "none" : desc ? "descending" : "ascending"}>
@@ -96,7 +87,7 @@ export default function MarketMapPanel({metric, choose, rows, area, pick, openSp
             {reading ? <td title={reading.basis || reading.detail || undefined}>{reading.label}{reading.detail && reading.detail !== reading.label && <small>{shortDetail(reading.detail)}</small>}</td>
               : columns.map(key=><td key={key}>{formatMarket(row.evidence[key],key)}{key === "traffic" && row.evidence.trafficBasis === "Site traffic record" && <small>Site reading</small>}</td>)}
           </tr>;
-        })}</tbody></table> : <p>{needsPerson && site ? "No sites here need a person." : "No matching sites in this map area."}</p>}
+        })}</tbody></table> : <p>{notConfirmed && site ? "No unconfirmed sites in this map area." : "No matching sites in this map area."}</p>}
       {ordered.length > limit && <button type="button" className="text-link" onClick={()=>setLimit(limit+24)}>Show more sites</button>}
     </div>}
   </aside>;

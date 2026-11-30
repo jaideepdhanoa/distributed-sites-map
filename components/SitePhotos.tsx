@@ -99,12 +99,22 @@ export default function SitePhotos({ card, between, allowStreetEmbed = true, emp
   const embed = allowStreetEmbed && model.frontageUrl ? streetViewEmbedSrc(model.frontageUrl) : "";
   const shownAerial = frame ? "" : aerialUrl;
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
+  const [missed, setMissed] = useState<ReadonlySet<string>>(() => new Set());
   const slideKey = model.slides.map((photo, index) => photoKey(photo, index)).join("|");
   useEffect(() => {
     setHidden(new Set());
+    setMissed(new Set());
   }, [slideKey]);
   function hide(key: string) {
     setHidden((current) => {
+      if (current.has(key)) return current;
+      const next = new Set(current);
+      next.add(key);
+      return next;
+    });
+  }
+  function missFrame(key: string) {
+    setMissed((current) => {
       if (current.has(key)) return current;
       const next = new Set(current);
       next.add(key);
@@ -154,8 +164,9 @@ export default function SitePhotos({ card, between, allowStreetEmbed = true, emp
     }
     let opened = false;
     const timer = window.setTimeout(() => {
-      if (!opened) {
-        if (slides.length) setHero("photos");
+        if (!opened) {
+        const usable = frame ? model.slides.length - missed.size : slides.length;
+        if (usable > 0) setHero("photos");
         else if (shownAerial) setHero("aerial");
         else setStreetFailed(true);
       }
@@ -170,7 +181,7 @@ export default function SitePhotos({ card, between, allowStreetEmbed = true, emp
       window.clearTimeout(timer);
       node?.removeEventListener("load", onLoad);
     };
-  }, [hero, embed, slides.length, shownAerial]);
+  }, [hero, embed, slides.length, shownAerial, frame, model.slides.length, missed.size]);
   useEffect(() => {
     if (!streetOpen) setStreetPainted(false);
   }, [streetOpen]);
@@ -222,7 +233,10 @@ export default function SitePhotos({ card, between, allowStreetEmbed = true, emp
     if (index >= 0) setOpen(index);
   }
 
-  const lead = (frame ? overviewLead(slides) : null) || slides[0] || null;
+  const filed = model.slides.map((photo, index) => ({ photo, index, key: photoKey(photo, index) }));
+  const frameSlides = filed.filter((item) => !missed.has(item.key));
+  const lead = frame ? (overviewLead(frameSlides) || frameSlides[0] || null) : (slides[0] || null);
+  const leadKey = lead?.key || "";
   const quietEmpty = frame ? (model.showGallery ? "Site photos did not load" : "No site photos yet") : (emptyNote || "No street view or photos on file");
 
   function openLead() {
@@ -230,6 +244,11 @@ export default function SitePhotos({ card, between, allowStreetEmbed = true, emp
     if (lead) openAt(lead.key);
     else if (slides.length) setOpen(0);
   }
+
+  useEffect(() => {
+    if (!frame || hero !== "photos" || leadKey || !embed) return;
+    setHero("street");
+  }, [frame, hero, leadKey, embed]);
 
   function expandHero() {
     if (hero === "street" && embed) {
@@ -268,7 +287,7 @@ export default function SitePhotos({ card, between, allowStreetEmbed = true, emp
           ) : null}
           {hero === "photos" && lead ? (
             <button type="button" className="hero-still" onClick={() => openAt(lead.key)}>
-              <Frame key={lead.key} hold={frame} photo={lead.photo} size="full" onMissing={() => hide(lead.key)} />
+              <Frame key={lead.key} photo={lead.photo} size="full" onMissing={() => { if (frame) missFrame(lead.key); else hide(lead.key); }} />
             </button>
           ) : null}
           {!embed && !slides.length && hero !== "aerial" ? (
@@ -388,7 +407,7 @@ export default function SitePhotos({ card, between, allowStreetEmbed = true, emp
           >
             {slide ? (
               <div className="photo-stage">
-                <Frame key={`${slide.role}-${slide.file_id || slide.view_url}-full`} hold={frame} photo={slide} size="full" onMissing={() => { if (open != null) hide(slides[open]?.key || ""); }} />
+                <Frame key={`${slide.role}-${slide.file_id || slide.view_url}-full`} hold={frame} photo={slide} size="full" onMissing={() => { if (!frame && open != null) hide(slides[open]?.key || ""); }} />
                 <figcaption>
                   <span className={`photo-tag ${slide.role === "listing" ? "listing" : "diligence"}`}>{roleLabel(slide.role)}</span>
                   <p data-testid="photo-caption">{slide.caption || roleLabel(slide.role)}</p>

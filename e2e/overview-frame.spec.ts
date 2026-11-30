@@ -222,26 +222,32 @@ test("overview leads with a photo or street view and leaves the site-fit grids i
   await expect(blank.getByTestId("overview-street-frame")).toHaveCount(0);
 });
 
-test("a failed overview photo keeps the street view and photos tabs", async ({ page }) => {
+test("the overview frame skips a broken photo and uses the next one", async ({ page }) => {
   await install(page);
-  const miss = async (route: import("@playwright/test").Route) => {
-    await route.fulfill({ status: 404, body: "missing" });
-  };
+  await page.route("**" + building, route => route.fulfill({ status: 404, body: "missing" }));
+  await page.goto(`/?city=PHX&funnel=pipeline&sheet=full&site=${photoId}`, { waitUntil: "domcontentloaded" });
+  const picture = page.locator("aside.site-record").getByRole("region", { name: "Site picture" });
+  await expect(picture.getByRole("tab", { name: /^Photos/ })).toHaveAttribute("aria-selected", "true");
+  await expect(picture.getByRole("tab", { name: "Street View" })).toBeVisible();
+  await expect(picture.locator(".hero-still img")).toHaveAttribute("src", listing);
+  await expect(picture.getByText("Photo did not load")).toHaveCount(0);
+  await picture.locator(".hero-still").click();
+  const dialog = page.getByRole("dialog", { name: "Site photos" });
+  await dialog.getByRole("button", { name: "Previous" }).click();
+  await expect(dialog.getByText("Photo did not load")).toBeVisible();
+  await expect(picture.locator(".hero-still img")).toHaveAttribute("src", listing);
+});
+
+test("the overview frame uses Street View when every filed photo fails", async ({ page }) => {
+  await install(page);
+  const miss = (route: import("@playwright/test").Route) => route.fulfill({ status: 404, body: "missing" });
   await page.route("**" + building, miss);
   await page.route("**" + overhead, miss);
   await page.route("**" + listing, miss);
   await page.goto(`/?city=PHX&funnel=pipeline&sheet=full&site=${photoId}`, { waitUntil: "domcontentloaded" });
   const picture = page.locator("aside.site-record").getByRole("region", { name: "Site picture" });
-  const photos = picture.getByRole("tab", { name: /^Photos/ });
-  const street = picture.getByRole("tab", { name: "Street View" });
-  await expect(photos).toBeVisible();
-  await expect(street).toBeVisible();
-  await expect(photos).toHaveAttribute("aria-selected", "true");
-  await picture.locator(".hero-still").click();
-  await expect(photos).toHaveAttribute("aria-selected", "true");
-  await expect(street).toBeVisible();
-  const dialog = page.getByRole("dialog", { name: "Site photos" });
-  await expect(dialog.getByText("Photo did not load")).toBeVisible();
-  const height = await dialog.locator(".photo-frame").evaluate((node) => node.getBoundingClientRect().height);
-  expect(height).toBeGreaterThan(160);
+  await expect(picture.getByRole("tab", { name: "Street View" })).toHaveAttribute("aria-selected", "true");
+  await expect(picture.getByRole("tab", { name: /^Photos · 3/ })).toBeVisible();
+  await expect(picture.getByTestId("overview-street-frame")).toBeVisible();
+  await expect(picture.getByText("Photo did not load")).toHaveCount(0);
 });

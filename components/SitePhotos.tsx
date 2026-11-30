@@ -229,6 +229,7 @@ export default function SitePhotos({ card, between, allowStreetEmbed = true, emp
   }
 
   function openAt(key: string) {
+    if (frame && missed.has(key)) return;
     const index = slides.findIndex((item) => item.key === key);
     if (index >= 0) setOpen(index);
   }
@@ -242,13 +243,25 @@ export default function SitePhotos({ card, between, allowStreetEmbed = true, emp
   function openLead() {
     setHero("photos");
     if (lead) openAt(lead.key);
-    else if (slides.length) setOpen(0);
+    else if (!frame && slides.length) setOpen(0);
   }
 
   useEffect(() => {
     if (!frame || hero !== "photos" || leadKey || !embed) return;
     setHero("street");
   }, [frame, hero, leadKey, embed]);
+  useEffect(() => {
+    if (!frame || open == null) return;
+    if (!frameSlides.length) {
+      setOpen(null);
+      return;
+    }
+    const key = slides[open]?.key;
+    if (key && missed.has(key)) {
+      const index = slides.findIndex((item) => item.key === frameSlides[0].key);
+      if (index >= 0) setOpen(index);
+    }
+  }, [frame, open, frameSlides, missed, slides]);
 
   function expandHero() {
     if (hero === "street" && embed) {
@@ -300,9 +313,9 @@ export default function SitePhotos({ card, between, allowStreetEmbed = true, emp
           <div className="hero-tabs" role="tablist" aria-label="Site view">
             {embed ? <button type="button" role="tab" aria-selected={hero === "street"} className={hero === "street" ? "chip on" : "chip"} onClick={() => setHero("street")}>Street View</button> : null}
             {shownAerial ? <button type="button" role="tab" aria-selected={hero === "aerial"} className={hero === "aerial" ? "chip on" : "chip"} data-testid="aerial-tab" onClick={() => setHero("aerial")}>Aerial</button> : null}
-            {(frame ? model.slides.length : slides.length) ? (
-              <button type="button" role="tab" aria-selected={hero === "photos"} className={hero === "photos" ? "chip on" : "chip"} data-testid="photo-tab" onClick={frame ? () => setHero("photos") : openLead}>
-                Photos · {frame ? model.slides.length : slides.length}
+            {(frame ? frameSlides.length : slides.length) ? (
+              <button type="button" role="tab" aria-selected={hero === "photos"} className={hero === "photos" ? "chip on" : "chip"} data-testid="photo-tab" onClick={frame ? () => { if (frameSlides.length) setHero("photos"); } : openLead}>
+                Photos · {frame ? frameSlides.length : slides.length}
               </button>
             ) : null}
           </div>

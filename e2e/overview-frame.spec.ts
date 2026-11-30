@@ -230,11 +230,12 @@ test("the overview frame skips a broken photo and uses the next one", async ({ p
   await expect(picture.getByRole("tab", { name: /^Photos/ })).toHaveAttribute("aria-selected", "true");
   await expect(picture.getByRole("tab", { name: "Street View" })).toBeVisible();
   await expect(picture.locator(".hero-still img")).toHaveAttribute("src", listing);
+  await expect(picture.getByRole("tab", { name: "Photos · 2" })).toBeVisible();
   await expect(picture.getByText("Photo did not load")).toHaveCount(0);
   await picture.locator(".hero-still").click();
   const dialog = page.getByRole("dialog", { name: "Site photos" });
-  await dialog.getByRole("button", { name: "Previous" }).click();
-  await expect(dialog.getByText("Photo did not load")).toBeVisible();
+  await expect(dialog.locator("img")).toHaveAttribute("src", listing);
+  await expect(dialog.getByText("Photo did not load")).toHaveCount(0);
   await expect(picture.locator(".hero-still img")).toHaveAttribute("src", listing);
 });
 
@@ -247,7 +248,8 @@ test("the overview frame uses Street View when every filed photo fails", async (
   await page.goto(`/?city=PHX&funnel=pipeline&sheet=full&site=${photoId}`, { waitUntil: "domcontentloaded" });
   const picture = page.locator("aside.site-record").getByRole("region", { name: "Site picture" });
   await expect(picture.getByRole("tab", { name: "Street View" })).toHaveAttribute("aria-selected", "true");
-  await expect(picture.getByRole("tab", { name: /^Photos · 3/ })).toBeVisible();
+  await expect(picture.getByRole("tab", { name: /^Photos/ })).toHaveCount(0);
   await expect(picture.getByTestId("overview-street-frame")).toBeVisible();
   await expect(picture.getByText("Photo did not load")).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "Site photos" })).toHaveCount(0);
 });

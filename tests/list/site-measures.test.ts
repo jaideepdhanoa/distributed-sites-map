@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { listSpace } from "../../lib/charging/listScreen";
 import { displayedPriceDelta, pipelineCost } from "../../lib/charging/pipelineCost";
 import { missingColor } from "../../lib/marketContext";
 import { chargePin, pinNeedsPerson, readMapMeasure, siteReadings, sortSiteRows, spaceBands, spacePin, type SiteReadings } from "../../lib/siteMeasures";
@@ -25,6 +26,8 @@ test("a blank cost stays blank and a missing stall count is not zero", () => {
   assert.equal(none.spaces.pin, "—");
   assert.equal(chargePin(4.2), "$4.20");
   assert.equal(spacePin(6, "6 spaces"), "6 spaces");
+  assert.equal(spacePin(1, "1 spaces"), "1 space");
+  assert.equal(spacePin(0, "0 spaces"), "0 spaces");
   assert.equal(spacePin(4, "4–6 spaces"), "4–6 spaces");
   assert.equal(none.cost.color, missingColor);
   assert.equal(none.cost.sort, null);
@@ -80,6 +83,25 @@ test("cost color follows this site's depot benchmark and does not treat a planni
   assert.equal(utility("Routed estimate").cost.mark, "solid");
   assert.equal(utility("Existing service").cost.mark, "solid");
   assert.equal(utility("Written net quote", false).cost.mark, "ring");
+  assert.match(utility("Small-service estimate").cost.basis, /^8 stalls · /);
+});
+
+test("one stall stays singular on the pin, the card, and the list", () => {
+  const charging = {
+    utility: { basis: "Small-service estimate", price: 8, highPrice: 9, target: 10, stalls: 1, assumed: false, drawn: true, qualifying: false, key: "0" },
+    result: { siteCost: null },
+  } as unknown as Partial<ChargingSummary>;
+  const one = siteReadings(deal(charging, { count: 1, value: "1 stalls", basis: "Small-service estimate" }));
+  assert.equal(one.spaces.pin, "1 space");
+  assert.equal(one.spaces.label, "1 stall");
+  assert.equal(one.cost.basis, "1 stall · Above depot cost · Small-service estimate");
+  assert.equal(listSpace({ count: 1, value: "1 stalls", basis: "Small-service estimate" }, deal(charging).charging).value, "1 stall");
+  const assumed = siteReadings(deal({
+    utility: { basis: "Small-service estimate", price: 8, highPrice: 9, target: 10, stalls: 1, assumed: true, drawn: true, key: "0" },
+    result: { siteCost: null },
+  } as unknown as Partial<ChargingSummary>));
+  assert.equal(assumed.spaces.label, "1 assumed stall");
+  assert.equal(assumed.spaces.pin, "1 space");
 });
 
 test("charging spaces use the acquisition bands and keep estimates as rings", () => {

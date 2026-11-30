@@ -53,9 +53,14 @@ export default function MarketMapPanel({metric, choose, rows, area, pick, openSp
   return <aside data-map-panel="market" className="market-panel" aria-label="Market context map">
     <header><div className="panel-grip-row"><MapPanelGrip label="Market context" /><h2>Market context</h2></div><button type="button" className="close" aria-label="Close market context" onClick={()=>choose(null)}>×</button></header>
     <div className="segmented market-tabs" role="group" aria-label="Market measure">
-      {([["traffic","Traffic"],["washes","Nearby washes"],["population","Trade area"], ...(signedIn ? [["cost","Cost per charge"],["spaces","Charging spaces"]] : [])] as [MapMeasure, string][]).map(([key,label])=>{
+      {([
+        ["traffic", "Traffic", "Traffic"],
+        ["washes", "Washes", "Nearby washes"],
+        ["population", "Trade area", "Trade area"],
+        ...(signedIn ? [["cost", "$/charge", "Cost per charge"], ["spaces", "Spaces", "Charging spaces"]] : []),
+      ] as [MapMeasure, string, string][]).map(([key, label, name]) => {
         const active = key === "population" ? trade : metric === key;
-        return <button type="button" key={key} className={active ? "segmented on" : "segmented"} aria-pressed={active} onClick={()=>change(key)}>{label}</button>;
+        return <button type="button" key={key} className={active ? "segmented on" : "segmented"} aria-pressed={active} aria-label={name} title={name} onClick={() => change(key)}>{label}</button>;
       })}
     </div>
     {trade && <select className="secondary" aria-label="Trade-area measure" value={metric} onChange={event=>change(event.target.value as MarketMetric)}>

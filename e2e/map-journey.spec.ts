@@ -436,6 +436,52 @@ test("scan market readings and open the mapped wash radius", async ({page}, info
   await expect(panel).toBeVisible();
 });
 
+test("market measure toggles stay on one line", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "This test sets 1440, 390, and 360 itself");
+  const names = ["Traffic", "Nearby washes", "Trade area", "Cost per charge", "Charging spaces"];
+  const labels = ["Traffic", "Washes", "Trade area", "$/charge", "Spaces"];
+  for (const width of [1440, 390, 360]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/?city=PHX&funnel=pipeline&pstage=all&marketMetric=traffic");
+    const group = page.getByRole("complementary", { name: "Market context map" }).getByRole("group", { name: "Market measure" });
+    await expect(group).toBeVisible();
+    const row = await group.evaluate((node) => {
+      const buttons = [...node.querySelectorAll("button")];
+      const groupBox = node.getBoundingClientRect();
+      return {
+        scroll: node.scrollWidth - node.clientWidth,
+        left: groupBox.left,
+        right: groupBox.right,
+        boxes: buttons.map((button) => {
+          const box = button.getBoundingClientRect();
+          return {
+            label: button.getAttribute("aria-label"),
+            title: button.getAttribute("title"),
+            text: button.textContent?.trim() ?? "",
+            top: box.top,
+            height: box.height,
+            left: box.left,
+            right: box.right,
+            clipped: button.scrollWidth > button.clientWidth + 1,
+          };
+        }),
+      };
+    });
+    expect(row.boxes.map((box) => box.label)).toEqual(names);
+    expect(row.boxes.map((box) => box.title)).toEqual(names);
+    expect(row.boxes.map((box) => box.text)).toEqual(labels);
+    expect(row.scroll).toBeLessThanOrEqual(1);
+    const top = row.boxes[0]?.top ?? 0;
+    for (const box of row.boxes) {
+      expect(Math.abs(box.top - top)).toBeLessThan(1);
+      expect(box.clipped).toBe(false);
+      expect(box.left).toBeGreaterThanOrEqual(row.left - 1);
+      expect(box.right).toBeLessThanOrEqual(row.right + 1);
+      if (width <= 390) expect(box.height).toBeGreaterThanOrEqual(44);
+    }
+  }
+});
+
 test("spaces opened from a site row returns to the same market view", async ({page}) => {
   await page.goto("/?city=PHX&funnel=pipeline&pstage=all&marketMetric=spaces");
   const panel = page.getByRole("complementary", {name:"Market context map"});

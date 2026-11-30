@@ -4582,8 +4582,8 @@ button.mobile-search { white-space: nowrap; overflow: hidden; text-overflow: ell
 .market-panel header, .market-view-toggle, .market-inspect { display: flex; align-items: center; gap: 8px; }
 .market-panel header { justify-content: space-between; margin-bottom: 8px; }
 .market-panel h2, .market-evidence h3 { margin: 0; color: var(--pine); font-size: 19px; line-height: 1.2; }
-.market-tabs { display: flex; flex-wrap: wrap; width: 100%; box-sizing: border-box; }
-.market-tabs > button.segmented { flex: 1 1 auto; white-space: nowrap; }
+.market-tabs { display: flex; flex-wrap: nowrap; width: 100%; max-width: 100%; box-sizing: border-box; overflow: hidden; }
+.market-tabs > button.segmented { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; padding: 4px 4px; font-size: 12px; line-height: 1.15; letter-spacing: 0; }
 .market-panel .secondary { display: block; width: 100%; max-width: 100%; box-sizing: border-box; margin-top: 8px; }
 .market-legend i.ring, .market-table-scroll i.ring { background: #fffdf8; border-width: 2px; box-sizing: border-box; }
 .market-estimate { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 14px; min-height: 44px; }
@@ -4623,6 +4623,7 @@ button.mobile-search { white-space: nowrap; overflow: hidden; text-overflow: ell
   .market-panel { width: 100%; max-height: 70dvh; padding: 8px 12px; }
   .market-panel header { margin-bottom: 3px; }
   .market-panel button, .market-evidence button, .market-panel select { min-height: 44px; }
+  .market-tabs > button.segmented { min-height: 44px; padding: 6px 2px; font-size: 11px; }
   .market-panel .market-unit { margin-top: 6px; }
   .market-panel .market-view-toggle { margin-top: 6px; padding: 2px 0; }
   .market-table-scroll { max-height: none; overflow: visible; }

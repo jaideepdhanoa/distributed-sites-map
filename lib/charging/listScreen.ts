@@ -2,7 +2,7 @@ import { costPerCompletedCharge } from "./costPerCharge";
 import type { DealProps } from "../types";
 import type { PipelineFit } from "../spaces/pipelineFit";
 import { amounts } from "./model";
-import { displayedFit, pipelineCost, costRange, displayedPriceDelta } from "./pipelineCost";
+import { counted, displayedFit, pipelineCost, costRange, displayedPriceDelta } from "./pipelineCost";
 import { defaultListAssumptions, preliminaryCost, type ListAssumptions, type PreliminaryCost } from "./preliminary";
 
 export function listSpace(physical?: PipelineFit, charging?:DealProps["charging"], estimate?:PreliminaryCost) {
@@ -35,8 +35,8 @@ export function listScreen(d: DealProps, assumptions = defaultListAssumptions) {
   if (!("layouts" in estimate)) return result(original, originalGroup);
   const layout = estimate.layouts[0];
   const proxy = a.hub != null && a.charging?.charges ? costPerCompletedCharge(a.hub, a.charging.charges) : null;
-  const detail = layout.ledger?.validation ? "Conditional estimate · "+layout.stalls+" stalls · "+layout.condition+" · "+layout.ledger.priceBasis+" · "+layout.ledger.validation :
-    (custom ? "Trial" : c.stale ? "System estimate · selected case needs recalculation" : "Lowest base cost") + " · " + layout.stalls + " spaces · " + layout.condition;
+  const detail = layout.ledger?.validation ? "Conditional estimate · "+counted(layout.stalls,"stall","stalls")+" · "+layout.condition+" · "+layout.ledger.priceBasis+" · "+layout.ledger.validation :
+    (custom ? "Trial" : c.stale ? "System estimate · selected case needs recalculation" : "Lowest base cost") + " · " + counted(layout.stalls, "space", "spaces") + " · " + layout.condition;
   return result({amount:layout.base.perCharge, value:costRange(layout), basis:detail + " · excludes electricity"}, layout.ledger?.validation ? "conditional" : "priced", estimate, proxy);
 }
 
@@ -51,7 +51,7 @@ export function listCostFigures(screen:ReturnType<typeof listScreen>) {
 export function listCostLabel(screen: ReturnType<typeof listScreen>, charging?: DealProps["charging"]) {
   const layout = screen.estimate && "layouts" in screen.estimate ? screen.estimate.layouts[0] : undefined;
   if(screen.utility)return (screen.utility.assumed?"Assumed footprint · ":"")+(screen.utility.qualifying || !screen.utility.drawn || screen.utility.target==null?"":"Above depot cost · ")+"Utility estimated";
-  if (layout?.ledger.hypothetical) return layout.stalls + " assumed stalls";
+  if (layout?.ledger.hypothetical) return counted(layout.stalls, "assumed stall", "assumed stalls");
   if (layout) {
     const labels = [];
     if (layout.ledger.validation) labels.push("Conditional");

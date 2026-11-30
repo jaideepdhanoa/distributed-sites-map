@@ -8,33 +8,49 @@ function altFor(photo: SitePhoto) {
   return photo.caption || roleLabel(photo.role);
 }
 
-function Frame({ photo, size, onMissing }: { photo: SitePhoto; size: "thumb" | "full"; onMissing: () => void }) {
+function Frame({ photo, size, onMissing, hold = false }: { photo: SitePhoto; size: "thumb" | "full"; onMissing: () => void; hold?: boolean }) {
   const sources = imageCandidates(photo, size);
   const [index, setIndex] = useState(0);
   const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
   const missing = useRef(onMissing);
   missing.current = onMissing;
+  const imgRef = useRef<HTMLImageElement>(null);
   const src = sources[index] || "";
+  function giveUp() {
+    if (hold) setFailed(true);
+    else missing.current();
+  }
   useEffect(() => {
-    if (!src) missing.current();
+    if (src) return;
+    if (hold) setFailed(true);
+    else missing.current();
+  }, [src, hold]);
+  useEffect(() => {
+    const img = imgRef.current;
+    if (img && img.complete && img.naturalWidth > 0) setReady(true);
   }, [src]);
-  if (!src) return null;
+  if (!src && !hold) return null;
   return (
-    <img
-      src={src}
-      alt={altFor(photo)}
-      referrerPolicy="no-referrer"
-      style={{ opacity: ready ? 1 : 0 }}
-      onLoad={() => setReady(true)}
-      onError={() => {
-        setReady(false);
-        if (index + 1 >= sources.length) {
-          missing.current();
-          return;
-        }
-        setIndex((current) => current + 1);
-      }}
-    />
+    <span className={ready && !failed ? "photo-frame ready" : "photo-frame loading"} data-loading={ready && !failed ? "0" : "1"}>
+      {failed || !src ? <span className="photo-fallback">Photo did not load</span> : (
+        <img
+          ref={imgRef}
+          src={src}
+          alt={altFor(photo)}
+          referrerPolicy="no-referrer"
+          onLoad={() => setReady(true)}
+          onError={() => {
+            setReady(false);
+            if (index + 1 >= sources.length) {
+              giveUp();
+              return;
+            }
+            setIndex((current) => current + 1);
+          }}
+        />
+      )}
+    </span>
   );
 }
 
@@ -106,6 +122,7 @@ export default function SitePhotos({ card, between, allowStreetEmbed = true, emp
   const hiddenListing = Math.max(0, listing.length - listingThumbs.length);
   const [open, setOpen] = useState<number | null>(null);
   const [streetOpen, setStreetOpen] = useState(false);
+  const [streetPainted, setStreetPainted] = useState(false);
   const [hero, setHero] = useState<HeroMode>(firstHero(model.showGallery, embed, shownAerial));
   const [streetFailed, setStreetFailed] = useState(false);
   const [sourcesOpen, setSourcesOpen] = useState(false);
@@ -128,7 +145,7 @@ export default function SitePhotos({ card, between, allowStreetEmbed = true, emp
   useEffect(() => {
     if (hero === "street" && !embed) setHero(firstHero(model.showGallery, embed, shownAerial));
     if (hero === "aerial" && !shownAerial) setHero(firstHero(model.showGallery, embed, shownAerial));
-    if (hero === "photos" && !slides.length && (embed || shownAerial)) setHero(firstHero(false, embed, shownAerial));
+    if (hero === "photos" && !slides.length && !model.showGallery && (embed || shownAerial)) setHero(firstHero(false, embed, shownAerial));
   }, [hero, embed, shownAerial, slides.length, model.showGallery]);
   useEffect(() => {
     if (hero !== "street" || !embed) {
@@ -154,6 +171,9 @@ export default function SitePhotos({ card, between, allowStreetEmbed = true, emp
       node?.removeEventListener("load", onLoad);
     };
   }, [hero, embed, slides.length, shownAerial]);
+  useEffect(() => {
+    if (!streetOpen) setStreetPainted(false);
+  }, [streetOpen]);
   useEffect(() => {
     const dialog = streetRef.current;
     if (!dialog) return;
@@ -248,7 +268,7 @@ export default function SitePhotos({ card, between, allowStreetEmbed = true, emp
           ) : null}
           {hero === "photos" && lead ? (
             <button type="button" className="hero-still" onClick={() => openAt(lead.key)}>
-              <Frame key={lead.key} photo={lead.photo} size="full" onMissing={() => hide(lead.key)} />
+              <Frame key={lead.key} hold={frame} photo={lead.photo} size="full" onMissing={() => hide(lead.key)} />
             </button>
           ) : null}
           {!embed && !slides.length && hero !== "aerial" ? (
@@ -261,9 +281,9 @@ export default function SitePhotos({ card, between, allowStreetEmbed = true, emp
           <div className="hero-tabs" role="tablist" aria-label="Site view">
             {embed ? <button type="button" role="tab" aria-selected={hero === "street"} className={hero === "street" ? "chip on" : "chip"} onClick={() => setHero("street")}>Street View</button> : null}
             {shownAerial ? <button type="button" role="tab" aria-selected={hero === "aerial"} className={hero === "aerial" ? "chip on" : "chip"} data-testid="aerial-tab" onClick={() => setHero("aerial")}>Aerial</button> : null}
-            {slides.length ? (
+            {(frame ? model.slides.length : slides.length) ? (
               <button type="button" role="tab" aria-selected={hero === "photos"} className={hero === "photos" ? "chip on" : "chip"} data-testid="photo-tab" onClick={frame ? () => setHero("photos") : openLead}>
-                Photos · {slides.length}
+                Photos · {frame ? model.slides.length : slides.length}
               </button>
             ) : null}
           </div>
@@ -297,7 +317,8 @@ export default function SitePhotos({ card, between, allowStreetEmbed = true, emp
         >
           {streetOpen ? (
             <div className="street-stage">
-              <iframe title="Street View expanded" src={embed} referrerPolicy="no-referrer-when-downgrade" allowFullScreen />
+              {streetPainted ? null : <p className="street-loading">Opening Street View</p>}
+              <iframe className={streetPainted ? undefined : "street-pending"} title="Street View expanded" src={embed} referrerPolicy="no-referrer-when-downgrade" allowFullScreen onLoad={() => setStreetPainted(true)} />
               <div className="photo-nav">
                 <span>Street View</span>
                 <button type="button" className="close" aria-label="Close Street View" onClick={() => setStreetOpen(false)}><span aria-hidden="true">×</span></button>
@@ -367,7 +388,7 @@ export default function SitePhotos({ card, between, allowStreetEmbed = true, emp
           >
             {slide ? (
               <div className="photo-stage">
-                <Frame key={`${slide.role}-${slide.file_id || slide.view_url}-full`} photo={slide} size="full" onMissing={() => { if (open != null) hide(slides[open]?.key || ""); }} />
+                <Frame key={`${slide.role}-${slide.file_id || slide.view_url}-full`} hold={frame} photo={slide} size="full" onMissing={() => { if (open != null) hide(slides[open]?.key || ""); }} />
                 <figcaption>
                   <span className={`photo-tag ${slide.role === "listing" ? "listing" : "diligence"}`}>{roleLabel(slide.role)}</span>
                   <p data-testid="photo-caption">{slide.caption || roleLabel(slide.role)}</p>

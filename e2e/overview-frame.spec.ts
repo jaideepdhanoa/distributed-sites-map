@@ -113,11 +113,34 @@ test("overview leads with a photo or street view and leaves the site-fit grids i
   }
   await card.screenshot({ path: `/opt/cursor/artifacts/overview-${phone ? "phone" : "desktop"}-photos.png`, animations: "disabled" });
 
+  const heroOpacity = await picture.locator(".hero-still img").evaluate((node) => getComputedStyle(node).opacity);
+  expect(heroOpacity).toBe("1");
+  if (phone) {
+    expect(page.viewportSize()?.width).toBe(390);
+    const placed = await overview.evaluate((panel) => {
+      const frame = panel.querySelector(".hero-frame")?.getBoundingClientRect();
+      const sheet = panel.closest(".drawer")?.getBoundingClientRect();
+      const brief = panel.querySelector("[aria-label='Opportunity register recommendation']")?.getBoundingClientRect();
+      if (!frame || !sheet || !brief) return null;
+      return {
+        fits: frame.left >= sheet.left - 1 && frame.right <= sheet.right + 1,
+        clear: frame.bottom <= brief.top + 1,
+      };
+    });
+    expect(placed?.fits).toBe(true);
+    expect(placed?.clear).toBe(true);
+    await mkdir("review-shots", { recursive: true });
+    await card.screenshot({ path: "review-shots/overview-phone-390-photos.png", animations: "disabled" });
+  }
   await picture.locator(".hero-still").click();
   const photos = page.getByRole("dialog", { name: "Site photos" });
   await expect(photos).toBeVisible();
   await expect(photos.getByTestId("photo-caption")).toHaveText("Example building");
   await expect(photos.locator("img")).toHaveAttribute("src", building);
+  const stageHeight = await photos.locator(".photo-frame").evaluate((node) => node.getBoundingClientRect().height);
+  expect(stageHeight).toBeGreaterThan(160);
+  const stageOpacity = await photos.locator("img").evaluate((node) => getComputedStyle(node).opacity);
+  expect(stageOpacity).toBe("1");
   expect(new URL(page.url()).searchParams.has("photo")).toBe(false);
   await photos.getByRole("button", { name: "Close photos" }).click();
   await expect(photos).toBeHidden();
@@ -132,6 +155,8 @@ test("overview leads with a photo or street view and leaves the site-fit grids i
   const streetDialog = page.getByRole("dialog", { name: "Street View" });
   await expect(streetDialog).toBeVisible();
   await expect(streetDialog.locator("iframe")).toHaveAttribute("src", /output=svembed/);
+  const stageTone = await streetDialog.locator(".street-stage").evaluate((node) => getComputedStyle(node).backgroundColor);
+  expect(stageTone).toBe("rgb(239, 233, 220)");
   await streetDialog.getByRole("button", { name: "Close Street View" }).click();
 
   await card.getByRole("tab", { name: "Site fit", exact: true }).click();
@@ -169,6 +194,21 @@ test("overview leads with a photo or street view and leaves the site-fit grids i
     window.setTimeout(() => resolve(false), 1500);
   }));
   await expect(card.getByRole("region", { name: "Opportunity register recommendation" })).toContainText("Acquisition priority #1");
+  if (phone) {
+    const placed = await card.getByRole("tabpanel", { name: "Overview" }).evaluate((panel) => {
+      const frame = panel.querySelector(".hero-frame")?.getBoundingClientRect();
+      const sheet = panel.closest(".drawer")?.getBoundingClientRect();
+      const brief = panel.querySelector("[aria-label='Opportunity register recommendation']")?.getBoundingClientRect();
+      if (!frame || !sheet || !brief) return null;
+      return {
+        fits: frame.left >= sheet.left - 1 && frame.right <= sheet.right + 1,
+        clear: frame.bottom <= brief.top + 1,
+      };
+    });
+    expect(placed?.fits).toBe(true);
+    expect(placed?.clear).toBe(true);
+    await card.screenshot({ path: "review-shots/overview-phone-390-street.png", animations: "disabled" });
+  }
   await card.screenshot({ path: `/opt/cursor/artifacts/overview-${phone ? "phone" : "desktop"}-street.png`, animations: "disabled" });
   await card.getByRole("tab", { name: "Site fit", exact: true }).click();
   await card.locator("details.record-imagery summary").click();
@@ -180,4 +220,28 @@ test("overview leads with a photo or street view and leaves the site-fit grids i
   await expect(blank.getByText("No site photos yet")).toBeVisible();
   await expect(blank.locator("img")).toHaveCount(0);
   await expect(blank.getByTestId("overview-street-frame")).toHaveCount(0);
+});
+
+test("a failed overview photo keeps the street view and photos tabs", async ({ page }) => {
+  await install(page);
+  const miss = async (route: import("@playwright/test").Route) => {
+    await route.fulfill({ status: 404, body: "missing" });
+  };
+  await page.route("**" + building, miss);
+  await page.route("**" + overhead, miss);
+  await page.route("**" + listing, miss);
+  await page.goto(`/?city=PHX&funnel=pipeline&sheet=full&site=${photoId}`, { waitUntil: "domcontentloaded" });
+  const picture = page.locator("aside.site-record").getByRole("region", { name: "Site picture" });
+  const photos = picture.getByRole("tab", { name: /^Photos/ });
+  const street = picture.getByRole("tab", { name: "Street View" });
+  await expect(photos).toBeVisible();
+  await expect(street).toBeVisible();
+  await expect(photos).toHaveAttribute("aria-selected", "true");
+  await picture.locator(".hero-still").click();
+  await expect(photos).toHaveAttribute("aria-selected", "true");
+  await expect(street).toBeVisible();
+  const dialog = page.getByRole("dialog", { name: "Site photos" });
+  await expect(dialog.getByText("Photo did not load")).toBeVisible();
+  const height = await dialog.locator(".photo-frame").evaluate((node) => node.getBoundingClientRect().height);
+  expect(height).toBeGreaterThan(160);
 });

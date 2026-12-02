@@ -547,9 +547,9 @@ export default function PipelineList({
 
   function coverageLinks(keys: Coverage[]) {
     return keys.map(key => {
-      const count = scopedRows.filter(row => matches(row,key)).length;
+      const count = ordered.filter(row => matches(row,key)).length;
       if (!count && coverage !== key) return null;
-      return <button type="button" key={key} className="text-link pipeline-coverage" aria-pressed={coverage === key}
+      return <button type="button" key={key} className="text-link pipeline-coverage" data-coverage={key} aria-pressed={coverage === key}
         onClick={() => {
           const column = ["positive","zero","unmeasured"].includes(key) ? "spaces" : "chargeCost";
           if (activeLayout.hidden.includes(column)) toggleColumn(column);
@@ -562,7 +562,7 @@ export default function PipelineList({
       <div><span className="only-desktop">Median asking</span><span className="only-mobile">Median asking</span><strong title={summary.medianAsking == null ? "Not on file" : undefined}>{summary.medianAsking == null ? "—" : fullMoney(summary.medianAsking)}</strong><small>{summary.withAsking} of {summary.count} comparable asks</small></div>
       {signedIn && <div><span>Acquisition shortlist</span><strong>{ordered.filter(({deal}) => matchingOption(deal.opportunityReview, "Shortlist", "")).length}</strong>
         <a className="text-link" onClick={() => rememberReviewPosition(listScroller(), "", picked)} href={reviewLink("/selection-review", {scope, disposition:"Shortlist"}, origin)}>Review shortlisted sites</a></div>}
-      {signedIn && <><div><span>Cost per charge · utility estimates</span>{coverageLinks(["priced","conditional","pending"])}{scopedRows.some(row => matches(row,"parity")) && <small>Included in estimates · {coverageLinks(["parity"])}</small>}</div>
+      {signedIn && <><div><span>Cost per charge · utility estimates</span>{coverageLinks(["priced","conditional","pending"])}{ordered.some(row => matches(row,"parity")) && <small>Included in estimates · {coverageLinks(["parity"])}</small>}</div>
         <div><span>Charging layouts</span>{coverageLinks(["positive","zero","unmeasured"])}</div></>}
     </ShortlistSummary>
   );
@@ -577,7 +577,7 @@ export default function PipelineList({
   ) : null;
 
   return (
-    <div ref={paneRef} className="list-pane pipeline-list" data-list-count={rows.length} data-testid="pipeline-list">
+    <div ref={paneRef} className="list-pane pipeline-list" data-list-count={ordered.length} data-testid="pipeline-list">
       {summaryBar}
       {signedIn && costPanel && (costPanel === "assumptions" || detailRow?.screen) && <PipelineChargingDialog
         key={costPanel} onClose={()=>setCostPanel(null)} assumptions={assumptions} apply={applyAssumptions}

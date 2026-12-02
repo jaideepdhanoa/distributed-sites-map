@@ -41,15 +41,20 @@ export async function GET() {
   return NextResponse.json(await loadMapDeals(session.actionRole), { headers: privateHeaders });
 }
 
-export async function loadMapDeals(role: ActionRole, includePurchase = true) {
+async function readMapFeatures(role: ActionRole) {
   const deals = await readDeals();
   const staged = await overlayHeldStages(await overlayDealStages(await overlayStageFile(overlayDeals(deals, loadNdaSnapshot()), "deal")), "deal");
   const dropped = withSuggestedDrops(staged);
   const chipped = await overlayDealChips(dropped, true);
   const features = omitProtectedDeals(attachPackageHrefs(chipped.features || [], packageHrefMap(), canReadFinancials(role)).map((feature) => withPricing(feature)));
+  return { features, dropped };
+}
+
+export async function loadMapDeals(role: ActionRole, includePurchase = true) {
   const purchase = includePurchase && canReadFinancials(role) ? purchaseFile() : null;
   const allowed = includePurchase && canReadFinancials(role);
-  const [saved, pendingDrops] = await Promise.all([
+  const [{ features, dropped }, saved, pendingDrops, captured] = await Promise.all([
+    readMapFeatures(role),
     allowed ? selectedCases() : null,
     allowed && actionsEnabled() ? withSql(async sql => {
       const {rows} = await sql.query<{target_kind:string; target_id:string; reason:string}>(
@@ -59,13 +64,13 @@ export async function loadMapDeals(role: ActionRole, includePurchase = true) {
          ORDER BY target_kind, target_id, created_at DESC, id DESC`);
       return new Map(rows.map(r => [r.target_kind + ":" + r.target_id, r.reason]));
     }).catch(() => undefined) : undefined,
+    allowed && actionsEnabled() ? withSql(async sql => {
+      const result = await sql.query<{site_id:string}>("SELECT DISTINCT site_id FROM pnl_lines WHERE deleted_at IS NULL AND amount IS NOT NULL AND updated_by <> 'fixture'");
+      return new Set(result.rows.map(row => row.site_id));
+    }).catch(() => null) : null,
   ]);
   const reviews = opportunityRegister()?.sites;
   const research = allowed ? selectionResearch() : null;
-  const captured = allowed && actionsEnabled() ? await withSql(async sql => {
-    const result = await sql.query<{site_id:string}>("SELECT DISTINCT site_id FROM pnl_lines WHERE deleted_at IS NULL AND amount IS NOT NULL AND updated_by <> 'fixture'");
-    return new Set(result.rows.map(row => row.site_id));
-  }).catch(() => null) : null;
   // Use the reviewed outlines, including edits made on the main map. A changed
   // shape invalidates the scenario that referred to the previous footprint.
   const assessments = new Map(assessedLayouts());

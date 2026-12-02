@@ -60,6 +60,7 @@ export type CommsLine = {
 
 export type ActivityInput = {
   stageOrigin?: "workbook" | "app";
+  unverifiedDrop?: boolean;
   date: string;
   type: string;
   summary: string;
@@ -70,6 +71,7 @@ export type ActivityInput = {
 
 export type MergedLine = {
   stageOrigin?: "workbook" | "app";
+  unverifiedDrop?: boolean;
   kind: "activity" | "comms";
   at: string;
   summary: string;
@@ -352,6 +354,7 @@ function activityLine(item: ActivityInput): MergedLine {
   return {
     kind: "activity",
     ...(item.stageOrigin ? {stageOrigin: item.stageOrigin} : {}),
+    ...(item.unverifiedDrop ? {unverifiedDrop: true} : {}),
     at: item.date,
     summary: item.summary,
     eventId: item.eventId,

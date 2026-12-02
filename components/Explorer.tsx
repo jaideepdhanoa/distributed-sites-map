@@ -216,7 +216,6 @@ export default function Explorer() {
   const [reviewError, setReviewError] = useState("");
   const [undo, setUndo] = useState<{ siteId: string; previous: string | null; index: number } | null>(null);
   const [feedSheet, setFeedSheet] = useState(false);
-  const [missingSite, setMissingSite] = useState("");
   const [selected, setSelected] = useState<string | null>(params.get("site"));
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [keyOpen, setKeyOpen] = useState(false);
@@ -1475,24 +1474,17 @@ export default function Explorer() {
     return patch;
   }
 
-  useEffect(() => {
-    const id = params.get("site") || "";
-    if (!data || !id || isProtectedId(id)) {
-      setMissingSite("");
-      return;
-    }
-    const linked = resolveSiteLink(id, dealBundle.allDeals);
-    if (linked.kind === "pipeline" && linked.id !== id) {
-      setMissingSite("");
-      return;
-    }
-    const known = dealBundle.allById.has(id) || detail?.site_id === id
-      || sites.some((site) => site.site_id === id)
-      || (catalog ?? []).some((feature) => feature.properties.site_id === id)
-      || unscreened.some(feature => feature.properties.listing_id === id);
-    const waiting = (linked.kind === "universe" && !catalog && !known) || (!listingsReady && /^L-/i.test(id));
-    setMissingSite(!waiting && !known ? "Site not found" : "");
-  }, [data, params, catalog, unscreened, listingsReady, detail?.site_id, dealBundle]);
+  function missingLinkedSite(): boolean {
+    if (!data || !linkedId || isProtectedId(linkedId)) return false;
+    const linked = resolveSiteLink(linkedId, dealBundle.allDeals);
+    if (dealBundle.allById.has(linked.id)) return false;
+    if (linked.kind === "universe" && !catalog) return false;
+    if (/^L-/i.test(linkedId) && !listingsReady) return false;
+    return detail?.site_id !== linkedId && !sites.some(site => site.site_id === linkedId) &&
+      !(catalog || []).some(feature => feature.properties.site_id === linkedId) &&
+      !unscreened.some(feature => feature.properties.listing_id === linkedId);
+  }
+
 
   useEffect(() => {
     if (!data || !selected || reviewing) return;
@@ -2241,7 +2233,7 @@ export default function Explorer() {
         </p>}
         {powerFiltered && <div className="power-scope-chips" aria-label="Active power filters">{activeFilters.filter(f=>f.id==="property-power" || f.id==="utility-coverage").map(f=><button type="button" className="chip removable" key={f.id} onClick={f.clear} aria-label={"Remove " + f.label}>{f.label} ×</button>)}</div>}
         {unavailable.length > 0 && <div role="status" className="workspace-warning">Unavailable · {unavailable.join(", ")} <button type="button" className="text-link" onClick={retryWorkspace}>Retry</button></div>}
-        {missingSite ? <p className="note" role="status" data-testid="site-missing">{missingSite} <button type="button" className="text-link" onClick={() => { setSelected(null); write({ site: null, view: "list" }); }}>Back to listings</button></p> : null}
+        {missingLinkedSite() ? <p className="note" role="status" data-testid="site-missing">Site not found <button type="button" className="text-link" onClick={() => { setSelected(null); write({ site: null, view: "list" }); }}>Back to listings</button></p> : null}
         <section className="funnel-row" id="workspace-scope" aria-label="Market and stage">
           <div className="scope-sheet-title"><h2>Market and stage</h2>
             <button className="close" type="button" aria-label="Close steps" onClick={dismissScope}><span aria-hidden="true">×</span></button>

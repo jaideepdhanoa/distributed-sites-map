@@ -471,3 +471,31 @@ test("inspect utility pricing, change the profile and trace a scoped quote",asyn
   await expect(page.getByText("Site evidence or model changed")).toBeVisible();
 
 });
+
+test("released market cost buckets partition the visible operating sites", async ({page}, info) => {
+  test.skip(process.env.MAP_PRODUCTION_CHECK !== "1", "Read-only release reconciliation.");
+  test.setTimeout(6 * 60_000);
+  const response = await page.request.get("/api/data/deals");
+  expect(response.ok()).toBe(true);
+  const {features} = await response.json() as {features: {properties: DealProps}[]};
+  const operating = new Set(features.filter(f => f.properties.kind === "pipeline").map(f => f.properties.deal_id));
+  const list = page.getByTestId("pipeline-list");
+  const rows = list.locator(info.project.name === "mobile" ? "li[data-site-row]" : "tbody tr[data-site-row]");
+  const buckets = list.locator('[data-coverage="priced"], [data-coverage="conditional"], [data-coverage="pending"]');
+  async function reconcile() {
+    await expect(rows.first()).toBeVisible();
+    const ids = await rows.evaluateAll(items => items.map(item => item.getAttribute("data-site-row") || ""));
+    const values = await buckets.allTextContents();
+    const sum = values.reduce((n, label) => n + Number.parseInt(label, 10), 0);
+    expect(sum).toEqual(ids.filter(id => operating.has(id)).length);
+    expect(Number(await list.getAttribute("data-list-count"))).toEqual(ids.length);
+  }
+  for (const city of ["PHX", "LAS", "MIA"]) {
+    const route = "/?funnel=pipeline&view=list&pstage=all&city=" + city;
+    await page.goto(route);
+    await reconcile();
+    const group = await buckets.first().getAttribute("data-coverage");
+    await page.goto(route + "&chargeCoverage=" + group);
+    await reconcile();
+  }
+});

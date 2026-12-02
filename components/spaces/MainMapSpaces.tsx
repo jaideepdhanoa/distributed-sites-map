@@ -20,7 +20,10 @@ import {
 } from "@/lib/spaces/options";
 import { remainingBasis, screenLedger, higherUpgradeCase } from "@/lib/charging/screenLedger";
 import { amounts } from "@/lib/charging/model";
-import { costRange } from "@/lib/charging/pipelineCost";
+import { costRange, counted, pipelineCost, screenBasis } from "@/lib/charging/pipelineCost";
+import { headlineLayout } from "@/lib/charging/headlineLayout";
+import { defaultUtilityTrial, priceLayout, utilityLayouts } from "@/lib/charging/utility";
+import { ChargingLink } from "../ChargingLink";
 import { rememberSearch } from "@/lib/navSearch";
 import { navigateSpaces } from "@/lib/spaces/navigation";
 import { reviewLabel, reviewReturn } from "@/lib/reviewNavigation";
@@ -138,7 +141,8 @@ export default function MainMapSpaces({
     window.history.replaceState(null,"",url);
     rememberSearch(url.pathname + url.search);
   };
-  const recommended=estimate && "layouts" in estimate ? estimate.layouts[0]?.mixId : undefined;
+  const headline = headlineLayout(estimate, charging?.utility?.key);
+  const recommended = headline?.mixId;
   const preferred=recommended ?? (charging?.selected && !charging.stale ? charging.selectedMix : undefined);
   const namedIndex=cases.findIndex(c=>c.mixId===namedCase || c.name===namedCase);
   const caseIndex = study === "default" ? namedCase ? namedIndex : Math.max(0,cases.findIndex(c=>c.mixId===preferred)) : Number(study);
@@ -160,13 +164,18 @@ export default function MainMapSpaces({
     if (rowTrial && active) return sketchRow(active,site.frame,edge,angle,100,site.zones.filter(z=>z.kind==="clear").map(z=>z.points));
     return null;
   },[active,angle,draft,edge,rowTrial,filtered,site]);
-  const conditional=estimate && "layouts" in estimate && estimate.layouts[0]?.ledger.validation ? estimate.layouts[0] : undefined;
+  const siteCost = pipelineCost(charging);
+  const utilityLayoutsForSite = useMemo(() => charging?.utility && charging.grid ? utilityLayouts(estimate) : [], [charging, estimate]);
   const costCase=matchingCase || selectedCase;
   const price=costCase && estimate && "layouts" in estimate ? estimate.layouts.find(l=>
     l.mixId ? l.mixId===costCase.mixId : l.condition===costCase.name+". "+costCase.condition && l.stalls===costCase.rows.reduce((n,r)=>n+r.count,0)) : undefined;
   const subset=price && !matchingCase && omitted.length ? remainingBasis(price.ledger,omitted,estimate && "layouts" in estimate ? estimate.layouts.map(l=>l.ledger):[]) : undefined;
   const base=subset && screenLedger(subset).perCharge, high=subset && higherUpgradeCase(subset).perCharge;
-  const range=subset ? base!=null && high!=null ? amounts(base,2)+"–"+amounts(high,2) : null : price ? costRange(price) : null;
+  const fullLayout = price && estimate && "layouts" in estimate && (!omitted.length || matchingCase)
+    ? utilityLayoutsForSite[estimate.layouts.indexOf(price)] : undefined;
+  const utilityPrice = fullLayout && charging?.grid ? priceLayout(fullLayout, charging.grid, defaultUtilityTrial) : undefined;
+  const range = utilityPrice ? amounts(utilityPrice.priceCentral, 2) + "–" + amounts(utilityPrice.priceHigh, 2)
+    : subset ? base!=null && high!=null ? amounts(base,2)+"–"+amounts(high,2) : null : price ? costRange(price) : null;
   const prior = history.reviews.find(
     (x) =>
       x.review?.option === layout &&
@@ -584,7 +593,11 @@ export default function MainMapSpaces({
               </>
             )}
             {site && filter==="all" && !area && !draft && assessment && !cases.length && <p className="layer-meta">{catalog?.reviewsAvailable ? "No system combination fits the currently usable, scaled outlines." : "Latest outline edits are unavailable."}</p>}
-            {site && !draft && conditional && <p className="layer-meta"><b>Conditional site estimate</b> · {conditional.stalls} {conditional.ledger.hypothetical ? "assumed" : "drawn"} stalls · {costRange(conditional)}/charge. {conditional.ledger.validation} <a className="text-link" href={"/charging?"+new URLSearchParams({site:site.id,view:"explain",basis:"screen"})}>Compare assumptions</a></p>}
+            {site && !draft && headline && siteCost.amount != null && <p className="layer-meta">
+              <b>{headline.ledger.validation ? "Conditional site estimate" : "Site estimate"}</b> · {counted(headline.stalls,"stall","stalls")} · {siteCost.value}/charge.
+              {charging?.utility && <> {amounts(charging.utility.central)} central utility budget.</>} {headline.ledger.validation}{" "}
+              <ChargingLink site={site.id} basis={screenBasis(charging)} returnTo={"/?"+params.toString()}>Compare assumptions</ChargingLink>
+            </p>}
             {site && filter==="all" && !draft && <ParcelInventory inventory={assessment?.inventory} zones={site.zones}/>}
             {site && !draft && (filter==="all" && !area && cases?.length || rowTrial || canTestRow) ? <div className="parcel-sketch">
               {charging?.selected && <p><b>Selected site case</b> · {charging.name} · {charging.selectedStalls??"Unknown"} stalls · {charging.stale?"Needs recalculation":amounts(charging.result.siteCost,2)+"/charge"} <a className="text-link" href={"/charging?"+new URLSearchParams({site:site.id,case:charging.selected,view:"explain",basis:"detail"})}>Open saved case</a></p>}
@@ -617,11 +630,11 @@ export default function MainMapSpaces({
               {sketch && rights && <div className="space-gate"><strong>Right to use</strong><p>{rightsSummary(rights)}</p>
                 {rights.checks.map(check=><p key={check}>{check}</p>)}</div>}
               {selectedCase && sketch && price && range && <p className="mix-price"><b>{range}</b> per completed charge
-                <small>Base to downside · excludes electricity{price.operatingConversion && !price.ledger.conversionRecorded ? " and unquoted conversion works" : ""}.</small></p>}
+                <small>{utilityPrice ? "Central to higher site utility estimate" : "Workbook utility allowance trial"} · excludes electricity{price.operatingConversion && !price.ledger.conversionRecorded ? " and unquoted conversion works" : ""}.</small></p>}
               {selectedCase && sketch && omitted.length>0 && !range && <p>Price the retained areas in the ledger.</p>}
               {sketch && sketch.stalls.length>20 && <p>Verify construction and utility costs for this larger layout.</p>}
               {selectedCase && sketch && <a className="text-link" href={"/charging?"+new URLSearchParams([
-                ["site",site.id],["view","explain"],["basis","screen"],["layout",costCase?.mixId ?? selectedCase.name],
+                ["site",site.id],["view","explain"],["basis",fullLayout ? "utility" : "screen"],["layout",fullLayout ? (fullLayout.mix || fullLayout.condition) : costCase?.mixId ?? selectedCase.name],
                 ...(matchingCase ? [] : omitted).map(p=>["omit",p]),["returnTo","/?"+params.toString()]])}>See cost per charge</a>}
             </div> : null}
             {site && !active && (

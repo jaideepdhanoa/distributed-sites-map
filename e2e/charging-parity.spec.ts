@@ -408,8 +408,9 @@ test("show the evidence request when purchase prices exist without a footprint",
 
 test("inspect utility pricing, change the profile and trace a scoped quote",async({page},info)=>{
   const a={horizon:10,demand:10,hub:4000000,capital:0,closing:0,charging:{charges:100000,perPost:20,ports:2,
-    unitBuild:10000,upgrade:1000000,attendant:5000,fixed:2000,insurance:1000,perCharger:500,tax:.01}} as PurchaseAssumptions;
+    unitBuild:10000,upgrade:320000,attendant:5000,fixed:2000,insurance:1000,perCharger:500,tax:.01}} as PurchaseAssumptions;
   const site={deal_id:"PIPE-PHX-9997",name:"Example service yard",kind:"pipeline",asking_price:500000,
+    city:"PHX",stage:"1 Desk screen",stage_group:"desk",business_type:"Auto repair",
     purchase:{inputs:{ownership:"Yes"},assumptions:a},chargingSpace:{count:10,value:"10 stalls",layouts:[
       {mixId:"parking",stalls:10,condition:"Parking row",system:true},{mixId:"bays",stalls:14,condition:"Parking and spare bays",system:true}]}} as DealProps;
   const {utilityEvidence,utilityHeadline}=await import("../lib/charging/utility");
@@ -418,9 +419,26 @@ test("inspect utility pricing, change the profile and trace a scoped quote",asyn
   historical.values.stalls=6;
   const saved:SavedCase={id:"00000000-0000-4000-8000-000000000170",revision:1,name:"Prior six-stall case",author:"Example reviewer",
     at:"2026-11-01T18:00:00-08:00",selected:true,inputs:historical,result:calculate(historical),model:modelVersion,sourceRevision:"prior"};
-  site.charging={preliminary:estimate,grid,utility:utilityHeadline(estimate,grid),selected:saved.id+":1",result:{siteCost:null}} as NonNullable<DealProps["charging"]>;
+  const {summarize}=await import("../lib/charging/summary");
+  site.charging={...summarize(site,"example",saved,a),preliminary:estimate,grid,utility:utilityHeadline(estimate,grid)};
   await page.route("**/api/actions/charging?site=*",route=>route.fulfill({json:{site,source:"example",utilitySource:"a".repeat(24),history:[saved],canWrite:true}}));
-  await page.goto("/charging?site="+site.deal_id);
+  const zone={kind:"parking",label:"Sample yard",points:[[8,10],[72,10],[72,35],[8,35]],edited:false};
+  const frame={id:"abcdeffedcba1234",source:"Sample plan",kind:"site-plan",date:"",width:100,height:100};
+  await page.route("**/api/data/deals",r=>r.fulfill({json:{type:"FeatureCollection",features:[{
+    type:"Feature",geometry:{type:"Point",coordinates:[-112,33.45]},properties:site}]}}));
+  await page.route("**/api/data/space-options?view=map",r=>r.fulfill({json:{reviewsAvailable:true,sites:[{
+    id:site.deal_id,name:site.name,market:"PHX",cohort:"active",revision:"example",center:null,frame,zones:[zone]}]}}));
+  await page.route("**/api/data/space-options?site=*",r=>r.fulfill({json:{assessment:null}}));
+  const utility=site.charging.utility!;
+  expect("layouts" in estimate && estimate.layouts.every(layout=>layout.base.perCharge!==utility.price)).toBe(true);
+  await page.goto("/?city=PHX&spaces=1&spaceSite="+site.deal_id);
+  const workspace=page.getByTestId("map-spaces-workspace");
+  const compare=workspace.getByRole("link",{name:"Compare assumptions"});
+  await expect(compare).toBeVisible();
+  await expect(compare.locator("..")).toContainText(amounts(utility.price,2)+"/charge");
+  await expect(compare.locator("..")).toContainText(amounts(utility.central)+" central utility budget");
+  await compare.click();
+  await expect(page).toHaveURL(/basis=utility/);
   const panel=page.getByRole("region",{name:"Charging layout comparison"});
   await expect(panel).toContainText("Unsourced planning assumption");
   await expect(panel).toContainText("Annual net cost before utility");

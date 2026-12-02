@@ -75,6 +75,7 @@ export function showActivityLines(): boolean {
 
 export type TimelineItem = {
   stageOrigin?: "workbook" | "app";
+  unverifiedDrop?: boolean;
   date: string;
   type: string;
   summary: string;
@@ -119,6 +120,10 @@ function presentItem(row: Record<string, unknown>): TimelineItem | null {
   const sourceLink = activitySourceLink(row.source_link ?? row.sourceLink);
   if (sourceLink) item.sourceLink = sourceLink;
   if (row.at_approximate === true || row.at_approximate === "1" || row.approximate === true) item.approximate = true;
+  if (type === "stage" && /^stage set to dropped(?:\s*\(date approximate\))?\.?$/i.test(raw) &&
+      ![row.actor, row.reason, row.source_link, row.sourceLink].some(value => String(value ?? "").trim())) {
+    item.unverifiedDrop = true;
+  }
   return item;
 }
 

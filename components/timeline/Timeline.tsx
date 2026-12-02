@@ -65,7 +65,9 @@ function activityLine(item: MergedLine, index: number) {
     <li key={`${item.eventId}-${item.at}-${item.type}-${index}`} data-testid="timeline-entry">
       <EntryTitle at={item.at} approximate={item.approximate} title={item.stageOrigin === "workbook" ? "Workbook stage entry" : item.stageOrigin === "app" ? "Activity log stage entry" : LABELS[item.type] || "Note"} />
       <NoteBody text={item.summary} />
-      {item.stageOrigin && <small>Historical entry. See Diligence for the current decision and approval.</small>}
+      {item.stageOrigin && <small>{item.unverifiedDrop
+        ? "Unverified historical drop. This entry gives no reviewer, reason or source. See Diligence for the current decision."
+        : "Historical entry. See Diligence for the current decision and approval."}</small>}
     </li>
   );
 }

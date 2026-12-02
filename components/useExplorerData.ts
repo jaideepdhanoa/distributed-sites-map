@@ -178,15 +178,18 @@ export function useSelectedSiteDetail(
   const [figuresReady, setFiguresReady] = useState(!selected);
   const selectedSite = detail && detail.site_id === selected ? detail : selected ? findListedSite(selected) : null;
   const selectedSiteId = detailSiteId(selected || "", selectedDeal, Boolean(selectedSite));
+  // Loading an optional map layer does not change the selected record.
+  const siteCollection = data?.sites;
   useEffect(() => {
-    if (!selected || !data) return;
+    if (!selected || !siteCollection) return;
     if (!selectedSiteId) {
       setFiguresReady(true);
       return;
     }
     let cancel = false;
     setFiguresReady(false);
-    fetch(`/api/data/sites/${encodeURIComponent(selectedSiteId)}`, { cache: "no-store" }).then(async (response) => {
+    const controller = new AbortController();
+    fetch(`/api/data/sites/${encodeURIComponent(selectedSiteId)}`, { cache: "no-store", signal: controller.signal }).then(async (response) => {
       if (cancel) return;
       if (response.ok) {
         const site = (await response.json()) as SiteProps;
@@ -199,8 +202,9 @@ export function useSelectedSiteDetail(
     });
     return () => {
       cancel = true;
+      controller.abort();
     };
-  }, [selected, selectedSiteId, data]);
+  }, [selected, selectedSiteId, siteCollection]);
 
   return { detail, selectedSite, figuresReady, setFiguresReady };
 }

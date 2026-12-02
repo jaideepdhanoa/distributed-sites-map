@@ -91,3 +91,15 @@ test("a stage line keeps the fixed sentence and drops a parenthetical", () => {
   assert.equal(card.items.length, 1);
   assert.equal(card.items[0]?.summary, "Stage set to Dropped");
 });
+
+test("a bare historical drop is marked unverified without altering the source or a documented decision", () => {
+  const id = "sample-record";
+  const row = { record_id: id, type: "stage", date: "2026-01-01", summary: "Stage set to Dropped (date approximate)" };
+  const card = presentCard({ items: [
+    { ...row, event_id: "sample-one" },
+    { ...row, event_id: "sample-two", reason: "Withdrawn by seller" },
+    { ...row, event_id: "sample-three", summary: "Stage set to Dropped (documented decision)" },
+  ] }, [id]);
+  assert.deepEqual(card.items.filter(item => item.unverifiedDrop).map(item => item.eventId), ["sample-one"]);
+  assert.equal(card.items.length, 3);
+});

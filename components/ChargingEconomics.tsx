@@ -61,7 +61,8 @@ export function ChargingEditor({site,revision,explain=false,screenId,basis:reque
     return <p role="status">The shortlist terms for this layout have changed. {inspectLink}</p>;
   }
   if(utilityCase || basis==="utility" || (explain && !basis && !screenId && !revision && screenBasis(c)==="utility"))return <UtilityComparison
-    key={[site,utilityCase,offerLayoutKey].join(":")} site={site}
+    key={[site,utilityCase,offerLayoutKey,layoutName].join(":")} site={site}
+    initialLayout={!utilityCase && offerLayoutKey == null ? layoutName : undefined}
     asking={utilityCase ? null : acquisitionPrice(payload.site).comparable} initialOfferKey={offerLayoutKey}
     lowerUtilityOffer={offerLayoutKey!=null && c?.offerCase?.tier==="lower-utility"} title={payload.site.opportunityReview?.name||payload.site.name||site}
     snapshot={{layouts:utilityLayouts(c?.preliminary),evidence:c?.grid??utilityEvidence(payload.site)}} source={payload.utilitySource}

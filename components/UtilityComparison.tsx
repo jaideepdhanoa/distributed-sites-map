@@ -9,7 +9,7 @@ import { compareUtility, currentUtilityRates, defaultUtilityTrial, legacyUtility
 import type { SavedUtility, UtilitySnapshot } from "@/lib/charging/utilityStore";
 
 type Props={snapshot:UtilitySnapshot; site:string; title:string; source:string; canWrite:boolean; saved?:SavedUtility;
-  selectedCase?:SavedCase; history:Omit<SavedUtility,"inputs">[]; asking?:number|null; initialOfferKey?:string|null; lowerUtilityOffer?:boolean; reason?:string; next?:string};
+  selectedCase?:SavedCase; history:Omit<SavedUtility,"inputs">[]; asking?:number|null; initialOfferKey?:string|null; initialLayout?:string|null; lowerUtilityOffer?:boolean; reason?:string; next?:string};
 const mw=(kw:number)=>(kw/1000).toLocaleString("en-US",{maximumFractionDigits:3})+" MW";
 const num=(n:number)=>n.toLocaleString("en-US",{maximumFractionDigits:0});
 const money=(n:number)=>amounts(n,2);
@@ -64,11 +64,12 @@ function viewUrl(site:string,basis:string,extra:Record<string,string>={}) {
   return "/charging?"+params;
 }
 
-export function UtilityComparison({snapshot,site,title,source,canWrite,saved,history,selectedCase,reason,next,asking=null,initialOfferKey=null,lowerUtilityOffer=false}:Props) {
+export function UtilityComparison({snapshot,site,title,source,canWrite,saved,history,selectedCase,reason,next,asking=null,initialOfferKey=null,initialLayout=null,lowerUtilityOffer=false}:Props) {
   const {layouts,evidence}=saved?.inputs??snapshot;
   const rates=saved ? saved.inputs.rates??legacyUtilityRates : snapshot.rates??currentUtilityRates;
   const initial=saved?.inputs.trial??defaultUtilityTrial;
-  const [trial,setTrial]=useState<UtilityTrial>(initial),[selected,setSelected]=useState<string|null>(initialOfferKey);
+  const requestedLayout = initialLayout ? layouts.find(layout => layout.mix === initialLayout || layout.condition === initialLayout) : undefined;
+  const [trial,setTrial]=useState<UtilityTrial>(initial),[selected,setSelected]=useState<string|null>(initialOfferKey ?? requestedLayout?.key ?? null);
   const [status,setStatus]=useState(""),[saving,setSaving]=useState(false),[name,setName]=useState("");
   const retry=useRef<{key:string;id:string}|null>(null);
   const original=compareUtility(layouts,evidence,initial,rates), current=compareUtility(layouts,evidence,trial,rates);
@@ -99,6 +100,7 @@ export function UtilityComparison({snapshot,site,title,source,canWrite,saved,his
     {history.map(h=><p key={h.id}><a className="text-link" href={viewUrl(site,"utility",{utilityCase:h.id})}>{h.name}</a> · {h.author} · {new Date(h.at).toLocaleDateString()}</p>)}</details>}</>;
   const operatingCase=<a className="text-link" href={viewUrl(site,"detail",selectedCase ? {case:selectedCase.id+":"+selectedCase.revision} : {})}>
     {selectedCase ? "Open saved operating case · "+selectedCase.name+" · v"+selectedCase.revision+" · "+new Date(selectedCase.at).toLocaleDateString() : "Open detailed operating case"}</a>;
+  if (initialLayout && !requestedLayout) return <section className="utility-inspect">{header}<p role="status">This layout has changed. <a className="text-link" href={viewUrl(site,"utility")}>Open current site estimate</a></p></section>;
   if(!row)return <section className="utility-inspect">{header}<h3>Layout estimate pending</h3><p>{reason||"A usable footprint and property terms are needed."}</p>
     <p>A priced layout pairs a stall count and usable approach with a cost per completed charge.</p>{next && <p><b>Next check</b> · {next}</p>}{savedLinks}
     {operatingCase}</section>;
@@ -112,7 +114,7 @@ export function UtilityComparison({snapshot,site,title,source,canWrite,saved,his
     row.remaining!=null && row.remaining<0?"The higher utility cost exceeds the budget. Obtain a net price at this load and compare the next layout.":
     "Obtain a utility price at this load, confirm the usable aisle and price any displaced operations.";
   const power=evidence.power;
-  const headlineRow=chosen??row;
+  const headlineRow=selected == null ? chosen??row : row;
   const atAskingPrice=asking!=null && headlineRow.layout.terms==="purchase" && headlineRow.layout.price===asking;
   const offerSelected=initialOfferKey===row.layout.key;
   const offerUpgrade=lowerUtilityOffer ? row.low : row.central;
@@ -168,7 +170,7 @@ export function UtilityComparison({snapshot,site,title,source,canWrite,saved,his
       <p>{row.layout.terms==="lease"?"Monthly rent":"Purchase price"} · {amounts(row.layout.price)} · {row.layout.priceBasis} · {row.layout.priceDate||"date unrecorded"}. {row.layout.cashBasis}.
       {row.layout.priceSource?.startsWith("https://") && <> <a className="text-link" href={row.layout.priceSource}>Property source</a></>}</p>
       <p>Net annual cost before utility and trial additions · {amounts(row.layout.annualWithoutUtility)}. Incremental capital carries {(row.layout.annualFactor*100).toFixed(2)}% per year including infrastructure tax. Electricity and demand charges are excluded.</p>
-      {(!saved || saved.sourceRevision===source) && <a className="text-link" href={viewUrl(site,"screen",{ledgerRow:row.layout.key,utilitySource:source,...(row.layout.mix?{layout:row.layout.mix}:{})})}>{saved?"Open current financial ledger":"Open underlying financial ledger"}</a>}
+      {(!saved || saved.sourceRevision===source) && <a className="text-link" href={viewUrl(site,"screen",{ledgerRow:row.layout.key,utilitySource:source,...(row.layout.mix?{layout:row.layout.mix}:{})})}>{saved?"Open current workbook allowance trial":"Inspect workbook allowance trial"}</a>}
     </details>
     <form onSubmit={save}>
     <details className="disclosure"><summary className="disclosure">Edit site assumptions</summary><div className="utility-fields">

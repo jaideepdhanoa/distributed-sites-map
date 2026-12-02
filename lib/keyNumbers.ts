@@ -151,7 +151,7 @@ export const COLUMN_MINIMUMS: Record<string, number> = {
 };
 
 export type PipelineColumnId = (typeof PIPELINE_COLUMNS)[number]["id"];
-export type PinLabel = "financials" | "none" | "asking" | "acres" | "peracre";
+export type PinLabel = "financials" | "none" | "asking" | "acres" | "peracre" | "cost" | "spaces";
 
 export type RangeFilter = {
   askMin: number | null;

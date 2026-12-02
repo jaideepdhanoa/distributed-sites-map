@@ -182,6 +182,8 @@ export const LAYER_TITLES = {
   pinPrice: "Asking price on each pin.",
   pinAcres: "Acreage on each pin.",
   pinPerAcre: "Asking price per acre on each pin.",
+  pinCost: "Cost per charge on each pin. A pin with no figure reads —.",
+  pinSpaces: "Charging spaces on each pin. One stall reads 1 space. A pin with no figure reads —.",
 } as const;
 
 export const TIER_NOTES: Record<string, { label: string; note: string }> = {

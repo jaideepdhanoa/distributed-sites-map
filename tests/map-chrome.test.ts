@@ -21,6 +21,8 @@ test("pin labels default to asking price and keep a later explicit choice", () =
   assert.equal(resolvePinLabel(null, { version: PIN_LABEL_VERSION, value: "acres" }), "acres");
   assert.equal(resolvePinLabel(null, { version: PIN_LABEL_VERSION, value: "none" }), "none");
   assert.equal(resolvePinLabel("asking", { version: PIN_LABEL_VERSION, value: "peracre" }), "asking");
+  assert.equal(resolvePinLabel("cost", { version: PIN_LABEL_VERSION, value: "asking" }), "cost");
+  assert.equal(resolvePinLabel("spaces", { version: null, value: null }), "spaces");
 });
 
 test("a bare visit opens Pipeline, and an explicit Universe link still wins", () => {

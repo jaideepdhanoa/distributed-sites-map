@@ -15,6 +15,7 @@ import {
   INDIE_IDENTITY_FIELDS,
   TRADE_FIELDS,
   LISTING_STATUSES,
+  MIRROR_FIELD_HEADERS,
   MUSE_FIELDS,
   NUMERIC_FACT_FIELDS,
   PHOTO_FIELDS,
@@ -230,7 +231,9 @@ export type ConflictPayload = {
 
 /** A status, owner, next-step, or dossier write on an NDA register row. */
 export type NdaPayload = {
-  action: "status" | "assign" | "next_step" | "edit";
+  action: "create" | "status" | "assign" | "next_step" | "edit";
+  counterparty_firm?: string;
+  scope?: string;
   status: string;
   waiting_on: string;
   stage: string;
@@ -260,6 +263,8 @@ export type ParsedChange = {
   entity_id?: string;
   expected_version: number;
   source: string;
+  /** A new contact row refers to a site mint earlier in this batch. */
+  site_listing_id?: string;
   /** Workbook import keeps the sheet's id. The HTTP API never sets this. */
   preserve_id?: boolean;
   /** The listing id was already minted. Apply returns the stored ids and does not write again. */
@@ -498,6 +503,7 @@ const changeSchema = z
   .object({
     entity_type: z.enum(["stage", "activity", "comms", "site", "pnl_line", "site_space", "tag", "data_conflict", "comment", "nda"]),
     site_id: z.string().trim().max(40).optional(),
+    site_listing_id: z.string().trim().regex(LISTING_ID).max(40).optional(),
     entity_id: z.string().trim().min(1).max(40).optional(),
     expected_version: z.number().int().nonnegative(),
     source: z.string().trim().min(1).max(200),
@@ -648,6 +654,10 @@ export function validateBatch(actor: Actor, idempotencyKey: string, body: unknow
 
   const changes: ParsedChange[] = parsed.data.changes.map((input, index) => {
     const row = { ...input, site_id: (input.site_id || "").trim() };
+    if (row.site_listing_id && (row.site_id || row.expected_version !== 0 ||
+        (row.entity_type !== "activity" && row.entity_type !== "comms"))) {
+      throw new InputError(`Change ${index + 1}: Use a listing reference only on new Activity or Comms for a site created in this batch.`);
+    }
     const siteKeyed = row.entity_type === "stage" || row.entity_type === "site" || row.entity_type === "nda";
     const tagKeyed = row.entity_type === "tag";
     if (row.entity_id && (row.expected_version === 0 || siteKeyed || tagKeyed)) {
@@ -674,12 +684,22 @@ export function validateBatch(actor: Actor, idempotencyKey: string, body: unknow
     if (row.entity_id && row.entity_type === "comment" && !/^NT-\d{4,}$/.test(row.entity_id)) {
       throw new InputError(`Change ${index + 1}: That record id is not valid.`);
     }
+    if (row.entity_type === "nda") {
+      cleanText(row.source);
+      const payload = parseNda(actor, index, row.payload);
+      if (payload.action === "create") {
+        if (row.site_id || row.expected_version !== 0) throw new InputError(`Change ${index + 1}: Create an NDA without an id at version zero.`);
+      } else if (!NDA_ID.test(row.site_id)) {
+        throw new InputError(`Change ${index + 1}: That NDA id is not valid.`);
+      }
+      return { ...row, payload };
+    }
     const agentMint = row.entity_type === "site" && row.expected_version === 0 && actor.kind === "agent" && !row.site_id;
     if (row.entity_type === "site" && row.expected_version === 0 && actor.kind === "agent" && row.site_id) {
       throw new InputError(`Change ${index + 1}: The server assigns site ids.`);
     }
     const siteId = row.site_id || "";
-    const siteAllowed = agentMint
+    const siteAllowed = agentMint || Boolean(row.site_listing_id)
       ? true
       : row.entity_type === "comms"
         ? commsSiteAllowed(siteId)
@@ -687,16 +707,11 @@ export function validateBatch(actor: Actor, idempotencyKey: string, body: unknow
           ? spaceSiteAllowed(siteId)
           : row.entity_type === "comment"
             ? spaceSiteAllowed(siteId) || NDA_ID.test(siteId)
-            : row.entity_type === "nda"
-              ? NDA_ID.test(siteId)
-              : SITE_ID.test(siteId) || UNIVERSE_WB.test(siteId);
+            : SITE_ID.test(siteId) || UNIVERSE_WB.test(siteId);
     if (!siteAllowed) throw new InputError(`Change ${index + 1}: That site id is not valid.`);
     cleanText(row.source);
     if (row.entity_type === "site") {
       return { ...row, payload: parseSite(actor, index, row.expected_version, row.payload, agentMint, row.site_id) };
-    }
-    if (row.entity_type === "nda") {
-      return { ...row, payload: parseNda(actor, index, row.payload) };
     }
     if (row.entity_type === "stage") {
       const parsedPayload = stagePayload.safeParse(row.payload);
@@ -777,6 +792,9 @@ export function validateBatch(actor: Actor, idempotencyKey: string, body: unknow
       fail(index, issue.path.map(String).join("."), issue.code);
     }
     const data = parsedPayload.data;
+    if (row.site_listing_id && data.relink_from !== undefined) {
+      throw new InputError(`Change ${index + 1}: A same-batch Comms entry uses the newly assigned site only.`);
+    }
     cleanText(data.person);
     cleanText(data.firm);
     cleanText(data.channel);
@@ -1052,6 +1070,8 @@ function assertCommentActor(actor: Actor, index: number, resolved: boolean | und
 }
 
 const NDA_PAYLOAD_FIELDS = new Set([
+  "counterparty_firm",
+  "scope",
   "action",
   "status",
   "waiting_on",
@@ -1152,7 +1172,7 @@ function parseNda(actor: Actor, index: number, payload: unknown): NdaPayload {
   if ((agent || isWriteAgent(actor.id.trim().toLowerCase())) && (action === "assign" || "owner" in raw)) {
     throw new InputError(`Change ${index + 1}: A person sets the NDA owner.`, 403, "owner");
   }
-  if (action !== "status" && action !== "assign" && action !== "next_step" && action !== "edit") {
+  if (action !== "create" && action !== "status" && action !== "assign" && action !== "next_step" && action !== "edit") {
     throw new InputError(`Change ${index + 1}: That NDA action is not accepted.`, 400, "action");
   }
   const atRaw = typeof raw.at === "string" ? raw.at : "";
@@ -1175,6 +1195,14 @@ function parseNda(actor: Actor, index: number, payload: unknown): NdaPayload {
   const contactEmailField = ndaString(raw, "contact_email", index, 120);
   const contactPhoneField = ndaString(raw, "contact_phone", index, 40, true);
   const sourceRef = ndaText(raw, "source_ref", index, 200);
+  const firm = ndaText(raw, "counterparty_firm", index, 160);
+  const scope = ndaText(raw, "scope", index, 300);
+  if (action === "create" && (!firm || !scope || !stageField.value || !sourceRef)) {
+    throw new InputError(`Change ${index + 1}: A new NDA needs a counterparty firm, scope, stage and stable agreement source reference.`);
+  }
+  if (action !== "create" && ("counterparty_firm" in raw || "scope" in raw)) {
+    throw new InputError(`Change ${index + 1}: Firm and scope are supplied when creating the agreement.`);
+  }
   const threads = ndaList(raw, "gmail_thread_ids", index);
   const covered = ndaList(raw, "covered_refs", index);
   const status = statusField.value;
@@ -1225,6 +1253,7 @@ function parseNda(actor: Actor, index: number, payload: unknown): NdaPayload {
   if (action === "next_step" && !next) throw new InputError(`Change ${index + 1}: Write the next step.`, 400, "next_step");
   return {
     action,
+    ...(action === "create" ? { counterparty_firm: firm, scope } : {}),
     status,
     waiting_on: waiting,
     stage,
@@ -1469,6 +1498,23 @@ function withServiceAreaToken(payload: unknown): unknown {
   return raw;
 }
 
+const powerHeaders = new Map(MIRROR_FIELD_HEADERS.flatMap(({ field, headers }) =>
+  headers.filter(header => header.startsWith("pwr_c_")).map(header => [header, field] as const)
+));
+
+function normalizePowerFields(values: Record<string, unknown>, index: number): Record<string, unknown> {
+  const normalized = { ...values };
+  for (const [alias, field] of powerHeaders) {
+    if (!Object.hasOwn(normalized, alias)) continue;
+    if (Object.hasOwn(normalized, field) && normalized[field] !== normalized[alias]) {
+      throw new InputError(`Change ${index + 1}: Conflicting values for ${field}.`, 400, field);
+    }
+    normalized[field] = normalized[alias];
+    delete normalized[alias];
+  }
+  return normalized;
+}
+
 function parseSite(actor: Actor, index: number, expectedVersion: number, payload: unknown, mint = false, siteId = ""): SitePayload {
   payload = withServiceAreaToken(payload);
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
@@ -1484,7 +1530,14 @@ function parseSite(actor: Actor, index: number, expectedVersion: number, payload
       `Change ${index + 1}: A new site does not copy Folder, photos, land evidence, typed power, check statuses, or financial claims.`,
     );
   }
-  const parsedPayload = sitePayload.safeParse(payload);
+  const normalized = { ...raw };
+  for (const key of ["facts", "sources"]) {
+    const values = raw[key];
+    if (values && typeof values === "object" && !Array.isArray(values)) {
+      normalized[key] = normalizePowerFields(values as Record<string, unknown>, index);
+    }
+  }
+  const parsedPayload = sitePayload.safeParse(normalized);
   if (!parsedPayload.success) {
     const issue = parsedPayload.error.issues[0];
     fail(index, issue.path.map(String).join("."), issue.code);

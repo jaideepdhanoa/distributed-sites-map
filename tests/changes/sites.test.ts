@@ -746,3 +746,18 @@ test("a database site missing from the snapshot is added and a protected id is n
 });
 
 type ScorePoints = { Inside: number; "Near 0-5": number; "Near 5-10": number; Outside: number };
+
+test("meter facts accept workbook headers with the existing source and writer rules", () => {
+  const writer: Actor = { id: "chatgpt", kind: "agent" };
+  const parse = (who: Actor, facts: Record<string, unknown>, sources: Record<string, string>) =>
+    validateBatch(who, "example-meter", { changes: [siteChange({ facts, sources }, 1)] }).changes[0].payload;
+  const aliased = { pwr_c_service_amps: 125, pwr_c_service_phase: "3-phase",
+    pwr_c_source_type: "Sample service label", pwr_c_as_of: "2026-01-01", pwr_c_confidence: "Verified" };
+  const canonical = { cap_c_amps: 125, cap_c_phase: "3-phase", cap_c_source: "Sample service label",
+    cap_c_as_of: "2026-01-01", cap_c_confidence: "Verified" };
+  const sources = { pwr_c_service_amps: "Sample label" };
+  assert.deepEqual(parse(writer, aliased, sources), parse(writer, canonical, { cap_c_amps: "Sample label" }));
+  assert.throws(() => parse(writer, aliased, {}), /needs a source/);
+  assert.throws(() => parse(agent, aliased, sources), /cannot write/);
+  assert.throws(() => parse(writer, { ...aliased, cap_c_amps: 90 }, sources), /Conflicting values/);
+});

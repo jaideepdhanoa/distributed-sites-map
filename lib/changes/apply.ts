@@ -1,4 +1,5 @@
 import { canDecide, resolveActionRole } from "@/lib/actions/roles";
+import { loadNdaSnapshot } from "@/lib/ndaLoad";
 import { getUsers } from "@/lib/users";
 import { canMaintainSites, isWriteAgent } from "@/lib/agent/identity";
 import { createHash, randomUUID } from "node:crypto";
@@ -871,7 +872,7 @@ async function writeNda(sql: Sql, change: ParsedChange, actorId: string, version
     if (writing && incoming) return incoming;
     return stored;
   };
-  const editing = body.action === "edit";
+  const editing = body.action === "edit" || body.action === "create";
   const status = kept("status", body.status, current?.status || "", body.action === "status" || editing);
   const waiting = kept("waiting_on", body.waiting_on, current?.waiting_on || "", body.action === "status" || editing);
   const owner = kept("owner", body.owner, current?.owner || "", body.action === "assign" || editing);
@@ -943,6 +944,10 @@ async function writeNda(sql: Sql, change: ParsedChange, actorId: string, version
   }
   return {
     action: body.action,
+    ...(body.action === "create" ? {
+      counterparty_firm: body.counterparty_firm, scope: body.scope,
+      create_hash: ndaCreateHash(body),
+    } : {}),
     status,
     stage,
     court: clearing.has("court") ? "" : body.court,
@@ -962,6 +967,36 @@ async function writeNda(sql: Sql, change: ParsedChange, actorId: string, version
   };
 }
 
+function ndaCreateHash(body: NdaPayload): string {
+  return createHash("sha256").update(canonicalJson(body)).digest("hex");
+}
+
+async function prepareNdaCreate(sql: Sql, change: ParsedChange): Promise<string | ChangeResult> {
+  const body = change.payload as NdaPayload;
+  await lockKey(sql, "mint:nda");
+  const prior = await sql.query<{ id: string; entity_id: string; create_hash: string }>(
+    `SELECT id, entity_id, payload->>'create_hash' AS create_hash FROM events
+     WHERE entity_type = 'nda' AND payload->>'action' = 'create' AND payload->>'source_ref' = $1 LIMIT 1`,
+    [body.source_ref],
+  );
+  const event = prior.rows[0];
+  if (event) {
+    if (event.create_hash !== ndaCreateHash(body)) throw new InputError("This agreement reference already exists with different details.", 409);
+    const version = await readVersion(sql, { ...change, site_id: event.entity_id });
+    return { entity_type: "nda", entity_id: event.entity_id, site_id: event.entity_id, event_id: event.id, version };
+  }
+  const snapshot = loadNdaSnapshot();
+  const stored = await sql.query<{ nda_id: string; duplicate: boolean }>(
+    `SELECT nda_id, (source_ref = $1 OR ($2 <> '' AND document_url = $2)) AS duplicate FROM nda_state`,
+    [body.source_ref, body.document_url],
+  );
+  const duplicate = stored.rows.find(row => row.duplicate);
+  if (duplicate) throw new InputError(`This agreement is already filed under ${duplicate.nda_id}.`, 409);
+  const ids = [...snapshot.register, ...Object.values(snapshot.sites), ...stored.rows];
+  const floor = ids.reduce((max, row) => Math.max(max, numericSuffix("NDA-", row.nda_id)), 0);
+  return `NDA-${String(floor + 1).padStart(3, "0")}`;
+}
+
 async function applyOne(
   sql: Sql,
   actor: Actor,
@@ -972,6 +1007,11 @@ async function applyOne(
 ): Promise<ChangeResult> {
   if (change.entity_type === "site" && (change.payload as SitePayload).mint?.kind === "universe") {
     return applyUniverse(sql, actor, change, idempotencyKey, runId);
+  }
+  if (change.entity_type === "nda" && (change.payload as NdaPayload).action === "create") {
+    const minted = await prepareNdaCreate(sql, change);
+    if (typeof minted !== "string") return minted;
+    change = { ...change, site_id: minted };
   }
   const tag = change.entity_type === "tag";
   const family = tag ? (change.payload as TagPayload).family : "";
@@ -1610,6 +1650,13 @@ async function prepareMintedSites(sql: Sql, changes: ParsedChange[]): Promise<Pa
   const claimed = new Set<string>();
   const pendingUniverse = new Map<string, { universeId: string; hash: string }>();
   for (const change of changes) {
+    if (change.site_listing_id) {
+      const parent = prepared.find(row => row.entity_type === "site" &&
+        (row.payload as SitePayload).mint?.listing_id === change.site_listing_id);
+      if (!parent?.site_id) throw new InputError("The referenced listing must have a site create earlier in the same batch.");
+      prepared.push({ ...change, site_id: parent.site_id });
+      continue;
+    }
     const mint = change.entity_type === "site" ? (change.payload as SitePayload).mint : undefined;
     if (!mint || change.expected_version !== 0 || change.site_id) {
       prepared.push(change);

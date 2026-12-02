@@ -3,6 +3,8 @@ import test from "node:test";
 import { migrate } from "../../lib/actions/migrate";
 import { applyBatch } from "../../lib/changes/apply";
 import { validateBatch, type Actor } from "../../lib/changes/schema";
+import { overlayNdaRegister } from "../../lib/ndaStore";
+import { installSnapshotForTests, resetSnapshotForTests } from "../../lib/snapshot/read";
 import { memorySql } from "../helpers/sql";
 
 const muse: Actor = { id: "muse", kind: "agent" };
@@ -89,4 +91,36 @@ test("an agent can write NDA dossier fields and an unknown field is refused", as
       },
     }],
   }));
+});
+
+test("create files an agreement without a site and returns one id across retries", async (t) => {
+  installSnapshotForTests({ id: "test-nda", createdAt: AT, files: {
+    "nda.json": JSON.stringify({ register: [{ nda_id: "NDA-800" }], sites: {} }),
+  } });
+  t.after(resetSnapshotForTests);
+  const sql = await memorySql();
+  await migrate(sql);
+  const payload = { action: "create", counterparty_firm: "Example firm", scope: "Sample offering",
+    source_ref: "example-envelope", stage: "executed", at: AT, note: "Both signatures received.",
+    document_url: "https://example.org/agreement", document_kind: "drive" };
+  const change = { entity_type: "nda", expected_version: 0, source: "Signed form", payload };
+  const batch = { changes: [change] };
+  assert.throws(() => validateBatch(muse, "nda-create", { changes: [{ ...change, site_id: "NDA-801" }] }));
+  assert.throws(() => validateBatch(muse, "nda-create", { changes: [{ ...change, payload: { ...payload, owner: "example" } }] }), /person sets/);
+  const saved = await applyBatch(sql, muse, "nda-create", batch);
+  const receipt = saved.results[0];
+  assert.equal(receipt.entity_id, "NDA-801");
+  assert.equal(receipt.version, 1);
+  const replay = await applyBatch(sql, muse, "nda-create-retry", batch);
+  assert.deepEqual(replay.results, saved.results);
+  await assert.rejects(applyBatch(sql, muse, "nda-create-conflict", { changes: [{
+    ...change, payload: { ...payload, scope: "Different scope" },
+  }] }), /already exists/);
+  const register = await overlayNdaRegister(sql, [], true);
+  assert.equal(register.length, 1);
+  assert.equal(register[0].scope, payload.scope);
+  assert.equal(register[0].document_url, payload.document_url);
+  assert.equal(register[0].stage, "executed");
+  assert.equal(register[0].owner, "");
+  assert.deepEqual(await overlayNdaRegister(sql, []), []);
 });

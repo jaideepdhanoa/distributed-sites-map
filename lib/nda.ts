@@ -529,7 +529,7 @@ export function presentNda(row: NdaAgreement, state?: NdaStateRow | null, histor
   };
 }
 
-export function presentQueue(rows: NdaAgreement[], states: NdaStateRow[] = [], history: (NdaHistoryItem & { nda_id: string })[] = [], today = ""): NdaQueueItem[] {
+export function presentQueue(rows: NdaAgreement[], states: NdaStateRow[] = [], history: (NdaHistoryItem & { nda_id: string })[] = [], today = "", includeClosed = false): NdaQueueItem[] {
   const byId = new Map(states.map((row) => [row.nda_id, row]));
   const notes = new Map<string, NdaHistoryItem[]>();
   for (const row of history) {
@@ -537,9 +537,9 @@ export function presentQueue(rows: NdaAgreement[], states: NdaStateRow[] = [], h
     list.push({ status: row.status, note: row.note, actor: row.actor, at: row.at });
     notes.set(row.nda_id, list);
   }
-  return openNdaQueue(rows)
+  return (includeClosed ? rows : openNdaQueue(rows))
     .map((row) => presentNda(row, byId.get(row.nda_id), notes.get(row.nda_id) || [], today))
-    .filter((row) => isOpenAgreement(row));
+    .filter((row) => includeClosed || isOpenAgreement(row));
 }
 
 /** The first covered Pipeline or Land row. Discussion stays on that site. */

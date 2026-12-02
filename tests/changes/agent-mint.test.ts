@@ -461,3 +461,26 @@ test("the mirror appends the minted site and universe row and not the guarded co
   assert.equal(universePlan.changes.some((change) => change.after === "WB-PHX-0013"), true);
   assert.equal(universePlan.changes.some((change) => change.header === "Counted in funnel" && change.after === "Yes"), true);
 });
+
+test("site, Activity and Comms commit together using the listing reference", async () => {
+  const sql = await ready();
+  const listing = "L-98765";
+  const contact = { site_listing_id: listing, expected_version: 0, source: "Sample listing" };
+  const activity = { ...contact, entity_type: "activity",
+    payload: { type: "capture", summary: "Sample evidence", date: RECEIVED } };
+  const comms = { ...contact, entity_type: "comms",
+    payload: { direction: "in", summary: "Sample message", at: RECEIVED } };
+  const create = createChange(listing);
+  const key = "mint-and-contact";
+  await assert.rejects(applyBatch(sql, muse, key, { changes: [create, { ...comms, site_listing_id: "L-98766" }] }),
+    /earlier in the same batch/);
+  const batch = { changes: [create, activity, comms] };
+  const result = await applyBatch(sql, muse, key, batch);
+  const id = result.results[0].site_id;
+  assert.match(id, /^PIPE-/);
+  assert.equal(result.results[1].site_id, id);
+  assert.equal(result.results[2].site_id, id);
+  assert.equal((await sql.query("SELECT site_id FROM activities")).rows.length, 1);
+  assert.equal((await sql.query<{site_id: string}>("SELECT site_id FROM comms_entries")).rows[0].site_id, id);
+  assert.deepEqual((await applyBatch(sql, muse, key, batch)).results, result.results);
+});

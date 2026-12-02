@@ -1650,6 +1650,13 @@ async function prepareMintedSites(sql: Sql, changes: ParsedChange[]): Promise<Pa
   const claimed = new Set<string>();
   const pendingUniverse = new Map<string, { universeId: string; hash: string }>();
   for (const change of changes) {
+    if (change.site_listing_id) {
+      const parent = prepared.find(row => row.entity_type === "site" &&
+        (row.payload as SitePayload).mint?.listing_id === change.site_listing_id);
+      if (!parent?.site_id) throw new InputError("The referenced listing must have a site create earlier in the same batch.");
+      prepared.push({ ...change, site_id: parent.site_id });
+      continue;
+    }
     const mint = change.entity_type === "site" ? (change.payload as SitePayload).mint : undefined;
     if (!mint || change.expected_version !== 0 || change.site_id) {
       prepared.push(change);

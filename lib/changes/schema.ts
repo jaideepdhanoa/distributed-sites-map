@@ -263,6 +263,8 @@ export type ParsedChange = {
   entity_id?: string;
   expected_version: number;
   source: string;
+  /** A new contact row refers to a site mint earlier in this batch. */
+  site_listing_id?: string;
   /** Workbook import keeps the sheet's id. The HTTP API never sets this. */
   preserve_id?: boolean;
   /** The listing id was already minted. Apply returns the stored ids and does not write again. */
@@ -501,6 +503,7 @@ const changeSchema = z
   .object({
     entity_type: z.enum(["stage", "activity", "comms", "site", "pnl_line", "site_space", "tag", "data_conflict", "comment", "nda"]),
     site_id: z.string().trim().max(40).optional(),
+    site_listing_id: z.string().trim().regex(LISTING_ID).max(40).optional(),
     entity_id: z.string().trim().min(1).max(40).optional(),
     expected_version: z.number().int().nonnegative(),
     source: z.string().trim().min(1).max(200),
@@ -651,6 +654,10 @@ export function validateBatch(actor: Actor, idempotencyKey: string, body: unknow
 
   const changes: ParsedChange[] = parsed.data.changes.map((input, index) => {
     const row = { ...input, site_id: (input.site_id || "").trim() };
+    if (row.site_listing_id && (row.site_id || row.expected_version !== 0 ||
+        (row.entity_type !== "activity" && row.entity_type !== "comms"))) {
+      throw new InputError(`Change ${index + 1}: Use a listing reference only on new Activity or Comms for a site created in this batch.`);
+    }
     const siteKeyed = row.entity_type === "stage" || row.entity_type === "site" || row.entity_type === "nda";
     const tagKeyed = row.entity_type === "tag";
     if (row.entity_id && (row.expected_version === 0 || siteKeyed || tagKeyed)) {
@@ -692,7 +699,7 @@ export function validateBatch(actor: Actor, idempotencyKey: string, body: unknow
       throw new InputError(`Change ${index + 1}: The server assigns site ids.`);
     }
     const siteId = row.site_id || "";
-    const siteAllowed = agentMint
+    const siteAllowed = agentMint || Boolean(row.site_listing_id)
       ? true
       : row.entity_type === "comms"
         ? commsSiteAllowed(siteId)
@@ -785,6 +792,9 @@ export function validateBatch(actor: Actor, idempotencyKey: string, body: unknow
       fail(index, issue.path.map(String).join("."), issue.code);
     }
     const data = parsedPayload.data;
+    if (row.site_listing_id && data.relink_from !== undefined) {
+      throw new InputError(`Change ${index + 1}: A same-batch Comms entry uses the newly assigned site only.`);
+    }
     cleanText(data.person);
     cleanText(data.firm);
     cleanText(data.channel);

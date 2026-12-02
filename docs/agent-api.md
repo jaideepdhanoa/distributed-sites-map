@@ -374,7 +374,9 @@ Table: `data_conflicts` in `db/migrations/021_data_conflicts.sql`. `020` is rese
 
 ## Minting a site and recording the first contact
 
-Create a new listing with the site API and keep the returned site ID. Activity and Comms changes can use that ID immediately after the create transaction commits. Use a separate idempotency key for the follow-up batch and reuse the same key and payload on a retry. The workbook mirror will catch up after the write. For an existing workbook-only record, reconcile its listing and site IDs with the application before replaying staged evidence. A second mint can create a duplicate.
+For one atomic capture, send the site create first. On each new Activity and Comms change, omit `site_id` and set the change-level `site_listing_id` to the create's `payload.listing_id`. The server resolves the assigned site ID before writing either record. An unknown reference rolls back the whole batch. Retry the complete batch with its original idempotency key.
+
+For separate batches, create the listing and keep the returned site ID. Activity and Comms changes can use that ID immediately after the create transaction commits. Use a separate idempotency key for the follow-up batch and reuse the same key and payload on a retry. The workbook mirror will catch up after the write. For an existing workbook-only record, reconcile its listing and site IDs with the application before replaying staged evidence. A second mint can create a duplicate.
 
 ## Power rating
 

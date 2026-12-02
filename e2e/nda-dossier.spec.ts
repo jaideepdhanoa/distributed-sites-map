@@ -44,7 +44,7 @@ const row = {
 
 test("a dossier without a site opens, and edit posts one change", async ({ page }, info) => {
   if (info.project.name === "mobile") await page.setViewportSize({ width: 360, height: 800 });
-  await page.route("**/api/data/nda", (route) => route.fulfill({ json: { source: "fixture", as_of: "2026-11-23", label: "Sample", queue: [row] } }));
+  await page.route("**/api/data/nda?view=register", (route) => route.fulfill({ json: { source: "fixture", as_of: "2026-11-23", label: "Sample", queue: [row] } }));
   await page.route("**/api/data/nda?activity=*", (route) => route.fulfill({ json: { items: [] } }));
   let posted = "";
   await page.route("**/api/changes", async (route) => {
@@ -79,7 +79,7 @@ test("a cleared field shows on the dossier and an emptied link is posted blank",
       { status: "Cleared contact phone", note: "", actor: "muse", at: "2026-11-22T18:00:00Z" },
     ],
   };
-  await page.route("**/api/data/nda", (route) => route.fulfill({ json: { source: "fixture", as_of: "2026-11-23", label: "Sample", queue: [filled] } }));
+  await page.route("**/api/data/nda?view=register", (route) => route.fulfill({ json: { source: "fixture", as_of: "2026-11-23", label: "Sample", queue: [filled] } }));
   let posted = "";
   await page.route("**/api/changes", async (route) => {
     posted = route.request().postData() || "";
@@ -314,7 +314,7 @@ test("NDAs sits before Ask and discussion is in the first view", async ({ page }
 
 test("a queue row opens that dossier and the actions menu closes", async ({ page }) => {
   const other = { ...row, nda_id: "NDA-903", counterparty_firm: "Other Firm", conflict: "", gmail_thread_ids: [] };
-  await page.route("**/api/data/nda", (route) => route.fulfill({ json: { source: "fixture", as_of: "2026-11-23", label: "Sample", queue: [row, other] } }));
+  await page.route("**/api/data/nda?view=register", (route) => route.fulfill({ json: { source: "fixture", as_of: "2026-11-23", label: "Sample", queue: [row, other] } }));
   await page.route("**/api/actions/accounts", (route) => route.fulfill({ json: { accounts: [] } }));
   await page.goto("/?nda=1", { waitUntil: "domcontentloaded" });
   await expect(page.getByTestId("nda-cards")).toBeVisible();

@@ -28,10 +28,10 @@ async function commsRows(): Promise<CommsRecord[]> {
   return commsCache.rows;
 }
 
-function queueResponse(user: string) {
+function queueResponse(user: string, includeClosed: boolean) {
   console.info(JSON.stringify({ event: "data", user, part: "nda" }));
   const snapshot = loadNdaSnapshot();
-  return loadNdaQueue(snapshot.register || []).then((queue) => {
+  return loadNdaQueue(snapshot.register || [], includeClosed).then((queue) => {
     const names = ownerNames();
     return NextResponse.json({
       source: snapshot.source,
@@ -45,7 +45,7 @@ function queueResponse(user: string) {
 async function activityResponse(user: string, ndaId: string) {
   console.info(JSON.stringify({ event: "data", user, part: "nda-activity" }));
   const snapshot = loadNdaSnapshot();
-  const queue = await loadNdaQueue(snapshot.register || []);
+  const queue = await loadNdaQueue(snapshot.register || [], true);
   const row = queue.find((item) => item.nda_id.toUpperCase() === ndaId.toUpperCase());
   if (!row) return NextResponse.json({ items: [], contact_email: "" }, { headers: privateHeaders });
   const covered = coveredSites(row.site_ids || "");
@@ -69,7 +69,9 @@ async function activityResponse(user: string, ndaId: string) {
 }
 
 export async function GET(request: Request) {
-  const activityId = new URL(request.url).searchParams.get("activity") || "";
+  const params = new URL(request.url).searchParams;
+  const activityId = params.get("activity") || "";
+  const includeClosed = params.get("view") === "register";
   const header = request.headers.get("authorization") || "";
   if (header.trim()) {
     const actor = agentFromAuthorization(header);
@@ -80,7 +82,7 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: privateHeaders });
     }
     if (/^NDA-\d{3,}$/i.test(activityId)) return activityResponse(actor.id, activityId.toUpperCase());
-    return queueResponse(actor.id);
+    return queueResponse(actor.id, includeClosed);
   }
   const session = await requireUser();
   if (!isSession(session)) return session;
@@ -88,5 +90,5 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "You do not have permission for that." }, { status: 403, headers: privateHeaders });
   }
   if (/^NDA-\d{3,}$/i.test(activityId)) return activityResponse(session.u, activityId.toUpperCase());
-  return queueResponse(session.u);
+  return queueResponse(session.u, includeClosed);
 }

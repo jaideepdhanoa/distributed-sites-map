@@ -372,7 +372,15 @@ When two sources disagree about one site field or one P&L line for the same peri
 
 Table: `data_conflicts` in `db/migrations/021_data_conflicts.sql`. `020` is reserved. Production does not apply this file until the Production migrations workflow runs.
 
+## Minting a site and recording the first contact
+
+Create a new listing with the site API and keep the returned site ID. Activity and Comms changes can use that ID immediately after the create transaction commits. Use a separate idempotency key for the follow-up batch and reuse the same key and payload on a retry. The workbook mirror will catch up after the write. For an existing workbook-only record, reconcile its listing and site IDs with the application before replaying staged evidence. A second mint can create a duplicate.
+
 ## Power rating
+
+For an existing site's service panel, send a site update using its current version. Put `cap_c_amps`, `cap_c_volts`, `cap_c_phase` and the source, as-of date and confidence fields in `payload.facts`. Put numeric citations in `payload.sources` under the matching field keys. The API also accepts the workbook's `pwr_c_*` service-panel headers in these two objects. Grok/Indie and ChatGPT can write verified power facts. Muse captures the supporting correspondence.
+
+For a new agreement, see [NDA capture](nda-capture.md#create-a-tracker-entry).
 
 Power points are 15 of the score. The workbook formula looks up a share on `Assumptions!A88:B98` and multiplies by the power weight in `Assumptions!B79`. The shares stay Strong 100% (15), OK 60% (9), Weak 20% (3), and Unknown 50% (7.5).
 

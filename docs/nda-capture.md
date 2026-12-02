@@ -4,6 +4,14 @@ Muse, Indie and ChatGPT capture an NDA with `POST /api/changes` and their agent 
 
 The change `source` is required. `payload.at` is an ISO-8601 time with a numeric offset. `payload.source_ref` names the message the fields came from. `expected_version` is the NDA's current version, or `0` when the overlay row does not exist yet. A stage or status write includes `note`.
 
+## Create a tracker entry
+
+Use `entity_type: "nda"`, `expected_version: 0` and omit the change's `site_id` and `entity_id`. Set `payload.action` to `create`. Supply the counterparty's `counterparty_firm`, the agreement's `scope`, its evidenced `stage`, a `note`, the evidence time `at`, and a stable `source_ref` identifying this particular agreement (for example, its envelope ID). Use the same source reference and original payload on retries. The response returns the assigned NDA ID and version. Use both for subsequent edits.
+
+A confidential listing can be recorded before receiving its address or site ID. File the document in the approved private folder and add its link as `document_url`. A tracker write stores that link. A signed form from only one party is `counterparty_signed`; use `executed` when both signatures are evidenced. A person assigns the owner. Set a due date only when the source supplies one.
+
+Read all entries, including executed agreements, with `GET /api/data/nda?view=register`. The default endpoint retains the open queue.
+
 ## Fields an email can set
 
 | Field | When to set it |

@@ -107,10 +107,10 @@ function deadline(signal?: AbortSignal) {
 const fields = ["id","sequenceId","sequenceIndex","visibility","status","autoImgProcessingResult","shotDate",
   "dateProcessed","lat","lng","heading","fieldOfView","projection","imageLthUrl","imageProcUrl","fileurlLTh","fileurlProc"];
 
-/** Query a fixed half-kilometre grid, shared across sites. Site identifiers and exact parcel positions stay local. */
+/** Query a fixed 0.004-degree grid, shared across sites. Site identifiers and exact parcel positions stay local. */
 async function tileRows(site: Location, opts: RequestOptions) {
-  const lat = (Math.round(site.lat*200)/200).toFixed(3), lng = (Math.round(site.lng*200)/200).toFixed(3);
-  const key = isolatedKey("space-ground:kv-tile:v1:"+lat+":"+lng);
+  const lat = (Math.round(site.lat*250)/250).toFixed(3), lng = (Math.round(site.lng*250)/250).toFixed(3);
+  const key = isolatedKey("space-ground:kv-tile:v2:"+lat+":"+lng);
   const cache = opts.cache || redisCommand;
   const cached = await cache(["GET",key]).catch(()=>undefined);
   if (typeof cached === "string") {
@@ -120,7 +120,7 @@ async function tileRows(site: Location, opts: RequestOptions) {
     } catch { /* Rebuild an invalid or old entry. */ }
   }
   const url = new URL("https://api.kartaview.org/2.0/photo/");
-  url.search = new URLSearchParams({lat,lng,radius:"550",zoomLevel:"18",
+  url.search = new URLSearchParams({lat,lng,radius:"480",zoomLevel:"18",
     orderBy:"id",orderDirection:"desc",itemsPerPage:"100"}).toString();
   const response = await (opts.fetcher||fetch)(url,{redirect:"error",cache:"no-store",signal:deadline(opts.signal)});
   const payload = JSON.parse((await bodyBytes(response,2*1024*1024)).toString("utf8"));

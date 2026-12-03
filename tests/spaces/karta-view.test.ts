@@ -35,6 +35,7 @@ test("one fixed public tile is shared by nearby sites; precise targeting happens
     [["api.kartaview.org","1.000","1.000"]]);
   assert.deepEqual([...api.calls[0].searchParams.keys()].sort(),["itemsPerPage","lat","lng","orderBy","orderDirection","radius","zoomLevel"]);
   assert.equal(api.calls[0].searchParams.get("itemsPerPage"),"100");
+  assert.equal(api.calls[0].searchParams.get("radius"),"480");
   assert.equal(frame.framing,"aligned");
   assert.equal(frame.distanceM,56);
   assert.equal(frame.revision,"2024-07-01");
@@ -42,7 +43,7 @@ test("one fixed public tile is shared by nearby sites; precise targeting happens
   assert.equal(frame.sourceUrl,"https://kartaview.org/details/1/0");
   assert.equal(frame.licenseUrl,"https://creativecommons.org/licenses/by-sa/4.0/");
   assert.match(frame.attribution,/Grab and KartaView Contributors.*Sample contributor/);
-  assert.deepEqual(await discoverKartaView({lat:1.002,lng:1.002},api),[]);
+  assert.deepEqual(await discoverKartaView({lat:1.0019,lng:1.0019},api),[]);
   assert.equal(api.calls.length,1);
 });
 

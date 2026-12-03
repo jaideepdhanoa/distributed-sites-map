@@ -30,7 +30,7 @@ Identify the side and row, entrance and exit, queue or turning conflict, which p
 
 ## Automatic ground-photo review
 
-The existing fifteen-minute space worker independently screens dated, permitted ground imagery through OpenAI vision. A parcel drawing is optional for this pass. The worker combines permitted filed images with independent publicly licensed, blurred KartaView street frames in bounded public grid cells and matches cameras and viewing angles locally. A missing or malformed angle leaves other usable images available. It sends no prospect identifiers to the image catalog. Set `SPACE_PUBLIC_GROUND_DISCOVERY=0` to use filed images alone.
+The existing fifteen-minute space worker independently screens dated, permitted ground imagery through OpenAI vision. A parcel drawing is optional for this pass. The worker combines permitted filed images with independent publicly licensed, blurred KartaView street frames in bounded public grid cells and matches cameras and viewing angles locally. Missing or limited provider coverage leaves the property unresolved. A missing or malformed angle leaves other usable images available. It sends no prospect identifiers to the image catalog. Set `SPACE_PUBLIC_GROUND_DISCOVERY=0` to use filed images alone.
 
 Signed-in site review shows the finding, its photo and date, its attribution, the visible opportunity or operating constraint, and what the view cannot establish. Missing coverage, unconfigured OpenAI access and temporarily unavailable inputs are separate states. These observations do not enter verified capacity. A measured drawing and operating evidence continue to support acquisition counts.
 

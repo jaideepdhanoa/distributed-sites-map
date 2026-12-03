@@ -2,11 +2,12 @@ import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { consumeAskCredit } from "@/lib/ask/cap";
 import { sourcePhoto } from "@/lib/photos/source";
+import { currentSnapshotMeta } from "@/lib/snapshot/read";
 import { isolatedKey } from "@/lib/preview/safety";
 import { redisCommand } from "@/lib/redisCommand";
 import { photoEvidenceRevision } from "./generateOptions";
 import { GroundModelAccessError, groundModelConfig, groundScreenInstructions, groundScreenModel, openAiImageText, photoObservations, type GroundModelPart } from "./groundScreenModel";
-import { discoverKartaView, readKartaViewImage } from "./kartaView";
+import { discoverKartaViewCoverage, readKartaViewImage } from "./kartaView";
 import { nextGroundJobs } from "./groundQueue";
 import { groundImages, mapillaryEvidence, type FiledPhoto } from "./visualEvidence";
 import { spaceIdentity } from "./spaceIdentity";
@@ -47,7 +48,7 @@ export function groundScreenSource(site:SpaceSite) {
   const xy=site.geometry?.type==="Point" && Array.isArray(site.geometry.coordinates) ? site.geometry.coordinates : [];
   const [lng,lat]=xy;
   const validPoint=Number.isFinite(lat) && Number.isFinite(lng) &&
-    ((lat>=30 && lat<=38 && lng>=-116 && lng<=-109) || (lat>=24 && lat<=30 && lng>=-84 && lng<=-79));
+    Math.abs(lat)<=90 && Math.abs(lng)<=180 && (lat!==0 || lng!==0);
   const point=process.env.SPACE_PUBLIC_GROUND_DISCOVERY!=="0" && validPoint ? {lat:Number(lat),lng:Number(lng)} : null;
   return files.length || point ? {site,files,point} : null;
 }
@@ -108,7 +109,8 @@ async function loadInputs(source:Source,signal:AbortSignal) {
   }
   if(source.point){
     try{
-      const frames=await discoverKartaView(source.point,{signal});
+      const {frames,limited}=await discoverKartaViewCoverage(source.point,{signal});
+      if(limited)incomplete=true;
       for(const frame of frames.slice(0,3)){
         if(!dated(frame.date) || !frame.attribution.trim() || frame.licenseUrl!==cc)continue;
         const detail=frame.framing==="aligned" ? "Camera axis near site bearing; identity must still be confirmed." : "Camera direction uncertain.";
@@ -136,7 +138,9 @@ async function screenOne(source:Source,key:string,signal:AbortSignal) {
   };
   try{
     if(parseReceipt(await redisCommand(["GET",key])))return "current";
+    const snapshot=currentSnapshotMeta()?.id;
     const {inputs,incomplete}=await loadInputs(source,signal);
+    if(source.files.length && snapshot && currentSnapshotMeta()?.id!==snapshot)return "deferred";
     if(!inputs.length)return incomplete ? await persist({status:"unavailable",findings:[]},10*60)
       : await persist({status:"no-source",findings:[]},14*day);
     const refreshAfter=incomplete?6*3600:14*day;

@@ -3,15 +3,21 @@ import { roleAllows } from "@/lib/actions/roles";
 import { canReadFinancials } from "@/lib/agent/access";
 import { askReady } from "@/lib/ask/model";
 import { isSession, privateHeaders, requireUser } from "@/lib/guard";
-import { loadMapDeals } from "./deals";
 import { mapCatalog } from "@/lib/spaces/mapCatalogLoad";
+import { layoutAssessment } from "@/lib/spaces/assessmentLoad";
+import { publicFrontageForSite } from "@/lib/spaces/frontageLoad";
 import { triage } from "@/lib/spaces/triage";
-import type { DealProps } from "@/lib/types";
-import { isExcludedSite } from "@/lib/alerts/excluded";
-import { layoutAssessment, assessedSiteIds } from "@/lib/spaces/assessmentLoad";
-import { cachedDraft, generateOptions, liveSource } from "@/lib/spaces/generateOptions";
+import { generateOptions } from "@/lib/spaces/generateOptions";
+import { resolveSpaceAssessments } from "@/lib/spaces/portfolioLoad";
+import { mergeSpaceAssessment, type SpaceAssessment } from "@/lib/spaces/spacePortfolio";
+import { pipelineFit } from "@/lib/spaces/pipelineFit";
+import { spaceCoverage } from "@/lib/spaces/groundQueue";
+import { spaceIdentity } from "@/lib/spaces/spaceIdentity";
+import { screenCoverage } from "@/lib/spaces/screenCoverage";
+import { groundImages } from "@/lib/spaces/visualEvidence";
+import type { Assessment } from "@/lib/spaces/options";
 
-function spatialOnly(data: ReturnType<typeof layoutAssessment>,role:string) {
+function spatialOnly(data: SpaceAssessment | null,role:string) {
   if (canReadFinancials(role) || !data?.row.parcelCases) return data;
   return {...data,row:{...data.row,parcelCases:data.row.parcelCases.map(({name,condition,rows,approach})=>({name,condition,rows,approach}))}};
 }
@@ -23,45 +29,57 @@ export async function GET(request: Request) {
   const session = await requireUser();
   if (!isSession(session)) return session;
   const params = new URL(request.url).searchParams;
-  if (params.get("view") === "map") {
-    const deals = await loadMapDeals(session.actionRole, false);
-    return json(await mapCatalog(deals.features,undefined,true));
+  const view = params.get("view"), id = params.get("site") || "";
+  if (view === "filed") return json({assessment:spatialOnly(layoutAssessment(id),session.actionRole)});
+  if (view === "frontage") return json(await publicFrontageForSite(id));
+  if (view === "portfolio" || view === "map") {
+    const {entries, observationsAvailable,draftsAvailable} = await resolveSpaceAssessments();
+    const rows: [string, Assessment][] = entries.flatMap(site => site.assessment ? [[site.id,site.assessment.row]] : []);
+    const features = entries.map(site => ({geometry:site.geometry,properties:{deal_id:site.id, name:site.name,stage:site.stage}}));
+    const catalog = await mapCatalog(features,rows,view === "map");
+    if (view === "map") return json(catalog);
+    const byId = new Map(catalog.sites.map(site => [site.id,site]));
+    const eligibleGroundSources = new Map(entries.map(site => [site.id,groundImages(site.source?.photos ?? []).length]));
+    return json({coverage:{...spaceCoverage(entries),eligibleSource:entries.filter(site => site.generation).length,
+      withEligibleGroundImages:entries.filter(site => eligibleGroundSources.get(site.id)).length},rows:entries.map(site => {
+      const {id,mapped,kind,name,city,stage,cohort,linkedSiteIds} = site;
+      const current = byId.get(id), assessment = site.assessment?.row;
+      const fit = pipelineFit(current,assessment,catalog.reviewsAvailable && observationsAvailable,site.source?.bays_that_fit);
+      const finding = triage(assessment && current ? {...assessment,zones:current.zones} : assessment);
+      return {id,mapped,kind,name,city,stage,cohort,linkedSiteIds,physicalSiteId:site.physicalSiteId,linkCheck:site.linkCheck,
+        businessType:site.businessType,serviceArea:site.serviceArea,operating:site.operating,...finding,groundFit:fit.groundFit,
+        groundSourceCount:eligibleGroundSources.get(site.id) ?? 0,
+        screenCoverage:screenCoverage(assessment,site.businessType || site.source?.business_type,eligibleGroundSources.get(site.id) ?? 0)};
+    }),observationsAvailable,draftsAvailable});
   }
-  if (params.get("view") === "portfolio") {
-    const deals = await loadMapDeals(session.actionRole, false);
-    const mapped = deals.features.flatMap(feature => {
-      const deal = feature.properties as DealProps;
-      if (deal.kind !== "pipeline" || isExcludedSite(deal.deal_id)) return [];
-      const assessment = layoutAssessment(deal.deal_id);
-      const cohort = /off[ -]?market/i.test(deal.stage) ? "off-market" : deal.stage_group === "dropped" ? "dropped" : "active";
-      return [{ mapped: true, id: deal.deal_id, city: deal.city, name: deal.name || deal.address || deal.deal_id, stage: deal.stage, cohort, ...triage(assessment?.row) }];
-    });
-    const available = new Set(mapped.map(row => row.id));
-    const unlocated = assessedSiteIds().filter(id => !available.has(id)).flatMap(id => {
-      const result = layoutAssessment(id);
-      if (!result) return [];
-      const { row } = result;
-      return [{ mapped:false, id, city:id.split("-")[1], name:row.segment ? row.segment + " · " + id : id,
-        stage:"Assessment cohort", cohort:row.cohort, ...triage(row) }];
-    });
-    return json({ rows: [...mapped, ...unlocated] });
-  }
-  const id = params.get("site") || "";
-  const assessment = layoutAssessment(id);
-  if (assessment && assessment.row.status !== "needs-image") return json({ assessment:spatialOnly(assessment,session.actionRole) });
-  const source = await liveSource(id);
-  const draft = source ? await cachedDraft(source).catch(() => null) : null;
-  return json({ assessment: draft || assessment, canDraft: Boolean(!draft && source && askReady() && roleAllows(session.actionRole,"contributor")) });
+  if (!spaceIdentity(id)) return json({assessment:null,canDraft:false});
+  const {entries,observationsAvailable,draftsAvailable} = await resolveSpaceAssessments(undefined,id);
+  const site = entries[0];
+  return json({assessment:spatialOnly(site?.assessment ?? null,session.actionRole),
+    // Keep the alternative visible when a new aerial cannot be registered to an existing, reviewed frame.
+    alternative:site?.draft && site.filed?.row.image && site.filed.row.image.id !== site.draft.row.image?.id
+      ? spatialOnly(site.draft,session.actionRole) : undefined,
+    observationsAvailable,draftsAvailable,linkedSiteIds:site?.linkedSiteIds ?? [],linkCheck:site?.linkCheck,
+    inheritedFrom:site?.inheritedFrom,physicalSiteId:site?.physicalSiteId,
+    screenCoverage:site && screenCoverage(site.assessment?.row,site.businessType || site.source?.business_type,groundImages(site.source?.photos ?? []).length),
+    canDraft:Boolean(site?.generation && !site.draft && askReady() && roleAllows(session.actionRole,"contributor"))});
 }
 export async function POST(request: Request) {
   const session = await requireUser();
   if (!isSession(session)) return session;
   if (!roleAllows(session.actionRole,"contributor")) return json({error:"Contributor access required."},403);
   const id = new URL(request.url).searchParams.get("site") || "";
-  const existing = layoutAssessment(id);
-  if (existing && existing.row.status !== "needs-image") return json({assessment:spatialOnly(existing,session.actionRole)});
-  const source = await liveSource(id);
-  if (!source) return json({error:"A parcel-matched aerial is required."},422);
-  try { return json({assessment:await generateOptions(source,session.u,request.signal)}); }
-  catch { return json({error:"The draft could not be confirmed. Check the source image or retry when drafting is available."},503); }
+  if (!spaceIdentity(id)) return json({error:"Unknown site."},404);
+  const {entries} = await resolveSpaceAssessments(undefined,id);
+  const site = entries[0];
+  if (!site) return json({error:"Unknown site."},404);
+  if (site.draft || !site.generation) {
+    if (site.assessment) return json({assessment:spatialOnly(site.assessment,session.actionRole)});
+    return json({error:"A parcel-matched aerial with analysis permission is required."},422);
+  }
+  try {
+    const draft = await generateOptions(site.generation,session.u,request.signal);
+    const current = mergeSpaceAssessment(site,site.filed,draft,site.assessment?.row.groundEvidence?.observations ?? []);
+    return json({assessment:spatialOnly(current,session.actionRole),alternative:spatialOnly(draft,session.actionRole)});
+  } catch { return json({error:"The draft could not be confirmed. Check the source image or retry when drafting is available."},503); }
 }

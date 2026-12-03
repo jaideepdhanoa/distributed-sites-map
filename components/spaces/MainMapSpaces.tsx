@@ -26,7 +26,7 @@ import { defaultUtilityTrial, priceLayout, utilityLayouts } from "@/lib/charging
 import { ChargingLink } from "../ChargingLink";
 import { rememberSearch } from "@/lib/navSearch";
 import { navigateSpaces } from "@/lib/spaces/navigation";
-import { reviewLabel, reviewReturn } from "@/lib/reviewNavigation";
+import { reviewLabel, reviewLink, reviewReturn } from "@/lib/reviewNavigation";
 import { outlineId } from "@/lib/spaces/outlineAnchor";
 import { reviewBody } from "@/lib/spaces/optionReview";
 import type { MapSpaceSite, SpaceCatalog } from "@/lib/spaces/mapCatalog";
@@ -683,6 +683,10 @@ export default function MainMapSpaces({
                   <span>{site.frame.bounds ? "Map aligned" : "Source image · alignment needed"}</span>
                 </div>}
                 {!draft && !selectedCase && !rowTrial && <MapSpaceFit zone={active} image={image} review={prior?.review} />}
+                {!draft && !selectedCase && <a className="text-link"
+                  href={reviewLink("/space-review", {site: site.id, panel: "space-options", outline: outlineId(active), ground: "1"}, "/?" + query)}>
+                  Ground evidence for {active.label}
+                </a>}
                 <div className="space-actions">
                   {!draft && !selectedCase && assessment && (
                     <button
@@ -835,21 +839,6 @@ export default function MainMapSpaces({
                       {sourceView ? "Show geographic map" : "Inspect source image"}
                     </button>
                   )}
-                  <p>
-                    <a
-                      className="text-link"
-                      href={
-                        "/space-review?" +
-                        new URLSearchParams({
-                          site: site.id,
-                          panel: "space-options",
-                          outline: outlineId(active),
-                        })
-                      }
-                    >
-                      Review layout and economics
-                    </a>
-                  </p>
                 </details>
               </>
             )}

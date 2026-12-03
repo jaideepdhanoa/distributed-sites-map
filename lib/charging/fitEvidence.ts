@@ -8,18 +8,25 @@ export function verifiedStalls(c?: Inputs) {
 }
 
 export function measuredLayouts(d: DealProps) {
-  return (d.chargingSpace?.layouts ?? []).filter(layout => Number.isInteger(layout.stalls) && layout.stalls > 0);
+  return (d.chargingSpace?.layouts ?? []).filter(layout => Number.isInteger(layout.stalls) && layout.stalls > 0 &&
+    (!layout.groundFit || (layout.groundFit.status === "verified" && layout.groundFit.low === layout.stalls)));
 }
 
 export function caseWithSpaceEvidence(d: DealProps, inputs: Inputs) {
   const fit = pricingFitReview(d, inputs);
   const count = inputs.values.stalls;
+  if (d.chargingSpace?.groundFit) {
+    const eligible = measuredLayouts(d).some(layout => !!inputs.mixId && layout.mixId === inputs.mixId && layout.stalls === count);
+    return eligible ? inputs : {...inputs, values:{...inputs.values, stalls:null}};
+  }
   const exceedsEvidence = count != null && count > 0 && verifiedStalls(inputs) !== count &&
     !measuredLayouts(d).some(layout => layout.stalls >= count);
   return fit || exceedsEvidence ? {...inputs, values:{...inputs.values, stalls:null}} : inputs;
 }
 
 export function spaceRequest(d: DealProps) {
+  const checks = d.chargingSpace?.groundFit?.checks;
+  if (checks?.length) return checks[0] + (checks.length > 1 ? " See " + (checks.length - 1) + " more in Spaces." : "");
   const requests = d.opportunityReview?.planningInputs?.filter(input => input.kind === "Stalls").map(input => input.validation.trim()).filter(Boolean);
   return requests?.length ? [...new Set(requests)].join(" ") :
     [d.chargingSpace?.basis?.replace(/[. ]+$/, ""), "Obtain a parcel-matched plan or measurements showing usable stalls, the drive aisle and vehicle access."].filter(Boolean).join(". ");
@@ -31,8 +38,15 @@ export function pricingFitReview(d: DealProps, selected?: Inputs) {
   const acquisition = ["Operating acquisition", "Offered acquisition", "Property only", "Site lead"].includes(d.opportunityReview?.primary.route ?? "");
   const siteWideZero = count === 0 && selected?.allOptionsReviewed;
   const belowMinimum = acquisition && selected?.terms === "purchase" && count != null && count < 4 && selected.siteMaximumStalls === count;
-  if (siteWideZero || (belowMinimum && !layouts.some(layout => layout.stalls >= 4))) {
+  const ground = d.chargingSpace?.groundFit;
+  const completeGroundReview = !ground || (selected?.allOptionsReviewed && !ground.openArea && count != null && ground.high <= count);
+  if (completeGroundReview && (siteWideZero || (belowMinimum && !layouts.some(layout => layout.stalls >= 4)))) {
     return {status:"insufficient" as const, count, next:`The verified site-wide maximum is ${count} ${count === 1 ? "stall" : "stalls"}. Submit the layout and source for human review of a Lot too small recommendation.`};
+  }
+  if (d.chargingSpace?.groundFit) {
+    const supported = selected ? layouts.some(layout => !!selected.mixId && layout.mixId === selected.mixId && layout.stalls === selected.values.stalls) : layouts.length > 0;
+    if (supported) return;
+    return {status:"unmeasured" as const, count:null, next:spaceRequest(d)};
   }
   if (layouts.length || (count != null && count > 0)) return;
   return {status:"unmeasured" as const, count:null, next:spaceRequest(d)};

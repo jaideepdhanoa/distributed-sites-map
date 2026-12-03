@@ -40,7 +40,7 @@ SOURCES = {
     "site_visit",
     "other",
 }
-SHEET_FOR_KIND = {"pipeline": "Pipeline", "land": "Land Sites"}
+SHEET_FOR_KIND = {"pipeline": "Pipeline", "land": "Land Sites", "universe": "Universe"}
 STATUS = {
     "complete": "Complete",
     "partial": "Partial",
@@ -193,7 +193,7 @@ def normalize_photo(row: dict, seq: int) -> dict | None:
         if not image_url and not file_id:
             return None
     sheet = _text(row.get("Sheet"))
-    if sheet and sheet not in {"Pipeline", "Land Sites"}:
+    if sheet and sheet not in SHEET_FOR_KIND.values():
         return None
     photo = {
         "site_id": site_id,
@@ -207,6 +207,12 @@ def normalize_photo(row: dict, seq: int) -> dict | None:
     as_of = _fact_date(row.get("As-of"))
     if as_of:
         photo["as_of"] = as_of
+    permission = _text(row.get("Analysis permission") or row.get("analysis_permission")).lower()
+    permission_ref = _safe_text(row.get("Analysis permission ref") or row.get("analysis_permission_ref"), 200)
+    if (source and permission_ref and role != "street_frontage" and source != "google_street_view"
+            and (permission == "licensed" or (source == "site_visit" and permission == "team_owned"))):
+        photo["analysis_permission"] = permission
+        photo["analysis_permission_ref"] = permission_ref
     if file_id and role != "street_frontage":
         photo["file_id"] = file_id
     if role == "street_frontage":
@@ -324,7 +330,7 @@ def _drive_host(url: str) -> bool:
 def _public_photo(photo: dict, photo_dir: Path | None = None) -> dict:
     """Ship a same-origin image. Drive ids and thumbnail URLs stay off the payload."""
     shipped = {"role": photo["role"], "visibility": "map"}
-    for key in ("source", "as_of", "caption", "attribution"):
+    for key in ("source", "as_of", "caption", "attribution", "analysis_permission", "analysis_permission_ref"):
         if photo.get(key):
             shipped[key] = photo[key]
     if photo["role"] == "street_frontage":

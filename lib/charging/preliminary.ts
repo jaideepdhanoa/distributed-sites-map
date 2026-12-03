@@ -1,5 +1,7 @@
+import { layoutGroundBasis } from "../spaces/groundFitDisplay";
 import { costPerCompletedCharge } from "./costPerCharge";
-import { measuredLayouts, spaceRequest } from "./fitEvidence";
+import { priceableLayouts } from "./groundPrices";
+import { spaceRequest } from "./fitEvidence";
 import { acquisitionPrice } from "../selection/acquisitionPrice";
 import { planningPriceCases, type PlanningPrice } from "./planningInputs";
 import type { DealProps } from "../types";
@@ -25,6 +27,10 @@ export const defaultListAssumptions: ListAssumptions = { assumeFit:false, stalls
 export type ScreenTenure = Pick<Inputs, "rights" | "terms"> & {values: Pick<Inputs["values"], "rent">};
 type Trial = {assumptions: ListAssumptions; hypothetical: boolean};
 
+function displayOrder(a:LayoutCost,b:LayoutCost) {
+  return Number(layoutGroundBasis(a) === "conditional") - Number(layoutGroundBasis(b) === "conditional") || a.base.perCharge - b.base.perCharge;
+}
+
 function costCase(d: DealProps, a?: PurchaseAssumptions, selected?: ScreenTenure,
   trial?: Trial, planning?: PlanningPrice): PreliminaryCost {
   const option = d.opportunityReview?.primary;
@@ -33,7 +39,7 @@ function costCase(d: DealProps, a?: PurchaseAssumptions, selected?: ScreenTenure
   if (!planning && (d.listing_removed || option?.disposition === "Watch availability")) {
     return { reason: "Confirm the property is available and obtain current terms" };
   }
-  const layouts = planning?.layouts ?? measuredLayouts(d);
+  const layouts = planning?.layouts ?? priceableLayouts(d);
   if (!layouts.length) return {reason:spaceRequest(d)};
   if (selected?.rights === "unavailable") return { reason: "Charging rights are unavailable for the selected case" };
   if (!planning && d.chargingHold && /seller availability/i.test(d.chargingHold)) return { reason: d.chargingHold };
@@ -86,6 +92,7 @@ function costCase(d: DealProps, a?: PurchaseAssumptions, selected?: ScreenTenure
   const space=fit?.value ?? "unmeasured";
   const costed: LayoutCost[] = [];
   for (const layout of layouts) {
+    if (layoutGroundBasis(layout) === "hold") continue;
     const incomeUnverified=layout.operatingConversion && layout.lostAnnualCash==null && (credited??0)>0;
     const layoutIncome=incomeUnverified ? 0 : credited??0;
     const ledger:LedgerBasis = {
@@ -107,7 +114,7 @@ function costCase(d: DealProps, a?: PurchaseAssumptions, selected?: ScreenTenure
       base:range(base), downside:range(downside)});
   }
   if (!costed.length) return {reason:"No completed charges in this layout"};
-  costed.sort((a,b) => a.base.perCharge - b.base.perCharge);
+  costed.sort(displayOrder);
   return {layouts:costed, space, price, terms, priceBasis, cash, cashBasis,
     years:a.horizon, capital:a.capital, closing:a.closing, tax:c.tax};
 }
@@ -122,6 +129,6 @@ export function preliminaryCost(d:DealProps, a?:PurchaseAssumptions, selected?:S
   });
   if (!offers.length) return original;
   // Keep the purchase terms and evidence of the winning price scenario with its layout.
-  offers.sort((a,b) => a.layouts[0].base.perCharge - b.layouts[0].base.perCharge);
-  return {...offers[0], layouts:offers.flatMap(offer => offer.layouts).sort((a,b) => a.base.perCharge - b.base.perCharge)};
+  offers.sort((a,b) => displayOrder(a.layouts[0],b.layouts[0]));
+  return {...offers[0], layouts:offers.flatMap(offer => offer.layouts).sort(displayOrder)};
 }

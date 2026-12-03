@@ -3019,14 +3019,20 @@ def build_deal_layer(
                 if _has_photo_pack(props):
                     donor = props
                     break
-        site["photos"] = list((donor or {}).get("photos") or [])
+        own = photo_fields({}, "universe", site["site_id"], photo_index)
+        photos = list(own.get("photos") or [])
+        # Explicitly filed Universe photos come first. Preserve linked older packs.
+        for photo in (donor or {}).get("photos") or []:
+            if photo not in photos:
+                photos.append(photo)
+        site["photos"] = photos
         for key in ("photo_status", "photo_diligence_count", "photo_listing_count", "photos_checked", "photo_notes"):
             if donor and donor.get(key) not in (None, ""):
                 site[key] = donor[key]
             elif key in site:
                 site.pop(key, None)
-        if donor and donor.get("street_view_url"):
-            site["street_view_url"] = donor["street_view_url"]
+        if own.get("street_view_url") or (donor and donor.get("street_view_url")):
+            site["street_view_url"] = own.get("street_view_url") or donor["street_view_url"]
     problems = folder_link_problems(expected_folders, features, sites)
     if problems:
         raise SystemExit("A Folder URL was dropped.\n" + "\n".join(problems[:20]))

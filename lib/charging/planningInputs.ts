@@ -1,7 +1,7 @@
 import { acquisitionPrice } from "../selection/acquisitionPrice";
 import type {DealProps} from "../types";
 import type {ChargingFootprint} from "../spaces/pipelineFit";
-import { measuredLayouts } from "./fitEvidence";
+import { priceableLayouts } from "./groundPrices";
 import type {ScreenTenure} from "./preliminary";
 
 export type PlanningPrice = {
@@ -15,7 +15,7 @@ export function planningPriceCases(d:DealProps, selected?:ScreenTenure):Planning
       !["Shortlist","Investigate","Watch availability","Hold","Reserve","Suggest drop"].includes(option.disposition) ||
       !["Property only","Operating acquisition","Offered acquisition","Site lead"].includes(option.route) ||
       /dropped|off[ -]market/i.test(d.stage??"") || fit?.value==="Use unavailable") return [];
-  const layouts = measuredLayouts(d);
+  const layouts = priceableLayouts(d);
   if (!layouts.length) return [];
   const wait=option.disposition==="Watch availability" || d.listing_removed || Boolean(d.chargingHold && /seller availability/i.test(d.chargingHold));
   const gates = wait ? ["Only if the property becomes available on these terms."] : [];

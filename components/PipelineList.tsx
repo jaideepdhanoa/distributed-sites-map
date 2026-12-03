@@ -3,6 +3,8 @@
 import { acquisitionPrice, askingView } from "@/lib/selection/acquisitionPrice";
 import { compareAttention, matchingOption } from "@/lib/selection/opportunity";
 import { recommendation } from "@/lib/selection/opportunityDisplay";
+import { layoutGroundBasis } from "@/lib/spaces/groundFitDisplay";
+import { reviewedSpaceHref } from "@/lib/spaces/reviewLink";
 import { listScreen, listSpace, hasListChanges, listCostLabel, listCostFigures } from "@/lib/charging/listScreen";
 import { defaultListAssumptions, type ListAssumptions } from "@/lib/charging/preliminary";
 import { PipelineChargingDialog } from "./PipelineChargingDialog";
@@ -400,7 +402,7 @@ export default function PipelineList({
   }, [activeLayout, mapArea, rows, sheetColumns, visible,signedIn,financeOpen,finEvidence,finCarry]);
   const coverage = params.get("chargeCoverage") || "";
   const matches = (row:PipelineRow, key:string) => row.deal.kind === "pipeline" &&
-    (key === "parity" ? row.screen?.utility ? row.screen.utility.qualifying>0 : !!row.screen?.estimate && "layouts" in row.screen.estimate && !row.screen.estimate.layouts[0].ledger.hypothetical &&
+    (key === "parity" ? row.screen?.utility ? row.screen.utility.qualifying>0 : !!row.screen?.estimate && "layouts" in row.screen.estimate && !row.screen.estimate.layouts[0].ledger.hypothetical && layoutGroundBasis(row.screen.estimate.layouts[0]) !== "conditional" &&
       row.screen.cost.amount != null && row.screen.proxy != null && row.screen.cost.amount <= row.screen.proxy : row.screen?.group === key || listSpace(row.deal.chargingSpace,row.deal.charging,row.screen?.estimate).group === key);
   const ordered = signedIn && Object.hasOwn(coverageLabels,coverage) ? scopedRows.filter(row=>matches(row, coverage)) : scopedRows;
   const detailRow = costPanel && costPanel !== "assumptions" ? ordered.find(row=>row.deal.deal_id === costPanel) : undefined;
@@ -686,6 +688,7 @@ export default function PipelineList({
               secondaryAction:signedIn && row.deal.kind==="pipeline" && <div className="pipeline-dialog-actions">
                 {row.screen?.utility || row.deal.charging?.parcelGap && !row.screen?.estimate ? <ChargingLink site={id} basis="utility">Inspect layout estimate</ChargingLink> : row.screen?.estimate ? <button type="button" className="text-link" onClick={()=>setCostPanel(id)}>View calculation</button>
                   : row.deal.charging && <ChargingLink site={id} revision={row.deal.charging.selected}>View charging case</ChargingLink>}
+                {row.deal.chargingSpace?.groundFit && <a className="text-link" href={reviewedSpaceHref(id, origin)} onClick={()=>rememberReviewPosition(listScroller(), id, picked)}>Review space evidence</a>}
                 {onFinancials && <button type="button" className="text-link" onClick={()=>onFinancials(id)}>Financials</button>}</div>,
               onOpen: () => onOpen(id),
             };
@@ -713,7 +716,9 @@ export default function PipelineList({
             if (!signedIn || row.deal.kind === "land") return "—";
             if (column === "spaces") {
               const space = listSpace(row.deal.chargingSpace, row.deal.charging, row.screen?.estimate);
-              return <strong title={space.basis}>{space.value}</strong>;
+              return row.deal.chargingSpace?.groundFit ? <a className="text-link" title={space.basis} href={reviewedSpaceHref(id, origin)}
+                aria-label={space.value+" · Review space evidence for "+(row.deal.name || id)}
+                onClick={event=>{event.stopPropagation();rememberReviewPosition(listScroller(), id, picked);}}>{space.value}</a> : <strong title={space.basis}>{space.value}</strong>;
             }
             const screen = row.screen;
             if (!screen) return "—";

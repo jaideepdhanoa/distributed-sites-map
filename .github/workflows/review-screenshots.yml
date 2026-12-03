@@ -53,6 +53,7 @@ jobs:
           export UI_RECONCILIATION_SHOTS=review-shots/reconciliation
           mkdir -p "$UI_RECONCILIATION_SHOTS"
           bash scripts/run-local-browser.sh e2e/selection-review.spec.ts e2e/reconciliation.spec.ts e2e/nda-dossier.spec.ts --grep "compare asking prices and offers|Compare opens the filtered list|a next step retries the same edit without repeating existing fields"
+          bash scripts/run-local-browser.sh e2e/ground-observations.spec.ts
           test -s review-shots/desktop-asking-and-offers.png
           test -s review-shots/mobile-asking-and-offers.png
       - uses: actions/upload-artifact@v4
@@ -61,6 +62,8 @@ jobs:
           path: |
             review-shots/desktop-asking-and-offers.png
             review-shots/mobile-asking-and-offers.png
+            review-shots/desktop-ground-review.png
+            review-shots/mobile-ground-review.png
             review-shots/nda-next-step-desktop.png
             review-shots/nda-next-step-phone.png
             review-shots/desktop-shortlist-calculation.png
@@ -103,3 +106,8 @@ jobs:
             e2e/acquisition-navigation.spec.ts e2e/charging-parity.spec.ts \
             e2e/layout-options.spec.ts e2e/map-journey.spec.ts \
             e2e/purchase-review.spec.ts e2e/selection-review.spec.ts --grep "released"
+      - name: Verify released portfolio coverage and ground evidence
+        env:
+          E2E_USERNAME: ${{ secrets.E2E_USERNAME }}
+          E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+        run: node scripts/verify-ground-rollout.mjs

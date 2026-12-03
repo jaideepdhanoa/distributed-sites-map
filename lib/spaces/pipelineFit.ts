@@ -1,10 +1,11 @@
+import { reconcileGroundEvidence, type GroundFit } from "./groundEvidence";
 import { areaCounts, assessedCases, layoutRights, rightsSummary } from "./assessedMix";
 import { checkSpaceFit } from "./fitCheck";
 import type { MapSpaceSite } from "./mapCatalog";
 import { kinds, type Assessment } from "./options";
 
-export type ChargingFootprint = { mixId?:string; componentIds?:Record<string,string>; operatingScope?:string; areaKinds?:Record<string,string>; stalls: number; condition: string; rights?:ReturnType<typeof layoutRights>; rightsByArea?:Record<string,boolean>; parcel?:boolean; conversionCost?:number; lostAnnualCash?:number; system?:boolean; operatingConversion?:boolean; parts?:{area:string;stalls:number}[] };
-export type PipelineFit = { revision?:string; value: string; basis: string; count: number | null; layouts?: ChargingFootprint[] };
+export type ChargingFootprint = { groundFit?:GroundFit; mixId?:string; componentIds?:Record<string,string>; operatingScope?:string; areaKinds?:Record<string,string>; stalls: number; condition: string; rights?:ReturnType<typeof layoutRights>; rightsByArea?:Record<string,boolean>; parcel?:boolean; conversionCost?:number; lostAnnualCash?:number; system?:boolean; operatingConversion?:boolean; parts?:{area:string;stalls:number}[] };
+export type PipelineFit = { groundFit?:GroundFit; revision?:string; value: string; basis: string; count: number | null; layouts?: ChargingFootprint[] };
 
 function rangeText([low, high]: readonly number[]) {
   return (low === high ? String(low) : low + "–" + high) + (high === 1 && low === 1 ? " space" : " spaces");
@@ -13,20 +14,30 @@ function rangeText([low, high]: readonly number[]) {
 /** Compare alternative footprints separately. They can occupy the same ground. */
 export function pipelineFit(site: MapSpaceSite | undefined, assessment: Assessment | undefined, current: boolean,
   recorded: number | null | undefined): PipelineFit {
-  const pending = (basis: string): PipelineFit => ({ value: "Needs measurement", basis, count: null });
+  const initialGround = assessment && reconcileGroundEvidence(assessment,site?.zones);
+  const pending = (basis: string): PipelineFit => ({ value: "Needs measurement", basis, count: null,
+    ...(initialGround ? {groundFit:initialGround.summary} : {}) });
   if (site && !current) return pending("Check the latest outline");
   if (assessment?.status === "hold") return pending(assessment.inventory ? assessment.summary : "Confirm the parcel and image");
   if (site) {
     const options = site.zones.filter(zone => zone.kind !== "clear" && zone.useRight?.status !== "unavailable");
     if (!options.length && site.zones.some(zone=>zone.useRight?.status==="unavailable"))
-      return {value:"Use unavailable",basis:"Reviewed rights exclude the mapped areas. Their physical outlines remain in Spaces.",count:null};
+      return {...pending("Reviewed rights exclude the mapped areas. Their physical outlines remain in Spaces."),value:"Use unavailable"};
     if (assessment?.status === "reviewed") {
       const cases = assessedCases(site.zones,site.frame,assessment);
-      const assessed = cases.map(c => {
+      const ground = assessment && reconcileGroundEvidence(assessment,site.zones,cases);
+      const assessed = cases.map((c,index) => {
         const parts=areaCounts(c.rows);
-        return {areaKinds:Object.fromEntries(parts.map(p=>[p.area,site.zones.find(z=>z.label===p.area)!.kind])),mixId:c.mixId,componentIds:c.componentIds,operatingScope:c.operatingScope,stalls:parts.reduce((total,p)=>total+p.stalls,0),condition:c.name+". "+c.condition,
+        return {...(ground ? {groundFit:ground.cases[index]} : {}),areaKinds:Object.fromEntries(parts.map(p=>[p.area,site.zones.find(z=>z.label===p.area)!.kind])),mixId:c.mixId,componentIds:c.componentIds,operatingScope:c.operatingScope,stalls:parts.reduce((total,p)=>total+p.stalls,0),condition:c.name+". "+c.condition,
           rights:layoutRights(c.rows,site.zones),rightsByArea:Object.fromEntries(parts.map(p=>[p.area,site.zones.find(z=>z.label===p.area)?.useRight?.status==="documented"])),system:!!c.system,parcel:true,parts,operatingConversion:parts.some(p=>site.zones.some(z=>z.label===p.area && ["bay","vacuum","apron","storage"].includes(z.kind))),conversionCost:c.conversionCost,lostAnnualCash:c.lostAnnualCash};
       });
+      if (ground) {
+        const {low,high,checks} = ground.summary;
+        const basis = high ? (low === high ? low + " stalls verified for the measured layout and its operating access" : low + " verified · up to " + high + " in one compatible layout if the outstanding checks clear")
+          : checks[0] || "Check the footprint and operating access.";
+        return {value:high ? rangeText([low,high]) : "Needs measurement", basis, count: low || null,
+          layouts: assessed, groundFit:ground.summary};
+      }
       if (assessed.length) {
         const first=assessed[0];
         return {value:rangeText([first.stalls,first.stalls]),basis:"System estimate · "+cases[0].name+" · "+rightsSummary(first.rights),
@@ -61,6 +72,7 @@ export function pipelineFit(site: MapSpaceSite | undefined, assessment: Assessme
     if (options.some(zone => zone.kind === "bay")) return pending("Measure the inside of the service bays");
     return pending("Measure the candidate area and its aisle");
   }
+  if (initialGround) return pending(initialGround.summary.checks[0] || "Match the ground evidence to a calibrated parcel drawing.");
   const count = assessment?.recorded ?? recorded;
   if (count != null && count >= 0 && (count > 0 || assessment?.baseline === "recorded")) {
     return { value: rangeText([count, count]), basis: "Earlier workbook estimate", count };

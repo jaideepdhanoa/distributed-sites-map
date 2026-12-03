@@ -60,7 +60,8 @@ function supports(ceiling: number, price: number) {
 
 function layoutOffer(row: OfferRow, ask: number | null): AcquisitionOfferCase | undefined {
   const layout = row.layout;
-  if (!layout.drawn || layout.assumed || layout.stalls < 4 || layout.target == null) return;
+  if (!layout.drawn || layout.assumed || layout.stalls < 4 || layout.target == null ||
+      layout.groundBasis === "conditional" || layout.groundBasis === "hold") return;
   const central = offerPointAtUtility(row, row.central, ask);
   const high = offerPointAtUtility(row, row.high, ask);
   if (!central || !high) return;

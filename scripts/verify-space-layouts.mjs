@@ -11,7 +11,7 @@ export async function verifySpaceLayouts(origin, file, credentials) {
   const sites = Object.entries(file.sites);
   if (!sites.length || file.version !== 1) throw Error("The assessment source is empty or unsupported.");
   const check = async ([site, row]) => {
-    const reply = await read("/api/data/space-options?" + new URLSearchParams({ site }));
+    const reply = await read("/api/data/space-options?" + new URLSearchParams({ site, view:"filed" }));
     if (!reply.ok) return false;
     const { assessment } = await reply.json();
     if (assessment?.reviewedOn !== (row.reviewedOn ?? file.reviewedOn) || !isDeepStrictEqual(assessment.row, row)) return false;
@@ -52,11 +52,17 @@ export async function verifySpaceLayouts(origin, file, credentials) {
         const layouts=record.chargingSpace?.layouts || [];
         const system=layouts.filter(l=>l.system);
         if (system.length!==(site.assessed?.combinations??0)) throw Error("The map and pipeline disagree on the number of recommendations.");
-        if (site.assessed && (site.assessed.stalls!==system[0].stalls || record.chargingSpace.count!==system[0].stalls ||
-            site.assessed.maximum!==Math.max(...system.map(l=>l.stalls)) ||
-            system.some(l=>l.stalls!==l.parts.reduce((n,p)=>n+p.stalls,0)))) throw Error("The pipeline and map disagree on a recommended combination.");
+        const assessed = site.assessed;
+        const ground = record.chargingSpace?.groundFit;
+        if (assessed && !ground && (assessed.stalls !== system[0]?.stalls || record.chargingSpace.count !== system[0]?.stalls ||
+            assessed.maximum !== Math.max(...system.map(l => l.stalls)))) throw Error("The pipeline and map disagree on the recommended count.");
+        if (ground && (ground.low > ground.high || record.chargingSpace.count !== (ground.low || null) ||
+            (assessed && (assessed.stalls !== ground.low || assessed.maximum !== ground.high))))
+          throw Error("The supported pipeline count disagrees with the evidence.");
+        if (system.some(l => l.stalls !== l.parts.reduce((n,p) => n+p.stalls,0)))
+          throw Error("The component areas and total disagree.");
         const filed=file.sites[site.id]?.parcelCases;
-        if (filed?.length && !site.zones.some(z=>z.edited || z.useRight?.status==="unavailable")) {
+        if (!ground && filed?.length && !site.zones.some(z=>z.edited || z.useRight?.status==="unavailable")) {
           const original=layouts.filter(l=>l.parcel && !l.system);
           if (!isDeepStrictEqual(original.map(l=>l.stalls),filed.map(c=>c.rows.reduce((n,r)=>n+r.count,0))))
             throw Error("The pipeline does not match its filed parcel layouts.");

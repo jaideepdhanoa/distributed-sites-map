@@ -4,6 +4,8 @@ import { actionsEnabled, withSql } from "@/lib/actions/db";
 import type { Point } from "./options";
 import { assessedCases } from "./assessedMix";
 import { assessedLayouts } from "./assessmentLoad";
+import { spaceIdentity } from "./spaceIdentity";
+import { reconcileGroundEvidence } from "./groundEvidence";
 import { mapZones, type MapSpaceSite, type OutlineNote, type SpaceCatalog } from "./mapCatalog";
 
 type Deal = {
@@ -22,7 +24,7 @@ export async function mapCatalog(deals: Deal[], rows = assessedLayouts(), withCo
         async (sql) =>
           (
             await sql.query<OutlineNote>(
-              `SELECT target_id, body FROM notes WHERE target_kind='deal' AND target_id=ANY($1::text[])
+              `SELECT target_id, body FROM notes WHERE target_kind IN ('deal','site') AND target_id=ANY($1::text[])
           AND parent_id IS NULL AND deleted_at IS NULL AND body LIKE 'Space option review' || chr(10) || '%'
           ORDER BY created_at DESC, id DESC`,
               [ids],
@@ -33,7 +35,7 @@ export async function mapCatalog(deals: Deal[], rows = assessedLayouts(), withCo
       reviewsAvailable = false;
     }
   }
-  const indexed = new Map(deals.map((deal) => [String(deal.properties?.deal_id || ""), deal]));
+  const indexed = new Map(deals.map((deal) => [String(deal.properties?.deal_id || deal.properties?.site_id || ""), deal]));
   const sites: MapSpaceSite[] = [];
   for (const [id, row] of rows) {
     if (!row?.image || row.status !== "reviewed" || !row.zones.some((zone) => zone.kind !== "clear"))
@@ -54,17 +56,18 @@ export async function mapCatalog(deals: Deal[], rows = assessedLayouts(), withCo
         ? [location[0], location[1]]
         : null;
     const zones=mapZones(id,row,notes);
-    const layouts=withCounts && reviewsAvailable ? assessedCases(zones,row.image,row).filter(c=>c.system) : [];
-    const counts=layouts.map(c=>c.rows.reduce((n,r)=>n+r.count,0));
+    const cases=withCounts && reviewsAvailable ? assessedCases(zones,row.image,row) : [];
+    const ground = withCounts && reviewsAvailable ? reconcileGroundEvidence(row,zones,cases)?.summary : undefined;
+    const counts=cases.filter(c=>c.system).map(c=>c.rows.reduce((n,r)=>n+r.count,0));
     sites.push({
       id,
       name: String(props?.name || props?.address || row.segment || id),
-      market: id.split("-")[1],
+      market: spaceIdentity(id)?.market ?? "",
       cohort,pipelineTrack:pipelineTrack(reviews?.[id]?.primary.disposition),
       revision: row.revision,
       frame: { id: frameId, bounds, date, source, kind, width, height, metersPerPixel },
       center: bounds ? [(bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2] : pin,
-      zones, ...(counts.length ? {assessed:{stalls:counts[0],maximum:Math.max(...counts),combinations:counts.length}} : {}),
+      zones, ...(counts.length || (ground && ground.high > 0) ? {assessed:{stalls:ground?.low ?? counts[0],maximum:ground?.high ?? Math.max(...counts),combinations:counts.length}} : {}),
     });
   }
   return { sites, reviewsAvailable };

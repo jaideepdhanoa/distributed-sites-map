@@ -9,6 +9,8 @@ import { overlayDealStages } from "@/lib/changes/read";
 import { overlayStageFile } from "@/lib/stageOverlayLoad";
 import { readGeneratedOptional } from "@/lib/snapshot/read";
 import { assessedSiteIds, layoutAssessment } from "@/lib/spaces/assessmentLoad";
+import { resolveSpaceAssessments } from "@/lib/spaces/portfolioLoad";
+import { spaceIdentity } from "@/lib/spaces/spaceIdentity";
 import { mapCatalog } from "@/lib/spaces/mapCatalogLoad";
 import { purchaseFile } from "@/lib/purchaseReviewLoad";
 import { triage } from "@/lib/spaces/triage";
@@ -34,7 +36,7 @@ export async function loadSelectionReview(role:ActionRole) {
   const raw = readGeneratedOptional("selection-inputs.json") as Record<string,Inputs> | undefined;
   const current = await loadMapDeals(role);
   const mapped = new Map(current.features.filter(f => f.properties?.kind === "pipeline").map(f => [String(f.properties?.deal_id), f]));
-  const missing = (raw ? Object.keys(raw) : assessedSiteIds()).filter(id => !mapped.has(id) && !isExcludedSite(id));
+  const missing = (raw ? Object.keys(raw) : assessedSiteIds()).filter(id => !mapped.has(id) && spaceIdentity(id)?.kind === "pipeline");
   const features = missing.map(id => {
     const cohort = raw ? undefined : layoutAssessment(id)?.row.cohort;
     const stage = raw?.[id]?.stage || (cohort === "active" ? "Active assessment cohort" : cohort || "");
@@ -51,7 +53,9 @@ export async function loadSelectionReview(role:ActionRole) {
   const reasons = new Map<string,string>();
   const evidence = financeVisible ? selectionResearch() : null;
   const active=financeVisible && missing.length ? await selectedCases():null;
-  const offMapCatalog=financeVisible && missing.length ? await mapCatalog([],missing.flatMap(id=>{const a=layoutAssessment(id);return a?[[id,a.row] as [string,typeof a.row]]:[];})) : undefined;
+  const resolved = missing.length ? await resolveSpaceAssessments(undefined,new Set(missing)) : undefined;
+  const offMapRows = new Map(resolved?.entries.flatMap(s => s.assessment ? [[s.id,s.assessment] as const] : []));
+  const offMapCatalog=financeVisible && offMapRows.size ? await mapCatalog([],Array.from(offMapRows,([id,a])=>[id,a.row])) : undefined;
   const assumptions=financeVisible ? purchaseFile()?.assumptions : undefined;
   for (const feature of all) {
     const p: Record<string,unknown> = feature.properties || {};
@@ -66,11 +70,11 @@ export async function loadSelectionReview(role:ActionRole) {
     if (input?.stage && stage !== input.stage) mismatches++;
     if (!stage || /dropped|off[ -]?market/i.test(stage) || p.stage_group === "dropped") continue;
     const city = String(p.city || id.split("-")[1]);
-    const a = layoutAssessment(id);
+    const a = offMapRows.get(id) ?? layoutAssessment(id);
     const view = triage(a?.row);
     const summary = (p.screening as ScreenSummary | undefined) || screenSummary(city,input,view,p);
     const {priority,instruction} = summary;
-    const extra=financeVisible && !mapped.has(id)?await unmappedChargingSite(id,stage,offMapCatalog):null;
+    const extra=financeVisible && !mapped.has(id)?await unmappedChargingSite(id,stage,offMapCatalog,{row:a?.row,current:resolved?.observationsAvailable ?? false}):null;
     const charging=financeVisible ? (p as unknown as DealProps).charging ?? (extra?summarize(extra,sourceRevision(extra,assumptions),active?.get(id),assumptions):undefined) : undefined;
     const priced = mapped.has(id) ? deal : extra;
     const asking = financeVisible && priced ? askingView(priced).text : undefined;

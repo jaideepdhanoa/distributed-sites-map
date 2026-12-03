@@ -95,7 +95,7 @@ export async function overlayUniverseMedia<T extends FeatureFile>(file: T): Prom
         facts: unknown;
       }>(
         `SELECT site_id, photo_refs, photo_status, photo_diligence_count, photo_listing_count, photos_checked, photo_notes, facts
-         FROM sites WHERE site_id LIKE 'WB-%'`,
+         FROM sites WHERE site_id LIKE 'WB-%' OR site_id ~ '^(PHX|LAS|MIA|SNA)-U[0-9]+$'`,
       );
       return paintUniverseMedia(file, found.rows);
     });

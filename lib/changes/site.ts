@@ -392,9 +392,11 @@ export type PhotoRef = {
   caption: string;
   attribution: string;
   visibility: string;
+  analysis_permission?: string;
+  analysis_permission_ref?: string;
 };
 
-const PHOTO_KEYS = ["role", "source", "file_id", "view_url", "as_of", "caption", "attribution", "visibility"] as const;
+const PHOTO_KEYS = ["role", "source", "file_id", "view_url", "as_of", "caption", "attribution", "visibility", "analysis_permission", "analysis_permission_ref"] as const;
 
 /** Sheet labels for the stored service-area token. An unknown token is left as written. */
 const CLASS_LABEL: Record<string, string> = {
@@ -848,7 +850,10 @@ export function photosFromUnknown(value: unknown): PhotoRef[] {
   return list.map((item) => {
     const row = item && typeof item === "object" ? (item as Record<string, unknown>) : {};
     const photo = {} as PhotoRef;
-    for (const key of PHOTO_KEYS) photo[key] = text(row[key]);
+    for (const key of PHOTO_KEYS) {
+      const value = text(row[key]);
+      if (value || (key !== "analysis_permission" && key !== "analysis_permission_ref")) photo[key] = value;
+    }
     return photo;
   });
 }
@@ -857,7 +862,8 @@ export function photoCanonical(photos: PhotoRef[]): string {
   const stable = photos.map((photo) => {
     const out: Record<string, string> = {};
     for (const key of PHOTO_KEYS) {
-      if (photo[key]) out[key] = photo[key];
+      const value = photo[key];
+      if (value) out[key] = value;
     }
     return out;
   });

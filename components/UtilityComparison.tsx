@@ -110,7 +110,7 @@ export function UtilityComparison({snapshot,site,title,source,canWrite,saved,his
   const delta=row.priceCentral-baseline.priceCentral;
   const bounded=t.cap!=null;
   const serviceLabel=row.basis==="Written net quote"?"Quoted":row.basis==="Routed estimate"?"Measured route, estimated rates":row.basis==="Existing service"?"Documented spare service":"Planning assumption";
-  const guided=!row.layout.drawn?"Validate the stall footprint and its vehicle approach before counting these stalls toward the shortlist.":row.ceiling!=null && row.ceiling<0?"With a $0 utility upgrade, this layout still costs "+money(row.priceFree)+"/charge. Check the property price, retained income or another footprint first.":
+  const guided=row.layout.groundBasis === "conditional" ? "This price depends on confirming the access and operating conditions in the space review." : !row.layout.drawn?"Validate the stall footprint and its vehicle approach before counting these stalls toward the shortlist.":row.ceiling!=null && row.ceiling<0?"With a $0 utility upgrade, this layout still costs "+money(row.priceFree)+"/charge. Check the property price, retained income or another footprint first.":
     row.remaining!=null && row.remaining<0?"The higher utility cost exceeds the budget. Obtain a net price at this load and compare the next layout.":
     "Obtain a utility price at this load, confirm the usable aisle and price any displaced operations.";
   const power=evidence.power;
@@ -133,8 +133,8 @@ export function UtilityComparison({snapshot,site,title,source,canWrite,saved,his
         <div><dt>At modeled offer</dt><dd>{money(terms.atOffer.atAsk)}/charge<small>{amounts(terms.offerPrice)} purchase</small></dd></div>
       </dl>
     </section> : <div className="utility-result" aria-live="polite"><span className="eyebrow">{atAskingPrice?"At asking price":"Modeled property terms"}</span>
-      <h3>{headlineRow.layout.stalls} stalls · {money(headlineRow.priceCentral)}/charge</h3>
-      <p>{headlineRow.layout.name}. {target==null ? "Depot benchmark needed." : "Depot benchmark "+money(target)+"/charge."} {high?"At the higher utility estimate, "+high.layout.stalls+" stalls qualify at "+money(high.priceHigh)+"/charge.":layouts.some(l=>l.drawn) ? "No drawn layout reaches depot cost at the higher utility estimate." : "Footprint needs confirmation."}</p></div>}
+      <h3>{headlineRow.layout.stalls} stalls{headlineRow.layout.groundBasis === "conditional" && " if confirmed"} · {money(headlineRow.priceCentral)}/charge</h3>
+      <p>{headlineRow.layout.name}. {target==null ? "Depot benchmark needed." : "Depot benchmark "+money(target)+"/charge."} {high?"At the higher utility estimate, "+high.layout.stalls+" stalls qualify at "+money(high.priceHigh)+"/charge.":layouts.some(l=>l.groundBasis === "conditional") ? "No supported layout reaches depot cost at the higher utility estimate." : layouts.some(l=>l.drawn) ? "No drawn layout reaches depot cost at the higher utility estimate." : "Footprint needs confirmation."}</p></div>}
     <PurchaseUtilityTrial key={row.layout.key} row={row} asking={asking} expanded={offerSelected}
       lower={lowerUtilityOffer && offerSelected}/>
     <label>Site charging profile<select className="secondary" value={trial.profile} onChange={e=>edit({profile:e.target.value as Profile})}>{profileOptions()}</select></label>
@@ -143,7 +143,7 @@ export function UtilityComparison({snapshot,site,title,source,canWrite,saved,his
     <table className="utility-table"><thead><tr><th>Footprint</th><th>Peak</th><th>Central<br/>$/charge</th><th>Higher<br/>$/charge</th></tr></thead>
       <tbody>{current.rows.map(r=><tr key={r.layout.key} className={r.layout.key===row.layout.key?"utility-selected":""}>
         <td><button className="text-link" type="button" aria-pressed={r.layout.key===row.layout.key} onClick={()=>setSelected(r.layout.key)}>{titleOf(r)}</button>
-          <small>{r.layout.drawn?"Drawn":r.layout.assumed?"Assumed footprint":"Recorded count"}{r===chosen?" · Most stalls at target":""}</small></td>
+          <small>{r.layout.groundBasis === "conditional" ? "Conditional fit" : r.layout.groundBasis === "supported" ? "Supported fit" : r.layout.drawn?"Drawn":r.layout.assumed?"Assumed footprint":"Recorded count"}{r===chosen?" · Most stalls at target":""}</small></td>
         <td data-label="Peak">{mw(r.peak)}</td><td data-label="Central / charge">{money(r.priceCentral)}</td><td data-label="Higher / charge">{money(r.priceHigh)}</td></tr>)}</tbody></table>
     <h3>{titleOf(row)}</h3>{row.layout.areas && <p>{row.layout.areas}</p>}
     <p className="layer-meta">{[row.layout.validation || (row.layout.condition!==row.layout.name?row.layout.condition:""),row.layout.priceBasis].filter(Boolean).join(" · ")}{row.layout.priceDate && " · "+row.layout.priceDate}</p>

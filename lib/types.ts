@@ -7,6 +7,9 @@ export type SitePhoto = {
   caption?: string;
   attribution?: string;
   visibility?: string;
+  /** Positive authorization for processing with the approved visual-analysis provider. */
+  analysis_permission?: "team_owned" | "licensed";
+  analysis_permission_ref?: string;
 };
 
 export type FieldDot = { status: string; source: string; date: string };

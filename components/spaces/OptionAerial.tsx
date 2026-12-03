@@ -2,8 +2,8 @@ import { useId, useState } from "react";
 import type { Aerial, Zone, Point } from "@/lib/spaces/options";
 import { kinds } from "@/lib/spaces/options";
 
-export default function OptionAerial({ image, zones, sketch, focus, active, labels=false, reviewed = [], onSelect, onPoint, corner, onCorner }: {
-  focus?: Zone[]; sketch?: import("@/lib/spaces/parcelLayout").Sketch | null; image: Aerial; zones: Zone[]; active?: string; labels?:boolean; reviewed?: string[]; onSelect?: (area: string) => void; onPoint?: (point: Point, corner?: number) => void; corner?: number; onCorner?: (corner: number) => void;
+export default function OptionAerial({ image, zones, sketch, focus, active, labels=false, orientationEdge, reviewed = [], onSelect, onPoint, corner, onCorner }: {
+  focus?: Zone[]; sketch?: import("@/lib/spaces/parcelLayout").Sketch | null; image: Aerial; zones: Zone[]; active?: string; labels?:boolean; orientationEdge?:number | null; reviewed?: string[]; onSelect?: (area: string) => void; onPoint?: (point: Point, corner?: number) => void; corner?: number; onCorner?: (corner: number) => void;
 }) {
   const frameLabel = image.kind === "site-plan" ? "Site plan" : image.kind === "site-photo" ? "Site photo" : "Site aerial";
   const points=focus?.flatMap(z=>z.points);
@@ -43,6 +43,13 @@ export default function OptionAerial({ image, zones, sketch, focus, active, labe
           <polygon points={points} fill={fill} fillOpacity={clear ? .7 : .35} stroke="#152b27" strokeWidth="4" vectorEffect="non-scaling-stroke" />
           <polygon points={points} fill="none" stroke={clear ? "#fff" : amber ? "#ffe08b" : z.kind === "bay" ? "#ffe49a" : "#abffe0"} strokeWidth="2"
             strokeDasharray={clear || reviewed.includes(z.label) ? undefined : "6 4"} vectorEffect="non-scaling-stroke" />
+          {selected && !clear && orientationEdge != null && z.points[orientationEdge] && (() => {
+            const a = z.points[orientationEdge], b = z.points[(orientationEdge+1) % z.points.length];
+            return <g pointerEvents="none"><line x1={a[0]*image.width/100} y1={a[1]*image.height/100} x2={b[0]*image.width/100} y2={b[1]*image.height/100}
+              stroke="#ffe08b" strokeWidth="5" vectorEffect="non-scaling-stroke"/>
+              <text x={(a[0]+b[0])*image.width/200} y={(a[1]+b[1])*image.height/200} textAnchor="middle" fill="white" stroke="#17261e"
+                strokeWidth={drawingSize*.009} paintOrder="stroke" fontWeight="700" fontSize={drawingSize*.035}>Edge {orientationEdge+1}</text></g>;
+          })()}
           {labels && !sketch && (clear || selected) && !onPoint && <text x={Math.max(image.width*.18,Math.min(image.width*.82,z.points.reduce((v,p)=>v+p[0],0)/z.points.length*image.width/100))}
             y={z.points.reduce((v,p)=>v+p[1],0)/z.points.length*image.height/100} textAnchor="middle" dominantBaseline="middle"
             fill="white" stroke="#17261e" strokeWidth={drawingSize*.012} paintOrder="stroke" fontSize={drawingSize*.032} fontWeight="700">{clear?"Keep clear":z.label}</text>}

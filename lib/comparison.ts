@@ -189,7 +189,7 @@ function decisionRows(deal: DealProps | undefined, signedIn: boolean): CompareRo
       {label:"Offered transaction", value:offeredTransaction(review.primary, deal.selectionResearch?.scope)},
       {label:"Review priority", value:recommendation(review.primary)},
     ] : []),
-    ...(fit ? [{label:"Charging spaces", value:withEvidence(fit.value,fit.basis), key:fit.count, basis:fit.basis}] : []),
+    ...(fit ? [{label:"Charging spaces", value:withEvidence(fit.value,fit.basis), key:fit.groundFit ? fit.value : fit.count, basis:fit.basis}] : []),
     { label: "Financial source", value: applicable ? shown(deal.figures_source) : "Not applicable" },
     { label: "Financial package", value: applicable ? shown(packageLine(deal) || deal.package_status) : "Not applicable" },
     { label: "Cash flow coverage", value: !applicable ? "Not applicable" : deal.stated_cash_flow != null || deal.stated_cash_flow_display ? "Reported" : cashTile(deal).value },

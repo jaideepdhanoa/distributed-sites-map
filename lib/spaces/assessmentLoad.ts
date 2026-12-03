@@ -2,18 +2,25 @@ import { z } from "zod";
 import { readGeneratedOptional } from "@/lib/snapshot/read";
 import { isExcludedSite } from "@/lib/alerts/excluded";
 import { type Assessment } from "./options";
+import { groundEvidenceSchema } from "./groundEvidence";
+import { groundReviewSchema } from "./visualEvidence";
+import { spaceIdentity } from "./spaceIdentity";
 
 const sourceDocument = z.string().regex(/^https:\/\/drive\.google\.com\/file\/d\/[A-Za-z0-9_-]+\/view$/);
 const percent = z.number().min(0).max(100);
 export const assessmentSchema = z.object({
   reviewedOn:z.string().regex(/^\d{4}-\d\d-\d\d$/).optional(),
+  groundEvidence: groundEvidenceSchema.optional(),
+  groundReview: groundReviewSchema.optional(),
   inventory: z.object({parking:z.string().min(1).max(600),ground:z.string().min(1).max(600),operations:z.string().min(1).max(600),bays:z.string().min(1).max(600)}).optional(),
-  parcelCases: z.array(z.object({name:z.string().min(1).max(100),condition:z.string().min(1).max(450),approach:z.array(z.tuple([percent,percent])).min(2).max(40).optional(),conversionCost:z.number().nonnegative().optional(),lostAnnualCash:z.number().nonnegative().optional(),rows:z.array(z.object({area:z.string().min(1).max(100),edge:z.number().int().min(0).max(39),angle:z.union([z.literal(45),z.literal(60),z.literal(90)]),count:z.number().int().min(1).max(100)})).min(1).max(12)})).max(8).optional(),
+  parcelCases: z.array(z.object({name:z.string().min(1).max(100),condition:z.string().min(1).max(450),period:z.string().trim().min(1).max(160).optional(),approach:z.array(z.tuple([percent,percent])).min(2).max(40).optional(),conversionCost:z.number().nonnegative().optional(),lostAnnualCash:z.number().nonnegative().optional(),rows:z.array(z.object({area:z.string().min(1).max(100),edge:z.number().int().min(0).max(39),angle:z.union([z.literal(45),z.literal(60),z.literal(90)]),count:z.number().int().min(1).max(100)})).min(1).max(12)})).max(8).optional(),
   summary: z.string().min(1).max(1200), status: z.enum(["reviewed", "hold", "needs-image"]),
   recorded: z.number().int().nonnegative().nullable(), baseline: z.enum(["recorded", "unconfirmed", "conflict"]),
   zones: z.array(z.object({
+    id: z.string().min(1).max(160).optional(),
     kind: z.enum(["ground", "pad", "parking", "vacuum", "apron", "storage", "bay", "clear"]), label: z.string().max(100),
     points: z.array(z.tuple([percent, percent])).min(3).max(40), check: z.string().max(600).optional(),
+    approaches:z.array(z.object({edge:z.number().int().min(0).max(39),id:z.string().trim().min(1).max(200)})).max(40).optional(),
     driveAisle: z.array(z.tuple([percent,percent])).min(3).max(40).optional(),
     useRight: z.object({status:z.enum(["documented","unconfirmed","unavailable"]),detail:z.string().trim().min(1).max(600)}).optional(),
     fitHold: z.enum(["footprint", "aisle"]).optional(),
@@ -35,8 +42,23 @@ function assessmentFile() {
   return file;
 }
 
+type SiteLinks = {site_id?:string; linked_deal_id?:string; linked_deal_ids?:string[]; quarantine?:boolean; land_only?:boolean};
+type CatalogFile<T> = {features?:{properties?:T}[]};
+let protectedCache: {sites?:CatalogFile<SiteLinks>; deals?:CatalogFile<{deal_id?:string;universe_id?:string}>; ids:Set<string>} | undefined;
 function safeSiteId(id:string) {
-  return /^PIPE-(PHX|LAS|MIA|SNA)-\d{4,}$/.test(id) && !isExcludedSite(id);
+  const identity = spaceIdentity(id);
+  if (!identity || identity.kind === "pipeline") return identity !== null;
+  const sites = readGeneratedOptional("sites.geojson") as CatalogFile<SiteLinks> | undefined;
+  const deals = readGeneratedOptional("deals.geojson") as CatalogFile<{deal_id?:string;universe_id?:string}> | undefined;
+  if (!protectedCache || sites !== protectedCache.sites || deals !== protectedCache.deals) {
+    const ids = new Set<string>();
+    for (const {properties:s} of sites?.features ?? []) {
+      if (s?.site_id && (s.quarantine || s.land_only || isExcludedSite(s.linked_deal_id) || s.linked_deal_ids?.some(isExcludedSite))) ids.add(s.site_id);
+    }
+    for (const {properties:d} of deals?.features ?? []) if (d?.universe_id && isExcludedSite(d.deal_id)) ids.add(d.universe_id);
+    protectedCache = {sites,deals,ids};
+  }
+  return !protectedCache.ids.has(id);
 }
 
 export function assessedSiteIds() {

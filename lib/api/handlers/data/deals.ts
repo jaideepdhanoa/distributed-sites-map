@@ -5,7 +5,8 @@ import { catalogPowerRecords } from "@/lib/powerLinkIndex";
 import type { DealProps, SiteProps } from "@/lib/types";
 import { actionsEnabled, withSql } from "@/lib/actions/db";
 import { createHash } from "node:crypto";
-import { assessedLayouts } from "@/lib/spaces/assessmentLoad";
+import { resolveSpaceAssessments } from "@/lib/spaces/portfolioLoad";
+import type { Assessment } from "@/lib/spaces/options";
 import { triage } from "@/lib/spaces/triage";
 import { chargingHold,screenSummary, type Inputs } from "@/lib/selection/screen";
 import { readGeneratedOptional } from "@/lib/snapshot/read";
@@ -73,7 +74,8 @@ export async function loadMapDeals(role: ActionRole, includePurchase = true) {
   const research = allowed ? selectionResearch() : null;
   // Use the reviewed outlines, including edits made on the main map. A changed
   // shape invalidates the scenario that referred to the previous footprint.
-  const assessments = new Map(assessedLayouts());
+  const resolved = await resolveSpaceAssessments(features);
+  const assessments = new Map<string,Assessment>(resolved.entries.flatMap(site => site.assessment && site.kind === "pipeline" ? [[site.id,site.assessment.row]] : []));
   const outlines = await mapCatalog(features, [...assessments]);
   const bySite = new Map(outlines.sites.map(site => [site.id,site]));
   const selection = readGeneratedOptional("selection-inputs.json") as Record<string,Inputs> | undefined;
@@ -98,7 +100,7 @@ export async function loadMapDeals(role: ActionRole, includePurchase = true) {
     const track=pipelineTrack(reviews?.[d.deal_id]?.primary.disposition);
     if (!allowed) return {...feature, properties:{...d,screening,pipelineTrack:track}};
     const statementCoverage = !captured ? "unavailable" : captured.has(d.deal_id) || captured.has(d.universe_id || "") ? "present" : "empty";
-    const chargingSpace = pipelineFit(current, row, outlines.reviewsAvailable, inputs?.fit ?? d.bays_that_fit);
+    const chargingSpace = pipelineFit(current, row, outlines.reviewsAvailable && resolved.observationsAvailable, inputs?.fit ?? d.bays_that_fit);
     chargingSpace.revision = layouts.get(d.deal_id)?.revision ?? row?.revision;
     const pendingDropReason = active && pendingDrops
       ? pendingDrops.get("deal:" + d.deal_id) ?? pendingDrops.get("site:" + d.universe_id) : undefined;

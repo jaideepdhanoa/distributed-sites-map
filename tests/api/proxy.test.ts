@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { GET as spaceReview } from "../../lib/api/handlers/cron/space-review";
 import test from "node:test";
 import { NextRequest } from "next/server";
 import { proxy } from "../../proxy";
@@ -47,7 +49,9 @@ test("a bearer on /api/changes reaches the handler and other routes stay closed"
 });
 
 test("a bearer on the cron paths reaches the handler and other routes stay closed", async () => {
-  for (const path of ["/api/alerts/digest", "/api/alerts/flush", "/api/cron/alert-flush", "/api/cron/workbook-sync", "/api/cron/search", "/api/cron/agent-feed", "/api/cron/stale", "/api/data/revalidate"]) {
+  const config = JSON.parse(readFileSync("vercel.json", "utf8")) as {crons: {path: string}[]};
+  const paths = new Set([...config.crons.map(job => job.path), "/api/alerts/flush", "/api/data/revalidate"]);
+  for (const path of paths) {
     const passed = await call(path, { authorization: "Bearer present" });
     assert.equal(passed.headers.get("x-middleware-next"), "1", path);
     assert.equal(passed.status, 200, path);
@@ -110,5 +114,23 @@ test("a session cookie still opens the API and a bearer is not required", async 
     else process.env.AUTH_SECRET = saved.secret;
     if (saved.users === undefined) delete process.env.AUTH_USERS;
     else process.env.AUTH_USERS = saved.users;
+  }
+});
+
+test("the scheduled space review still validates the shared secret inside its handler", async () => {
+  const savedSecret = process.env.CRON_SECRET, savedEnv = process.env.VERCEL_ENV;
+  const route = "http://local/api/cron/space-review";
+  process.env.CRON_SECRET = "example-scheduled-job";
+  process.env.VERCEL_ENV = "preview";
+  try {
+    assert.equal((await spaceReview(new Request(route))).status, 401);
+    assert.equal((await spaceReview(new Request(route, {headers:{authorization:"Bearer invalid"}}))).status, 401);
+    // Valid authentication reaches the independent production-only guard without starting the worker.
+    const valid = await spaceReview(new Request(route, {headers:{authorization:"Bearer example-scheduled-job"}}));
+    assert.equal(valid.status, 403);
+    assert.match((await valid.json()).error, /only in production/);
+  } finally {
+    if (savedSecret === undefined) delete process.env.CRON_SECRET; else process.env.CRON_SECRET = savedSecret;
+    if (savedEnv === undefined) delete process.env.VERCEL_ENV; else process.env.VERCEL_ENV = savedEnv;
   }
 });

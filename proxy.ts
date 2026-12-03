@@ -22,6 +22,7 @@ const CRON_BEARER_PATHS = new Set([
   "/api/alerts/flush",
   "/api/cron/alert-flush",
   "/api/cron/workbook-sync",
+  "/api/cron/space-review",
   "/api/cron/search",
   "/api/cron/agent-feed",
   "/api/cron/stale",

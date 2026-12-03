@@ -76,7 +76,7 @@ export default function GroundObservationForm({site, row, zone, edge, newArea, o
       <label>Evidence permission<select className="secondary" value={permission} onChange={event => setPermission(event.target.value as typeof permission)}>
         <option value="reference-only">Reference only</option><option value="permitted">Permitted for assessment</option></select></label>
       {photo && permission === "permitted" && <label>Permission basis<input className="field" name="basis" required placeholder="Team-owned image or documented license" /></label>}
-      {mapped && <label>Finding<select name="finding" className="secondary">{Object.entries(findingLabels).map(([key,label]) => <option key={key} value={key}>{label}</option>)}</select></label>}
+      {mapped && <label>Finding<select name="finding" aria-label="Finding" className="secondary">{Object.entries(findingLabels).map(([key,label]) => <option key={key} value={key}>{label}</option>)}</select></label>}
       <label>What did the source establish?<textarea className="field" name="detail" required rows={3} placeholder="Identify the area, evidence and remaining field check." /></label>
       {claims && <details className="disclosure"><summary className="disclosure">Stalls, access and operating conditions</summary>
         {countSource && <div className="layout-inputs"><label>Lowest supported stalls<input className="field" name="low" type="number" min="0" step="1"/></label>

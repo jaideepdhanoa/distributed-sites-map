@@ -48,7 +48,8 @@ test("area and shared approach stay traceable from aerial to frontage and source
   await expect(panel.locator("svg text").filter({hasText:"Edge 1"})).toBeVisible();
   await expect(panel.getByRole("link",{name:"Open Street View"})).toHaveAttribute("href", /pano=example.*heading=\d+/);
   await expect(panel).toContainText("Photo candidate · Service apron");
-  await expect(panel).toContainText("Usable stall count pending");
+  await expect(panel.getByRole("heading",{name:"Ground review · Service apron"})).toBeVisible();
+  await expect(panel).not.toContainText("Verified ·");
   await expect(panel).toContainText("Ground evidence covers 0 of 1 drawn area");
   await panel.getByText("Other areas and approaches to check",{exact:true}).click();
   await expect(panel).toContainText("Walk the land behind the building.");

@@ -4,10 +4,10 @@ import { canWrite, useActionStatus } from "@/components/actions/panel";
 import { streetViewEmbedSrc } from "@/lib/photos";
 import type { ScreenCoverage } from "@/lib/spaces/screenCoverage";
 import type { FrontageOrientation } from "@/lib/spaces/frontage";
-import { groundFootprintId, groundObservationSchema, groundRouteIds, reconcileGroundEvidence, type GroundObservation } from "@/lib/spaces/groundEvidence";
+import { groundCheckedZones, groundFootprintId, groundObservationSchema, groundRouteIds, reconcileGroundEvidence, type GroundObservation } from "@/lib/spaces/groundEvidence";
 import { fetchGroundObservations } from "@/lib/spaces/groundObservationClient";
 import { kinds, type Assessment, type Zone } from "@/lib/spaces/options";
-import { sketchCase } from "@/lib/spaces/parcelLayout";
+import { assessedCases } from "@/lib/spaces/assessedMix";
 import GroundObservationForm, { findingLabels, sourceKinds, zoneKey } from "./GroundObservationForm";
 import { groundOrientation } from "./groundOrientation";
 import OptionAerial from "./OptionAerial";
@@ -116,11 +116,20 @@ export default function GroundReviewPanel({site, row, coverage, alternative, zon
     ? Array.from(new Set([...groundRouteIds({...row,groundEvidence:{observations}}, zone, edge, displayedZones), ...observations.flatMap(o => o.approach ? [o.approach] : [])]))
     : [];
   const model = useMemo(() => {
-    if (!row || !zone) return;
+    if (!row || !zone || !row.image || (!observations.length && !row.groundReview?.findings.length)) return;
     const zones = displayedZones ?? row.zones;
-    const cases = row.parcelCases?.filter(c => c.rows.length > 0 && c.rows.every(r => r.area === zone.label) && sketchCase(c, zones, row.image)) ?? [];
+    const assessment = {...row, groundEvidence:{observations}};
+    const checked = groundCheckedZones(assessment, zones);
+    if (checked.some(z => z.label === zone.label && z.kind === "clear")) {
+      return {status:"hold" as const,low:0,high:0,checks:["Resolve the recorded obstruction before counting this area."]};
+    }
+    // Extract the selected area's rows only after the solver tests the entire parcel.
+    const cases = assessedCases(zones, row.image, assessment).flatMap(proposal => {
+      const rows = proposal.rows.filter(r => r.area === zone.label);
+      return rows.length ? [{...proposal, rows}] : [];
+    });
     if (!cases.length) return;
-    const result = reconcileGroundEvidence({...row, groundEvidence:{observations}}, zones, cases);
+    const result = reconcileGroundEvidence(assessment, zones, cases);
     if (!result) return;
     return result.cases.slice().sort((a,b) => b.low - a.low || b.high - a.high)[0];
   }, [row, zone, displayedZones, observations]);
@@ -168,7 +177,7 @@ export default function GroundReviewPanel({site, row, coverage, alternative, zon
       </details> : null}
       {areaNotes.length > 0 && <div><h5>Source observations</h5><ObservationList items={areaNotes} row={row}/></div>}
       {unlocated.length > 0 && <details className="disclosure"><summary className="disclosure">Areas to locate on the parcel ({unlocated.length})</summary><ObservationList items={unlocated} row={row}/></details>}
-      {!areaNotes.length && zone && historyState === "ready" && <p>No independent observation on file for this area.</p>}
+      {!areaNotes.length && zone && historyState === "ready" && <p>No team ground observation on file for this area.</p>}
       {historyState === "error" && <p role="status">Saved observations could not be refreshed. <button className="text-link" type="button" onClick={() => setAttempt(n => n+1)}>Retry observations</button></p>}
       {status.enabled && canWrite(status.actionRole) && !form && <div className="space-actions">
         {zone && <button type="button" className="paper-btn" onClick={() => {setSaved(false); setForm("area");}}>Record ground observation</button>}

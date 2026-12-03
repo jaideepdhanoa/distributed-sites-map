@@ -15,6 +15,8 @@ export function groundModelConfig() {
   return token ? { endpoint:"https://ai-gateway.vercel.sh/v1/chat/completions", token, model:"openai/"+groundScreenModel, gateway:true } : null;
 }
 
+export class GroundModelAccessError extends Error {}
+
 export type GroundModelPart = {type:"text"; text:string} | {type:"image"; image:Buffer; mediaType:"image/png"|"image/jpeg"};
 
 /** Refuse non-OpenAI providers and redirects. Never copy vendor errors or source image bytes into public logs. */
@@ -30,6 +32,7 @@ export async function openAiImageText(instructions:string, parts:GroundModelPart
       ...(config.gateway && {providerOptions:{gateway:{only:["openai"]}}}),
       messages:[{role:"system",content:instructions},{role:"user",content}]}),
   });
+  if ([401,402,403].includes(response.status)) throw new GroundModelAccessError("OpenAI model access or billing is unavailable.");
   if (!response.ok) throw Error("OpenAI image review is unavailable.");
   const result = await response.json();
   const answer = result.choices?.[0];

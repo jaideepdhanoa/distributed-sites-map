@@ -688,7 +688,7 @@ export default function PipelineList({
               secondaryAction:signedIn && row.deal.kind==="pipeline" && <div className="pipeline-dialog-actions">
                 {row.screen?.utility || row.deal.charging?.parcelGap && !row.screen?.estimate ? <ChargingLink site={id} basis="utility">Inspect layout estimate</ChargingLink> : row.screen?.estimate ? <button type="button" className="text-link" onClick={()=>setCostPanel(id)}>View calculation</button>
                   : row.deal.charging && <ChargingLink site={id} revision={row.deal.charging.selected}>View charging case</ChargingLink>}
-                {row.deal.chargingSpace?.groundFit && <a className="text-link" href={reviewedSpaceHref(id, origin)} onClick={()=>rememberReviewPosition(listScroller(), id, picked)}>Review space evidence</a>}
+                {row.deal.kind === "pipeline" && <a className="text-link" href={reviewedSpaceHref(id, origin)} onClick={()=>rememberReviewPosition(listScroller(), id, picked)}>Review space evidence</a>}
                 {onFinancials && <button type="button" className="text-link" onClick={()=>onFinancials(id)}>Financials</button>}</div>,
               onOpen: () => onOpen(id),
             };
@@ -716,9 +716,9 @@ export default function PipelineList({
             if (!signedIn || row.deal.kind === "land") return "—";
             if (column === "spaces") {
               const space = listSpace(row.deal.chargingSpace, row.deal.charging, row.screen?.estimate);
-              return row.deal.chargingSpace?.groundFit ? <a className="text-link" title={space.basis} href={reviewedSpaceHref(id, origin)}
+              return <a className="text-link" title={space.basis} href={reviewedSpaceHref(id, origin)}
                 aria-label={space.value+" · Review space evidence for "+(row.deal.name || id)}
-                onClick={event=>{event.stopPropagation();rememberReviewPosition(listScroller(), id, picked);}}>{space.value}</a> : <strong title={space.basis}>{space.value}</strong>;
+                onClick={event=>{event.stopPropagation();rememberReviewPosition(listScroller(), id, picked);}}>{space.value}</a>;
             }
             const screen = row.screen;
             if (!screen) return "—";

@@ -56,7 +56,7 @@ export default function RecordBrief({ target, pnl, power, snapshot, ...input }: 
   const metrics = input.signedIn && input.deal?.kind === "pipeline" && <section className="record-charging" aria-label="Charging feasibility">
     <h3>Charging feasibility</h3>
     <dl>
-      <div><dt>Charging spaces</dt><dd>{space?.groundFit ? <a className="text-link" href={reviewedSpaceHref(input.deal.deal_id, "/"+currentSearch())}>{space.value}</a> : space?.value ?? "No layout estimate"}{space?.basis && space.basis !== cost.basis && <small>{space.basis}</small>}</dd></div>
+      <div><dt>Charging spaces</dt><dd><a className="text-link" href={reviewedSpaceHref(input.deal.deal_id, "/"+currentSearch())}>{space?.value ?? "Review space evidence"}</a>{space?.basis && space.basis !== cost.basis && <small>{space.basis}</small>}</dd></div>
       <div><dt>Cost per charge</dt><dd>{input.deal.charging
         ? <ChargingLink site={input.deal.deal_id} basis={screenBasis(input.deal.charging)} revision={input.deal.charging.selected}>{cost.value}</ChargingLink> : cost.value}
         {cost.basis && cost.basis !== space?.basis && <small>{cost.basis}</small>}</dd></div>

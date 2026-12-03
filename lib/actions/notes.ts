@@ -13,6 +13,8 @@ import { permanentSiteId } from "./suggestions";
 import { InputError, parseBody, parseTarget, stamp, type TargetKind } from "./text";
 import { isExcludedSite } from "@/lib/alerts/excluded";
 import { SPACE_ID } from "@/lib/spaces/vocab";
+import { checkObservationId } from "@/lib/spaces/groundObservationStore";
+import { GROUND_NOTE_PREFIX, groundObservationNotification, readGroundObservation, validateGroundObservationNote } from "@/lib/spaces/groundObservationNote";
 import { suggestBrokerQuestion, type CommentAnchor } from "@/lib/comments/anchor";
 
 export type ThreadKind = TargetKind | "suggestion" | "site_space" | "nda";
@@ -220,6 +222,13 @@ export async function createNote(
   }
   const body = parseBody(input.body, "note", 2000);
   assertClean(body);
+  validateGroundObservationNote(body, targetKind, targetId, parentId);
+  if (body.startsWith(GROUND_NOTE_PREFIX)) {
+    if (isExcludedSite(String(lookup(targetKind === "site" ? "site" : "deal", targetId)?.linked_deal_id || ""))) {
+      throw new InputError("That site is not available.", 404);
+    }
+    await checkObservationId(sql, targetId, body, input.authorId);
+  }
   const duplicate = await sql.query<{ id: string }>(
     `SELECT id FROM notes
      WHERE target_kind = $1 AND target_id = $2 AND author_id = $3 AND body = $4
@@ -284,7 +293,7 @@ export async function createNote(
     siteId,
     recordId: targetId,
     siteName: sql.afterCommit ? String(lookup("deal", siteId)?.name || lookup("site", siteId)?.name || "").trim().slice(0, 160) : undefined,
-    body,
+    body: groundObservationNotification(body),
     authorId: input.authorId,
     parentId,
     mentionIds,
@@ -302,6 +311,13 @@ export async function editNote(sql: Sql, input: { id: string; body: string; acto
   if (row.author_id !== input.actorId) throw new InputError("You do not have permission for that.", 403);
   const body = parseBody(input.body, "note", 2000);
   assertClean(body);
+  validateGroundObservationNote(body, row.target_kind, row.target_id, row.parent_id);
+  if (body.startsWith(GROUND_NOTE_PREFIX) || row.body.startsWith(GROUND_NOTE_PREFIX)) {
+    const original = readGroundObservation(row.body);
+    if (!original || original.id !== readGroundObservation(body)?.id) {
+      throw new InputError("Keep the original observation ID, or record a new observation.");
+    }
+  }
   const mentionIds = input.mentions === undefined ? null : parseMentionIds(input.mentions);
   await sql.query(`UPDATE notes SET body = $2, updated_at = now() WHERE id = $1`, [input.id, body]);
   if (mentionIds) {
@@ -311,7 +327,7 @@ export async function editNote(sql: Sql, input: { id: string; body: string; acto
       noteId: row.id,
       siteId,
       recordId: row.target_id,
-      body,
+      body: groundObservationNotification(body),
       authorId: input.actorId,
       parentId: row.parent_id,
       mentionIds,

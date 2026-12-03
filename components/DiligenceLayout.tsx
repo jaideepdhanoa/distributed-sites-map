@@ -6,6 +6,8 @@ import { costRange, counted } from "@/lib/charging/pipelineCost";
 export function DiligenceLayout({site,charging}:{site:string;charging?:ChargingSummary}) {
   if(charging?.utility){
     const u=charging.utility;
+    if (u.groundBasis === "conditional") return <p className="layer-meta">The {u.stalls}-stall price depends on the field check. {" "}
+      <a className="text-link" href={"/charging?"+new URLSearchParams({site,view:"explain",basis:"utility"})}>Compare layouts</a></p>;
     return <p className="layer-meta">{u.qualifying} {u.qualifying === 1 ? "drawn stall meets" : "drawn stalls meet"} depot cost at the central utility estimate. {" "}
       <a className="text-link" href={"/charging?"+new URLSearchParams({site,view:"explain",basis:"utility"})}>Compare layouts</a></p>;
   }

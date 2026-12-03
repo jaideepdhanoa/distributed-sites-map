@@ -4,6 +4,9 @@ import { isResponse, jsonError, jsonOk, openActions, runWrite } from "@/lib/acti
 import { createNote, listNotes, type ThreadKind } from "@/lib/actions/notes";
 import { roleAllows } from "@/lib/actions/roles";
 import { InputError, parseTarget } from "@/lib/actions/text";
+import { isExcludedSite } from "@/lib/alerts/excluded";
+import { loadGroundObservations } from "@/lib/spaces/groundObservationStore";
+import { GROUND_NOTE_PREFIX, groundObservationTarget } from "@/lib/spaces/groundObservationNote";
 import { SPACE_ID } from "@/lib/spaces/vocab";
 
 function parseNoteTarget(kind: string | null, id: string): { targetKind: ThreadKind; targetId: string } {
@@ -35,6 +38,20 @@ export async function GET(request: Request) {
   } catch (error) {
     return jsonError(error instanceof Error ? error.message : "Choose a site or a deal.", 400);
   }
+  if (url.searchParams.get("view") === "ground-observations") {
+    if (groundObservationTarget(target.targetId)?.targetKind !== target.targetKind) {
+      return jsonError("Choose an acquisition site or Universe record.", 400);
+    }
+    const observations = await runWrite(session, { action: "ground-observations.list" }, async sql => {
+      if (target.targetKind === "site") {
+        const lookup = await fileLookup();
+        if (isExcludedSite(String(lookup("site", target.targetId)?.linked_deal_id || ""))) return [];
+      }
+      return (await loadGroundObservations(sql, [target.targetId])).get(target.targetId) || [];
+    });
+    if (isResponse(observations)) return observations;
+    return jsonOk({ observations });
+  }
   const notes = await runWrite(session, { action: "note.list" }, (sql) => listNotes(sql, target.targetKind, target.targetId));
   if (isResponse(notes)) return notes;
   return jsonOk({ notes });
@@ -57,6 +74,9 @@ export async function POST(request: Request) {
   }
   if (target.targetKind !== "site_space" && !roleAllows(session.actionRole, "contributor")) {
     return jsonError("You do not have permission for that.", 403);
+  }
+  if (String(body.body || "").trim().startsWith(GROUND_NOTE_PREFIX) && !request.headers.get("Idempotency-Key")) {
+    return jsonError("A save reference is required for an observation.", 400);
   }
   const note = await runWrite(session, { action: "note", targetKind: target.targetKind, targetId: target.targetId }, async (sql) => {
     const lookup = await fileLookup();

@@ -17,6 +17,10 @@
       "schedule": "*/5 * * * *"
     },
     {
+      "path": "/api/cron/space-review",
+      "schedule": "7,22,37,52 * * * *"
+    },
+    {
       "path": "/api/cron/search",
       "schedule": "*/15 * * * *"
     },

@@ -21,6 +21,7 @@ import * as recommendationsDismiss from "@/lib/api/handlers/actions/recommendati
 import * as agentInbox from "@/lib/api/handlers/agent/inbox";
 import * as agentSearch from "@/lib/api/handlers/agent/search";
 import * as agentSite from "@/lib/api/handlers/agent/sites-id";
+import * as cronSpaceReview from "@/lib/api/handlers/cron/space-review";
 import * as cronSearch from "@/lib/api/handlers/cron/search";
 import * as cronAgentFeed from "@/lib/api/handlers/cron/agent-feed";
 import * as cronStale from "@/lib/api/handlers/cron/stale";
@@ -144,6 +145,7 @@ export const apiRoutes: ApiRoute[] = [
   route("/api/data/timeline/summary", { GET: timelineSummary.GET as Handler }),
   route("/api/data/timeline", { GET: timeline.GET as Handler }),
   route("/api/data/unscreened", { GET: unscreened.GET as Handler }),
+  route("/api/cron/space-review", { GET: cronSpaceReview.GET as Handler }),
   route("/api/cron/search", { GET: cronSearch.GET as Handler }),
   route("/api/cron/agent-feed", { GET: cronAgentFeed.GET as Handler }),
   route("/api/cron/stale", { GET: cronStale.GET as Handler }),

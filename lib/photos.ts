@@ -110,20 +110,22 @@ export function imageCandidates(photo: SitePhoto, _size: "thumb" | "full"): stri
 }
 
 export function viewpoint(url: string) {
-  const value = text(url);
-  const named = value.match(/viewpoint=(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/i);
-  if (named) return `${named[1]},${named[2]}`;
-  const at = value.match(/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/);
-  if (at) return `${at[1]},${at[2]}`;
-  const cbll = value.match(/cbll=(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/i);
-  if (cbll) return `${cbll[1]},${cbll[2]}`;
-  return "";
+  if (!isPanoUrl(url)) return "";
+  const source = new URL(url);
+  const value = source.searchParams.get("viewpoint") || source.searchParams.get("cbll")
+    || source.pathname.match(/@(-?\d+(?:\.\d+)?,-?\d+(?:\.\d+)?)/)?.[1];
+  if (!value || !/^-?\d+(?:\.\d+)?,-?\d+(?:\.\d+)?$/.test(value)) return "";
+  const [lat,lng] = value.split(",").map(Number);
+  return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? value : "";
 }
 
 export function streetViewEmbedSrc(url: string) {
   const point = viewpoint(url);
-  if (!point || !isPanoUrl(url)) return "";
-  return `https://www.google.com/maps?layer=c&cbll=${point}&cbp=12,0,0,0,0&output=svembed`;
+  if (!point) return "";
+  const source = new URL(url);
+  const candidate = source.searchParams.get("heading") || source.pathname.match(/,(-?\d+(?:\.\d+)?)h(?:,|\/|$)/)?.[1];
+  const degrees = candidate && Number.isFinite(Number(candidate)) ? ((Number(candidate) % 360) + 360) % 360 : 0;
+  return `https://www.google.com/maps?layer=c&cbll=${point}&cbp=12,${degrees},0,0,0&output=svembed`;
 }
 
 export function frontageUrl(photos: SitePhoto[] | null | undefined) {

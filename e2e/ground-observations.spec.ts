@@ -1,0 +1,102 @@
+import { mkdir } from "node:fs/promises";
+import { expect, test, type Page } from "@playwright/test";
+
+const site = "PIPE-PHX-9999";
+const area = "Service apron";
+const record = {id:site, city:"PHX", name:"Illustrative service site", mapped:false, stage:"Screening", cohort:"active",
+  focus:"Test a conversion", baseline:"Unconfirmed", options:["outdoor"], kinds:["Working apron"], finding:area, next:"Walk the approach."};
+const zone = {kind:"apron",label:area,points:[[10,20],[60,20],[60,60],[10,60]],approaches:[{edge:0,id:"Shared service entry"}]};
+const row = {status:"reviewed", summary:"Parcel drawing", recorded:null, baseline:"unconfirmed", segment:"Service", cohort:"active", revision:"abcdef012345", zones:[zone],
+  image:{id:"1234567890abcdef",src:"/test-ground-aerial",source:"Synthetic drawing",date:"2026-01-01",width:400,height:260,bounds:[-100,40,-99.998,39.998]},
+  groundReview:{photos:[{src:"/api/data/photos/0123456789abcdef0102.jpg", role:"access_spare",source:"site_visit",date:"2026-01-02",permission:"team_owned"}],
+    findings:[{area,observation:"Check the turning clearance behind the door.",effect:"candidate",photo:"/api/data/photos/0123456789abcdef0102.jpg"},
+      {area:"Other side of building",observation:"Find the return lane on the plan.",effect:"unlocated",photo:"/api/data/photos/0123456789abcdef0102.jpg"}]}};
+
+async function setup(page: Page, assessed: boolean, contributor: boolean) {
+  const notes: {id: string; targetId: string; body: string; deleted: boolean}[] = [];
+  await page.route("**/test-ground-aerial", route => route.fulfill({contentType:"image/svg+xml", body:'<svg xmlns="http://www.w3.org/2000/svg" width="400" height="260"><rect width="400" height="260" fill="gray"/></svg>'}));
+  await page.route("**/api/data/space-options?*", route => {
+    const view = new URL(route.request().url()).searchParams.get("view");
+    if (view === "portfolio") return route.fulfill({json:{rows:[record]}});
+    if (view === "frontage") return route.fulfill({json:assessed
+      ? {status:"available",url:"https://www.google.com/maps/@?api=1&map_action=pano&pano=example&viewpoint=39.997,-100",captured:"2026-01",label:"Provider panorama"}
+      : {status:"lookup",url:"https://www.google.com/maps/search/?api=1&query=39,-100",captured:null,label:"Parcel coordinates"}});
+    return route.fulfill({json:{assessment: assessed ? {row,reviewedOn:"2026-01-04"} : null,
+      screenCoverage:{basis:assessed ? "parcel-aerial" : "pending",areas:assessed ? 1 : 0,areasWithEvidence:0,
+        questions:[{area:"Side and rear ground",check:"Walk the land behind the building."}]}}});
+  });
+  await page.route("**/api/actions/status",r=>r.fulfill({json:{enabled:true,actionRole:contributor ? "contributor" : "viewer",username:"test"}}));
+  await page.route("**/api/actions/notes*", r => {
+    if (r.request().method() === "POST") {
+      const {targetId,body} = r.request().postDataJSON();
+      const note = {id:"test-note-" + notes.length,targetId,body,deleted:false};
+      notes.push(note);
+      return r.fulfill({json:{note}});
+    }
+    const view = new URL(r.request().url()).searchParams.get("view");
+    if (view === "ground-observations") return r.fulfill({json:{observations:notes.map(n => JSON.parse(n.body.slice(n.body.indexOf("\n")+1)))}});
+    return r.fulfill({json:{notes}});
+  });
+  await page.goto("/space-review?" + new URLSearchParams({site,panel:"space-options"}));
+  return {panel:page.getByRole("region",{name:"Ground review",exact:true}), notes};
+}
+
+test("area and shared approach stay traceable from aerial to frontage and source photo", async ({page}, info) => {
+  const {panel} = await setup(page,true,false);
+  await expect(panel).toContainText("Capture date · 2026-01");
+  await panel.getByLabel("Area or approach").selectOption("0");
+  await expect(panel.locator("svg text").filter({hasText:"Edge 1"})).toBeVisible();
+  await expect(panel.getByRole("link",{name:"Open Street View"})).toHaveAttribute("href", /pano=example.*heading=\d+/);
+  await expect(panel).toContainText("Photo candidate · Service apron");
+  await expect(panel.getByRole("heading",{name:"Ground review · Service apron"})).toBeVisible();
+  await expect(panel).not.toContainText("Verified ·");
+  await expect(panel).toContainText("Ground evidence covers 0 of 1 drawn area");
+  await panel.getByText("Other areas and approaches to check",{exact:true}).click();
+  await expect(panel).toContainText("Walk the land behind the building.");
+  await mkdir("review-shots",{recursive:true});
+  await panel.screenshot({path:"review-shots/" + info.project.name + "-ground-review.png",animations:"disabled"});
+  await panel.getByText("Photo leads to locate (1)",{exact:true}).click();
+  await expect(panel).toContainText("Find the return lane on the plan.");
+  await expect(panel.getByRole("button",{name:"Record ground observation"})).toHaveCount(0);
+});
+
+test("looked-up frontage cannot promote a prospect; an overlooked area survives a reload", async ({page}) => {
+  const {panel,notes} = await setup(page,false,true);
+  await expect(panel).toContainText("Location lookup only");
+  await expect(panel.getByRole("link",{name:"Open Street View"})).toHaveCount(0);
+  await panel.getByRole("button",{name:"Record an overlooked area"}).click();
+  await panel.getByLabel("Area or landmark").fill("West apron");
+  await panel.getByLabel("Source date").fill("2026-01-04");
+  await panel.getByLabel("Source reference").fill("Field visit log A");
+  await panel.getByLabel("What did the source establish?").fill("Trace the apron behind the service door.");
+  await panel.getByRole("button",{name:"Save observation"}).click();
+  await expect(panel).toContainText("Observation saved.");
+  expect(notes).toHaveLength(1);
+  expect(notes[0].body).toContain('"revision":"unassessed"');
+  await page.reload();
+  await panel.getByText("Areas to locate on the parcel (1)",{exact:true}).click();
+  await expect(panel).toContainText("West apron");
+  await expect(panel).toContainText("Field visit log A");
+});
+
+test("a permitted operator source ties a shared drive to the selected edge", async ({page}) => {
+  const {panel,notes} = await setup(page,true,true);
+  await panel.getByLabel("Area or approach").selectOption("0");
+  await panel.getByRole("button",{name:"Record ground observation"}).click();
+  await panel.getByLabel("Source type").selectOption("operator");
+  await panel.getByLabel("Evidence permission").selectOption("permitted");
+  await panel.getByLabel("Source date").fill("2026-01-04");
+  await panel.getByLabel("Source reference").fill("Operator interview A");
+  await panel.getByLabel("Finding",{exact:true}).selectOption("supports");
+  await panel.getByLabel("What did the source establish?").fill("The same driveway serves both areas.");
+  await panel.getByText("Stalls, access and operating conditions",{exact:true}).click();
+  await panel.getByLabel("Access and turning").selectOption("confirmed");
+  await panel.getByLabel("Access finding applies to edge 1").check();
+  await panel.getByLabel("Vehicle approach").fill("North service drive");
+  await panel.getByLabel("Hours covered by the source").fill("weekdays 08:00–17:00");
+  await panel.getByRole("button",{name:"Save observation"}).click();
+  await expect(panel).toContainText("Observation saved.");
+  const submitted = JSON.parse(notes[0].body.slice(notes[0].body.indexOf("\n")+1));
+  expect(submitted).toMatchObject({area,edge:0,approach:"North service drive",access:"confirmed",period:"weekdays 08:00–17:00"});
+  expect(submitted.footprint).toBeTruthy();
+});

@@ -398,7 +398,14 @@ const sitePayload = z
       caption: z.string().trim().max(240).optional(),
       attribution: z.string().trim().max(240).optional(),
       visibility: z.literal("map").optional(),
-    }).strict()).max(40).optional(),
+      analysis_permission: z.enum(["team_owned", "licensed"]).optional(),
+      analysis_permission_ref: z.string().trim().min(1).max(200).optional(),
+    }).strict().refine(photo => {
+      if (!photo.analysis_permission && !photo.analysis_permission_ref) return true;
+      if (!photo.source || !photo.analysis_permission || !photo.analysis_permission_ref || photo.visibility !== "map") return false;
+      return photo.role !== "street_frontage" && photo.source !== "google_street_view" &&
+        (photo.analysis_permission !== "team_owned" || photo.source === "site_visit");
+    }, "A filed visual-analysis permission must identify its source and permission reference.")).max(40).optional(),
     facts: z.record(z.string(), z.union([z.string().trim().max(500), z.number().finite(), z.null()])).optional(),
     sources: z.record(z.string(), z.string().trim().min(1).max(200)).optional(),
   })
@@ -1601,6 +1608,7 @@ function parseSite(actor: Actor, index: number, expectedVersion: number, payload
     caption: photo.caption || "",
     attribution: photo.attribution || "",
     visibility: photo.visibility || "",
+    ...(photo.analysis_permission && { analysis_permission: photo.analysis_permission, analysis_permission_ref: photo.analysis_permission_ref }),
   }));
   if (data.photo_refs) fields.photo_refs = photoCanonical(photos);
   const facts: Record<string, string> = {};
@@ -1715,6 +1723,7 @@ function parseSite(actor: Actor, index: number, expectedVersion: number, payload
   for (const photo of photos) {
     cleanText(photo.caption);
     cleanText(photo.attribution);
+    if (photo.analysis_permission_ref) cleanText(photo.analysis_permission_ref);
   }
   const requireIdentitySources = () => {
     for (const field of CREATE_IDENTITY_FIELDS) {

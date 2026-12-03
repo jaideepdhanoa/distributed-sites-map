@@ -1,3 +1,4 @@
+import { layoutGroundBasis } from "../spaces/groundFitDisplay";
 import { costPerCompletedCharge } from "./costPerCharge";
 import type { DealProps } from "../types";
 import type { PipelineFit } from "../spaces/pipelineFit";
@@ -7,6 +8,10 @@ import { defaultListAssumptions, preliminaryCost, type ListAssumptions, type Pre
 
 export function listSpace(physical?: PipelineFit, charging?:DealProps["charging"], estimate?:PreliminaryCost) {
   const fit=displayedFit(physical,charging,estimate);
+  if (fit?.groundFit) {
+    const review = fit.groundFit;
+    return {...fit, group:review.status === "hold" ? "unmeasured" : review.high > 0 ? "positive" : review.status === "verified" ? "zero" : "unmeasured"};
+  }
   if (fit?.count == null) return {value:fit?.value ?? "Needs measurement", basis:fit?.basis || "No measured layout on file", count:null, group:"unmeasured"};
   if (fit.count === 0) return {value:"0 in assessed layout", basis:fit.basis, count:0, group:"zero"};
   return {...fit, group:"positive"};
@@ -18,7 +23,7 @@ export function listScreen(d: DealProps, assumptions = defaultListAssumptions) {
   const originalGroup = original.amount == null ? "pending" : "priced";
   const result = (cost:typeof original, group:string, estimate?:PreliminaryCost, proxy?:number|null, utility?:NonNullable<DealProps["charging"]>["utility"]) =>
     ({cost, group, estimate, proxy, utility});
-  if(c?.parcelGap || c?.fitReview)return result(original,"pending");
+  if(c?.parcelGap || c?.fitReview && !c.groundPrices?.conditional)return result(original,"pending");
   if(c?.utility && !hasListChanges(assumptions))return result(original,c.utility.conditional || c.utility.assumed?"conditional":"priced",c.preliminary,c.utility.target,c.utility);
   const assessed = c?.preliminary && "layouts" in c.preliminary;
   if (!c || (c.stale && !assessed) || (!assessed && !c.stale && c.selected && c.result.siteCost != null)) return result(original, originalGroup, c && !c.stale && c.result.siteCost == null ? c.preliminary : undefined);
@@ -26,7 +31,7 @@ export function listScreen(d: DealProps, assumptions = defaultListAssumptions) {
   if (!a) {
     const estimate = c.preliminary;
     const layout = estimate && "layouts" in estimate ? estimate.layouts[0] : undefined;
-    return result(original, layout?.ledger?.validation ? "conditional" : originalGroup, layout ? estimate : undefined, layout?.ledger?.proxy);
+    return result(original, layout && (layout.ledger?.validation || layoutGroundBasis(layout) === "conditional") ? "conditional" : originalGroup, layout ? estimate : undefined, layout?.ledger?.proxy);
   }
   if(!assessed) return result(original,originalGroup);
   const custom = hasListChanges(assumptions);
@@ -36,8 +41,8 @@ export function listScreen(d: DealProps, assumptions = defaultListAssumptions) {
   const layout = estimate.layouts[0];
   const proxy = a.hub != null && a.charging?.charges ? costPerCompletedCharge(a.hub, a.charging.charges) : null;
   const detail = layout.ledger?.validation ? "Conditional estimate · "+counted(layout.stalls,"stall","stalls")+" · "+layout.condition+" · "+layout.ledger.priceBasis+" · "+layout.ledger.validation :
-    (custom ? "Trial" : c.stale ? "System estimate · selected case needs recalculation" : "Lowest base cost") + " · " + counted(layout.stalls, "space", "spaces") + " · " + layout.condition;
-  return result({amount:layout.base.perCharge, value:costRange(layout), basis:detail + " · excludes electricity"}, layout.ledger?.validation ? "conditional" : "priced", estimate, proxy);
+    (layoutGroundBasis(layout) === "conditional" ? (custom ? "Conditional fit trial" : "Conditional fit") : custom ? "Trial" : c.stale ? "System estimate · selected case needs recalculation" : "Lowest base cost") + " · " + counted(layout.stalls, "space", "spaces") + " · " + layout.condition;
+  return result({amount:layout.base.perCharge, value:costRange(layout), basis:detail + " · excludes electricity"}, layout.ledger?.validation || layoutGroundBasis(layout) === "conditional" ? "conditional" : "priced", estimate, proxy);
 }
 
 /** Label each price in compact list rows and mobile cards. */
@@ -50,11 +55,12 @@ export function listCostFigures(screen:ReturnType<typeof listScreen>) {
 /** Brief qualifiers for scanning. The calculation keeps the complete evidence and conditions. */
 export function listCostLabel(screen: ReturnType<typeof listScreen>, charging?: DealProps["charging"]) {
   const layout = screen.estimate && "layouts" in screen.estimate ? screen.estimate.layouts[0] : undefined;
-  if(screen.utility)return (screen.utility.assumed?"Assumed footprint · ":"")+(screen.utility.qualifying || !screen.utility.drawn || screen.utility.target==null?"":"Above depot cost · ")+"Utility estimated";
+  if(screen.utility)return (screen.utility.groundBasis === "conditional" ? "Conditional fit · " : screen.utility.assumed ? "Assumed footprint · " : "")+(screen.utility.groundBasis === "conditional" || screen.utility.qualifying || !screen.utility.drawn || screen.utility.target==null?"":"Above depot cost · ")+"Utility estimated";
   if (layout?.ledger.hypothetical) return counted(layout.stalls, "assumed stall", "assumed stalls");
   if (layout) {
     const labels = [];
-    if (layout.ledger.validation) labels.push("Conditional");
+    if (layoutGroundBasis(layout) === "conditional") labels.push("Conditional fit");
+    else if (layout.ledger.validation) labels.push("Conditional");
     if (layout.stalls > 20) labels.push("Validate build cost");
     return labels.join(" · ");
   }

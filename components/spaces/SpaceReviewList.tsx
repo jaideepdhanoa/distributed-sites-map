@@ -2,23 +2,27 @@
 
 import { useEffect, useRef, useState } from "react";
 import { reviewLink, reviewReturn, reviewLabel, setReviewFilter, rememberReviewPosition, restoreReviewPosition } from "@/lib/reviewNavigation";
+import { groundFitLabel, groundFitBasis } from "@/lib/spaces/groundFitDisplay";
+import type { PipelineFit } from "@/lib/spaces/pipelineFit";
 import { focusOrder, type TriageRow } from "@/lib/spaces/triage";
 import { useSearchParams } from "next/navigation";
 import SpaceOptions from "./SpaceOptions";
 import { options } from "@/lib/spaces/options";
 
+type PortfolioRow = TriageRow & {kind?:"pipeline"|"universe"|"assessment"; groundFit?:PipelineFit["groundFit"]};
 const cohorts = { active: "Open sites for layout review", "off-market": "Off market", dropped: "Dropped" } as const;
 export default function SpaceReviewList() {
   const params = useSearchParams();
   const selectedId = params.get("site");
   const origin = "/space-review?" + params;
   const pane = useRef<HTMLElement>(null);
-  const back = reviewReturn(params.get("returnTo"), selectedId ? ["/selection-review","/space-review"] : ["/"], selectedId ? "/space-review" : undefined);
+  const back = reviewReturn(params.get("returnTo"), selectedId ? ["/","/selection-review","/space-review"] : ["/"], selectedId ? "/space-review" : undefined);
   const scope=params.has("scope") ? new Map(params.get("scope")?.split("|").map((id,i)=>[id,i])) : null;
-  const [rows, setRows] = useState<TriageRow[]>([]);
+  const [rows, setRows] = useState<PortfolioRow[]>([]);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [retry, setRetry] = useState(0);
-  const cohort = params.get("cohort") || "active";
+  const collection = params.get("collection") || "";
+  const cohort = params.get("cohort") || (collection === "universe" ? "all" : "active");
   const focus = params.get("focus") || "", layout=params.get("layout") || "", search=params.get("q") || "";
   useEffect(()=>{if(status==="ready" && !selectedId) restoreReviewPosition(pane.current);},[status,selectedId]);
   useEffect(() => {
@@ -30,7 +34,7 @@ export default function SpaceReviewList() {
       .catch(() => { if (!controller.signal.aborted) setStatus("error"); });
     return () => controller.abort();
   }, [retry]);
-  const scoped = rows.filter(row => row.cohort === cohort && (!scope || scope.has(row.id)));
+  const scoped = rows.filter(row => (cohort === "all" || row.cohort === cohort) && (!collection || row.kind === collection) && (!scope || scope.has(row.id)));
   const query = search.trim().toLowerCase();
   const matches = scoped.filter(row => (!focus || row.focus === focus) && (!layout || row.options.includes(layout)) &&
     (!query || [row.id, row.city, row.name, ...row.kinds].join(" ").toLowerCase().includes(query)))
@@ -45,7 +49,8 @@ export default function SpaceReviewList() {
     <a className="text-link" href={back}>← Pipeline list</a>
     <h1>Space review</h1><a className="paper-btn" href={reviewLink("/",{spaces:"1"},origin)}>Open spaces on main map</a><p>Layout review covers operating sites across acquisition and service work, including assessments awaiting a map location. Off-market and dropped sites have separate filters.</p>
     <div className="space-review-filters">
-      <label>Pipeline<select className="secondary" value={cohort} onChange={e => setReviewFilter("cohort",e.target.value)}>{Object.entries(cohorts).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
+      {rows.some(row=>row.kind === "universe") && <label>Site collection<select className="secondary" value={collection} onChange={e=>setReviewFilter("collection",e.target.value)}><option value="">All collections</option><option value="pipeline">Pipeline</option><option value="universe">Universe</option></select></label>}
+      <label>Pipeline<select className="secondary" value={cohort} onChange={e => setReviewFilter("cohort",e.target.value)}><option value="all">All stages</option>{Object.entries(cohorts).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
       <label>Next check<select className="secondary" value={focus} onChange={e=>setReviewFilter("focus",e.target.value)}><option value="">All checks</option>{focusOrder.map(f=><option key={f}>{f}</option>)}</select></label>
       <label>Layout with an outline<select className="secondary" value={layout} onChange={e=>setReviewFilter("layout",e.target.value)}><option value="">All layouts</option>{Object.entries(options).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
       <label>Find a site or use<input className="field" value={search} onChange={e=>setReviewFilter("q",e.target.value)} placeholder="Site, market, vacuum, bay…" /></label>
@@ -57,8 +62,8 @@ export default function SpaceReviewList() {
       <p aria-live="polite">{matches.length} of {scoped.length} sites</p>
       {matches.length === 0 && <p>No sites match these filters.</p>}
       <ul className="space-review-results">{matches.map(row=><li id={row.id} tabIndex={-1} key={row.id} onClick={()=>rememberReviewPosition(pane.current,row.id)}>
-        <div><small>{row.city} · {row.stage}</small><h2><a href={row.mapped ? reviewLink("/",{city:row.city,site:row.id,funnel:"pipeline",panel:"space-options",sheet:"full"},origin+"#"+row.id) : reviewLink("/space-review",{site:row.id,panel:"space-options"},origin+"#"+row.id)}>{row.name}</a></h2><p>{row.baseline}</p></div>
-        <div><strong>{row.focus}</strong>{row.finding && <p>{row.finding}</p>}<p>{row.next}</p></div>
+        <div><small>{row.city} · {row.stage}</small><h2><a href={row.mapped && row.kind !== "universe" ? reviewLink("/",{city:row.city,site:row.id,funnel:"pipeline",panel:"space-options",sheet:"full"},origin+"#"+row.id) : reviewLink("/space-review",{site:row.id,panel:"space-options"},origin+"#"+row.id)}>{row.name}</a></h2><p>{row.groundFit ? groundFitLabel(row.groundFit) : row.baseline}</p></div>
+        <div><strong>{row.focus}</strong>{row.finding && <p>{row.finding}</p>}<p>{row.groundFit ? groundFitBasis(row.groundFit) : row.next}</p></div>
       </li>)}</ul>
     </>}
   </main>;

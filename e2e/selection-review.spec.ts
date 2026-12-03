@@ -424,3 +424,29 @@ test("compare asking prices and offers across utility budgets", async ({page}, i
   await page.reload();
   await expect(page.getByRole("status")).toContainText("no qualifying acquisition offer");
 });
+
+test("selection and shortlist carry the reviewed count, priced alternatives and area check", async ({page})=>{
+  const id = "PIPE-PHX-9907";
+  const check = "Confirm peak-hour access to the shared aisle.";
+  const fit = {count:12,value:"12 spaces",basis:"Earlier layout",
+    groundFit:{status:"conditional",low:4,high:7,checks:[check]}};
+  const row = {id,city:"PHX",name:"Example wash court",stage:"Desk screen",mapped:true,section:"Operating",
+    readiness:"Screened",priority:"Review space",financeVisible:true,assessed:true,option:"Earlier outline",
+    geometry:"Earlier envelope",chargingSpace:fit,review:{name:"Example wash court",alternatives:[],
+      primary:{route:"Operating acquisition",disposition:"Shortlist",rank:1,next:"Measure the access.",rationale:"Unused side court."}},
+    charging:{name:"Example case",merit:{action:"Investigate",next:"Measure the access."},result:{siteCost:null},screen:[],
+      groundPrices:{supported:{stalls:4,central:18,higher:20,condition:"Side court"},
+        conditional:{stalls:7,central:12,higher:14,condition:"Shared aisle"}}}};
+  await page.route("**/api/data/selection-review",route=>route.fulfill({json:{rows:[row],mismatches:0,hasInputs:true}}));
+  await page.goto("/selection-review");
+  const tile=page.locator("li").filter({has:page.getByRole("heading",{name:row.name})});
+  await expect(tile.getByRole("link",{name:"4 supported · up to 7 conditional"})).toHaveAttribute("href",/space-review\?site=PIPE-PHX-9907/);
+  await expect(tile.getByText(check,{exact:true})).toBeVisible();
+  await expect(tile.getByLabel("Cost per charge by space evidence")).toContainText("Conditional · 7 stalls $12.00/charge");
+  await page.goto("/selection-review?disposition=Shortlist");
+  const card = page.getByRole("article",{name:row.name});
+  await expect(card.getByRole("link",{name:"4 supported · up to 7 conditional"})).toBeVisible();
+  await card.getByText("Site details",{exact:true}).click();
+  await expect(card.getByLabel("Cost per charge by space evidence")).toContainText("Supported · 4 stalls $18.00/charge");
+  expect(await page.locator("main").evaluate(el=>el.scrollWidth <= el.clientWidth+1)).toBe(true);
+});

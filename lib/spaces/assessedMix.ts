@@ -1,4 +1,5 @@
 import { adjacentObstacles, compatible, sketchCase, sketchRow, type ParcelCase, type RowSpec, type Sketch } from "./parcelLayout";
+import { groundCheckedZones, groundRowRules } from "./groundEvidence";
 import type { Assessment, Zone } from "./options";
 import type { ScaleFrame } from "./fitCheck";
 
@@ -28,11 +29,13 @@ function conditions(flags:number) {
   if (flags & (outdoor|ground|bay)) notes.push("Additional works and displaced income need pricing.");
   return notes.join(" ");
 }
-function choices(zone:Zone, frame:ScaleFrame, blocked:Zone["points"][], obstacles:Zone["points"][], filed:RowSpec[]) {
+function choices(zone:Zone, frame:ScaleFrame, blocked:Zone["points"][], obstacles:Zone["points"][], filed:RowSpec[], rule?:{limit:number;blockedEdges:Set<number>}) {
   const picks:Pick[]=[];
   const flags=uses(zone);
   function add(row:RowSpec) {
-    const sketch=sketchRow(zone,frame,row.edge,row.angle,row.count,blocked,row.sharedAisle,obstacles);
+    if ((row.sharedAisle || zone.driveAisle) && rule?.blockedEdges.has(row.edge)) return;
+    const count = Math.min(row.count, rule?.limit ?? Infinity);
+    const sketch=sketchRow(zone,frame,row.edge,row.angle,count,blocked,row.sharedAisle,obstacles,row.offset);
     if (!sketch?.stalls.length || filed.length && sketch.stalls.length!==row.count) return;
     picks.push({rows:[{...row,count:sketch.stalls.length}],sketch,flags:flags|(row.sharedAisle ? shared : 0)});
   }
@@ -49,7 +52,7 @@ function choices(zone:Zone, frame:ScaleFrame, blocked:Zone["points"][], obstacle
   const singles=picks.filter(p=>!(p.flags & shared));
   for(let i=0;i<singles.length;i++) for (const other of singles.slice(i+1)) {
     const first=singles[i];
-    if (first.rows[0].edge!==other.rows[0].edge && compatible(first.sketch,other.sketch)) picks.push(join(first,other));
+    if (first.rows[0].edge!==other.rows[0].edge && size(first)+size(other)<=(rule?.limit ?? Infinity) && compatible(first.sketch,other.sketch)) picks.push(join(first,other));
   }
   return picks;
 }
@@ -123,10 +126,14 @@ function geometryKey(value: unknown) {
 
 export function assessedCases(zones:Zone[], frame:ScaleFrame, assessment:Assessment):ParcelCase[] {
   if (assessment.status!=="reviewed" || !(frame.bounds || frame.metersPerPixel)) return [];
-  const filed=(assessment.parcelCases??[]).filter(c=>!c.rows.some(r=>zones.find(z=>z.label===r.area)?.useRight?.status==="unavailable") && sketchCase(c,zones,frame));
+  zones = groundCheckedZones(assessment, zones);
+  const rules = groundRowRules(assessment, zones);
+  const allowed = (c:ParcelCase) => !c.rows.some(r => (r.sharedAisle || zones.find(z => z.label === r.area)?.driveAisle) && rules.get(r.area)?.blockedEdges.has(r.edge))
+    && areaCounts(c.rows).every(p => p.stalls <= (rules.get(p.area)?.limit ?? Infinity));
+  const filed=(assessment.parcelCases??[]).filter(c=>allowed(c) && !c.rows.some(r=>zones.find(z=>z.label===r.area)?.useRight?.status==="unavailable") && sketchCase(c,zones,frame));
   const blocked=zones.filter(z=>z.kind==="clear").map(z=>z.points);
   const full=zones.filter(z=>z.kind!=="clear" && z.useRight?.status!=="unavailable" && !z.fitHold && zones.filter(other=>other.label===z.label).length===1)
-    .map(z=>choices(z,frame,blocked,adjacentObstacles(z,zones),filed.flatMap(c=>c.rows.filter(r=>r.area===z.label))))
+    .map(z=>choices(z,frame,blocked,adjacentObstacles(z,zones),filed.flatMap(c=>c.rows.filter(r=>r.area===z.label)),rules.get(z.label)))
     .filter(g=>g.length);
   const groups=full.map((group,i)=>{
     const neighbors=full.filter((_,j)=>j!==i).flat();

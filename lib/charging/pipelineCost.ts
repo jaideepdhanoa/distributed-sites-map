@@ -1,3 +1,4 @@
+import { groundFitBasis, groundFitLabel, layoutGroundBasis } from "../spaces/groundFitDisplay";
 import { higherUpgradeCase,screenLedger } from "./screenLedger";
 import type { PipelineFit } from "../spaces/pipelineFit";
 import { amounts } from "./model";
@@ -33,6 +34,10 @@ export function costRange(layout: LayoutCost, stalls?:number) {
 
 /** The count displayed alongside a price comes from the case supplying that price. */
 export function displayedFit(fit?:PipelineFit, c?:ChargingSummary, estimate:PreliminaryCost|undefined=c?.preliminary):PipelineFit|undefined {
+  if (fit?.groundFit && c?.fitReview?.status !== "insufficient") {
+    const review = fit.groundFit;
+    return {...fit, value:groundFitLabel(review), basis:groundFitBasis(review), count:review.status === "hold" || review.status === "conditional" && review.high === 0 ? null : review.low};
+  }
   if(c?.parcelGap && (!estimate || estimate===c.preliminary))return {value:"Parcel needed",count:null,basis:c.parcelGap.next};
   if (c?.fitReview) {
     const count = c.fitReview.count;
@@ -56,6 +61,7 @@ export function displayedFit(fit?:PipelineFit, c?:ChargingSummary, estimate:Prel
 
 /** Summary links open the priced layout that supplied the headline. */
 export function screenBasis(c?:ChargingSummary) {
+  if (c?.groundPrices?.conditional && !c.grid) return "screen";
   if(c?.fitReview || c?.utility || c?.parcelGap || (c?.grid && (!c.selected || (c.preliminary && "reason" in c.preliminary))))return "utility";
   return c?.preliminary && "layouts" in c.preliminary ? "screen" : undefined;
 }
@@ -70,9 +76,9 @@ export function displayedDepot(c:ChargingSummary) {
 export function pipelineCost(charging?: ChargingSummary) {
   if (!charging) return { value: "No charging case", basis: "", amount: null };
   if(charging.parcelGap)return {value:"Parcel needed",basis:charging.parcelGap.next,amount:null};
-  if (charging.fitReview) return {value:charging.fitReview.status === "insufficient" ? "Too little space" : "Stall count unverified", basis:charging.fitReview.next, amount:null};
+  if (charging.fitReview && (charging.fitReview.status === "insufficient" || !charging.groundPrices?.conditional)) return {value:charging.fitReview.status === "insufficient" ? "Too little space" : "Stall count unverified", basis:charging.fitReview.next, amount:null};
   const u=charging.utility;
-  if(u)return {value:amounts(u.price,2),amount:u.price,basis:[counted(u.stalls,"stall","stalls"),u.assumed?"Assumed footprint":u.qualifying?"At depot cost":u.target==null?"Depot benchmark needed":u.drawn?"Above depot cost":"Fit needs confirmation",u.basis].join(" · ")};
+  if(u)return {value:amounts(u.price,2),amount:u.price,basis:[counted(u.stalls,"stall","stalls"),u.groundBasis === "conditional" ? "Conditional fit" : u.groundBasis === "supported" ? "Supported fit" : "",u.groundBasis === "conditional" ? "" : u.assumed?"Assumed footprint":u.qualifying?"At depot cost":u.target==null?"Depot benchmark needed":u.drawn?"Above depot cost":"Fit needs confirmation",u.basis].filter(Boolean).join(" · ")};
   if (charging.stale && !screenBasis(charging)) return { value: "Needs recalculation", basis: "Site inputs have changed", amount: null };
   const amount = charging.result.siteCost;
   if (!screenBasis(charging) && !charging.stale && amount != null && (charging.selected || !charging.preliminary)) {
@@ -83,7 +89,7 @@ export function pipelineCost(charging?: ChargingSummary) {
     if ("layouts" in charging.preliminary) {
       const layout = charging.preliminary.layouts[0];
       return {value:costRange(layout), amount:layout.base.perCharge,
-        basis:(layout.ledger?.validation ? "Conditional estimate · " : charging.stale ? "System estimate · selected case needs recalculation · " : "Lowest base cost · ") + counted(layout.stalls, "space", "spaces") + " · " + layout.condition + (layout.ledger?.validation ? " · "+layout.ledger.priceBasis+" · "+layout.ledger.validation : "") + " · excludes electricity"};
+        basis:(layoutGroundBasis(layout) === "conditional" ? "Conditional fit · " : layout.ledger?.validation ? "Conditional estimate · " : charging.stale ? "System estimate · selected case needs recalculation · " : "Lowest base cost · ") + counted(layout.stalls, "space", "spaces") + " · " + layout.condition + (layout.ledger?.validation ? " · "+layout.ledger.priceBasis+" · "+layout.ledger.validation : "") + " · excludes electricity"};
     }
     return {value:"Not estimated", basis:charging.preliminary.reason, amount:null};
   }

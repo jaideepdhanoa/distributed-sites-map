@@ -46,6 +46,21 @@ def _book(path: Path, sheets: dict[str, list[list]]) -> None:
 
 
 class PhotoContract(unittest.TestCase):
+    def test_analysis_permission_survives_the_universe_join_only_when_filed(self) -> None:
+        site = "WB-PHX-99990"
+        row = {"Site ID": site, "Sheet": "Universe", "Role": "building", "Source": "site_visit",
+               "Visibility": "map", "Drive file ID": FILE_ID, "View URL": THUMB}
+        def published(**changes):
+            grouped = index_photos([{**row, **changes}])
+            return photo_fields({}, "universe", site, grouped)["photos"][0]
+        self.assertNotIn("analysis_permission", published())
+        self.assertNotIn("analysis_permission", published(**{"Analysis permission": "team_owned"}))
+        grant = {"Analysis permission": "team_owned", "Analysis permission ref": "capture-record"}
+        self.assertEqual(published(**grant)["analysis_permission_ref"], "capture-record")
+        self.assertNotIn("analysis_permission", published(**grant, Source="broker_listing"))
+        self.assertNotIn("analysis_permission", published(**{**grant, "Source": "", "Analysis permission": "licensed"}))
+        self.assertEqual(published(**{**grant, "Source": "broker_listing", "Analysis permission": "licensed"})["analysis_permission"], "licensed")
+
     def test_missing_or_empty_tab_is_an_empty_list(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "book.xlsx"

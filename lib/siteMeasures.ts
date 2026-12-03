@@ -67,6 +67,12 @@ function stallReading(deal?: DealProps | null) {
   const fit = displayedFit(deal?.chargingSpace, charging);
   const count = fit?.count ?? null;
   const basis = fit?.basis || deal?.chargingSpace?.basis || "";
+  if (fit?.groundFit) {
+    const status = fit.groundFit.status;
+    const solid = status === "verified" && !fit.groundFit.openArea;
+    return {count, kind: (solid ? "verified" : status === "hold" ? "missing" : "estimate") as StallKind,
+      value:fit.value, solid, basis:fit.basis, reason:fit.basis};
+  }
   const layout = headlineLayout(charging);
   const matched = (deal?.chargingSpace?.layouts ?? []).find(item => item.stalls === (layout?.stalls ?? count));
   const source: ChargingFootprint | undefined = layout ?? matched;
@@ -146,7 +152,9 @@ export function siteReadings(deal?: DealProps | null): SiteReadings {
     const next = stalls.reason && stalls.reason !== stalls.value && stalls.reason !== stalls.basis ? stalls.reason : "";
     return {
       sort: stalls.count, known: true,
-      pin: spacePin(stalls.count, stalls.value),
+      pin: deal?.chargingSpace?.groundFit && deal.chargingSpace.groundFit.high > deal.chargingSpace.groundFit.low
+        ? spacePin(stalls.count, deal.chargingSpace.groundFit.low+"–"+deal.chargingSpace.groundFit.high)
+        : spacePin(stalls.count, stalls.value),
       label: stalls.value,
       detail: [qualifier, next].filter(Boolean).join(" · ") || (stalls.reason !== stalls.value ? stalls.reason : ""),
       basis: stalls.reason,
@@ -171,7 +179,7 @@ export function siteReadings(deal?: DealProps | null): SiteReadings {
   const baseBelow = displayedPriceDelta(cost.amount, depot) < 0;
   const higherBelow = higher != null && displayedPriceDelta(higher, depot) < 0;
   const band = baseBelow && higherBelow ? costBands[0] : baseBelow ? costBands[1] : costBands[2];
-  const firm = !planning && stalls.solid;
+  const firm = !planning && stalls.solid && charging?.utility?.groundBasis !== "conditional" && layout?.groundFit?.status !== "conditional";
   const qualifier = planning ? "Utility estimated" : stallDetail(stalls.kind);
   return {
     cost: {

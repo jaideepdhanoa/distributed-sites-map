@@ -1,4 +1,5 @@
 import { stripGmailIds } from "./displayText";
+import { readGroundObservation } from "./spaces/groundObservationNote";
 
 export type NoteBlock =
   | { kind: "p"; text: string }
@@ -15,6 +16,14 @@ type Mark = { index: number; length: number; key: string };
  * Stored text is not rewritten. Em dashes stay. Gmail ids are dropped.
  */
 export function formatNoteBlocks(value: string): NoteBlock[] {
+  const ground = readGroundObservation(value);
+  if (ground) {
+    return [
+      { kind: "p", text: ground.area + " · " + ground.finding },
+      { kind: "p", text: stripGmailIds(ground.detail) },
+      { kind: "p", text: stripGmailIds(ground.source.reference) + " · " + ground.source.date },
+    ];
+  }
   const text = stripGmailIds(value).replace(/\s+/g, " ").trim();
   if (!text) return [];
   const listed = splitEnumeration(text);

@@ -1,0 +1,33 @@
+# Spare-stall assessment rollout
+
+## Outcome
+
+Use each physical row and its shared approach as the unit of review. Show independently supported stalls, conditional alternatives and overlooked areas that need a drawing. Recalculate all dependent layouts and their economics when the evidence changes.
+
+## Resumable checklist
+
+| Step | Completion check |
+|---|---|
+| 1. Baseline | Record the base commit and the existing published assessments. Keep historical decisions and provenance. |
+| 2. Evidence and geometry | Protect working areas and shared routes across layouts. Discover new areas using permitted evidence, preserve source and date, keep unmeasured space open, and distinguish a measured zero from missing evidence. |
+| 3. Acquisition workflow | Capture what a reviewer checked from public frontage, the zone and its approach, the evidence supporting the operational conclusion, and the specific condition to test. Maintain field observations across recalculation. |
+| 4. Portfolio refresh | Include existing, new and previously reviewed sites. Reassess changed inputs only, preserve manual decisions and reconcile early prospects with their Pipeline identity. |
+| 5. Review experience | Put an aerial, live Street View orientation, dated evidence, operational status and next question together. Publish the same evidence summary to the list, site review and economics. |
+| 6. Verification and release | Test overlooked, occupied, shared-aisle, occluded, changed-source, rights and promotion cases. Walk desktop and phone. Verify the protected sync and signed-in coverage, separating completed assessments from sites awaiting independent evidence. |
+
+## Evidence for a site visit
+
+Identify the side and row, entrance and exit, queue or turning conflict, which part was visible and which remains hidden. Ask for dated field photos, a dimension or a peak-use check when it would change the decision. Verify tenant and parking rights from a suitable document. A panorama can help plan this work. Derive stored observations from sources permitted for that purpose. A newly available panorama may trigger a review without changing stall counts. Keep checks on previously rejected sites so false negatives can be measured alongside overcounts.
+
+## Implementation checkpoint
+
+- The signed-in site panel combines a parcel diagram, a live frontage link, dated source findings and per-area review questions. A contributor can file a new area before it has a drawing, register a shared aisle and record operating hours or a superseding source.
+- Eligible field photos and documented image rights feed the spatial draft. Unreviewed areas remain visible even when the site has no eligible ground media. Google panorama lookup is orientation only. Optional `GOOGLE_STREET_VIEW_METADATA_KEY` supplies live coverage and date from the metadata endpoint. Filed links and coordinate lookups work without it.
+- Portfolio reads reconcile source observations and layouts. The protected `/api/cron/space-review` worker runs every fifteen minutes, processes changed eligible imagery in bounded batches and resumes from its cursor. The workbook stays a mirror. Confirmed one-to-one parcel links carry physical evidence forward to a promoted site.
+- The area solver, displayed counts and per-layout economics share the same assessment. The signed-in portfolio readback reports how many records and areas have usable evidence, including those that still need an inspection.
+- Regression coverage includes incompatible shared access, missed areas, dated evidence, scoped operating windows, cost sensitivity, Universe promotion and source revision. Desktop and phone tests open the selected area and restore a saved observation after reload.
+- The pull request and deployment checks carry the current execution status. After release use the aggregate result of `scripts/verify-ground-rollout.mjs` as the baseline. For the accuracy pilot compare independent field checks on a held-out sample of high, low and unresolved estimates. Track confirmed overcounts, viable areas the initial screen missed, and decisions crossing the four-stall or depot-parity threshold.
+
+## Resume
+
+Base commit `99870e7ba27de43da4ed13d3e875e36a15f28922`. Branch `feature/spare-stall-ground-evidence`. Review the changes since base, run the space unit tests and relevant browser tests, then follow the release checks in `AGENTS.md`. Use only synthetic evidence in public artifacts. The production coverage and remaining source gaps belong in the private run record.

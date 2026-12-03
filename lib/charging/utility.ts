@@ -1,3 +1,4 @@
+import { layoutGroundBasis } from "../spaces/groundFitDisplay";
 import originalPlanningRates from "../../config/utility-planning-v1.json";
 import { mapPower } from "../mapPower";
 import { annualCostWithUpgrade, annualRecovery, costPerCompletedCharge } from "./costPerCharge";
@@ -36,10 +37,11 @@ export function utilityLayouts(estimate?:PreliminaryCost) {
   if (!estimate || !("layouts" in estimate)) return [];
   return estimate.layouts.map((layout,index)=>{
     const {ledger,base}=layout, v=ledger.inputs;
+    const groundBasis = layoutGroundBasis(layout);
     const drawn=!!(layout.mixId || layout.parcel) && !ledger.hypothetical;
     const recovery=annualRecovery(v.rate/100,v.years);
     const annualFactor=recovery+v.tax/100;
-    return {key:String(index), mix:layout.mixId, name:layout.condition.split(". ")[0], condition:layout.condition,
+    return {key:String(index), ...(groundBasis ? {groundBasis} : {}), mix:layout.mixId, name:layout.condition.split(". ")[0], condition:layout.condition,
       areas:layout.parts?.map(p=>p.stalls+" × "+p.area).join(" + "), drawn, assumed:!!ledger.hypothetical,
       stalls:layout.stalls, terms:ledger.terms, price:v.price, priceBasis:ledger.priceBasis, priceSource:ledger.source, priceDate:ledger.date,
       validation:ledger.validation, cashBasis:ledger.cashBasis, target:ledger.proxy??null, sessions:base.sessions, annualFactor, purchaseFactor:recovery*(1+v.closing/100),
@@ -95,11 +97,12 @@ export type PricedLayout=ReturnType<typeof priceLayout>;
 export function compareUtility(layouts:UtilityLayout[],grid:Grid,trial=defaultUtilityTrial,rates:UtilityRates=currentUtilityRates) {
   const rows=layouts.map(l=>priceLayout(l,grid,trial,rates));
   function winner(field:"priceCentral"|"priceHigh") {
-    return rows.filter(r=>r.layout.drawn && r.layout.target!=null && r[field]<=r.layout.target)
+    return rows.filter(r=>r.layout.drawn && r.layout.groundBasis !== "conditional" && r.layout.groundBasis !== "hold" && r.layout.target!=null && r[field]<=r.layout.target)
       .sort((a,b)=>b.layout.stalls-a.layout.stalls || a[field]-b[field])[0];
   }
   const central=winner("priceCentral"), higher=winner("priceHigh");
-  const reference=central??[...rows].sort((a,b)=>a.priceCentral-b.priceCentral)[0];
+  const available=rows.filter(row=>row.layout.groundBasis !== "hold");
+  const reference=central??available.sort((a,b)=>Number(a.layout.groundBasis === "conditional")-Number(b.layout.groundBasis === "conditional") || a.priceCentral-b.priceCentral)[0];
   return {rows,central,higher,reference};
 }
 export function utilityHeadline(estimate:PreliminaryCost,evidence:UtilityEvidence,
@@ -107,7 +110,8 @@ export function utilityHeadline(estimate:PreliminaryCost,evidence:UtilityEvidenc
   const {central,higher,reference:r}=comparison;
   if(!r) return undefined;
   return {stalls:r.layout.stalls,qualifying:central?.layout.stalls??0,higherQualifying:higher?.layout.stalls??0,
-    key:r.layout.key,terms:r.layout.terms,assumed:r.layout.assumed,drawn:r.layout.drawn,conditional:!!r.layout.validation,
+    key:r.layout.key,terms:r.layout.terms,assumed:r.layout.assumed,drawn:r.layout.drawn,
+    ...(r.layout.groundBasis ? {groundBasis:r.layout.groundBasis} : {}), conditional:!!r.layout.validation || r.layout.groundBasis === "conditional",
     target:r.layout.target,price:r.priceCentral,highPrice:r.priceHigh,central:r.central,high:r.high,peak:r.peak,
     basis:r.basis,condition:r.layout.name};
 }

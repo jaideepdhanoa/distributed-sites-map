@@ -8,6 +8,8 @@ import { firstOption, kinds, options, outlineDimensions, usableOutline, fitRange
 import ParcelInventory from "./ParcelInventory";
 import OutlineTools from "./OutlineTools";
 import OptionAerial from "./OptionAerial";
+import GroundReviewPanel from "./GroundReviewPanel";
+import type { ScreenCoverage } from "@/lib/spaces/screenCoverage";
 import { imageCandidates, isPanoUrl, type PhotoCard } from "@/lib/photos";
 import { spacesMapHref } from "@/lib/spaces/mapCatalog";
 import { outlineId, findOutline } from "@/lib/spaces/outlineAnchor";
@@ -16,7 +18,7 @@ import { canWrite, useActionStatus } from "@/components/actions/panel";
 import CommentThread from "@/components/comments/CommentThread";
 import OptionReview, { useOptionReviews, useSaveReview } from "./OptionReview";
 
-type Loaded = { row: Assessment; reviewedOn: string };
+type Loaded = { row: Assessment; reviewedOn: string; alternative?: {row: Assessment; reviewedOn: string} };
 const missing: Record<Option, string> = {
   retain: "No independent pad outlined. Check the recorded layout and access before counting stalls.",
   outdoor: "No outdoor area outlined. Check for parking, vacuums or staging that could be released at the hours the fleet needs.",
@@ -24,14 +26,15 @@ const missing: Record<Option, string> = {
 };
 export type MapOutline = { site: string; frame: NonNullable<Assessment["image"]>["bounds"]; zones: Assessment["zones"]; reviewed: string[] };
 
-function Workspace({ site, data, photos, onOverlay }: { site: string; data: Loaded; photos?: PhotoCard; onOverlay?: (v: MapOutline | null) => void }) {
-  const { row, reviewedOn } = data;
-  const linked = findOutline(row, useSearchParams().get("outline") || "");
+function Workspace({ site, data, photos, onOverlay, refreshGround, coverage }: { site: string; data: Loaded; photos?: PhotoCard; coverage?: ScreenCoverage; refreshGround: () => void; onOverlay?: (v: MapOutline | null) => void }) {
+  const { row, reviewedOn, alternative } = data;
+  const params = useSearchParams();
+  const linked = findOutline(row, params.get("outline") || "");
   const initialOption = (linked && kinds[linked.kind].option) || firstOption(row);
   const [allAreas,setAllAreas]=useState(!linked);
   const [option, setOption] = useState<Option>(initialOption);
   const [which, setWhich] = useState(linked ? optionZones(row, initialOption).indexOf(linked) : 0);
-  const [discussion, setDiscussion] = useState(Boolean(linked));
+  const [discussion, setDiscussion] = useState(Boolean(linked) && params.get("ground") !== "1");
   const [saving, setSaving] = useState(false);
   const [editError, setEditError] = useState("");
   const busy = useRef(false);
@@ -105,11 +108,13 @@ function Workspace({ site, data, photos, onOverlay }: { site: string; data: Load
     <div className="space-tabs" role="group" aria-label="Operating layout"><button type="button" className={allAreas ? "segmented on":"segmented"} aria-pressed={allAreas} disabled={saving} onClick={()=>{setAllAreas(true);selectArea(0);}}>All areas</button>{(Object.keys(options) as Option[]).map(key =>
       <button type="button" className={!allAreas && key === option ? "segmented on" : "segmented"} aria-pressed={!allAreas && key === option} disabled={saving} key={key}
         onClick={() => { setAllAreas(false); setOption(key); selectArea(0); }}>{options[key]}</button>)}</div>
-    {row.image && <OptionAerial image={row.image} zones={painted} active={zone?.label} reviewed={reviewed} onSelect={!editing ? label=>{
+    <GroundReviewPanel site={site} row={row} coverage={coverage} alternative={alternative} zone={shown} onSaved={refreshGround}
+      displayedZones={row.zones.map(original => visible.find(item => item.label === original.label) ?? original)}
+      aerial={row.image ? orientationEdge => <OptionAerial image={row.image!} zones={painted} active={zone?.label} reviewed={reviewed} orientationEdge={orientationEdge} onSelect={!editing ? label=>{
       const target=painted.find(z=>z.label===label);
       const tab=target && kinds[target.kind].option;
       if(tab){setOption(tab);setAllAreas(false);selectArea(optionZones(row,tab).findIndex(z=>z.label===label));}
-    } : undefined} onPoint={editing && !saving ? changePoint : undefined} corner={editing ? corner : undefined} onCorner={setCorner} />}
+    } : undefined} onPoint={editing && !saving ? changePoint : undefined} corner={editing ? corner : undefined} onCorner={setCorner} /> : undefined}/>
     {painted.length > 0 && <div className="space-legend">{visible.some(z => !reviewed.includes(z.label)) && <span><i className="draft-key" />Proposed area</span>}{reviewed.length > 0 && <span><i className="review-key" />Team outline</span>}{clear.length > 0 && <span><i className="clear-key" />Keep clear</span>}</div>}
     {zones.length > 1 && <label>Candidate area<select className="secondary" value={which} disabled={saving} onChange={e => selectArea(Number(e.target.value))}>{zones.map((z,i) => <option key={z.label} value={i}>{z.label}</option>)}</select></label>}
     {zone && <div className="space-actions" aria-label={zone.label}>
@@ -134,7 +139,7 @@ function Workspace({ site, data, photos, onOverlay }: { site: string; data: Load
     {edge && range && range[1] < 4 && edge[1] >= 4 && <p className="space-gate"><strong>An adjacent aisle could change the decision.</strong> The outline could serve {edge[0] === edge[1] ? edge[0] : edge.join("–")} stalls in one row if a continuous 24 ft outside aisle is usable. Verify its width, turning access and availability at peak.</p>}
     {zone?.fitHold && <p className="space-gate"><strong>{fitChecks[zone.fitHold]}</strong></p>}
     {zone && !zone.fitHold && !range && <p className="space-gate"><strong>Four-stall fit unresolved.</strong> {zone.kind === "bay" ? "Interior dimensions and access are needed." : "Measure the clear rectangle and its aisle."}</p>}
-    {zone && <div className="space-next"><strong>What would settle fit and availability</strong><p>{zone.check || kinds[zone.kind].check}</p></div>}
+
     {history.state === "unavailable" && <p role="status">Team reviews unavailable. <button type="button" className="text-link" onClick={history.retry}>Retry</button></p>}
     <OptionReview key={option + area} site={site} option={option} row={row} area={area} prior={prior} dimensions={dims} predicted={predicted} ready={history.state === "ready"}
       refresh={history.retry} points={draft || visible[which]?.points} clearPoints={() => setDraft(undefined)} stopEdit={() => setEditing(false)} />
@@ -144,7 +149,9 @@ function Workspace({ site, data, photos, onOverlay }: { site: string; data: Load
   </div>;
 }
 export default function SpaceOptions({ site, photos, compact, onOpen, onOverlay }: { site: string; photos?: PhotoCard; compact?: boolean; onOpen?: () => void; onOverlay?: (v: MapOutline | null) => void }) {
-  const linked = useSearchParams().get("panel") === "space-options";
+  const params = useSearchParams();
+  const linked = params.get("panel") === "space-options";
+  const groundLink = params.get("ground") === "1";
   const [open,setOpen] = useState(linked && !compact);
   const [loaded,setLoaded] = useState<Loaded | null | undefined>();
   const [error,setError] = useState(false);
@@ -152,20 +159,28 @@ export default function SpaceOptions({ site, photos, compact, onOpen, onOverlay 
   const [drafting,setDrafting] = useState(false);
   const [draftError,setDraftError] = useState("");
   const [retry,setRetry] = useState(0);
+  const [coverage,setCoverage] = useState<ScreenCoverage>();
+  const [groundEpoch,setGroundEpoch] = useState(0);
+  const requestedSite = useRef("");
   const ref = useRef<HTMLElement>(null);
   const titleId = useId();
   useEffect(() => {
     const ac = new AbortController();
-    setLoaded(undefined); setError(false); setCanDraft(false);
+    if (requestedSite.current !== site) { setLoaded(undefined); setCoverage(undefined); setCanDraft(false); requestedSite.current = site; }
+    setError(false);
     fetch("/api/data/space-options?site=" + encodeURIComponent(site), { signal: ac.signal, cache: "no-store" })
       .then(async response => { if (!response.ok) throw Error(); return response.json(); })
-      .then(data => { if (!ac.signal.aborted) { setLoaded(data.assessment); setCanDraft(Boolean(data.canDraft)); } })
+      .then(data => { if (!ac.signal.aborted) { setCoverage(data.screenCoverage); setLoaded(data.assessment ? {...data.assessment, alternative:data.alternative} : null); setCanDraft(Boolean(data.canDraft)); } })
       .catch(() => { if(!ac.signal.aborted) setError(true); });
     return () => ac.abort();
-  }, [site, retry]);
+  }, [site, retry, groundEpoch]);
   useEffect(() => {
-    if (!compact && linked) { setOpen(true); ref.current?.scrollIntoView({ block: "start" }); }
-  }, [linked, compact, loaded]);
+    if (!compact && linked) {
+      setOpen(true);
+      const target = groundLink && ref.current?.querySelector('[aria-label="Ground review"]');
+      (target || ref.current)?.scrollIntoView({block:"start"});
+    }
+  }, [linked, groundLink, compact, loaded]);
   async function draftOptions() {
     if (drafting) return;
     setDrafting(true); setDraftError("");
@@ -173,10 +188,11 @@ export default function SpaceOptions({ site, photos, compact, onOpen, onOverlay 
       const result = await fetch("/api/data/space-options?site="+encodeURIComponent(site),{method:"POST"});
       const body = await result.json();
       if (!result.ok || !body.assessment) throw Error(body.error || "Draft unavailable.");
-      setLoaded(body.assessment); setCanDraft(false); if (!compact) setOpen(true);
+      setCoverage(body.screenCoverage); setLoaded({...body.assessment, alternative:body.alternative}); setCanDraft(false); if (!compact) setOpen(true);
     } catch (cause) { setDraftError(cause instanceof Error ? cause.message : "Draft unavailable."); }
     finally { setDrafting(false); }
   }
+  const refreshGround = () => setGroundEpoch(n => n + 1);
   const row = loaded?.row;
   const opt = row ? firstOption(row) : "retain";
   const first = row && optionZones(row, opt)[0];
@@ -185,8 +201,8 @@ export default function SpaceOptions({ site, photos, compact, onOpen, onOverlay 
   const compactFit = compactDimensions && fitRange(compactDimensions[0], compactDimensions[1], Math.min(6, compactDimensions[1]), "stalls_90");
   const fitLabel = compactFit ? compactFit[0] === compactFit[1] ? compactFit[0] + " stalls" : compactFit.join("–") + " stalls" : "Four-stall fit unresolved";
   if (compact) {
-    if (!row && !canDraft) return null;
-    return <div className="space-options-pin"><Layers3 size={16} aria-hidden="true"/><button className="text-link" type="button" onClick={onOpen}>Compare space options</button>{first && <span>{first.label}</span>}</div>;
+    if (!row && !canDraft && loaded !== null) return null;
+    return <div className="space-options-pin"><Layers3 size={16} aria-hidden="true"/><button className="text-link" type="button" onClick={onOpen}>{row || canDraft ? "Compare space options" : "Review ground observations"}</button>{first && <span>{first.label}</span>}</div>;
   }
   return <section ref={ref} data-evidence="space-options" aria-labelledby={titleId} className="space-options" data-testid="space-options">
     <div className="space-heading"><Layers3 size={19} aria-hidden="true"/><h3 id={titleId}>Space options</h3></div>
@@ -201,7 +217,9 @@ export default function SpaceOptions({ site, photos, compact, onOpen, onOverlay 
     {canDraft && !compact && <button type="button" className="paper-btn" disabled={drafting} onClick={() => void draftOptions()}>{drafting ? "Reviewing aerial…" : "Draft options from the filed aerial"}</button>}
     {draftError && <p role="alert">{draftError}</p>}
     {error && <button type="button" className="text-link" onClick={() => setRetry(n=>n+1)}>Retry</button>}
+    {!row && loaded === null && !error && <button type="button" className="text-link" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Close ground review" : "Open ground review"}</button>}
+    {!row && loaded === null && open && !error && <GroundReviewPanel key={site} site={site} coverage={coverage} onSaved={refreshGround}/>}
     {row && <button type="button" className="text-link" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Close layout comparison" : "Compare space options"}</button>}
-    {open && !compact && loaded && <Workspace key={site} data={loaded} site={site} photos={photos} onOverlay={onOverlay} />}
+    {open && !compact && loaded && <Workspace key={site} data={loaded} site={site} photos={photos} onOverlay={onOverlay} coverage={coverage} refreshGround={refreshGround} />}
   </section>;
 }

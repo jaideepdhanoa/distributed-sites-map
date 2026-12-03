@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { groundFindings,groundScreenSource,filedAttribution } from "../../lib/spaces/automatedGround";
-import { groundModelConfig } from "../../lib/spaces/groundScreenModel";
+import { GroundModelAccessError, groundModelConfig, openAiImageText } from "../../lib/spaces/groundScreenModel";
 import type { SpaceSite } from "../../lib/spaces/spacePortfolio";
 
 const date="2020-06-10", url="/api/data/photos/0123456789abcdef0123.jpg";
@@ -52,4 +52,36 @@ test("attributed Mapillary assets tolerate the historical other label and requir
   assert.equal(source({as_of:"2020-01-01"}),null);
   assert.equal(source({attribution:"© another / Mapillary (CC BY-SA)"}),null);
   assert.equal(source({caption:open.caption.replace("pKey=123456","pKey=123457")}),null);
+});
+
+test("the image request uses the selected OpenAI credential and binds gateway routing to OpenAI only",async()=>{
+  const originalFetch=globalThis.fetch;
+  const keys=["VERCEL_ENV","OPENAI_API_KEY","AI_GATEWAY_API_KEY"] as const;
+  const saved=Object.fromEntries(keys.map(k=>[k,process.env[k]]));
+  try{
+    delete process.env.VERCEL_ENV;
+    process.env.OPENAI_API_KEY="synthetic-unit-test";
+    process.env.AI_GATEWAY_API_KEY="synthetic-unit-test";
+    const endpoints:string[]=[];
+    const router:unknown[]=[];
+    globalThis.fetch=async(url,init)=>{
+      endpoints.push(String(url));
+      const input=JSON.parse(String(init?.body));
+      assert.equal(input.store,false);
+      assert.equal(init?.redirect,"error");
+      router.push(input.providerOptions);
+      return Response.json({choices:[{finish_reason:"stop",message:{content:"{}"}}]});
+    };
+    const req=()=>openAiImageText("Return JSON",[{type:"text",text:"Synthetic image check"}],new AbortController().signal,96);
+    await req();
+    delete process.env.OPENAI_API_KEY;
+    await req();
+    assert.deepEqual(endpoints,["https://api.openai.com/v1/chat/completions","https://ai-gateway.vercel.sh/v1/chat/completions"]);
+    assert.deepEqual(router,[undefined,{gateway:{only:["openai"]}}]);
+    globalThis.fetch=async()=>new Response("",{status:402});
+    await assert.rejects(req,GroundModelAccessError);
+  } finally {
+    globalThis.fetch=originalFetch;
+    for(const k of keys){if(saved[k]===undefined) delete process.env[k];else process.env[k]=saved[k];}
+  }
 });

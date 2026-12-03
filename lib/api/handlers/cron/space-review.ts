@@ -18,9 +18,10 @@ export async function GET(request: Request) {
   const blocked = productionJobResponse();
   if (blocked) return blocked;
   try {
+    const runSignal=AbortSignal.any([request.signal,AbortSignal.timeout(230000)]);
     await primeSnapshot();
     const sites = await readSpaceInventory();
-    const automatic = await refreshGroundScreens(sites,request.signal);
+    const automatic = await refreshGroundScreens(sites,runSignal);
     const jobs = sites.flatMap(site => {
       const {generation} = prepareSpaceSource(site);
       return generation ? [{...site, ground:generation.ground.length > 0, source:generation}] : [];
@@ -48,10 +49,10 @@ export async function GET(request: Request) {
     const cursorKey = isolatedKey("space-ground-review:cursor:v1");
     const cursor = await redisCommand(["GET",cursorKey]);
     for (const next of nextGroundJobs(readyJobs, typeof cursor === "string" ? cursor : null, 2)) {
-      if (request.signal.aborted) break;
+      if (runSignal.aborted) break;
       result.attempted++;
       try {
-        await generateOptions(next.job.source,"space-ground-review",request.signal);
+        await generateOptions(next.job.source,"space-ground-review",runSignal);
         result.completed++;
         pendingIds.delete(next.job.id);
       } catch { result.failed++; }

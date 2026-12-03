@@ -30,9 +30,11 @@ Identify the side and row, entrance and exit, queue or turning conflict, which p
 
 ## Automatic ground-photo review
 
-The existing fifteen-minute space worker independently screens dated, permitted ground imagery through OpenAI vision. A parcel drawing is optional for this pass. Filed site-visit or licensed material is preferred. With no eligible filed images, the worker looks for publicly licensed, blurred KartaView street frames in bounded public grid cells and matches cameras and viewing angles locally. It sends no prospect identifiers to the image catalog. Set `SPACE_PUBLIC_GROUND_DISCOVERY=0` to use filed images alone.
+The existing fifteen-minute space worker independently screens dated, permitted ground imagery through OpenAI vision. A parcel drawing is optional for this pass. The worker combines permitted filed images with independent publicly licensed, blurred KartaView street frames in bounded public grid cells and matches cameras and viewing angles locally. A missing or malformed angle leaves other usable images available. It sends no prospect identifiers to the image catalog. Set `SPACE_PUBLIC_GROUND_DISCOVERY=0` to use filed images alone.
 
 Signed-in site review shows the finding, its photo and date, its attribution, the visible opportunity or operating constraint, and what the view cannot establish. Missing coverage, unconfigured OpenAI access and temporarily unavailable inputs are separate states. These observations do not enter verified capacity. A measured drawing and operating evidence continue to support acquisition counts.
+
+For a Mapillary capture with no separately filed permission, require an original canonical image link, matching image ID and capture date, the contributor named in both the filing and the credit, and the original CC BY-SA attribution. A historical source labeled `other` can qualify on the same evidence. Preserve the original image link, credit and license. 
 
 Use an approved direct `OPENAI_API_KEY`, a Vercel AI Gateway key, or the deployment's Vercel OIDC credential. The gateway route is restricted to OpenAI. Preview deployments cannot make model calls. Model requests use the existing shared review allowance, a per-input lock, and a private evidence cache. Filed permission grants must cover the actual processing provider. A changed file, changed grant or revised assessment rule invalidates its previous source set.
 

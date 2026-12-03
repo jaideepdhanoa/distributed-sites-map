@@ -29,6 +29,7 @@ export function linkSpaceSources(entries: Map<string,SpaceSite>) {
     }
     origin.physicalSiteId = deal.physicalSiteId = origin.id;
     deal.inheritedFrom = origin.id;
+    deal.yearBuilt ||= origin.yearBuilt;
     deal.operating ||= origin.operating;
     deal.serviceArea ||= origin.serviceArea;
     deal.businessType ||= origin.businessType;

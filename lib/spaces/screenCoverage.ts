@@ -40,3 +40,30 @@ export function screenCoverage(assessment?: Assessment | null, businessType?: st
     : assessment?.image && assessment.image.kind !== "site-photo" ? "parcel-aerial" : "pending";
   return {basis,areas:zones.length,areasWithEvidence:covered.size,questions};
 }
+
+type PortfolioScreen = {
+  kind: "pipeline" | "universe";
+  groundFit?: {status: "verified" | "conditional" | "hold"};
+  screenCoverage: ScreenCoverage;
+};
+
+export function groundInventory(rows: PortfolioScreen[]) {
+  const records = {pipeline:0, universe:0, supported:0, conditional:0, held:0, awaitingEvidence:0};
+  const screening = {drawnAreas:0, areasWithEvidence:0, parcelAerialOnly:0, planOnly:0, awaitingPlanOrSource:0};
+  for (const row of rows) {
+    records[row.kind]++;
+    switch (row.groundFit?.status) {
+      case "verified": records.supported++; break;
+      case "conditional": records.conditional++; break;
+      case "hold": records.held++; break;
+      default: records.awaitingEvidence++;
+    }
+    const screen = row.screenCoverage;
+    screening.drawnAreas += screen.areas;
+    screening.areasWithEvidence += screen.areasWithEvidence;
+    if (screen.basis === "parcel-aerial") screening.parcelAerialOnly++;
+    if (screen.basis === "site-plan") screening.planOnly++;
+    if (screen.basis === "pending") screening.awaitingPlanOrSource++;
+  }
+  return {records, screening};
+}

@@ -100,3 +100,14 @@ test("a permitted operator source ties a shared drive to the selected edge", asy
   expect(submitted).toMatchObject({area,edge:0,approach:"North service drive",access:"confirmed",period:"weekdays 08:00–17:00"});
   expect(submitted.footprint).toBeTruthy();
 });
+
+test("the signed-in portfolio discloses the coverage of all records", async ({page}) => {
+  await page.route("**/api/data/space-options?view=portfolio",route=>route.fulfill({json:{
+    rows:[record],observationsAvailable:true,draftsAvailable:true,coverage:{eligibleSource:1,withEligibleGroundImages:1},
+    groundInventory:{records:{pipeline:1,universe:0,supported:0,conditional:1,held:0,awaitingEvidence:0},
+      screening:{drawnAreas:3,areasWithEvidence:2,parcelAerialOnly:0,planOnly:0,awaitingPlanOrSource:0}}
+  }}));
+  await page.goto("/space-review");
+  await page.getByText("Evidence coverage across all records",{exact:true}).click();
+  await expect(page.getByText("2 of 3 drawn areas have ground evidence.",{exact:true})).toBeVisible();
+});

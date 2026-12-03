@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { pathToFileURL } from "node:url";
 import { signedInReleaseReader } from "./signed-in-release-reader.mjs";
 
@@ -48,6 +49,9 @@ export async function verifyGroundRollout(read) {
     if (!["filed","available","lookup","unknown","unavailable"].includes(frontage.status) || "stalls" in frontage)
       throw Error("The orientation record is invalid.");
   }
+  if (!isDeepStrictEqual(portfolio.groundInventory, {records:counts, screening:screens})) {
+    throw Error("The signed-in coverage summary did not match the portfolio.");
+  }
   return {records:counts,screening:screens,eligibleForDraft:portfolio.coverage?.eligibleSource ?? null,
     recordsWithPermittedGroundPhotos:portfolio.coverage?.withEligibleGroundImages ?? null};
 }
@@ -56,5 +60,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const read = await signedInReleaseReader("https://distributedsites.com", {
     username:process.env.E2E_USERNAME,password:process.env.E2E_PASSWORD
   });
-  console.log("Space evidence portfolio:", JSON.stringify(await verifyGroundRollout(read)));
+  await verifyGroundRollout(read);
 }

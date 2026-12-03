@@ -13,7 +13,7 @@ import { mergeSpaceAssessment, type SpaceAssessment } from "@/lib/spaces/spacePo
 import { pipelineFit } from "@/lib/spaces/pipelineFit";
 import { spaceCoverage } from "@/lib/spaces/groundQueue";
 import { spaceIdentity } from "@/lib/spaces/spaceIdentity";
-import { screenCoverage } from "@/lib/spaces/screenCoverage";
+import { groundInventory, screenCoverage } from "@/lib/spaces/screenCoverage";
 import { groundImages } from "@/lib/spaces/visualEvidence";
 import type { Assessment } from "@/lib/spaces/options";
 
@@ -40,8 +40,7 @@ export async function GET(request: Request) {
     if (view === "map") return json(catalog);
     const byId = new Map(catalog.sites.map(site => [site.id,site]));
     const eligibleGroundSources = new Map(entries.map(site => [site.id,groundImages(site.source?.photos ?? []).length]));
-    return json({coverage:{...spaceCoverage(entries),eligibleSource:entries.filter(site => site.generation).length,
-      withEligibleGroundImages:entries.filter(site => eligibleGroundSources.get(site.id)).length},rows:entries.map(site => {
+    const portfolioRows = entries.map(site => {
       const {id,mapped,kind,name,city,stage,cohort,linkedSiteIds} = site;
       const current = byId.get(id), assessment = site.assessment?.row;
       const fit = pipelineFit(current,assessment,catalog.reviewsAvailable && observationsAvailable,site.source?.bays_that_fit);
@@ -50,7 +49,10 @@ export async function GET(request: Request) {
         businessType:site.businessType,serviceArea:site.serviceArea,operating:site.operating,...finding,groundFit:fit.groundFit,
         groundSourceCount:eligibleGroundSources.get(site.id) ?? 0,
         screenCoverage:screenCoverage(assessment,site.businessType || site.source?.business_type,eligibleGroundSources.get(site.id) ?? 0)};
-    }),observationsAvailable,draftsAvailable});
+    });
+    const coverage = {...spaceCoverage(entries), eligibleSource:entries.filter(site => site.generation).length,
+      withEligibleGroundImages:entries.filter(site => eligibleGroundSources.get(site.id)).length};
+    return json({rows:portfolioRows, coverage, groundInventory:groundInventory(portfolioRows), observationsAvailable, draftsAvailable});
   }
   if (!spaceIdentity(id)) return json({assessment:null,canDraft:false});
   const {entries,observationsAvailable,draftsAvailable} = await resolveSpaceAssessments(undefined,id);

@@ -1,3 +1,4 @@
+import PhotoFitChecks from "./spaces/PhotoFitChecks";
 import { GroundFitPrices } from "./GroundFitPrices";
 import { reviewedSpaceHref } from "@/lib/spaces/reviewLink";
 import { DiligenceLayout } from "./DiligenceLayout";
@@ -61,6 +62,7 @@ export default function RecordBrief({ target, pnl, power, snapshot, ...input }: 
         ? <ChargingLink site={input.deal.deal_id} basis={screenBasis(input.deal.charging)} revision={input.deal.charging.selected}>{cost.value}</ChargingLink> : cost.value}
         {cost.basis && cost.basis !== space?.basis && <small>{cost.basis}</small>}</dd></div>
     </dl>
+    <PhotoFitChecks checks={input.deal.chargingSpace?.photoChecks}/>
     <GroundFitPrices fit={space} charging={input.deal.charging}/>
     <DiligenceLayout site={input.deal.deal_id} charging={input.deal.charging}/>
     {space?.basis && space.basis === cost.basis && <small className="shared-basis">{space.basis}</small>}

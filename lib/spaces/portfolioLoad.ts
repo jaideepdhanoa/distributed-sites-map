@@ -1,3 +1,6 @@
+import {createHash} from "node:crypto";
+import {readGroundScreenReceipts} from "./automatedGround";
+import {preparePhotoDecisionChecks} from "./photoAnchors";
 import { actionsEnabled, withSql } from "@/lib/actions/db";
 import { readDeals, overlayDealStages } from "@/lib/changes/read";
 import { loadMapSites } from "@/lib/api/handlers/data/sites";
@@ -96,5 +99,16 @@ export async function resolveSpaceAssessments(features?: DealFeature[], only?: s
     const assessment = mergeSpaceAssessment(site,promotion.assessment,site.draft,observations?.get(site.id) ?? []);
     return {...site,filed:promotion.assessment,assessment,linkCheck:promotion.check ?? site.linkCheck};
   });
-  return {entries,observationsAvailable:observations !== null,draftsAvailable:drafts.available};
+  const receipts=await readGroundScreenReceipts(entries);
+  const photos=await preparePhotoDecisionChecks(entries,receipts);
+  const enriched=entries.map(site=>{
+    const checks=photos.checks.get(site.id);
+    if (!checks?.length) return site;
+    const source=site.assessment ?? {reviewedOn:"",row:{
+      revision:createHash("sha256").update("unregistered:"+site.id).digest("hex").slice(0,12),
+      status:"needs-image" as const, summary:"Locate the photo finding on a parcel-matched, scaled image.",
+      segment:site.businessType ?? "",cohort:site.cohort,baseline:"unconfirmed" as const,recorded:null,zones:[]}};
+    return {...site,assessment:{...source,row:{...source.row,zones:[...source.row.zones,...(photos.added.get(site.id) ?? [])],photoChecks:checks}}};
+  });
+  return {entries:enriched,photoWork:photos,observationsAvailable:observations !== null,draftsAvailable:drafts.available};
 }

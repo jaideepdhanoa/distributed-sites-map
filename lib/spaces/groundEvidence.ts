@@ -117,6 +117,17 @@ export function hasGroundCoverage(assessment: Assessment, zone: Zone): boolean {
       && (photo.permission === "licensed" || photo.permission === "team_owned")));
 }
 
+/** A later, footprint-matched field measurement can settle an earlier photographic concern. */
+export function laterAreaVisit(assessment:Assessment, zone:Zone, captured:string, zones:Zone[]) {
+  return activeEvidence(assessment).some(n => live(n,assessment,zones) && matches(n,zone) && !n.approach &&
+    positive(n) && n.source.kind === "field-measurement" && n.source.date > captured && !!n.stalls);
+}
+
+export function laterRouteVisit(assessment:Assessment, route:string, captured:string, zones:Zone[]) {
+  return activeEvidence(assessment).some(n=>live(n,assessment,zones) && positive(n) && n.approach===route && n.access==="confirmed"
+    && n.source.kind==="field-measurement" && n.source.date>captured);
+}
+
 function negative(row: GroundObservation) {
   if (row.source.permission !== "permitted" || navigationSource(row.source)) return false;
   const physical = row.source.kind === "field-measurement" || row.source.kind === "site-plan";

@@ -2,6 +2,47 @@ import { isDeepStrictEqual } from "node:util";
 import { pathToFileURL } from "node:url";
 import { signedInReleaseReader } from "./signed-in-release-reader.mjs";
 
+function checkProjection(expected, actual) {
+  if (!Array.isArray(actual)) throw Error("Photo decision checks missing from a consumer.");
+  // Only compare evidence used in the decision. A consumer may include extra display fields.
+  const values = checks => checks.map(({area, observation, effect, nextCheck, sourceUrl, date, attribution, anchored, landmark, proposed}) =>
+    JSON.stringify([area, observation, effect, nextCheck, sourceUrl, date, attribution, Boolean(anchored), landmark ?? null, Boolean(proposed)])).sort();
+  if (!isDeepStrictEqual(values(expected), values(actual))) throw Error("Photo decision checks differ across views.");
+}
+
+export async function verifyPhotoDecisionProjection(get, portfolioRows) {
+  const rows = portfolioRows.filter(row => row.photoChecks?.length);
+  if (!rows.length) return 0;
+  const [map, deals] = await Promise.all([get("/api/data/space-options?view=map"), get("/api/data/deals")]);
+  const mapById = new Map(map.sites.map(site => [site.id, site]));
+  const dealsById = new Map(deals.features.map(({properties}) => [properties.deal_id, properties]));
+  const selected = new Set([
+    rows.find(row => row.photoChecks.some(check => check.anchored)),
+    rows.find(row => !mapById.has(row.id)),
+    rows.find(row => dealsById.get(row.id)?.chargingSpace),
+    rows[0],
+  ].filter(Boolean));
+  for (const row of selected) {
+    const detail = await get("/api/data/space-options?" + new URLSearchParams({site:row.id}));
+    checkProjection(row.photoChecks, detail.photoChecks);
+    if (detail.assessment) checkProjection(row.photoChecks, detail.assessment.row.photoChecks);
+    const mapped = mapById.get(row.id);
+    if (mapped) {
+      checkProjection(row.photoChecks, mapped.photoChecks);
+      if (map.reviewsAvailable && row.groundFit && mapped.assessed &&
+          (mapped.assessed.stalls !== row.groundFit.low || mapped.assessed.maximum !== row.groundFit.high))
+        throw Error("Ground-supported stall counts differ between map and portfolio.");
+    }
+    const charging = dealsById.get(row.id)?.chargingSpace;
+    if (charging) {
+      checkProjection(row.photoChecks, charging.photoChecks);
+      if (!isDeepStrictEqual(row.groundFit ?? null, charging.groundFit ?? null))
+        throw Error("Ground-supported stall counts differ between portfolio and charging.");
+    }
+  }
+  return selected.size;
+}
+
 export async function verifyGroundRollout(read) {
   const get = async path => {
     const response = await read(path);
@@ -52,6 +93,7 @@ export async function verifyGroundRollout(read) {
   if (!isDeepStrictEqual(portfolio.groundInventory, {records:counts, screening:screens})) {
     throw Error("The signed-in coverage summary did not match the portfolio.");
   }
+  await verifyPhotoDecisionProjection(get, portfolio.rows);
   return {records:counts,screening:screens,eligibleForDraft:portfolio.coverage?.eligibleSource ?? null,
     recordsWithPermittedGroundPhotos:portfolio.coverage?.withEligibleGroundImages ?? null};
 }

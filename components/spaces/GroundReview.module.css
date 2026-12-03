@@ -32,3 +32,13 @@
 @container (min-width: 660px) {
   .compare:has(.aerial) { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
 }
+.photoChecks {
+  margin-block: 8px;
+  border-inline-start: 2px solid var(--line, #d8d5cb);
+  padding-inline-start: 10px;
+  overflow-wrap: anywhere;
+}
+.photoChecks p { margin-block: 2px; }
+.photoChecks small { color: var(--ink-3, #6f675b); }
+.photoChecks details { margin-top: 4px; }
+.photoChecks details > div { margin-block: 8px; }

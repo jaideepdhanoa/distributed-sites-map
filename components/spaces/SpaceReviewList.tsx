@@ -7,11 +7,12 @@ import type { groundInventory } from "@/lib/spaces/screenCoverage";
 import type { PipelineFit } from "@/lib/spaces/pipelineFit";
 import { focusOrder, type TriageRow } from "@/lib/spaces/triage";
 import { useSearchParams } from "next/navigation";
+import PhotoFitChecks from "./PhotoFitChecks";
 import SpaceOptions from "./SpaceOptions";
 import AutomaticScreeningCoverage from "./AutomaticScreeningCoverage";
 import { options } from "@/lib/spaces/options";
 
-type PortfolioRow = TriageRow & {kind?:"pipeline"|"universe"|"assessment"; groundFit?:PipelineFit["groundFit"]};
+type PortfolioRow = TriageRow & {kind?:"pipeline"|"universe"|"assessment"; groundFit?:PipelineFit["groundFit"]; photoChecks?:PipelineFit["photoChecks"]};
 type CoverageSummary = ReturnType<typeof groundInventory> & {
   eligibleSource: number; withEligibleGroundImages: number; complete: boolean;
 };
@@ -88,7 +89,7 @@ export default function SpaceReviewList() {
       {matches.length === 0 && <p>No sites match these filters.</p>}
       <ul className="space-review-results">{matches.map(row=><li id={row.id} tabIndex={-1} key={row.id} onClick={()=>rememberReviewPosition(pane.current,row.id)}>
         <div><small>{row.city} · {row.stage}</small><h2><a href={row.mapped && row.kind !== "universe" ? reviewLink("/",{city:row.city,site:row.id,funnel:"pipeline",panel:"space-options",sheet:"full"},origin+"#"+row.id) : reviewLink("/space-review",{site:row.id,panel:"space-options"},origin+"#"+row.id)}>{row.name}</a></h2><p>{row.groundFit ? groundFitLabel(row.groundFit) : row.baseline}</p></div>
-        <div><strong>{row.focus}</strong>{row.finding && <p>{row.finding}</p>}<p>{row.groundFit ? groundFitBasis(row.groundFit) : row.next}</p></div>
+        <div><strong>{row.focus}</strong>{row.finding && <p>{row.finding}</p>}<p>{row.groundFit ? groundFitBasis(row.groundFit) : row.next}</p><PhotoFitChecks checks={row.photoChecks}/></div>
       </li>)}</ul>
     </>}
   </main>;

@@ -1,3 +1,4 @@
+import { refreshPhotoMatches } from "@/lib/spaces/photoAnchors";
 import { NextResponse } from "next/server";
 import { refreshGroundScreens } from "@/lib/spaces/automatedGround";
 import { privateHeaders } from "@/lib/guard";
@@ -8,7 +9,7 @@ import { bearerMatchesSecret } from "@/lib/snapshot/auth";
 import { primeSnapshot } from "@/lib/snapshot/read";
 import { draftModelReady, generateOptions } from "@/lib/spaces/generateOptions";
 import { nextGroundJobs, priorityWash, spaceCoverage } from "@/lib/spaces/groundQueue";
-import { readSpaceInventory, prepareSpaceSource, readSpaceDrafts } from "@/lib/spaces/portfolioLoad";
+import { readSpaceInventory, prepareSpaceSource, readSpaceDrafts, resolveSpaceAssessments } from "@/lib/spaces/portfolioLoad";
 
 export async function GET(request: Request) {
   const json = (value:unknown,status=200) => NextResponse.json(value,{status,headers:privateHeaders});
@@ -22,6 +23,7 @@ export async function GET(request: Request) {
     await primeSnapshot();
     const sites = await readSpaceInventory();
     const automatic = await refreshGroundScreens(sites,runSignal);
+    const areaMatches = !runSignal.aborted ? await resolveSpaceAssessments().then(result=>refreshPhotoMatches(result.photoWork,runSignal)).catch(()=>({unavailable:true})) : {deferred:true};
     const jobs = sites.flatMap(site => {
       const {generation} = prepareSpaceSource(site);
       return generation ? [{...site, ground:generation.ground.length > 0, source:generation}] : [];
@@ -36,7 +38,7 @@ export async function GET(request: Request) {
     function report() {
       const current = jobs.filter(job => !pendingIds.has(job.id));
       const remaining = pending.filter(job => pendingIds.has(job.id));
-      return { ...result, automatic, sites:sites.length, eligible:jobs.length, withoutEligibleSource:sites.length-jobs.length,
+      return { ...result, automatic, areaMatches, sites:sites.length, eligible:jobs.length, withoutEligibleSource:sites.length-jobs.length,
         current:current.length, pending:remaining.length, coverage:{
           inventory:spaceCoverage(sites), eligible:spaceCoverage(jobs), current:spaceCoverage(current),
           pending:spaceCoverage(remaining), withoutEligibleSource:spaceCoverage(sites.filter(site => !eligibleIds.has(site.id))),

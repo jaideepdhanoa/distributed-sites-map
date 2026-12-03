@@ -41,3 +41,11 @@ Use an approved direct `OPENAI_API_KEY`, a Vercel AI Gateway key, or the deploym
 ## Resume
 
 Base commit `99870e7ba27de43da4ed13d3e875e36a15f28922`. Branch `feature/spare-stall-ground-evidence`. Review the changes since base, run the space unit tests and relevant browser tests, then follow the release checks in `AGENTS.md`. Use only synthetic evidence in public artifacts. The production coverage and remaining source gaps belong in the private run record.
+
+### How an automated photo changes a decision
+
+An actionable ground-photo receipt now reaches the site record, portfolio, map layout and charging review through the same private assessment read. A named candidate without a parcel match retains its photograph, date, credit and next field check. It can reopen a historical site-wide zero for inspection. An unseen, occluded or historical view remains in the photo report.
+
+For a calibrated, parcel-number-matched aerial with processing permission, the worker compares the actual ground photograph with the actual outlined image. An existing area needs two matching physical landmarks. A common aisle also needs a registered drawing linked to the same route. An unmatched candidate can receive one provisional outline after an independent whole-parcel comparison. Its footprint must fit the offered boundary and avoid existing areas and protected access. The ordinary row and aisle solver supplies its conditional upper estimate. A geometric revision, replacement image or change in processing permission invalidates the stored match.
+
+A photographed constraint can make a particular layout or shared route conditional. Independent layouts retain their evidence. A later dated field measurement of the same footprint can settle the concern. Measurements, access, operating release and control are still required for a supported ground-evidence count. The readback compares the dated next checks and supported totals across the signed-in views.

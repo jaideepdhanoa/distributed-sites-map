@@ -11,6 +11,7 @@ import { useSearchParams } from "next/navigation";
 import { reviewedSpaceHref } from "@/lib/spaces/reviewLink";
 import { reviewLink, reviewReturn, setReviewFilter, rememberReviewPosition, restoreReviewPosition } from "@/lib/reviewNavigation";
 import { Suspense, useEffect, useRef, useState } from "react";
+import PhotoFitChecks from "@/components/spaces/PhotoFitChecks";
 import { GroundFitPrices } from "@/components/GroundFitPrices";
 import ShortlistCard from "@/components/ShortlistCard";
 import "./shortlist.css";
@@ -176,6 +177,7 @@ function SelectionList() {
           <p>{fit?.groundFit ? <a className="text-link" href={reviewedSpaceHref(r.id,origin+"#"+r.id)}>{fit.value}</a> : fit?.value} · {cost.value}{cost.amount!=null && "/charge"}<small>{cost.basis}</small></p><small>{r.charging.merit.netValue!=null?"Standalone downside network value "+amounts(r.charging.merit.netValue):"Investment rank pending"}</small>{!r.charging.selected && <p>{filedScreenLabel(r.charging.screen)}</p>}
           {r.financeVisible && <GroundFitPrices fit={fit} charging={r.charging}/>}
           <ChargingLink site={r.id} basis={screenBasis(r.charging)} revision={r.charging.selected} returnTo={origin+"#"+r.id}/></div>}
+        {!droppedView && <PhotoFitChecks checks={r.chargingSpace?.photoChecks}/>}
         {!droppedView && r.research && <SelectionResearch row={r.research} fitReview={r.charging?.fitReview}/>}
         {(r.hasRecord || r.mapped) && <a href={reviewLink("/",{site:r.id,city:r.city,funnel:"pipeline",sheet:"full",...(serviceView?{track:"service"}:{})},origin+"#"+r.id)}>Open site record</a>}
       {match(r.review)?.disposition !== "Dropped" && <p>{fit?.groundFit ? fit.basis : r.geometry+" · "+r.option}</p>}

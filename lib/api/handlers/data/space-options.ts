@@ -1,3 +1,4 @@
+import { currentPhotoChecks } from "@/lib/spaces/photoChecks";
 import { NextResponse } from "next/server";
 import { roleAllows } from "@/lib/actions/roles";
 import { canReadFinancials } from "@/lib/agent/access";
@@ -49,7 +50,7 @@ export async function GET(request: Request) {
       const fit = pipelineFit(current,assessment,catalog.reviewsAvailable && observationsAvailable,site.source?.bays_that_fit);
       const finding = triage(assessment && current ? {...assessment,zones:current.zones} : assessment);
       return {id,mapped,kind,name,city,stage,cohort,linkedSiteIds,physicalSiteId:site.physicalSiteId,linkCheck:site.linkCheck,
-        businessType:site.businessType,serviceArea:site.serviceArea,operating:site.operating,...finding,groundFit:fit.groundFit,
+        businessType:site.businessType,serviceArea:site.serviceArea,operating:site.operating,...finding,groundFit:fit.groundFit,photoChecks:fit.photoChecks ?? [],
         groundSourceCount:eligibleGroundSources.get(site.id) ?? 0,
         screenCoverage:screenCoverage(assessment,site.businessType || site.source?.business_type,eligibleGroundSources.get(site.id) ?? 0)};
     });
@@ -60,7 +61,15 @@ export async function GET(request: Request) {
   if (!spaceIdentity(id)) return json({assessment:null,canDraft:false});
   const {entries,observationsAvailable,draftsAvailable} = await resolveSpaceAssessments(undefined,id);
   const site = entries[0];
-  return json({assessment:spatialOnly(site?.assessment ?? null,session.actionRole),
+  const selected=site?.assessment;
+  const edited=selected?.row.image && selected.row.photoChecks?.length
+    ? (await mapCatalog([],[[id,selected.row]])).sites.find(s=>s.id===id)?.zones : undefined;
+  const photoChecks=currentPhotoChecks(selected?.row,edited);
+  const detail=spatialOnly(selected ?? null,session.actionRole);
+  return json({assessment:detail ? {...detail,row:{...detail.row,photoChecks:photoChecks.map(c=>{
+    const binding=detail.row.photoChecks?.find(b=>b.sourceUrl===c.sourceUrl && b.date===c.date && b.observation===c.observation && b.nextCheck===c.nextCheck);
+    return {...c,observedArea:binding?.observedArea ?? c.area,...(c.anchored && binding?.footprint ? {footprint:binding.footprint} : {})};
+  })}} : null,photoChecks,
     automatedGroundReview:await siteGroundScreen(site),
     // Keep the alternative visible when a new aerial cannot be registered to an existing, reviewed frame.
     alternative:site?.draft && site.filed?.row.image && site.filed.row.image.id !== site.draft.row.image?.id

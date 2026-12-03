@@ -116,6 +116,12 @@ const proposal = z.object({
   zones: z.array(proposedZone).max(30), findings: z.array(visualFinding).max(24),
 });
 
+const wirePoint=z.object({x:z.number().min(0).max(100),y:z.number().min(0).max(100)}).strict();
+const wireProposal=proposal.extend({zones:z.array(proposedZone.extend({points:z.array(wirePoint).min(3).max(40)}).strict()).max(30)}).strict();
+const wireSchema=z.toJSONSchema(wireProposal,{target:"draft-7"});
+delete wireSchema.$schema;
+export const layoutResponseFormat={type:"json_schema",json_schema:{name:"parcel_ground_layout",strict:true,schema:wireSchema}} as const;
+
 export const visualInstructions = [
   "Screen the whole offered parcel. Image 0 is the outlined aerial and is the sole coordinate system. All other photos are ground context, not scaled plans.",
   "Examine every perimeter and interior pocket for excess parking, open ground, idle inventory pads and removable vacuum or bay positions. Trace retained customer and accessible parking, wash queues, exit paths, service doors, equipment and drainage conflicts.",
@@ -179,7 +185,9 @@ export async function generateOptions(source: Source, user: string, signal: Abor
     if (!credit.ok) throw Error("The daily drafting allowance is unavailable.");
     let answer: string;
     if (source.ground.length) {
-      answer = await openAiImageText(visualInstructions,content,signal,6500);
+      const raw = await openAiImageText(visualInstructions+" For the structured response encode every point as an object with numeric x and y.",content,signal,6500,layoutResponseFormat);
+      const decoded=wireProposal.parse(JSON.parse(raw));
+      answer=JSON.stringify({...decoded,zones:decoded.zones.map(zone=>({...zone,points:zone.points.map(({x,y})=>[x,y])}))});
     } else {
       const [{ createXai }, { generateText }] = await Promise.all([import("@ai-sdk/xai"), import("ai")]);
       const result = await generateText({

@@ -127,3 +127,37 @@ test("an automatic photo review is readable before any aerial is filed", async (
   await expect(review.getByRole("link", {name:"Source photo"})).toHaveAttribute("href", "https://example.org/photo");
   await expect(page.getByText("No aerial assessment on file.", {exact:false})).toBeVisible();
 });
+
+test("shortlist and portfolio show what the photos change and what still needs checking", async ({page}) => {
+  const source = {date:"2026-02-03", attribution:"Example contributor", sourceUrl:"https://example.org/frame",
+    licenseUrl:"https://creativecommons.org/licenses/by-sa/4.0/"};
+  const candidate = {...source, area:"Side apron", observation:"Striping continues past the building.",
+    effect:"candidate", nextCheck:"Measure usable depth and confirm control of the apron.", anchored:false};
+  const constraint = {...source, area:"Service entrance", observation:"Vehicles queue across the proposed entrance.",
+    effect:"constraint", nextCheck:"Check turning clearance with the queue occupied.", anchored:true, landmark:"The same twin bay doors face the driveway on the parcel aerial."};
+  const photoChecks = [candidate, constraint];
+  const groundFit = {status:"conditional", low:4, high:5, checks:["Keep the access aisle clear."]};
+  const option = {route:"Operating acquisition", disposition:"Shortlist", rationale:"Examine operating fit.",
+    next:"Confirm operating hours.", rank:1, owner:null, offering:null, evidence:"https://example.org/offer", reviewedOn:"2026-02-04"};
+  await page.route("**/api/data/selection-review", r=>r.fulfill({json:{rows:[{...record,
+    chargingSpace:{value:"4 stalls", count:4, basis:"Measured layout", groundFit, photoChecks},
+    financeVisible:false, review:{name:record.name, primary:option, alternatives:[]}}], mismatches:0, hasInputs:false}}));
+  await page.route("**/api/data/space-options?view=portfolio", r=>r.fulfill({json:{rows:[{...record,groundFit,photoChecks}]}}));
+
+  for (const path of ["/selection-review?disposition=Shortlist", "/space-review"]) {
+    await page.goto(path);
+    const siteRow = page.locator("li").filter({has:page.getByRole("heading",{name:record.name})});
+    await expect(siteRow.getByText("4 supported · up to 5 conditional", {exact:true})).toBeVisible();
+    const findings = siteRow.getByRole("group", {name:"ChatGPT findings on spare space"});
+    await expect(findings.getByText("Operating constraint · Service entrance")).toBeVisible();
+    await expect(findings.getByText(constraint.nextCheck, {exact:false})).toBeVisible();
+    await expect(findings.getByText(constraint.landmark, {exact:false})).toBeVisible();
+    await expect(findings.getByRole("link",{name:"Source photo"})).toHaveAttribute("href", source.sourceUrl);
+    await expect(findings.getByText(source.date, {exact:true}).first()).toBeVisible();
+    await findings.getByText("1 more photo finding", {exact:true}).click();
+    await expect(findings.getByText("Possible spare area · Side apron")).toBeVisible();
+    await expect(findings.getByText(candidate.nextCheck, {exact:false})).toBeVisible();
+    await expect(findings.getByText("Map location unconfirmed", {exact:false})).toBeVisible();
+    expect(await findings.evaluate(el=>el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  }
+});

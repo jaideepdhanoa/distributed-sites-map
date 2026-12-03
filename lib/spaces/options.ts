@@ -25,6 +25,7 @@ export type Zone = { id?: string; approaches?:{edge:number; id:string}[]; kind: 
   fitHold?: "footprint" | "aisle" };
 export type Aerial = { kind?: "site-plan" | "site-photo"; metersPerPixel?: number; documentUrl?: string; id: string; src: string; source: string; date: string; width: number; height: number; bounds?: Bounds };
 export type Assessment = {
+  photoChecks?: import("./photoChecks").BoundPhotoCheck[];
   groundEvidence?: import("./groundEvidence").GroundEvidence;
   groundReview?: import("./visualEvidence").GroundReview;
   reviewedOn?:string; inventory?: import("./parcelLayout").Inventory; parcelCases?: import("./parcelLayout").ParcelCase[];

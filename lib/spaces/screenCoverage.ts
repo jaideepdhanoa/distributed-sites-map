@@ -1,3 +1,4 @@
+import {currentPhotoChecks} from "./photoChecks";
 import { hasGroundCoverage } from "./groundEvidence";
 import { kinds, type Assessment } from "./options";
 
@@ -12,9 +13,12 @@ export type ScreenCoverage = {
 export function screenCoverage(assessment?: Assessment | null, businessType?: string | null, eligiblePhotoCount = 0): ScreenCoverage {
   const zones = assessment?.zones.filter(z => z.kind !== "clear") ?? [];
   const covered = new Set(assessment ? zones.filter(zone => hasGroundCoverage(assessment, zone)) : []);
+  const derived=currentPhotoChecks(assessment ?? undefined,zones);
+  for (const zone of zones) if (derived.some(check=>check.anchored && check.area===zone.label)) covered.add(zone);
   const questions = zones.filter(zone => !covered.has(zone)).map(zone => ({
     area:zone.label, check:zone.check?.trim() || kinds[zone.kind].check,
   }));
+  for (const item of derived) if (!questions.some(q=>q.area===item.area && q.check===item.nextCheck)) questions.push({area:item.area,check:item.nextCheck});
   const mapped = new Set(zones.map(zone => zone.kind));
   const category = (businessType || assessment?.segment || "").toLowerCase();
   const wash = /wash|lavado/.test(category) || mapped.has("vacuum");

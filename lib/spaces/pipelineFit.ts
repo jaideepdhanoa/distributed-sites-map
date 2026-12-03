@@ -1,11 +1,12 @@
-import { reconcileGroundEvidence, type GroundFit } from "./groundEvidence";
+import { applyPhotoChecks, currentPhotoChecks, type PhotoCheck } from "./photoChecks";
+import { groundRouteIds, reconcileGroundEvidence, type GroundFit } from "./groundEvidence";
 import { areaCounts, assessedCases, layoutRights, rightsSummary } from "./assessedMix";
 import { checkSpaceFit } from "./fitCheck";
 import type { MapSpaceSite } from "./mapCatalog";
 import { kinds, type Assessment } from "./options";
 
-export type ChargingFootprint = { groundFit?:GroundFit; mixId?:string; componentIds?:Record<string,string>; operatingScope?:string; areaKinds?:Record<string,string>; stalls: number; condition: string; rights?:ReturnType<typeof layoutRights>; rightsByArea?:Record<string,boolean>; parcel?:boolean; conversionCost?:number; lostAnnualCash?:number; system?:boolean; operatingConversion?:boolean; parts?:{area:string;stalls:number}[] };
-export type PipelineFit = { groundFit?:GroundFit; revision?:string; value: string; basis: string; count: number | null; layouts?: ChargingFootprint[] };
+export type ChargingFootprint = { approachesByArea?:Record<string,string[]>; groundFit?:GroundFit; mixId?:string; componentIds?:Record<string,string>; operatingScope?:string; areaKinds?:Record<string,string>; stalls: number; condition: string; rights?:ReturnType<typeof layoutRights>; rightsByArea?:Record<string,boolean>; parcel?:boolean; conversionCost?:number; lostAnnualCash?:number; system?:boolean; operatingConversion?:boolean; parts?:{area:string;stalls:number}[] };
+export type PipelineFit = { photoChecks?:PhotoCheck[]; groundFit?:GroundFit; revision?:string; value: string; basis: string; count: number | null; layouts?: ChargingFootprint[] };
 
 function rangeText([low, high]: readonly number[]) {
   return (low === high ? String(low) : low + "–" + high) + (high === 1 && low === 1 ? " space" : " spaces");
@@ -13,6 +14,11 @@ function rangeText([low, high]: readonly number[]) {
 
 /** Compare alternative footprints separately. They can occupy the same ground. */
 export function pipelineFit(site: MapSpaceSite | undefined, assessment: Assessment | undefined, current: boolean,
+  recorded: number | null | undefined): PipelineFit {
+  const checks = currentPhotoChecks(assessment,site?.zones);
+  return applyPhotoChecks(physicalFit(site,assessment,current,recorded),checks);
+}
+function physicalFit(site: MapSpaceSite | undefined, assessment: Assessment | undefined, current: boolean,
   recorded: number | null | undefined): PipelineFit {
   const initialGround = assessment && reconcileGroundEvidence(assessment,site?.zones);
   const pending = (basis: string): PipelineFit => ({ value: "Needs measurement", basis, count: null,
@@ -28,7 +34,11 @@ export function pipelineFit(site: MapSpaceSite | undefined, assessment: Assessme
       const ground = assessment && reconcileGroundEvidence(assessment,site.zones,cases);
       const assessed = cases.map((c,index) => {
         const parts=areaCounts(c.rows);
-        return {...(ground ? {groundFit:ground.cases[index]} : {}),areaKinds:Object.fromEntries(parts.map(p=>[p.area,site.zones.find(z=>z.label===p.area)!.kind])),mixId:c.mixId,componentIds:c.componentIds,operatingScope:c.operatingScope,stalls:parts.reduce((total,p)=>total+p.stalls,0),condition:c.name+". "+c.condition,
+        const approachesByArea=assessment.photoChecks?.some(check=>check.route) ? Object.fromEntries(parts.map(part=>{
+          const z=site.zones.find(zone=>zone.label===part.area)!;
+          return [part.area,c.rows.filter(r=>r.area===part.area && (r.sharedAisle || z.driveAisle)).flatMap(r=>groundRouteIds(assessment,z,r.edge,site.zones))];
+        })) : undefined;
+        return {...(approachesByArea ? {approachesByArea} : {}),...(ground ? {groundFit:ground.cases[index]} : {}),areaKinds:Object.fromEntries(parts.map(p=>[p.area,site.zones.find(z=>z.label===p.area)!.kind])),mixId:c.mixId,componentIds:c.componentIds,operatingScope:c.operatingScope,stalls:parts.reduce((total,p)=>total+p.stalls,0),condition:c.name+". "+c.condition,
           rights:layoutRights(c.rows,site.zones),rightsByArea:Object.fromEntries(parts.map(p=>[p.area,site.zones.find(z=>z.label===p.area)?.useRight?.status==="documented"])),system:!!c.system,parcel:true,parts,operatingConversion:parts.some(p=>site.zones.some(z=>z.label===p.area && ["bay","vacuum","apron","storage"].includes(z.kind))),conversionCost:c.conversionCost,lostAnnualCash:c.lostAnnualCash};
       });
       if (ground) {

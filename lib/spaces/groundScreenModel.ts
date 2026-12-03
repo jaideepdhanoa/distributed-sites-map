@@ -25,8 +25,10 @@ export class GroundResponseError extends Error {
 
 export type GroundModelPart = {type:"text"; text:string} | {type:"image"; image:Buffer; mediaType:"image/png"|"image/jpeg"};
 
+export type StrictGroundFormat = {type:"json_schema";json_schema:{name:string;strict:true;schema:object}};
+
 /** Refuse non-OpenAI providers and redirects. Never copy vendor errors or source image bytes into public logs. */
-export async function openAiImageText(instructions:string, parts:GroundModelPart[], signal:AbortSignal, limit:number, structuredGround=false) {
+export async function openAiImageText(instructions:string, parts:GroundModelPart[], signal:AbortSignal, limit:number, structuredGround:boolean|StrictGroundFormat=false) {
   const config = groundModelConfig();
   if (!config) throw Error("OpenAI image review is unconfigured.");
   const content = parts.map(part => part.type === "text" ? part :
@@ -34,7 +36,7 @@ export async function openAiImageText(instructions:string, parts:GroundModelPart
   const response = await fetch(config.endpoint,{
     method:"POST", redirect:"error", cache:"no-store", signal:AbortSignal.any([signal,AbortSignal.timeout(45000)]),
     headers:{"Content-Type":"application/json",Authorization:"Bearer "+config.token},
-    body:JSON.stringify({model:config.model,store:false,max_completion_tokens:limit,response_format:structuredGround ? groundResponseFormat : {type:"json_object"},
+    body:JSON.stringify({model:config.model,store:false,max_completion_tokens:limit,response_format:typeof structuredGround === "object" ? structuredGround : structuredGround ? groundResponseFormat : {type:"json_object"},
       ...(config.gateway && {providerOptions:{gateway:{only:["openai"]}}}),
       messages:[{role:"system",content:instructions},{role:"user",content}]}),
   });

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { nextGroundJobs, priorityWash, spaceCoverage } from "../../lib/spaces/groundQueue";
+import { nextGroundJobs, nextPhotoReviews, priorityWash, spaceCoverage } from "../../lib/spaces/groundQueue";
 
 const wash = {id:"A",cohort:"active",serviceArea:"inside",operating:"Confirmed operating wash",businessType:"Self-serve car wash",ground:false};
 
@@ -27,4 +27,17 @@ test("physical coverage counts known parcel groups and keeps unresolved and unli
   });
   assert.equal(spaceCoverage([pair[0]]).verifiedPhysicalSites,1);
   assert.equal(spaceCoverage([]).verifiedPhysicalSites,0);
+});
+
+test("new in-area and nearby acquisitions have their own turn during the historical sweep",()=>{
+  const near={...wash,id:"Near",serviceArea:"near_0_5"};
+  const farther={...wash,id:"Far",serviceArea:"near_5_10"};
+  const repair={...wash,id:"Repair",businessType:"Auto repair"};
+  const historic={...wash,id:"Z",cohort:"dropped",ground:true};
+  const input=[repair,farther,historic,near,wash];
+  const first=nextPhotoReviews(input,null,"0:Y");
+  assert.deepEqual(first.map(n=>n.job.id),[wash.id,"Z"]);
+  assert.deepEqual(nextPhotoReviews(input,first[0].cursor,first[1].cursor).map(n=>n.job.id),["Near","Z"]);
+  const onlyActive=nextPhotoReviews([farther,near,repair],null,null);
+  assert.deepEqual(onlyActive.map(n=>n.job.id),["Near","Far"]);
 });

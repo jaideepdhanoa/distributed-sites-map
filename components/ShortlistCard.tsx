@@ -1,3 +1,4 @@
+import PhotoFitChecks from "./spaces/PhotoFitChecks";
 import { GroundFitPrices } from "./GroundFitPrices";
 import { currentUtilityRates } from "@/lib/charging/utility";
 import { chargingActionLabel } from "@/lib/charging/merit";
@@ -87,6 +88,7 @@ export default function ShortlistCard({ row, review, option, origin }:Props) {
       </dl>}
     </header>
     {fit?.groundFit && <p className="shortlist-open-review"><a className="text-link" href={reviewedSpaceHref(row.id, origin)}>{fit.value}</a> · {fit.basis}</p>}
+    <PhotoFitChecks checks={row.chargingSpace?.photoChecks}/>
     {review.shortlistConcern && <p className="shortlist-open-review"><b>Conditional shortlist</b> · {previewAtWord(review.shortlistConcern,150).preview}
       {recordUrl && <> · <a className="text-link" href={reviewLink("/",{site:row.id,city:row.city,funnel:"pipeline",panel:"discussion",sheet:"full"},origin)}>Review concern</a></>}
     </p>}

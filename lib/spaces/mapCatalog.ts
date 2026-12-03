@@ -4,6 +4,7 @@ import type { Aerial, Assessment, Point, Zone } from "./options";
 
 export type MapZone = Zone & { edited: boolean };
 export type MapSpaceSite = {
+  photoChecks?:import("./photoChecks").PhotoCheck[];
   id: string;
   name: string;
   market: string;

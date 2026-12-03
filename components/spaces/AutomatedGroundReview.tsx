@@ -1,3 +1,4 @@
+import { PhotoSource } from "./PhotoFitChecks";
 import styles from "./GroundReview.module.css";
 
 export type AutomatedReview = {
@@ -34,10 +35,7 @@ export default function AutomatedGroundReview({ review }: { review: AutomatedRev
           <strong>{finding.area}</strong> · {effects[finding.effect]}
           <p>{finding.observation}</p>
           {finding.nextCheck && <p><strong>To establish fit</strong> · {finding.nextCheck}</p>}
-          <small>{finding.date && <time dateTime={finding.date}>{finding.date}</time>} {finding.attribution}
-            {(/^(https:\/\/|\/api\/data\/photos\/)/.test(finding.sourceUrl)) && <> · <a className="text-link" href={finding.sourceUrl} target="_blank" rel="noopener noreferrer">Source photo ↗</a></>}
-            {finding.licenseUrl === "https://creativecommons.org/licenses/by-sa/4.0/" && <> · <a className="text-link" href={finding.licenseUrl} target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a></>}
-          </small>
+          <PhotoSource source={finding}/>
         </li>)}</ul> : <p>The reviewed photos yielded no site-specific findings. The photos leave the stall count unresolved.</p>}
     </>}
   </section>;

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { reviewLink, reviewReturn, reviewLabel, setReviewFilter, rememberReviewPosition, restoreReviewPosition } from "@/lib/reviewNavigation";
 import { groundFitLabel, groundFitBasis } from "@/lib/spaces/groundFitDisplay";
+import type { groundInventory } from "@/lib/spaces/screenCoverage";
 import type { PipelineFit } from "@/lib/spaces/pipelineFit";
 import { focusOrder, type TriageRow } from "@/lib/spaces/triage";
 import { useSearchParams } from "next/navigation";
@@ -10,6 +11,9 @@ import SpaceOptions from "./SpaceOptions";
 import { options } from "@/lib/spaces/options";
 
 type PortfolioRow = TriageRow & {kind?:"pipeline"|"universe"|"assessment"; groundFit?:PipelineFit["groundFit"]};
+type CoverageSummary = ReturnType<typeof groundInventory> & {
+  eligibleSource: number; withEligibleGroundImages: number; complete: boolean;
+};
 const cohorts = { active: "Open sites for layout review", "off-market": "Off market", dropped: "Dropped" } as const;
 export default function SpaceReviewList() {
   const params = useSearchParams();
@@ -19,6 +23,7 @@ export default function SpaceReviewList() {
   const back = reviewReturn(params.get("returnTo"), selectedId ? ["/","/selection-review","/space-review"] : ["/"], selectedId ? "/space-review" : undefined);
   const scope=params.has("scope") ? new Map(params.get("scope")?.split("|").map((id,i)=>[id,i])) : null;
   const [rows, setRows] = useState<PortfolioRow[]>([]);
+  const [coverage, setCoverage] = useState<CoverageSummary | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [retry, setRetry] = useState(0);
   const collection = params.get("collection") || "";
@@ -30,7 +35,14 @@ export default function SpaceReviewList() {
     setStatus("loading");
     fetch("/api/data/space-options?view=portfolio", { cache: "no-store", signal: controller.signal })
       .then(async response => { if (!response.ok) throw Error(); return response.json(); })
-      .then(data => { if (!controller.signal.aborted) { setRows(data.rows); setStatus("ready"); } })
+      .then(data => {
+        if (controller.signal.aborted) return;
+        setRows(data.rows);
+        setCoverage(data.groundInventory && data.coverage ? {...data.groundInventory,
+          eligibleSource:data.coverage.eligibleSource, withEligibleGroundImages:data.coverage.withEligibleGroundImages,
+          complete:data.observationsAvailable && data.draftsAvailable} : null);
+        setStatus("ready");
+      })
       .catch(() => { if (!controller.signal.aborted) setStatus("error"); });
     return () => controller.abort();
   }, [retry]);
@@ -48,6 +60,16 @@ export default function SpaceReviewList() {
   return <main ref={pane} className="space-review-page">
     <a className="text-link" href={back}>← Pipeline list</a>
     <h1>Space review</h1><a className="paper-btn" href={reviewLink("/",{spaces:"1"},origin)}>Open spaces on main map</a><p>Layout review covers operating sites across acquisition and service work, including assessments awaiting a map location. Off-market and dropped sites have separate filters.</p>
+    {status === "ready" && coverage && <details className="disclosure">
+      <summary className="disclosure">Evidence coverage across all records</summary>
+      {coverage.complete ? <>
+        <p><strong>{coverage.screening.areasWithEvidence} of {coverage.screening.drawnAreas} drawn areas have ground evidence.</strong></p>
+        <p>{coverage.records.pipeline} pipeline records · {coverage.records.universe} prospect records. A promoted property can appear in both collections.</p>
+        <p>{coverage.records.supported} supported assessments · {coverage.records.conditional} conditional · {coverage.records.held} on hold · {coverage.records.awaitingEvidence} awaiting operating evidence.</p>
+        <p>{coverage.screening.parcelAerialOnly} records rely on aerials · {coverage.screening.planOnly} rely on site plans · {coverage.screening.awaitingPlanOrSource} await a plan or source.</p>
+        <p>{coverage.eligibleSource} records have imagery eligible for layout drafting. {coverage.withEligibleGroundImages} have ground photos with documented analysis permission.</p>
+      </> : <p>Coverage totals are unavailable while the evidence sources are loading. Refresh to check again.</p>}
+    </details>}
     <div className="space-review-filters">
       {rows.some(row=>row.kind === "universe") && <label>Site collection<select className="secondary" value={collection} onChange={e=>setReviewFilter("collection",e.target.value)}><option value="">All collections</option><option value="pipeline">Pipeline</option><option value="universe">Universe</option></select></label>}
       <label>Pipeline<select className="secondary" value={cohort} onChange={e => setReviewFilter("cohort",e.target.value)}><option value="all">All stages</option>{Object.entries(cohorts).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>

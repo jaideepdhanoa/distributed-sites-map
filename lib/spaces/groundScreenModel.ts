@@ -15,12 +15,18 @@ export function groundModelConfig() {
   return token ? { endpoint:"https://ai-gateway.vercel.sh/v1/chat/completions", token, model:"openai/"+groundScreenModel, gateway:true } : null;
 }
 
-export class GroundModelAccessError extends Error {}
+export class GroundModelAccessError extends Error {
+  constructor(readonly reason: "model-authentication" | "model-billing" | "model-forbidden" | "model-access-denied" | "model-budget-denied" | "model-policy-denied") { super(reason); }
+}
+
+export class GroundResponseError extends Error {
+  constructor(readonly reason: "model-request" | "model-rate-limit" | "model-service" | "model-incomplete") { super(reason); }
+}
 
 export type GroundModelPart = {type:"text"; text:string} | {type:"image"; image:Buffer; mediaType:"image/png"|"image/jpeg"};
 
 /** Refuse non-OpenAI providers and redirects. Never copy vendor errors or source image bytes into public logs. */
-export async function openAiImageText(instructions:string, parts:GroundModelPart[], signal:AbortSignal, limit:number) {
+export async function openAiImageText(instructions:string, parts:GroundModelPart[], signal:AbortSignal, limit:number, structuredGround=false) {
   const config = groundModelConfig();
   if (!config) throw Error("OpenAI image review is unconfigured.");
   const content = parts.map(part => part.type === "text" ? part :
@@ -28,15 +34,26 @@ export async function openAiImageText(instructions:string, parts:GroundModelPart
   const response = await fetch(config.endpoint,{
     method:"POST", redirect:"error", cache:"no-store", signal:AbortSignal.any([signal,AbortSignal.timeout(45000)]),
     headers:{"Content-Type":"application/json",Authorization:"Bearer "+config.token},
-    body:JSON.stringify({model:config.model,store:false,max_completion_tokens:limit,response_format:{type:"json_object"},
+    body:JSON.stringify({model:config.model,store:false,max_completion_tokens:limit,response_format:structuredGround ? groundResponseFormat : {type:"json_object"},
       ...(config.gateway && {providerOptions:{gateway:{only:["openai"]}}}),
       messages:[{role:"system",content:instructions},{role:"user",content}]}),
   });
-  if ([401,402,403].includes(response.status)) throw new GroundModelAccessError("OpenAI model access or billing is unavailable.");
-  if (!response.ok) throw Error("OpenAI image review is unavailable.");
+  if (response.status === 401) throw new GroundModelAccessError("model-authentication");
+  if (response.status === 402) throw new GroundModelAccessError("model-billing");
+  if (response.status === 403) {
+    // Never put service messages, identifiers, or response bodies into logs or receipts.
+    const details = await response.json().catch(() => null);
+    const codes:unknown[]=[details?.error?.code,details?.error?.type];
+    if (codes.some(code=>code==="budget_exceeded" || code==="insufficient_quota")) throw new GroundModelAccessError("model-budget-denied");
+    if (codes.includes("policy_violation")) throw new GroundModelAccessError("model-policy-denied");
+    if (codes.some(code=>code==="access_denied" || code==="permission_denied")) throw new GroundModelAccessError("model-access-denied");
+    throw new GroundModelAccessError("model-forbidden");
+  }
+  if (response.status === 429) throw new GroundResponseError("model-rate-limit");
+  if (!response.ok) throw new GroundResponseError(response.status >= 500 ? "model-service" : "model-request");
   const result = await response.json();
   const answer = result.choices?.[0];
-  if (answer?.finish_reason !== "stop" || typeof answer.message?.content !== "string") throw Error("Incomplete OpenAI image review.");
+  if (answer?.finish_reason !== "stop" || typeof answer.message?.content !== "string") throw new GroundResponseError("model-incomplete");
   return answer.message.content;
 }
 
@@ -47,8 +64,13 @@ export const photoObservations = z.object({findings:z.array(z.object({
   nextCheck:z.string().trim().min(1).max(300),
 }).strict()).min(1).max(18)}).strict();
 
+// Ask the provider to enforce the same contract that validates the saved private evidence.
+const observationSchema=z.toJSONSchema(photoObservations,{target:"draft-7"});
+delete observationSchema.$schema;
+export const groundResponseFormat={type:"json_schema",json_schema:{name:"ground_photo_observations",strict:true,schema:observationSchema}} as const;
+
 export const groundScreenInstructions = [
-  "Inspect the actual ground-level images provided. Return JSON with findings. Answer even if the property is not visible.",
+  "Inspect the actual ground-level images provided. Return a JSON object with the required findings array. Answer even if the property is not visible.",
   "For each image assess spare parking and side or rear pads, vacuums and bays, entrances, approaches, accessible routes, turning and queues, loading and tow paths.",
   "Use the filed public location label, street address and known building year solely for matching. Confirm the frame faces the property. A sign alone cannot establish views of the forecourt. If a frame predates a known build or depicts a different operation, mark historical. Do not infer a construction date or parcel from a business sign.",
   "Use visible physical landmarks to localize a lead. If a nearby street image only shows the roadway or another property, mark it unseen and say what limits the view.",

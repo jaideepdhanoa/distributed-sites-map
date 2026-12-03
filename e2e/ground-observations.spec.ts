@@ -102,6 +102,7 @@ test("a permitted operator source ties a shared drive to the selected edge", asy
 });
 
 test("the signed-in portfolio discloses the coverage of all records", async ({page}) => {
+  await page.route("**/api/data/space-options?view=photo-screening",route=>route.fulfill({json:{automaticScreening:{records:1,reviewed:1,waiting:0,noSource:0,unconfigured:0,unavailable:0,sampleReviewedId:site}}}));
   await page.route("**/api/data/space-options?view=portfolio",route=>route.fulfill({json:{
     rows:[record],observationsAvailable:true,draftsAvailable:true,coverage:{eligibleSource:1,withEligibleGroundImages:1},
     groundInventory:{records:{pipeline:1,universe:0,supported:0,conditional:1,held:0,awaitingEvidence:0},
@@ -109,6 +110,7 @@ test("the signed-in portfolio discloses the coverage of all records", async ({pa
   }}));
   await page.goto("/space-review");
   await page.getByText("Evidence coverage across all records",{exact:true}).click();
+  await expect(page.getByRole("link",{name:"Open a completed review"})).toHaveAttribute("href",new RegExp(site));
   await expect(page.getByText("2 of 3 drawn areas have ground evidence.",{exact:true})).toBeVisible();
 });
 

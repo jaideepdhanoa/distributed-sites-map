@@ -1,14 +1,14 @@
 import { NextResponse } from "next/server";
 import { roleAllows } from "@/lib/actions/roles";
 import { canReadFinancials } from "@/lib/agent/access";
-import { siteGroundScreen } from "@/lib/spaces/automatedGround";
+import { groundScreenInventory, siteGroundScreen } from "@/lib/spaces/automatedGround";
 import { isSession, privateHeaders, requireUser } from "@/lib/guard";
 import { mapCatalog } from "@/lib/spaces/mapCatalogLoad";
 import { layoutAssessment } from "@/lib/spaces/assessmentLoad";
 import { publicFrontageForSite } from "@/lib/spaces/frontageLoad";
 import { triage } from "@/lib/spaces/triage";
 import { draftModelReady, generateOptions } from "@/lib/spaces/generateOptions";
-import { resolveSpaceAssessments } from "@/lib/spaces/portfolioLoad";
+import { readSpaceInventory, resolveSpaceAssessments } from "@/lib/spaces/portfolioLoad";
 import { mergeSpaceAssessment, type SpaceAssessment } from "@/lib/spaces/spacePortfolio";
 import { pipelineFit } from "@/lib/spaces/pipelineFit";
 import { spaceCoverage } from "@/lib/spaces/groundQueue";
@@ -30,6 +30,9 @@ export async function GET(request: Request) {
   if (!isSession(session)) return session;
   const params = new URL(request.url).searchParams;
   const view = params.get("view"), id = params.get("site") || "";
+  if (view === "photo-screening") {
+    return json({automaticScreening: await groundScreenInventory(await readSpaceInventory())});
+  }
   if (view === "filed") return json({assessment:spatialOnly(layoutAssessment(id),session.actionRole)});
   if (view === "frontage") return json(await publicFrontageForSite(id));
   if (view === "portfolio" || view === "map") {

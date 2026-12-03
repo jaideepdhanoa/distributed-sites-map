@@ -8,6 +8,7 @@ import type { PipelineFit } from "@/lib/spaces/pipelineFit";
 import { focusOrder, type TriageRow } from "@/lib/spaces/triage";
 import { useSearchParams } from "next/navigation";
 import SpaceOptions from "./SpaceOptions";
+import AutomaticScreeningCoverage from "./AutomaticScreeningCoverage";
 import { options } from "@/lib/spaces/options";
 
 type PortfolioRow = TriageRow & {kind?:"pipeline"|"universe"|"assessment"; groundFit?:PipelineFit["groundFit"]};
@@ -24,6 +25,7 @@ export default function SpaceReviewList() {
   const scope=params.has("scope") ? new Map(params.get("scope")?.split("|").map((id,i)=>[id,i])) : null;
   const [rows, setRows] = useState<PortfolioRow[]>([]);
   const [coverage, setCoverage] = useState<CoverageSummary | null>(null);
+  const [showScreening, setShowScreening] = useState(false);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [retry, setRetry] = useState(0);
   const collection = params.get("collection") || "";
@@ -60,8 +62,9 @@ export default function SpaceReviewList() {
   return <main ref={pane} className="space-review-page">
     <a className="text-link" href={back}>← Pipeline list</a>
     <h1>Space review</h1><a className="paper-btn" href={reviewLink("/",{spaces:"1"},origin)}>Open spaces on main map</a><p>Layout review covers operating sites across acquisition and service work, including assessments awaiting a map location. Off-market and dropped sites have separate filters.</p>
-    {status === "ready" && coverage && <details className="disclosure">
+    {status === "ready" && coverage && <details className="disclosure" onToggle={event => setShowScreening(event.currentTarget.open)}>
       <summary className="disclosure">Evidence coverage across all records</summary>
+      {showScreening && <AutomaticScreeningCoverage/>}
       {coverage.complete ? <>
         <p><strong>{coverage.screening.areasWithEvidence} of {coverage.screening.drawnAreas} drawn areas have ground evidence.</strong></p>
         <p>{coverage.records.pipeline} pipeline records · {coverage.records.universe} prospect records. A promoted property can appear in both collections.</p>

@@ -25,6 +25,11 @@ on:
       - scripts/selection_inputs.py
       - components/spaces/**
   workflow_dispatch:
+    inputs:
+      confirm_saved_photo_review:
+        description: Check that the scheduled OpenAI review saved an attributed photo finding
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -111,3 +116,24 @@ jobs:
           E2E_USERNAME: ${{ secrets.E2E_USERNAME }}
           E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
         run: bash scripts/private_sync_step.sh node scripts/verify-ground-rollout.mjs
+
+  saved-photo-review:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.confirm_saved_photo_review
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/data/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Confirm a saved, dated OpenAI finding in production
+        env:
+          E2E_USERNAME: ${{ secrets.E2E_USERNAME }}
+          E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+        run: bash scripts/private_sync_step.sh node scripts/verify-ground-rollout.mjs --saved-photo-review

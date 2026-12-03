@@ -2,7 +2,7 @@ import { MAX_PHOTO_BYTES } from "../photos/bytes";
 import { redisCommand } from "../redisCommand";
 import { isolatedKey } from "../preview/safety";
 
-type Location = { lat: number; lng: number };
+import { boundedBody as bodyBytes, distanceAndBearing, type Location } from "./publicGroundFrame";
 type RecordData = Record<string, unknown>;
 type RequestOptions = { signal?: AbortSignal; fetcher?: typeof fetch; cache?: typeof redisCommand };
 
@@ -14,21 +14,12 @@ export type KartaViewFrame = {
 };
 
 const licenseUrl = "https://creativecommons.org/licenses/by-sa/4.0/";
-const radians = Math.PI / 180;
 const maxDistanceM = 135;
 const numberIn = (raw: unknown, min: number, max: number) => {
   if (typeof raw !== "number" && !(typeof raw === "string" && raw.trim())) return undefined;
   const value = Number(raw);
   return Number.isFinite(value) && value >= min && value <= max ? value : undefined;
 };
-
-function distanceAndBearing(camera: Location, site: Location) {
-  const from = camera.lat * radians, to = site.lat * radians, lon = (site.lng-camera.lng) * radians;
-  const a = Math.sin((to-from)/2)**2 + Math.cos(from)*Math.cos(to)*Math.sin(lon/2)**2;
-  const y = Math.sin(lon)*Math.cos(to);
-  const x = Math.cos(from)*Math.sin(to) - Math.sin(from)*Math.cos(to)*Math.cos(lon);
-  return {distance:12742000*Math.asin(Math.sqrt(Math.min(1,a))), bearing:(Math.atan2(y,x)/radians+360)%360};
-}
 
 function publicUrl(value: unknown) {
   if (typeof value !== "string" || value.length > 2000) return null;
@@ -83,23 +74,6 @@ function frameAt(site: Location, row: RecordData): KartaViewFrame | null {
     attribution:"© Grab and KartaView Contributors"+credit,licenseUrl};
 }
 
-async function bodyBytes(response: Response, limit: number): Promise<Buffer> {
-  if (!response.ok || !response.body || Number(response.headers.get("content-length")) > limit) {
-    await response.body?.cancel();
-    throw Error("KartaView source unavailable.");
-  }
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let length = 0;
-  for (;;) {
-    const {done,value} = await reader.read();
-    if (done) return Buffer.concat(chunks,length);
-    length += value.byteLength;
-    if (length > limit) { await reader.cancel(); throw Error("KartaView source exceeds size limit."); }
-    chunks.push(value);
-  }
-}
-
 function deadline(signal?: AbortSignal) {
   const timeout = AbortSignal.timeout(12000);
   return signal ? AbortSignal.any([signal,timeout]) : timeout;
@@ -111,8 +85,8 @@ const fields = ["id","sequenceId","sequenceIndex","visibility","status","autoImg
 type Tile = {rows: RecordData[]; truncated: boolean};
 
 async function tileRows(center: Location, radius: number, opts: RequestOptions): Promise<Tile> {
-  const lat = center.lat.toFixed(3), lng = center.lng.toFixed(3);
-  const key = isolatedKey("space-ground:kv-tile:v3:"+lat+":"+lng+":"+radius);
+  const lat = center.lat.toFixed(6), lng = center.lng.toFixed(6);
+  const key = isolatedKey("space-ground:kv-point:v1:"+lat+":"+lng+":"+radius);
   const cache = opts.cache || redisCommand;
   const cached = await cache(["GET",key]).catch(()=>undefined);
   if (typeof cached === "string") {
@@ -160,27 +134,12 @@ function framesAt(site: Location, rows: RecordData[]) {
   return selected;
 }
 
-/** Never send the site's precise point. The subcenters depend only on the public coarse grid cell. */
+/** One known site point per lookup. Private labels and neighboring viewpoints never enter the request. */
 export async function discoverKartaViewCoverage(site: Location, opts: RequestOptions = {}) {
   if (numberIn(site.lat,-90,90) === undefined || numberIn(site.lng,-180,180) === undefined || (!site.lat && !site.lng))
     return {frames:[] as KartaViewFrame[],limited:true};
-  const center = {lat:Math.round(site.lat*250)/250,lng:Math.round(site.lng*250)/250};
-  const primary = await tileRows(center,480,opts);
-  const initial = framesAt(site,primary.rows);
-  if (initial.length >= 2) return {frames:initial,limited:primary.truncated};
-  // Nearby returns representative frames. Additional fixed viewpoints can recover a drive past a site
-  // even when the first page was complete but its representative lay outside the local viewing radius.
-  const centers = [-.001,.001].flatMap(dy=>[-.001,.001].map(dx=>({lat:center.lat+dy,lng:center.lng+dx})));
-  const extra = await Promise.allSettled(centers.map(cell=>tileRows(cell,240,opts)));
-  opts.signal?.throwIfAborted();
-  const rows = [...primary.rows];
-  let limited = primary.truncated;
-  for (const result of extra) {
-    if (result.status === "rejected") { limited = true; continue; }
-    limited ||= result.value.truncated;
-    rows.push(...result.value.rows);
-  }
-  return {frames:framesAt(site,rows),limited};
+  const tile = await tileRows(site,200,opts);
+  return {frames:framesAt(site,tile.rows),limited:tile.truncated};
 }
 
 export async function discoverKartaView(site: Location, opts: RequestOptions = {}) {

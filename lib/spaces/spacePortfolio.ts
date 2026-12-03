@@ -11,7 +11,7 @@ import { linkSpaceSources } from "./spacePromotion";
 export type SpaceAssessment = { row: Assessment; reviewedOn: string };
 export type SpaceSite = {
   id: string; name: string; city: string; stage: string; cohort: Assessment["cohort"];
-  streetAddress?:string; yearBuilt?:string;
+  streetAddress?:string; yearBuilt?:string; coordStatus?:string;
   apn?: string; serviceArea?:string; operating?:string; businessType?:string; physicalSiteId?:string; linkCheck?:string; inheritedFrom?:string;
   kind: "pipeline" | "universe"; mapped: boolean; geometry?: {type?:string; coordinates?:unknown}|null; linkedSiteIds: string[]; source?: GenerationDeal;
 };
@@ -31,7 +31,7 @@ export function inventorySpaceSites(deals: DealFeature[], universe: SiteFeature[
     if (!deal || deal.kind !== "pipeline" || spaceIdentity(deal.deal_id)?.kind !== "pipeline") continue;
     const {deal_id: id, stage, city} = deal;
     entries.set(id, {id, kind:"pipeline", city, name:deal.name || deal.address || id,
-      stage, streetAddress:deal.address, apn:deal.apn, serviceArea:deal.service_area_class ?? (deal.in_area ? "inside-or-near" : undefined),businessType:deal.business_type,
+      stage, streetAddress:deal.address, coordStatus:deal.coord_status, apn:deal.apn, serviceArea:deal.service_area_class ?? (deal.in_area ? "inside-or-near" : undefined),businessType:deal.business_type,
       cohort:cohort(stage || "", deal.stage_group === "dropped"), mapped:Boolean(geometry), geometry, source:deal, linkedSiteIds:[]});
     if (deal.universe_id) links.push([id, deal.universe_id]);
   }
@@ -46,7 +46,7 @@ export function inventorySpaceSites(deals: DealFeature[], universe: SiteFeature[
       parcel_match:site.parcel_match, business_type:site.business_type || site.site_class,
       stage_group:/^dropped/i.test(stage) ? "dropped" : undefined};
     entries.set(id, {id, kind:"universe", city:site.city, name:site.name || site.address || id,
-      stage, streetAddress:site.address, yearBuilt:site.year_built, apn:site.apn, serviceArea:site.service_area_class ?? (site.in_area ? "inside-or-near" : undefined),operating:site.operating,
+      stage, streetAddress:site.address, coordStatus:site.coord_status, yearBuilt:site.year_built, apn:site.apn, serviceArea:site.service_area_class ?? (site.in_area ? "inside-or-near" : undefined),operating:site.operating,
       businessType:site.business_type || site.site_class, cohort:cohort(stage, false), mapped:Boolean(geometry), geometry, source, linkedSiteIds:[]});
     for (const deal of new Set([site.linked_deal_id, ...(site.linked_deal_ids ?? [])])) if (deal) links.push([deal,id]);
   }

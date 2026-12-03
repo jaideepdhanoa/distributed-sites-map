@@ -22,7 +22,10 @@ test("an authorized dated ground photo needs neither an aerial nor parcel number
 test("public imagery requires a located market point while filed photos qualify without one",()=>{
   const unfiled={...site,source:undefined};
   assert.equal(groundScreenSource({...unfiled,geometry:{type:"Point",coordinates:[0,0]}}),null);
-  assert.deepEqual(groundScreenSource({...unfiled,geometry:{type:"Point",coordinates:[-112,33]}})?.point,{lat:33,lng:-112});
+  const located={...unfiled,geometry:{type:"Point",coordinates:[1,2]}};
+  assert.deepEqual(groundScreenSource(located)?.point,{lat:2,lng:1});
+  assert.equal(groundScreenSource({...located,streetAddress:"Example city (address after NDA)"}),null);
+  assert.equal(groundScreenSource({...located,coordStatus:"failed"}),null);
 });
 test("source and capture attribution come from the selected photo; unseen remains a valid result",()=>{
   const meta={sourceUrl:url,date,attribution:"Example field team"};
@@ -98,4 +101,33 @@ test("the image request uses the selected OpenAI credential and binds gateway ro
     globalThis.fetch=originalFetch;
     for(const k of keys){if(saved[k]===undefined) delete process.env[k];else process.env[k]=saved[k];}
   }
+});
+
+test("a failed provider lookup leaves an independent Mapillary finding available to the normal worker",async()=>{
+  const {loadAutomaticPhotoInputs}=await import("../../lib/spaces/automatedGround");
+  const {default:sharp}=await import("sharp");
+  const jpeg=await sharp({create:{width:20,height:16,channels:3,background:"blue"}}).jpeg().toBuffer();
+  const src=groundScreenSource({...site,source:undefined,streetAddress:"123 Synthetic Avenue",
+    geometry:{type:"Point",coordinates:[1,2]}});
+  assert.ok(src);
+  const save=globalThis.fetch;
+  const calls:string[]=[];
+  try{
+    globalThis.fetch=async(input,init)=>{
+      const url=new URL(String(input)); calls.push(url.hostname);
+      assert.ok(!url.href.includes("Synthetic")&&!url.href.includes(site.id));
+      if(url.hostname==="api.kartaview.org")return Response.json({}, {status:503});
+      if(url.hostname==="mapillary.img.arcgis.com")return Response.json({features:[{geometry:{x:1,y:2},
+        attributes:{Name:"90071992547409977",CreatorName:"Example photographer",AcquisitionDate:Date.UTC(2021,1,2),
+          ImagePath:"https://scontent-test.xx.fbcdn.net/m1/v/t6/synthetic",OrientedImageryType:"360"}}]});
+      assert.equal(init?.redirect,"error");
+      assert.equal(url.hostname,"scontent-test.xx.fbcdn.net");
+      return new Response(new Uint8Array(jpeg),{headers:{"content-type":"image/jpeg"}});
+    };
+    const result=await loadAutomaticPhotoInputs(src,AbortSignal.timeout(2000));
+    assert.equal(result.issue,"street-coverage");assert.equal(result.inputs.length,1);
+    assert.equal(result.inputs[0].meta.sourceUrl,"https://www.mapillary.com/app/?pKey=90071992547409977");
+    assert.equal(result.inputs[0].origin,"street");
+    assert.equal(calls.filter(x=>x==="api.kartaview.org").length,1);
+  }finally{globalThis.fetch=save;}
 });

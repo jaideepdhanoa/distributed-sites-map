@@ -28,14 +28,14 @@ function provider(rows: unknown[]) {
   return {cache,fetcher,calls};
 }
 
-test("one fixed public tile is shared by nearby sites; precise targeting happens locally", async () => {
+test("one approved point per site sends only location and fixed catalog parameters", async () => {
   const api = provider([sample(1),sample(2)]);
   const [frame] = await discoverKartaView(site,api);
   assert.deepEqual(api.calls.map(url=>[url.hostname,url.searchParams.get("lat"),url.searchParams.get("lng")]),
-    [["api.kartaview.org","1.000","1.000"]]);
+    [["api.kartaview.org","1.000370","1.000610"]]);
   assert.deepEqual([...api.calls[0].searchParams.keys()].sort(),["itemsPerPage","lat","lng","orderBy","orderDirection","radius","zoomLevel"]);
   assert.equal(api.calls[0].searchParams.get("itemsPerPage"),"100");
-  assert.equal(api.calls[0].searchParams.get("radius"),"480");
+  assert.equal(api.calls[0].searchParams.get("radius"),"200");
   assert.equal(frame.framing,"aligned");
   assert.equal(frame.distanceM,56);
   assert.equal(frame.revision,"2024-07-01");
@@ -44,9 +44,9 @@ test("one fixed public tile is shared by nearby sites; precise targeting happens
   assert.equal(frame.licenseUrl,"https://creativecommons.org/licenses/by-sa/4.0/");
   assert.match(frame.attribution,/Grab and KartaView Contributors.*Sample contributor/);
   assert.deepEqual(await discoverKartaView({lat:1.0019,lng:1.0019},api),[]);
-  assert.equal(api.calls.length,5);
-  await discoverKartaView({lat:1.0018,lng:1.0018},api);
-  assert.equal(api.calls.length,5);
+  assert.equal(api.calls.length,2);
+  await discoverKartaView({lat:1.0019,lng:1.0019},api);
+  assert.equal(api.calls.length,2);
 });
 
 test("keeps uncertain framing distinct, checks dates, direction, distance, blur and asset origins", async () => {
@@ -69,9 +69,9 @@ test("empty results cache, provider failures stay retryable and a response is ca
   await assert.rejects(discoverKartaView(site,{...api,fetcher:async()=>new Response("{}",{headers:{"content-length":"3000000"}})}));
   await discoverKartaView(site,api);
   await discoverKartaView(site,api);
-  assert.equal(api.calls.length,5);
+  assert.equal(api.calls.length,1);
   await discoverKartaView({lat:100,lng:900},api);
-  assert.equal(api.calls.length,5);
+  assert.equal(api.calls.length,1);
 });
 
 test("only loads validated bounded JPEG bytes from provider image locations including redirects", async () => {
@@ -96,21 +96,10 @@ test("only loads validated bounded JPEG bytes from provider image locations incl
   await assert.rejects(readKartaViewImage(frame,undefined,async()=>new Response(jpg,{headers:{"content-type":"image/jpeg","content-length":"9000000"}})),/unavailable/);
 });
 
-test("shared subcenters recover an on-site approach when the coarse sequence representatives miss it", async () => {
-  const samples = provider([]);
-  const requested: string[] = [];
-  const fetcher: typeof fetch = async url => {
-    const q = new URL(String(url)).searchParams;
-    const center = q.get("lat")+","+q.get("lng");
-    requested.push(center);
-    if (center === "0.999,0.999") return new Response(null,{status:500});
-    const match = center === "1.001,1.001";
-    return Response.json({status:{apiCode:600},result:{data:match ? [sample(3)] : [sample(7,{lat:1.008})],hasMoreData:false}});
-  };
-  const result = await discoverKartaViewCoverage(site,{...samples,fetcher});
-  assert.deepEqual(result.frames.map(f=>f.id),["3"]);
-  assert.equal(result.limited,true);
-  assert.deepEqual(requested.sort(),["0.999,0.999","0.999,1.001","1.000,1.000","1.001,0.999","1.001,1.001"]);
+test("a truncated catalog with no locally matching camera stays limited after one request", async () => {
+  const api=provider([sample(7,{lat:1.008})]);
+  assert.deepEqual(await discoverKartaViewCoverage(site,api),{frames:[],limited:true});
+  assert.equal(api.calls.length,1);
 });
 
 test("a failing CDN rendition falls back to the same photo's second approved blurred rendition", async () => {

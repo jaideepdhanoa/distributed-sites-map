@@ -76,12 +76,13 @@ function assertNoLeak(text: string) {
   assert.equal(text.includes("Asking price"), false);
 }
 
-test("vercel cron matches the two dispatch routes and keeps the digest", () => {
+test("vercel cron schedules the evidence worker alongside dispatch and digest routes", () => {
   const vercel = JSON.parse(readFileSync("vercel.json", "utf8")) as { crons: { path: string; schedule: string }[] };
   assert.deepEqual(vercel.crons, [
     { path: "/api/alerts/digest", schedule: "0 14 * * *" },
     { path: "/api/alerts/digest", schedule: "0 15 * * *" },
     ...CRON_JOBS.map((job) => ({ path: job.path, schedule: job.schedule })),
+    { path: "/api/cron/space-review", schedule: "7,22,37,52 * * * *" },
     { path: "/api/cron/search", schedule: "*/15 * * * *" },
     { path: "/api/cron/agent-feed", schedule: "*/15 * * * *" },
     { path: "/api/cron/stale", schedule: "15 13 * * *" },

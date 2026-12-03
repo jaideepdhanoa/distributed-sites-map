@@ -56,9 +56,32 @@ export async function verifyGroundRollout(read) {
     recordsWithPermittedGroundPhotos:portfolio.coverage?.withEligibleGroundImages ?? null};
 }
 
+export async function verifySavedPhotoReview(read) {
+  const deadline = Date.now() + 20 * 60_000;
+  do {
+    const summary = await read("/api/data/space-options?view=photo-screening");
+    if (!summary.ok) throw Error("Signed-in automatic coverage request failed.");
+    const {automaticScreening} = await summary.json();
+    const id = automaticScreening?.sampleReviewedId;
+    if (id) {
+      const response = await read("/api/data/space-options?" + new URLSearchParams({site:id}));
+      if (!response.ok) throw Error("Signed-in photo review request failed.");
+      const {automatedGroundReview:review} = await response.json();
+      if (review?.status === "reviewed" && review.model?.startsWith("gpt-") && review.reviewedAt &&
+          review.findings?.length && review.findings.every(f => f.sourceUrl && f.date && f.observation && f.attribution)) return;
+    }
+    await new Promise(resolve => setTimeout(resolve, 30_000));
+  } while (Date.now() < deadline);
+  throw Error("No saved and attributed OpenAI photo review was available within the release check window.");
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const read = await signedInReleaseReader("https://distributedsites.com", {
     username:process.env.E2E_USERNAME,password:process.env.E2E_PASSWORD
   });
-  await verifyGroundRollout(read);
+  if (process.argv.includes("--saved-photo-review")) {
+    await verifySavedPhotoReview(read);
+  } else {
+    await verifyGroundRollout(read);
+  }
 }

@@ -28,6 +28,16 @@ Identify the side and row, entrance and exit, queue or turning conflict, which p
 - Regression coverage includes incompatible shared access, missed areas, dated evidence, scoped operating windows, cost sensitivity, Universe promotion and source revision. Desktop and phone tests open the selected area and restore a saved observation after reload.
 - The pull request and deployment checks carry the current execution status. After release, open **Evidence coverage across all records** in the signed-in Space Review and record the baseline privately. The release check independently reconciles this summary and publishes its pass/fail outcome. For the accuracy pilot compare independent field checks on a held-out sample of high, low and unresolved estimates. Track confirmed overcounts, viable areas the initial screen missed, and decisions crossing the four-stall or depot-parity threshold.
 
+## Automatic ground-photo review
+
+The existing fifteen-minute space worker independently screens dated, permitted ground imagery through OpenAI vision. A parcel drawing is optional for this pass. The worker combines permitted filed images with independent publicly licensed, blurred KartaView street frames in bounded public grid cells and matches cameras and viewing angles locally. Missing or limited provider coverage leaves the property unresolved. A missing or malformed angle leaves other usable images available. It sends no prospect identifiers to the image catalog. Set `SPACE_PUBLIC_GROUND_DISCOVERY=0` to use filed images alone.
+
+Signed-in site review shows the finding, its photo and date, its attribution, the visible opportunity or operating constraint, and what the view cannot establish. Missing coverage, unconfigured OpenAI access and temporarily unavailable inputs are separate states. These observations do not enter verified capacity. A measured drawing and operating evidence continue to support acquisition counts.
+
+For a Mapillary capture with no separately filed permission, require an original canonical image link, matching image ID and capture date, the contributor named in both the filing and the credit, and the original CC BY-SA attribution. A historical source labeled `other` can qualify on the same evidence. Preserve the original image link, credit and license. 
+
+Use an approved direct `OPENAI_API_KEY`, a Vercel AI Gateway key, or the deployment's Vercel OIDC credential. The gateway route is restricted to OpenAI. Preview deployments cannot make model calls. Model requests use the existing shared review allowance, a per-input lock, and a private evidence cache. Filed permission grants must cover the actual processing provider. A changed file, changed grant or revised assessment rule invalidates its previous source set.
+
 ## Resume
 
 Base commit `99870e7ba27de43da4ed13d3e875e36a15f28922`. Branch `feature/spare-stall-ground-evidence`. Review the changes since base, run the space unit tests and relevant browser tests, then follow the release checks in `AGENTS.md`. Use only synthetic evidence in public artifacts. The production coverage and remaining source gaps belong in the private run record.

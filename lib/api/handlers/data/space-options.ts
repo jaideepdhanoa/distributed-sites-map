@@ -1,14 +1,14 @@
 import { NextResponse } from "next/server";
 import { roleAllows } from "@/lib/actions/roles";
 import { canReadFinancials } from "@/lib/agent/access";
-import { askReady } from "@/lib/ask/model";
+import { groundScreenInventory, siteGroundScreen } from "@/lib/spaces/automatedGround";
 import { isSession, privateHeaders, requireUser } from "@/lib/guard";
 import { mapCatalog } from "@/lib/spaces/mapCatalogLoad";
 import { layoutAssessment } from "@/lib/spaces/assessmentLoad";
 import { publicFrontageForSite } from "@/lib/spaces/frontageLoad";
 import { triage } from "@/lib/spaces/triage";
-import { generateOptions } from "@/lib/spaces/generateOptions";
-import { resolveSpaceAssessments } from "@/lib/spaces/portfolioLoad";
+import { draftModelReady, generateOptions } from "@/lib/spaces/generateOptions";
+import { readSpaceInventory, resolveSpaceAssessments } from "@/lib/spaces/portfolioLoad";
 import { mergeSpaceAssessment, type SpaceAssessment } from "@/lib/spaces/spacePortfolio";
 import { pipelineFit } from "@/lib/spaces/pipelineFit";
 import { spaceCoverage } from "@/lib/spaces/groundQueue";
@@ -30,6 +30,9 @@ export async function GET(request: Request) {
   if (!isSession(session)) return session;
   const params = new URL(request.url).searchParams;
   const view = params.get("view"), id = params.get("site") || "";
+  if (view === "photo-screening") {
+    return json({automaticScreening: await groundScreenInventory(await readSpaceInventory())});
+  }
   if (view === "filed") return json({assessment:spatialOnly(layoutAssessment(id),session.actionRole)});
   if (view === "frontage") return json(await publicFrontageForSite(id));
   if (view === "portfolio" || view === "map") {
@@ -58,13 +61,14 @@ export async function GET(request: Request) {
   const {entries,observationsAvailable,draftsAvailable} = await resolveSpaceAssessments(undefined,id);
   const site = entries[0];
   return json({assessment:spatialOnly(site?.assessment ?? null,session.actionRole),
+    automatedGroundReview:await siteGroundScreen(site),
     // Keep the alternative visible when a new aerial cannot be registered to an existing, reviewed frame.
     alternative:site?.draft && site.filed?.row.image && site.filed.row.image.id !== site.draft.row.image?.id
       ? spatialOnly(site.draft,session.actionRole) : undefined,
     observationsAvailable,draftsAvailable,linkedSiteIds:site?.linkedSiteIds ?? [],linkCheck:site?.linkCheck,
     inheritedFrom:site?.inheritedFrom,physicalSiteId:site?.physicalSiteId,
     screenCoverage:site && screenCoverage(site.assessment?.row,site.businessType || site.source?.business_type,groundImages(site.source?.photos ?? []).length),
-    canDraft:Boolean(site?.generation && !site.draft && askReady() && roleAllows(session.actionRole,"contributor"))});
+    canDraft:Boolean(site?.generation && !site.draft && draftModelReady(site.generation) && roleAllows(session.actionRole,"contributor"))});
 }
 export async function POST(request: Request) {
   const session = await requireUser();

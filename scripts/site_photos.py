@@ -35,6 +35,7 @@ ROLE_ORDER = {role: index for index, role in enumerate(ROLES)}
 SOURCES = {
     "esri_world_imagery",
     "google_street_view",
+    "mapillary",
     "broker_listing",
     "broker_email",
     "site_visit",

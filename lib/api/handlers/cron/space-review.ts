@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
-import { askReady } from "@/lib/ask/model";
+import { refreshGroundScreens } from "@/lib/spaces/automatedGround";
 import { privateHeaders } from "@/lib/guard";
 import { productionJobResponse } from "@/lib/preview/block";
 import { isolatedKey } from "@/lib/preview/safety";
 import { redisCommand } from "@/lib/redisCommand";
 import { bearerMatchesSecret } from "@/lib/snapshot/auth";
 import { primeSnapshot } from "@/lib/snapshot/read";
-import { generateOptions } from "@/lib/spaces/generateOptions";
+import { draftModelReady, generateOptions } from "@/lib/spaces/generateOptions";
 import { nextGroundJobs, priorityWash, spaceCoverage } from "@/lib/spaces/groundQueue";
 import { readSpaceInventory, prepareSpaceSource, readSpaceDrafts } from "@/lib/spaces/portfolioLoad";
 
@@ -18,8 +18,10 @@ export async function GET(request: Request) {
   const blocked = productionJobResponse();
   if (blocked) return blocked;
   try {
+    const runSignal=AbortSignal.any([request.signal,AbortSignal.timeout(230000)]);
     await primeSnapshot();
     const sites = await readSpaceInventory();
+    const automatic = await refreshGroundScreens(sites,runSignal);
     const jobs = sites.flatMap(site => {
       const {generation} = prepareSpaceSource(site);
       return generation ? [{...site, ground:generation.ground.length > 0, source:generation}] : [];
@@ -34,7 +36,7 @@ export async function GET(request: Request) {
     function report() {
       const current = jobs.filter(job => !pendingIds.has(job.id));
       const remaining = pending.filter(job => pendingIds.has(job.id));
-      return { ...result, sites:sites.length, eligible:jobs.length, withoutEligibleSource:sites.length-jobs.length,
+      return { ...result, automatic, sites:sites.length, eligible:jobs.length, withoutEligibleSource:sites.length-jobs.length,
         current:current.length, pending:remaining.length, coverage:{
           inventory:spaceCoverage(sites), eligible:spaceCoverage(jobs), current:spaceCoverage(current),
           pending:spaceCoverage(remaining), withoutEligibleSource:spaceCoverage(sites.filter(site => !eligibleIds.has(site.id))),
@@ -42,14 +44,15 @@ export async function GET(request: Request) {
         } };
     }
     if (!pending.length) return json(report());
-    if (!askReady()) return json({...report(),error:"Review model unavailable."},503);
+    const readyJobs=pending.filter(job=>draftModelReady(job.source));
+    if (!readyJobs.length) return json({...report(),error:"Review model unavailable."},503);
     const cursorKey = isolatedKey("space-ground-review:cursor:v1");
     const cursor = await redisCommand(["GET",cursorKey]);
-    for (const next of nextGroundJobs(pending, typeof cursor === "string" ? cursor : null, 2)) {
-      if (request.signal.aborted) break;
+    for (const next of nextGroundJobs(readyJobs, typeof cursor === "string" ? cursor : null, 2)) {
+      if (runSignal.aborted) break;
       result.attempted++;
       try {
-        await generateOptions(next.job.source,"space-ground-review",request.signal);
+        await generateOptions(next.job.source,"space-ground-review",runSignal);
         result.completed++;
         pendingIds.delete(next.job.id);
       } catch { result.failed++; }

@@ -4,6 +4,7 @@ import { readDeals } from "@/lib/changes/read";
 import { isExcludedSite } from "@/lib/alerts/excluded";
 import { consumeAskCredit } from "@/lib/ask/cap";
 import { askModelName, askReady } from "@/lib/ask/model";
+import { groundModelConfig, openAiImageText } from "./groundScreenModel";
 import { isolatedKey } from "@/lib/preview/safety";
 import { redisCommand } from "@/lib/redisCommand";
 import { sourcePhoto } from "@/lib/photos/source";
@@ -38,7 +39,7 @@ export function generationSource(deal?: GenerationDeal, previous?: Assessment): 
   const digest = createHash("sha256").update(JSON.stringify([records, registered?.id, registered?.bounds,
     registered?.metersPerPixel, registered?.width, registered?.height, deal.bays_that_fit,
     deal.stage_group, deal.stage, deal.business_type])).digest("hex");
-  return { ...aerial, ground, registered, deal, key: isolatedKey("space-options:v3:" + deal.deal_id + ":" + digest) };
+  return { ...aerial, ground, registered, deal, key: isolatedKey((ground.length ? "space-options:openai-ground-v1:" : "space-options:v3:") + deal.deal_id + ":" + digest) };
 }
 
 export async function liveSource(site: string) {
@@ -56,8 +57,12 @@ type EvidenceRevision = { snapshot: string | null; hashes: ReadonlyMap<string, s
 
 /** Share one manifest query across a portfolio MGET. Photo handles can be replaced in place. */
 export async function draftEvidenceRevision(sources: readonly Source[]): Promise<EvidenceRevision> {
+  return photoEvidenceRevision(sources.flatMap(source => [source,...source.ground].map(file => file.name)));
+}
+
+export async function photoEvidenceRevision(files: readonly string[]): Promise<EvidenceRevision> {
   const snapshot = currentSnapshotMeta()?.id ?? null;
-  const names = new Set(sources.flatMap(source => [source, ...source.ground].map(file => file.name)));
+  const names = new Set(files);
   const hashes = new Map<string, string>();
   if (names.size && snapshot && actionsEnabled()) {
     const rows = await withSql(async sql => (await sql.query<{ name: string; sha256: string }>(
@@ -141,8 +146,12 @@ function registeredScale(registered: Aerial | undefined, id: string, width: numb
   return {};
 }
 
+export function draftModelReady(source: Source) {
+  return source.ground.length ? Boolean(groundModelConfig()) : askReady();
+}
+
 export async function generateOptions(source: Source, user: string, signal: AbortSignal) {
-  if (!askReady()) throw Error("Visual drafting is unavailable.");
+  if (!draftModelReady(source)) throw Error("Visual drafting is unavailable.");
   const existing = await cachedDraft(source);
   if (existing) return existing;
   const lock = source.key + ":pending", token = randomUUID();
@@ -168,13 +177,19 @@ export async function generateOptions(source: Source, user: string, signal: Abor
     if (snapshotAtStart && currentSnapshotMeta()?.id !== snapshotAtStart) throw Error("The site evidence changed. Retry with the current record.");
     const credit = await consumeAskCredit(user);
     if (!credit.ok) throw Error("The daily drafting allowance is unavailable.");
-    const [{ createXai }, { generateText }] = await Promise.all([import("@ai-sdk/xai"), import("ai")]);
-    const result = await generateText({
+    let answer: string;
+    if (source.ground.length) {
+      answer = await openAiImageText(visualInstructions,content,signal,6500);
+    } else {
+      const [{ createXai }, { generateText }] = await Promise.all([import("@ai-sdk/xai"), import("ai")]);
+      const result = await generateText({
       model: createXai({ apiKey: process.env.XAI_API_KEY })(askModelName()), maxRetries: 0,
       maxOutputTokens: 6500, abortSignal: AbortSignal.any([signal, AbortSignal.timeout(45000)]),
       system: visualInstructions, messages: [{ role: "user", content }],
     });
-    const parsed = proposal.parse(JSON.parse(result.text.trim().replace(/^\x60{3}(?:json)?\s*/i, "").replace(/\s*\x60{3}$/, "")));
+      answer = result.text;
+    }
+    const parsed = proposal.parse(JSON.parse(answer.trim().replace(/^\x60{3}(?:json)?\s*/i, "").replace(/\s*\x60{3}$/, "")));
     const usable = parsed.zones.every(zone => usableOutline(zone.points)) &&
       new Set(parsed.zones.map(zone => zone.label)).size === parsed.zones.length;
     const held = parsed.status === "hold" || !usable;

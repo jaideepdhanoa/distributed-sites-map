@@ -13,7 +13,7 @@ import { groundOrientation } from "./groundOrientation";
 import OptionAerial from "./OptionAerial";
 import styles from "./GroundReview.module.css";
 
-const sourceLabels = {site_visit: "Site visit", broker_listing: "Broker listing", broker_email: "Broker email", other: "Filed source"};
+const sourceLabels = {site_visit: "Site visit", broker_listing: "Broker listing", broker_email: "Broker email", mapillary: "Mapillary", other: "Filed source"};
 const photoEffects = {candidate: "Photo candidate", obstruction: "Possible obstruction", unlocated: "Area to locate"};
 const statusLabels = {verified: "Verified", conditional: "Conditional", hold: "On hold"};
 const frontageLabels = {available:"Street View coverage", filed:"Filed frontage", lookup:"Location lookup only", unavailable:"Street View unavailable", unknown:"Coverage unknown"};

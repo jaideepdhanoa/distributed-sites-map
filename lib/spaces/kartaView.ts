@@ -7,7 +7,7 @@ type RecordData = Record<string, unknown>;
 type RequestOptions = { signal?: AbortSignal; fetcher?: typeof fetch; cache?: typeof redisCommand };
 
 export type KartaViewFrame = {
-  id: string; sequenceId: string; imageUrl: string; sourceUrl: string;
+  id: string; sequenceId: string; imageUrl: string; fallbackImageUrls?: string[]; sourceUrl: string;
   date: string; revision: string; distanceM: number; heading?: number; fieldOfView?: number;
   angleToSite?: number; bearingToSite: number; framing: "aligned" | "uncertain";
   attribution: string; licenseUrl: string;
@@ -57,7 +57,8 @@ function frameAt(site: Location, row: RecordData): KartaViewFrame | null {
   const id = String(row.id), sequenceId = String(row.sequenceId), index = String(row.sequenceIndex);
   if (!/^\d{1,18}$/.test(id) || !/^\d{1,18}$/.test(sequenceId) || !/^\d{1,9}$/.test(index) ||
       row.visibility !== "public" || row.status !== "active" || row.autoImgProcessingResult !== "BLURRED") return null;
-  const imageUrl = [row.imageLthUrl,row.imageProcUrl,row.fileurlLTh,row.fileurlProc].find(permittedImageUrl);
+  const [imageUrl,...fallbackImageUrls] = [...new Set([row.imageLthUrl,row.imageProcUrl,row.fileurlLTh,row.fileurlProc]
+    .filter((value): value is string => typeof value === "string" && permittedImageUrl(value)))];
   const date = typeof row.shotDate === "string" && /^(\d{4}-\d{2}-\d{2})(?:[ T]|$)/.exec(row.shotDate)?.[1];
   const timestamp = date ? Date.parse(date+"T00:00:00Z") : NaN;
   if (typeof imageUrl !== "string" || !date || !Number.isFinite(timestamp) ||
@@ -76,7 +77,7 @@ function frameAt(site: Location, row: RecordData): KartaViewFrame | null {
   const revision = typeof row.dateProcessed === "string" ? row.dateProcessed.slice(0,32) : date;
   const user = row.user && typeof row.user === "object" ? (row.user as RecordData).username : undefined;
   const credit = typeof user === "string" && /^[\p{L}\p{N}_. -]{1,65}$/u.test(user) ? " · "+user : "";
-  return {id,sequenceId,imageUrl,sourceUrl:"https://kartaview.org/details/"+sequenceId+"/"+index,date,revision,
+  return {id,sequenceId,imageUrl,fallbackImageUrls,sourceUrl:"https://kartaview.org/details/"+sequenceId+"/"+index,date,revision,
     distanceM:Math.round(distance),heading,fieldOfView,angleToSite:angle === undefined ? undefined : Math.round(angle),
     bearingToSite:Math.round(bearing)%360,framing:aligned ? "aligned" : "uncertain",
     attribution:"© Grab and KartaView Contributors"+credit,licenseUrl};
@@ -107,20 +108,22 @@ function deadline(signal?: AbortSignal) {
 const fields = ["id","sequenceId","sequenceIndex","visibility","status","autoImgProcessingResult","shotDate",
   "dateProcessed","lat","lng","heading","fieldOfView","projection","imageLthUrl","imageProcUrl","fileurlLTh","fileurlProc"];
 
-/** Query a fixed 0.004-degree grid, shared across sites. Site identifiers and exact parcel positions stay local. */
-async function tileRows(site: Location, opts: RequestOptions) {
-  const lat = (Math.round(site.lat*250)/250).toFixed(3), lng = (Math.round(site.lng*250)/250).toFixed(3);
-  const key = isolatedKey("space-ground:kv-tile:v2:"+lat+":"+lng);
+type Tile = {rows: RecordData[]; truncated: boolean};
+
+async function tileRows(center: Location, radius: number, opts: RequestOptions): Promise<Tile> {
+  const lat = center.lat.toFixed(3), lng = center.lng.toFixed(3);
+  const key = isolatedKey("space-ground:kv-tile:v3:"+lat+":"+lng+":"+radius);
   const cache = opts.cache || redisCommand;
   const cached = await cache(["GET",key]).catch(()=>undefined);
   if (typeof cached === "string") {
     try {
-      const rows: unknown = JSON.parse(cached);
-      if (Array.isArray(rows) && rows.length <= 100 && rows.every(row=>row && typeof row==="object")) return rows as RecordData[];
+      const tile = JSON.parse(cached);
+      if (typeof tile?.truncated === "boolean" && Array.isArray(tile.rows) && tile.rows.length <= 100 &&
+          tile.rows.every((row: unknown)=>row && typeof row==="object")) return tile;
     } catch { /* Rebuild an invalid or old entry. */ }
   }
   const url = new URL("https://api.kartaview.org/2.0/photo/");
-  url.search = new URLSearchParams({lat,lng,radius:"480",zoomLevel:"18",
+  url.search = new URLSearchParams({lat,lng,radius:String(radius),zoomLevel:"18",
     orderBy:"id",orderDirection:"desc",itemsPerPage:"100"}).toString();
   const response = await (opts.fetcher||fetch)(url,{redirect:"error",cache:"no-store",signal:deadline(opts.signal)});
   const payload = JSON.parse((await bodyBytes(response,2*1024*1024)).toString("utf8"));
@@ -133,15 +136,15 @@ async function tileRows(site: Location, opts: RequestOptions) {
     if (typeof raw.user?.username === "string") row.user = {username:raw.user.username.slice(0,65)};
     rows.push(row);
   }
-  await cache(["SET",key,JSON.stringify(rows),"EX",rows.length ? 7*86400 : 86400]).catch(()=>undefined);
-  return rows;
+  const tile = {rows,truncated:payload.result.hasMoreData === true || payload.result.hasMoreData === 1 ||
+    payload.result.hasMoreData === "1" || payload.result.data.length >= 100};
+  await cache(["SET",key,JSON.stringify(tile),"EX",rows.length ? 7*86400 : 86400]).catch(()=>undefined);
+  return tile;
 }
 
-/** The bounded sample may miss available imagery. Camera position and orientation never establish site identity. */
-export async function discoverKartaView(site: Location, opts: RequestOptions = {}): Promise<KartaViewFrame[]> {
-  if (numberIn(site.lat,-90,90) === undefined || numberIn(site.lng,-180,180) === undefined || (!site.lat && !site.lng)) return [];
+function framesAt(site: Location, rows: RecordData[]) {
   const frames = new Map<string,KartaViewFrame>();
-  for (const row of await tileRows(site,opts)) {
+  for (const row of rows) {
     const frame = frameAt(site,row);
     if (frame) frames.set(frame.id,frame);
   }
@@ -157,12 +160,41 @@ export async function discoverKartaView(site: Location, opts: RequestOptions = {
   return selected;
 }
 
-export async function readKartaViewImage(frame: KartaViewFrame, signal?: AbortSignal, fetcher = fetch): Promise<Buffer> {
-  let url = frame.imageUrl;
-  const stop = deadline(signal);
+/** Never send the site's precise point. The subcenters depend only on the public coarse grid cell. */
+export async function discoverKartaViewCoverage(site: Location, opts: RequestOptions = {}) {
+  if (numberIn(site.lat,-90,90) === undefined || numberIn(site.lng,-180,180) === undefined || (!site.lat && !site.lng))
+    return {frames:[] as KartaViewFrame[],limited:true};
+  const center = {lat:Math.round(site.lat*250)/250,lng:Math.round(site.lng*250)/250};
+  const primary = await tileRows(center,480,opts);
+  const initial = framesAt(site,primary.rows);
+  if (initial.length >= 2) return {frames:initial,limited:primary.truncated};
+  // Nearby returns representative frames. Additional fixed viewpoints can recover a drive past a site
+  // even when the first page was complete but its representative lay outside the local viewing radius.
+  const centers = [-.001,.001].flatMap(dy=>[-.001,.001].map(dx=>({lat:center.lat+dy,lng:center.lng+dx})));
+  const extra = await Promise.allSettled(centers.map(cell=>tileRows(cell,240,opts)));
+  opts.signal?.throwIfAborted();
+  const rows = [...primary.rows];
+  let limited = primary.truncated;
+  for (const result of extra) {
+    if (result.status === "rejected") { limited = true; continue; }
+    limited ||= result.value.truncated;
+    rows.push(...result.value.rows);
+  }
+  return {frames:framesAt(site,rows),limited};
+}
+
+export async function discoverKartaView(site: Location, opts: RequestOptions = {}) {
+  return (await discoverKartaViewCoverage(site,opts)).frames;
+}
+
+async function loadRendition(url: string, stop: AbortSignal, fetcher: typeof fetch): Promise<Buffer | null> {
   for (let attempt=0; attempt<3; attempt++) {
     if (!permittedImageUrl(url)) throw Error("Unexpected KartaView image location.");
     const response = await fetcher(url,{redirect:"manual",cache:"no-store",signal:stop});
+    if (response.status >= 500 || [403,404,408,410,429].includes(response.status)) {
+      await response.body?.cancel();
+      return null;
+    }
     if ([301,302,303,307,308].includes(response.status)) {
       await response.body?.cancel();
       const move = response.headers.get("location");
@@ -179,4 +211,23 @@ export async function readKartaViewImage(frame: KartaViewFrame, signal?: AbortSi
     return bytes;
   }
   throw Error("KartaView image redirect unavailable.");
+}
+
+/** Try alternate processed renditions of the same photo on a CDN or storage outage. */
+export async function readKartaViewImage(frame: KartaViewFrame, signal?: AbortSignal, fetcher = fetch): Promise<Buffer> {
+  const stop = signal ? AbortSignal.any([signal,AbortSignal.timeout(20000)]) : AbortSignal.timeout(20000);
+  const urls = [...new Set([frame.imageUrl,...(frame.fallbackImageUrls || [])])].slice(0,4);
+  for (const url of urls) {
+    stop.throwIfAborted();
+    const attempt = AbortSignal.any([stop,AbortSignal.timeout(6500)]);
+    try {
+      const bytes = await loadRendition(url,attempt,fetcher);
+      if (bytes) return bytes;
+    } catch (error) {
+      stop.throwIfAborted();
+      // fetch reports network failures as TypeError. Security and content checks throw ordinary Error.
+      if (!attempt.aborted && !(error instanceof TypeError)) throw error;
+    }
+  }
+  throw Error("KartaView image renditions unavailable.");
 }

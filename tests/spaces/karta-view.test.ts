@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { discoverKartaView, readKartaViewImage } from "../../lib/spaces/kartaView";
+import { discoverKartaView, discoverKartaViewCoverage, readKartaViewImage } from "../../lib/spaces/kartaView";
 
 const site = {lat:1.00037,lng:1.00061};
 const storage = "https://storage1.openstreetcam.org/files/photo/2024/6/19/lth/fixture.jpg";
@@ -29,7 +29,7 @@ function provider(rows: unknown[]) {
 }
 
 test("one fixed public tile is shared by nearby sites; precise targeting happens locally", async () => {
-  const api = provider([sample(1)]);
+  const api = provider([sample(1),sample(2)]);
   const [frame] = await discoverKartaView(site,api);
   assert.deepEqual(api.calls.map(url=>[url.hostname,url.searchParams.get("lat"),url.searchParams.get("lng")]),
     [["api.kartaview.org","1.000","1.000"]]);
@@ -44,7 +44,9 @@ test("one fixed public tile is shared by nearby sites; precise targeting happens
   assert.equal(frame.licenseUrl,"https://creativecommons.org/licenses/by-sa/4.0/");
   assert.match(frame.attribution,/Grab and KartaView Contributors.*Sample contributor/);
   assert.deepEqual(await discoverKartaView({lat:1.0019,lng:1.0019},api),[]);
-  assert.equal(api.calls.length,1);
+  assert.equal(api.calls.length,5);
+  await discoverKartaView({lat:1.0018,lng:1.0018},api);
+  assert.equal(api.calls.length,5);
 });
 
 test("keeps uncertain framing distinct, checks dates, direction, distance, blur and asset origins", async () => {
@@ -67,9 +69,9 @@ test("empty results cache, provider failures stay retryable and a response is ca
   await assert.rejects(discoverKartaView(site,{...api,fetcher:async()=>new Response("{}",{headers:{"content-length":"3000000"}})}));
   await discoverKartaView(site,api);
   await discoverKartaView(site,api);
-  assert.equal(api.calls.length,1);
+  assert.equal(api.calls.length,5);
   await discoverKartaView({lat:100,lng:900},api);
-  assert.equal(api.calls.length,1);
+  assert.equal(api.calls.length,5);
 });
 
 test("only loads validated bounded JPEG bytes from provider image locations including redirects", async () => {
@@ -92,4 +94,35 @@ test("only loads validated bounded JPEG bytes from provider image locations incl
   await assert.rejects(readKartaViewImage(frame,undefined,async()=>new Response(jpg,{headers:{"content-type":"text/plain"}})),/type/);
   await assert.rejects(readKartaViewImage(frame,undefined,async()=>new Response("oops",{headers:{"content-type":"image/jpeg"}})),/JPEG/);
   await assert.rejects(readKartaViewImage(frame,undefined,async()=>new Response(jpg,{headers:{"content-type":"image/jpeg","content-length":"9000000"}})),/unavailable/);
+});
+
+test("shared subcenters recover an on-site approach when the coarse sequence representatives miss it", async () => {
+  const samples = provider([]);
+  const requested: string[] = [];
+  const fetcher: typeof fetch = async url => {
+    const q = new URL(String(url)).searchParams;
+    const center = q.get("lat")+","+q.get("lng");
+    requested.push(center);
+    if (center === "0.999,0.999") return new Response(null,{status:500});
+    const match = center === "1.001,1.001";
+    return Response.json({status:{apiCode:600},result:{data:match ? [sample(3)] : [sample(7,{lat:1.008})],hasMoreData:false}});
+  };
+  const result = await discoverKartaViewCoverage(site,{...samples,fetcher});
+  assert.deepEqual(result.frames.map(f=>f.id),["3"]);
+  assert.equal(result.limited,true);
+  assert.deepEqual(requested.sort(),["0.999,0.999","0.999,1.001","1.000,1.000","1.001,0.999","1.001,1.001"]);
+});
+
+test("a failing CDN rendition falls back to the same photo's second approved blurred rendition", async () => {
+  const other = storage.replace("/lth/","/proc/");
+  const [frame] = await discoverKartaView(site,provider([sample(12,{imageProcUrl:cdn(other),fileurlProc:other})]));
+  const calls: string[] = [];
+  const data = await readKartaViewImage(frame,undefined,async url=>{
+    calls.push(String(url));
+    if (String(url)===image) return new Response(null,{status:500});
+    if (String(url)===cdn(other)) throw new TypeError("network error");
+    return new Response(new Uint8Array([255,216,255,224]),{headers:{"content-type":"image/jpeg"}});
+  });
+  assert.equal(data.length,4);
+  assert.deepEqual(calls,[image,cdn(other),other]);
 });

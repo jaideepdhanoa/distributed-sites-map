@@ -6,7 +6,7 @@ import { currentSnapshotMeta } from "@/lib/snapshot/read";
 import { isolatedKey } from "@/lib/preview/safety";
 import { redisCommand } from "@/lib/redisCommand";
 import { photoEvidenceRevision } from "./generateOptions";
-import { GroundModelAccessError, groundModelConfig, groundScreenInstructions, groundScreenModel, openAiImageText, photoObservations, type GroundModelPart } from "./groundScreenModel";
+import { GroundModelAccessError, GroundResponseError, groundModelConfig, groundScreenInstructions, groundScreenModel, openAiImageText, photoObservations, type GroundModelPart } from "./groundScreenModel";
 import { discoverKartaViewCoverage, readKartaViewImage } from "./kartaView";
 import { nextGroundJobs } from "./groundQueue";
 import { groundImages, mapillaryEvidence, type FiledPhoto } from "./visualEvidence";
@@ -22,7 +22,15 @@ const attribution = z.object({sourceUrl:z.string().max(700),attribution:z.string
   licenseUrl:z.string().max(200).optional()});
 const finding = attribution.extend({area:z.string().min(1).max(100),observation:z.string().min(1).max(440),
   effect:z.enum(["candidate","constraint","unseen"]),nextCheck:z.string().min(1).max(300)});
-const receipt = z.object({status:z.enum(["reviewed","no-source","unavailable","unconfigured"]),findings:z.array(finding).max(18),
+const reason = z.enum(["file-read","street-image","image-decode","street-coverage","time-budget","model-unconfigured",
+  "model-authentication","model-billing","model-forbidden","model-access-denied","model-budget-denied","model-policy-denied","model-request","model-rate-limit","model-service",
+  "model-incomplete","model-validation","storage"]);
+type Reason = z.infer<typeof reason>;
+type Issues = Partial<Record<Reason, number>>;
+function countIssue(issues:Issues, issue?:Reason) {
+  if (issue) issues[issue]=(issues[issue] ?? 0)+1;
+}
+const receipt = z.object({reason:reason.optional(),status:z.enum(["reviewed","no-source","unavailable","unconfigured"]),findings:z.array(finding).max(18),
   reviewedAt:z.string().optional(), model:z.string().optional()});
 type Receipt = z.infer<typeof receipt>;
 type Meta = z.infer<typeof attribution>;
@@ -92,16 +100,17 @@ export function groundFindings(result:unknown, metas:Meta[], yearBuilt?:string) 
 
 async function loadInputs(source:Source,signal:AbortSignal) {
   const filed:Input[]=[], street:Input[]=[];
-  let incomplete=false;
-  // Keep usable frames if another photo in the pack is missing, malformed or too large.
+  let issue:Reason|undefined;
   const read=async(bytes:()=>Promise<Buffer>,meta:Meta,origin:Input["origin"],framing?:string)=>{
+    let body:Buffer;
+    try { signal.throwIfAborted(); body=await bytes(); }
+    catch { signal.throwIfAborted(); issue ??= origin==="filed" ? "file-read" : "street-image"; return; }
     try{
-      signal.throwIfAborted();
       const {default:sharp}=await import("sharp");
-      const image=await sharp(await bytes(),{limitInputPixels:24000000}).rotate()
+      const image=await sharp(body,{limitInputPixels:24000000}).rotate()
         .resize({width:1500,height:1200,fit:"inside",withoutEnlargement:true}).jpeg({quality:85}).toBuffer();
       (origin==="filed"?filed:street).push({meta,bytes:image,origin,framing});
-    }catch{signal.throwIfAborted();incomplete=true;}
+    }catch{signal.throwIfAborted();issue ??= "image-decode";}
   };
   for(const {meta,file} of source.files){
     await read(async()=>{const photo=await sourcePhoto(file.name,true);
@@ -110,14 +119,14 @@ async function loadInputs(source:Source,signal:AbortSignal) {
   if(source.point){
     try{
       const {frames,limited}=await discoverKartaViewCoverage(source.point,{signal});
-      if(limited)incomplete=true;
+      if(limited)issue ??= "street-coverage";
       for(const frame of frames.slice(0,3)){
         if(!dated(frame.date) || !frame.attribution.trim() || frame.licenseUrl!==cc)continue;
         const detail=frame.framing==="aligned" ? "Camera axis near site bearing; identity must still be confirmed." : "Camera direction uncertain.";
         await read(()=>readKartaViewImage(frame,signal),
           {sourceUrl:frame.sourceUrl,date:frame.date,attribution:frame.attribution,licenseUrl:frame.licenseUrl},"street",detail);
       }
-    }catch{signal.throwIfAborted();incomplete=true;}
+    }catch{signal.throwIfAborted();issue ??= "street-coverage";}
   }
   // Reserve two positions for independent street angles, then fill from the remaining verified files.
   const seen=new Set<string>();
@@ -125,26 +134,28 @@ async function loadInputs(source:Source,signal:AbortSignal) {
     const key=hash(input.bytes);
     if(seen.has(key))return false;seen.add(key);return true;
   }).slice(0,6);
-  return {inputs,incomplete};
+  return {inputs,issue};
 }
 
-async function screenOne(source:Source,key:string,signal:AbortSignal) {
+async function screenOne(source:Source,key:string,signal:AbortSignal,issues:Issues) {
   const token=randomUUID(),lock=key+":pending";
   if(await redisCommand(["SET",lock,token,"NX","EX",150])!=="OK")return "busy";
   const persist=async(record:Receipt,seconds:number)=>{
     const written=await redisCommand(["EVAL","if redis.call('get',KEYS[1]) == ARGV[1] then return redis.call('set',KEYS[2],ARGV[2],'EX',ARGV[3]) end",2,lock,key,token,JSON.stringify(record),seconds]);
     if(written!=="OK")throw Error("Ground review could not be saved.");
+    countIssue(issues,record.reason);
     return record.status;
   };
+  let stage:Reason="storage";
   try{
     if(parseReceipt(await redisCommand(["GET",key])))return "current";
     const snapshot=currentSnapshotMeta()?.id;
-    const {inputs,incomplete}=await loadInputs(source,signal);
+    const {inputs,issue}=await loadInputs(source,signal);
     if(source.files.length && snapshot && currentSnapshotMeta()?.id!==snapshot)return "deferred";
-    if(!inputs.length)return incomplete ? await persist({status:"unavailable",findings:[]},10*60)
+    if(!inputs.length)return issue ? await persist({status:"unavailable",reason:issue,findings:[]},10*60)
       : await persist({status:"no-source",findings:[]},14*day);
-    const refreshAfter=incomplete?6*3600:14*day;
-    if(!groundModelConfig())return await persist({status:"unconfigured",findings:[]},15*60);
+    const refreshAfter=issue?6*3600:14*day;
+    if(!groundModelConfig())return await persist({status:"unconfigured",reason:"model-unconfigured",findings:[]},15*60);
     const metas=inputs.map(i=>i.meta);
     const bodyKey=isolatedKey("openai-ground:content:"+hash(JSON.stringify([version,groundScreenModel,source.site.physicalSiteId || source.site.id,source.site.name,source.site.streetAddress,source.site.yearBuilt,metas,inputs.map(i=>hash(i.bytes))])));
     const cached=parseReceipt(await redisCommand(["GET",bodyKey]));
@@ -158,14 +169,18 @@ async function screenOne(source:Source,key:string,signal:AbortSignal) {
     }
     const credit=await consumeAskCredit("space-ground-review");
     if(!credit.ok) return "deferred";
-    const answer=await openAiImageText(groundScreenInstructions,parts,signal,2600);
+    stage="model-service";
+    const answer=await openAiImageText(groundScreenInstructions,parts,signal,2600,true);
+    stage="model-validation";
     const findings=groundFindings(JSON.parse(answer),metas,source.site.yearBuilt);
     const record:Receipt={status:"reviewed",findings,reviewedAt:new Date().toISOString(),model:groundScreenModel};
+    stage="storage";
     if(await redisCommand(["SET",bodyKey,JSON.stringify(record),"EX",180*day])!=="OK")throw Error("Unable to retain ground evidence.");
     return await persist(record,refreshAfter);
   }catch(error){
-    if(error instanceof GroundModelAccessError)return await persist({status:"unconfigured",findings:[]},15*60);
-    await persist({status:"unavailable",findings:[]},10*60);
+    if(error instanceof GroundModelAccessError)return await persist({status:"unconfigured",reason:error.reason,findings:[]},15*60);
+    const failure=signal.aborted ? "time-budget" : error instanceof GroundResponseError ? error.reason : stage;
+    await persist({status:"unavailable",reason:failure,findings:[]},10*60);
     return "unavailable";
   }finally{
     await redisCommand(["EVAL","if redis.call('get',KEYS[1]) == ARGV[1] then return redis.call('del',KEYS[1]) else return 0 end",1,lock,token]);
@@ -174,7 +189,7 @@ async function screenOne(source:Source,key:string,signal:AbortSignal) {
 
 /** The private coverage disclosure reads batches only when a user opens it. */
 export async function groundScreenInventory(sites:SpaceSite[]) {
-  const result={records:sites.length,reviewed:0,withFindings:0,noSource:0,waiting:0,unconfigured:0,unavailable:0,sampleReviewedId:null as string|null};
+  const result={issues:{} as Issues,records:sites.length,reviewed:0,withFindings:0,noSource:0,waiting:0,unconfigured:0,unavailable:0,sampleReviewedId:null as string|null};
   const sources=sites.flatMap(site=>{const source=groundScreenSource(site);return source?[source]:[]});
   result.noSource=sites.length-sources.length;
   const revision=await photoEvidenceRevision(sources.flatMap(s=>s.files.map(p=>p.file.name)));
@@ -186,6 +201,7 @@ export async function groundScreenInventory(sites:SpaceSite[]) {
     batch.forEach((source,index)=>{
       const item=parseReceipt(values[index]);
       if(!item){if(configured)result.waiting++;else result.unconfigured++;return;}
+      countIssue(result.issues,item.reason);
       if(item.status==="reviewed"){
         result.reviewed++;
         if(item.findings.some(f=>f.effect!=="unseen"))result.withFindings++;
@@ -210,10 +226,10 @@ export async function refreshGroundScreens(sites:SpaceSite[],signal:AbortSignal)
   const cursorKey=isolatedKey("openai-ground:cursor:"+version);
   const cursor=pending.length && await redisCommand(["GET",cursorKey]);
   const jobs=nextGroundJobs(pending,typeof cursor==="string"?cursor:null,2);
-  const counts={eligible:sources.length,pending:pending.length,attempted:0,reviewed:0,unavailable:0,noSource:0,unconfigured:0,deferred:0};
+  const counts={issues:{} as Issues,eligible:sources.length,pending:pending.length,attempted:0,reviewed:0,unavailable:0,noSource:0,unconfigured:0,deferred:0};
   for(const {job,cursor:next} of jobs){
     if(signal.aborted)break;
-    const status=await screenOne(job.input,job.sourceKey,signal);
+    const status=await screenOne(job.input,job.sourceKey,signal,counts.issues);
     counts.attempted++;
     if(status==="reviewed")counts.reviewed++;
     if(status==="unavailable")counts.unavailable++;

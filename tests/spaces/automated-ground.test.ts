@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { groundFindings,groundScreenSource,filedAttribution } from "../../lib/spaces/automatedGround";
-import { GroundModelAccessError, groundModelConfig, openAiImageText } from "../../lib/spaces/groundScreenModel";
+import { GroundModelAccessError, GroundResponseError, groundModelConfig, groundResponseFormat, openAiImageText } from "../../lib/spaces/groundScreenModel";
 import type { SpaceSite } from "../../lib/spaces/spacePortfolio";
 
 const date="2020-06-10", url="/api/data/photos/0123456789abcdef0123.jpg";
@@ -64,20 +64,34 @@ test("the image request uses the selected OpenAI credential and binds gateway ro
     process.env.AI_GATEWAY_API_KEY="synthetic-unit-test";
     const endpoints:string[]=[];
     const router:unknown[]=[];
+    const formats:unknown[]=[];
     globalThis.fetch=async(url,init)=>{
       endpoints.push(String(url));
       const input=JSON.parse(String(init?.body));
       assert.equal(input.store,false);
       assert.equal(init?.redirect,"error");
       router.push(input.providerOptions);
+      formats.push(input.response_format);
       return Response.json({choices:[{finish_reason:"stop",message:{content:"{}"}}]});
     };
-    const req=()=>openAiImageText("Return JSON",[{type:"text",text:"Synthetic image check"}],new AbortController().signal,96);
+    const req=(structured=false)=>openAiImageText("Return JSON",[{type:"text",text:"Synthetic image check"}],new AbortController().signal,96,structured);
     await req();
     delete process.env.OPENAI_API_KEY;
-    await req();
+    await req(true);
     assert.deepEqual(endpoints,["https://api.openai.com/v1/chat/completions","https://ai-gateway.vercel.sh/v1/chat/completions"]);
     assert.deepEqual(router,[undefined,{gateway:{only:["openai"]}}]);
+    assert.deepEqual(formats,[{type:"json_object"},groundResponseFormat]);
+    const schema=groundResponseFormat.json_schema.schema;
+    assert.equal(groundResponseFormat.json_schema.strict,true);
+    assert.deepEqual(schema.required,["findings"]);
+    assert.equal(schema.additionalProperties,false);
+    assert.equal(schema.properties?.findings?.type,"array");
+    globalThis.fetch=async()=>Response.json({error:{type:"access_denied",message:"Untrusted message"}},{status:403});
+    await assert.rejects(req,(e:unknown)=>e instanceof GroundModelAccessError && e.reason==="model-access-denied" && e.message==="model-access-denied");
+    globalThis.fetch=async()=>Response.json({error:{type:"not-an-approved-code",message:"Private text"}},{status:403});
+    await assert.rejects(req,(e:unknown)=>e instanceof GroundModelAccessError && e.reason==="model-forbidden");
+    globalThis.fetch=async()=>new Response("",{status:429});
+    await assert.rejects(req,(e:unknown)=>e instanceof GroundResponseError && e.reason==="model-rate-limit");
     globalThis.fetch=async()=>new Response("",{status:402});
     await assert.rejects(req,GroundModelAccessError);
   } finally {

@@ -12,7 +12,7 @@ const row = {status:"reviewed", summary:"Parcel drawing", recorded:null, baselin
     findings:[{area,observation:"Check the turning clearance behind the door.",effect:"candidate",photo:"/api/data/photos/0123456789abcdef0102.jpg"},
       {area:"Other side of building",observation:"Find the return lane on the plan.",effect:"unlocated",photo:"/api/data/photos/0123456789abcdef0102.jpg"}]}};
 
-async function setup(page: Page, assessed: boolean, contributor: boolean) {
+async function setup(page: Page, assessed: boolean, contributor: boolean, automatedGroundReview?: unknown) {
   const notes: {id: string; targetId: string; body: string; deleted: boolean}[] = [];
   await page.route("**/test-ground-aerial", route => route.fulfill({contentType:"image/svg+xml", body:'<svg xmlns="http://www.w3.org/2000/svg" width="400" height="260"><rect width="400" height="260" fill="gray"/></svg>'}));
   await page.route("**/api/data/space-options?*", route => {
@@ -21,7 +21,7 @@ async function setup(page: Page, assessed: boolean, contributor: boolean) {
     if (view === "frontage") return route.fulfill({json:assessed
       ? {status:"available",url:"https://www.google.com/maps/@?api=1&map_action=pano&pano=example&viewpoint=39.997,-100",captured:"2026-01",label:"Provider panorama"}
       : {status:"lookup",url:"https://www.google.com/maps/search/?api=1&query=39,-100",captured:null,label:"Parcel coordinates"}});
-    return route.fulfill({json:{assessment: assessed ? {row,reviewedOn:"2026-01-04"} : null,
+    return route.fulfill({json:{assessment: assessed ? {row,reviewedOn:"2026-01-04"} : null, automatedGroundReview,
       screenCoverage:{basis:assessed ? "parcel-aerial" : "pending",areas:assessed ? 1 : 0,areasWithEvidence:0,
         questions:[{area:"Side and rear ground",check:"Walk the land behind the building."}]}}});
   });
@@ -110,4 +110,18 @@ test("the signed-in portfolio discloses the coverage of all records", async ({pa
   await page.goto("/space-review");
   await page.getByText("Evidence coverage across all records",{exact:true}).click();
   await expect(page.getByText("2 of 3 drawn areas have ground evidence.",{exact:true})).toBeVisible();
+});
+
+test("an automatic photo review is readable before any aerial is filed", async ({page}) => {
+  await setup(page, false, false, {status:"reviewed", model:"OpenAI", reviewedAt:"2026-01-06", findings:[{
+    area:"Side apron", observation:"The image shows a driveway in front of the service doors.", effect:"constraint",
+    nextCheck:"Measure the entrance width before placing a row.", sourceUrl:"https://example.org/photo",
+    date:"2026-01-02", attribution:"Illustrative field photo"
+  }]});
+  const review = page.getByRole("region", {name:"ChatGPT photo review"});
+  await expect(review).toContainText("Operating constraint");
+  await expect(review).toContainText("The image shows a driveway");
+  await expect(review).toContainText("2026-01-02");
+  await expect(review.getByRole("link", {name:"Source photo"})).toHaveAttribute("href", "https://example.org/photo");
+  await expect(page.getByText("No aerial assessment on file.", {exact:false})).toBeVisible();
 });

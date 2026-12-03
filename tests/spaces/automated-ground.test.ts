@@ -26,10 +26,12 @@ test("public imagery requires a located market point while filed photos qualify 
 });
 test("source and capture attribution come from the selected photo; unseen remains a valid result",()=>{
   const meta={sourceUrl:url,date,attribution:"Example field team"};
-  const entry={image:1,area:"Front driveway",effect:"unseen",observation:"A wall screens the rear.",nextCheck:"Check the rear access drawing."};
+  const entry={image:1,area:"Front driveway",effect:"unseen",alignment:"uncertain",visibility:"occluded",observation:"A wall screens the rear.",nextCheck:"Check the rear access drawing."};
   const f=groundFindings({findings:[entry]},[meta]);
   assert.equal(f[0].effect,"unseen");
   assert.equal(f[0].sourceUrl,url);
+  assert.equal(groundFindings({findings:[{...entry,effect:"candidate"}]},[meta])[0].effect,"unseen");
+  assert.equal(groundFindings({findings:[{...entry,effect:"candidate",alignment:"matched",visibility:"clear"}]},[meta],"2022")[0].effect,"unseen");
   assert.throws(()=>groundFindings({findings:[{...entry,image:2}]},[meta]));
   assert.throws(()=>groundFindings({findings:[entry]},[meta,meta]));
   assert.throws(()=>groundFindings({findings:[{...entry,stalls:5}]},[meta]));
@@ -39,4 +41,15 @@ test("a preview never switches on paid image review, even with an OpenAI credent
   const saved=process.env.VERCEL_ENV;
   try {process.env.VERCEL_ENV="preview";assert.equal(groundModelConfig(),null);}
   finally{if(saved===undefined)delete process.env.VERCEL_ENV;else process.env.VERCEL_ENV=saved;}
+});
+
+test("attributed Mapillary assets tolerate the historical other label and require agreeing ID, date and credited contributor",()=>{
+  const open={...photo, role:"street_level",source:"other",analysis_permission:undefined,analysis_permission_ref:undefined,
+    caption:"Mapillary 123456; captured "+date+" by sample-user. https://www.mapillary.com/app/?pKey=123456",
+    attribution:"© sample-user / Mapillary (CC BY-SA)"};
+  const source=(changes:object={})=>groundScreenSource({...site,source:{...site.source!,photos:[{...open,...changes}]}});
+  assert.equal(source()?.files[0].meta.sourceUrl,"https://www.mapillary.com/app/?pKey=123456");
+  assert.equal(source({as_of:"2020-01-01"}),null);
+  assert.equal(source({attribution:"© another / Mapillary (CC BY-SA)"}),null);
+  assert.equal(source({caption:open.caption.replace("pKey=123456","pKey=123457")}),null);
 });

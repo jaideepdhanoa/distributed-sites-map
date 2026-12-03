@@ -207,7 +207,7 @@ export const MUSE_FIELDS = ["notes", "listing_url", "listing_status", "asking_pr
 
 export const PHOTO_ROLES = ["spare_land_annotated", "lot_aerial", "access_spare", "building", "street_level", "electrical", "listing", "street_frontage"] as const;
 
-export const PHOTO_SOURCES = ["esri_world_imagery", "google_street_view", "broker_listing", "broker_email", "site_visit", "other"] as const;
+export const PHOTO_SOURCES = ["esri_world_imagery", "google_street_view", "mapillary", "broker_listing", "broker_email", "site_visit", "other"] as const;
 
 export const CREATE_MARKETS = ["PHX", "LAS", "MIA"] as const;
 

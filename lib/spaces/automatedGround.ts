@@ -8,6 +8,7 @@ import { redisCommand } from "@/lib/redisCommand";
 import { photoEvidenceRevision } from "./generateOptions";
 import { GroundModelAccessError, GroundResponseError, groundModelConfig, groundScreenInstructions, groundScreenModel, openAiImageText, photoObservations, type GroundModelPart } from "./groundScreenModel";
 import { discoverKartaViewCoverage, readKartaViewImage } from "./kartaView";
+import { discoverMapillaryCoverage, readMapillaryImage } from "./mapillaryCoverage";
 import { nextPhotoReviews } from "./groundQueue";
 import { groundImages, mapillaryEvidence, type FiledPhoto } from "./visualEvidence";
 import { spaceIdentity } from "./spaceIdentity";
@@ -58,15 +59,19 @@ export function groundScreenSource(site:SpaceSite) {
   const [lng,lat]=xy;
   const validPoint=Number.isFinite(lat) && Number.isFinite(lng) &&
     Math.abs(lat)<=90 && Math.abs(lng)<=180 && (lat!==0 || lng!==0);
-  const point=process.env.SPACE_PUBLIC_GROUND_DISCOVERY!=="0" && validPoint ? {lat:Number(lat),lng:Number(lng)} : null;
+  const restrictedLocation=/^(?:unknown|unlocated|failed|missing|unverified|city(?: only)?|approximate)$/i.test(site.coordStatus || "") ||
+    /address (?:to come|after NDA|(?:is )?(?:withheld|unknown|undisclosed|unconfirmed))|(?:withheld|undisclosed) (?:street )?address/i
+    .test([site.streetAddress,site.name,site.operating].join(" "));
+  const point=process.env.SPACE_PUBLIC_GROUND_DISCOVERY!=="0" && validPoint && !restrictedLocation ? {lat:Number(lat),lng:Number(lng)} : null;
   return files.length || point ? {site,files,point} : null;
 }
 type Source=NonNullable<ReturnType<typeof groundScreenSource>>;
 type Revision=Awaited<ReturnType<typeof photoEvidenceRevision>>;
-function screenKey(source:Source, revision:Revision) {
+function screenKey(source:Source, revision:Revision, legacy = false) {
   const files=source.files.map(({file,meta})=>[file.name,meta,file.photo.analysis_permission,file.photo.analysis_permission_ref,
     revision.hashes.get(file.name) ?? revision.snapshot ?? "local"]);
-  const inputs=[version,groundScreenModel,source.site.physicalSiteId || source.site.id,source.site.name,source.site.streetAddress,source.site.yearBuilt,files,source.point];
+  const inputVersion=source.point && !legacy ? "location-providers-v2" : version;
+  const inputs=[inputVersion,groundScreenModel,source.site.physicalSiteId || source.site.id,source.site.name,source.site.streetAddress,source.site.yearBuilt,files,source.point];
   return isolatedKey("openai-ground:"+hash(JSON.stringify(inputs)));
 }
 const parseReceipt=(value:unknown):Receipt|null=>{
@@ -74,14 +79,29 @@ const parseReceipt=(value:unknown):Receipt|null=>{
   try{return receipt.parse(JSON.parse(value));}catch{return null;}
 };
 
+/** Keep a valid filed review visible while its additional provider lookup is queued or temporarily unavailable. */
+async function publishedGroundReceipts(sources: Source[], revision: Revision) {
+  const keys=sources.map(s=>screenKey(s,revision));
+  const previous=sources.map(s=>screenKey(s,revision,true));
+  const unique=[...new Set([...keys,...previous])];
+  const raw=await redisCommand(["MGET",...unique]);
+  if(!Array.isArray(raw) || raw.length!==unique.length) throw Error("Ground review store unavailable.");
+  const records=new Map(unique.map((k,i)=>[k,parseReceipt(raw[i])]));
+  return keys.map((key,i)=>{
+    const current=records.get(key);
+    const old=records.get(previous[i]);
+    if(old?.status==="reviewed" && (!current || current.status==="unavailable" || current.status==="unconfigured")) return old;
+    return current;
+  });
+}
+
 export async function siteGroundScreen(site:SpaceSite|undefined):Promise<Review> {
   const source=site && groundScreenSource(site);
   if(!source) return empty("no-source");
   try{
     const revision=await photoEvidenceRevision(source.files.map(p=>p.file.name));
-    const value=await redisCommand(["GET",screenKey(source,revision)]);
-    if(value===undefined) return empty("unavailable");
-    return parseReceipt(value) ?? empty(groundModelConfig()?"waiting":"unconfigured");
+    const [record]=await publishedGroundReceipts([source],revision);
+    return record ?? empty(groundModelConfig()?"waiting":"unconfigured");
   }catch{return empty("unavailable");}
 }
 
@@ -94,10 +114,9 @@ export async function readGroundScreenReceipts(sites:SpaceSite[]) {
     const revision = await photoEvidenceRevision(sources.flatMap(s=>s.files.map(p=>p.file.name)));
     for (let offset=0;offset<sources.length;offset+=128) {
       const group=sources.slice(offset,offset+128);
-      const values=await redisCommand(["MGET",...group.map(s=>screenKey(s,revision))]);
-      if (!Array.isArray(values)) continue;
+      const values=await publishedGroundReceipts(group,revision);
       group.forEach((s,i) => {
-        const row=parseReceipt(values[i]);
+        const row=values[i];
         if (row?.status === "reviewed" && row.findings.some(f=>f.effect!=="unseen")) result.set(s.site.id,row);
       });
     }
@@ -138,16 +157,29 @@ export async function loadAutomaticPhotoInputs(source:Source,signal:AbortSignal)
       if(!photo)throw Error("Filed image unavailable.");return photo.body;},meta,"filed");
   }
   if(source.point){
-    try{
-      const {frames,limited}=await discoverKartaViewCoverage(source.point,{signal});
-      if(limited)issue ??= "street-coverage";
-      for(const frame of frames.slice(0,3)){
+    const providers=await Promise.allSettled([
+      discoverMapillaryCoverage(source.point,signal).then(({frames,limited})=>({limited,
+        frames:frames.map(frame=>({frame,bytes:()=>readMapillaryImage(frame,signal)}))})),
+      discoverKartaViewCoverage(source.point,{signal}).then(({frames,limited})=>({limited,
+        frames:frames.map(frame=>({frame,bytes:()=>readKartaViewImage(frame,signal)}))})),
+    ]);
+    signal.throwIfAborted();
+    const available=providers.flatMap(provider=>{
+      if(provider.status==="rejected"){issue ??= "street-coverage";return [];}
+      if(provider.value.limited) issue ??= "street-coverage";
+      return [provider.value.frames];
+    });
+    // Interleave providers so a single sequence cannot consume every independent street slot.
+    for(let rank=0;rank<3 && street.length<3;rank++){
+      for(const frames of available){
+        const entry=frames[rank];
+        if(!entry || street.length>=3)continue;
+        const {frame,bytes}=entry;
         if(!dated(frame.date) || !frame.attribution.trim() || frame.licenseUrl!==cc)continue;
-        const detail=frame.framing==="aligned" ? "Camera axis near site bearing; identity must still be confirmed." : "Camera direction uncertain.";
-        await read(()=>readKartaViewImage(frame,signal),
-          {sourceUrl:frame.sourceUrl,date:frame.date,attribution:frame.attribution,licenseUrl:frame.licenseUrl},"street",detail);
+        const detail=frame.framing==="aligned" ? "Camera field may include the site; identity must still be confirmed." : "Camera direction uncertain.";
+        await read(bytes,{sourceUrl:frame.sourceUrl,date:frame.date,attribution:frame.attribution,licenseUrl:frame.licenseUrl},"street",detail);
       }
-    }catch{signal.throwIfAborted();issue ??= "street-coverage";}
+    }
   }
   // Reserve two positions for independent street angles, then fill from the remaining verified files.
   const seen=new Set<string>();
@@ -218,10 +250,10 @@ export async function groundScreenInventory(sites:SpaceSite[]) {
   const configured=Boolean(groundModelConfig());
   for(let offset=0;offset<sources.length;offset+=128){
     const batch=sources.slice(offset,offset+128);
-    const values=await redisCommand(["MGET",...batch.map(s=>screenKey(s,revision))]).catch(()=>undefined);
+    const values=await publishedGroundReceipts(batch,revision).catch(()=>undefined);
     if(!Array.isArray(values)||values.length!==batch.length){result.unavailable+=batch.length;continue;}
     batch.forEach((source,index)=>{
-      const item=parseReceipt(values[index]);
+      const item=values[index];
       if(!item){if(configured)result.waiting++;else result.unconfigured++;return;}
       countIssue(result.issues,item.reason);
       if(item.status==="reviewed"){

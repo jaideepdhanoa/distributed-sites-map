@@ -102,7 +102,7 @@ function route(path: string, methods: Record<string, Handler>): ApiRoute {
 export const apiRoutes: ApiRoute[] = [
   route("/api/acquisition", { GET: acquisition.GET }),
   route("/api/acquisition/detail", { GET: acquisition.detail }),
-  route("/api/acquisition/import", { POST: acquisition.importRecords }),
+  route("/api/acquisition/import", { GET: acquisition.importStatus, POST: acquisition.importRecords }),
   route("/api/acquisition/evidence", { POST: acquisition.evidence }),
   route("/api/acquisition/decision", { POST: acquisition.review }),
   route("/api/acquisition/cases", { GET: acquisitionCases.GET, POST: acquisitionCases.POST }),

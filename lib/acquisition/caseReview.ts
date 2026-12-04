@@ -12,8 +12,12 @@ const positive = z.number().int().positive().max(1000000);
 const amount = z.number().finite().min(0).max(1e12);
 const score = z.number().int().min(1).max(5).nullable();
 export const caseSiteId = z.uuid();
+const evidenceUrl = z.url({ protocol: /^https$/ }).max(2000).refine(value => {
+  const url = URL.parse(value);
+  return Boolean(url && !url.username && !url.password);
+}, "Use a source link without embedded credentials.");
 const base = z.object({
-  date: z.iso.date(), owner: line, nextCheck: line, evidence: note, source: z.url({ protocol: /^https$/ }).max(2000),
+  date: z.iso.date(), owner: line, nextCheck: line, evidence: note, source: evidenceUrl,
 });
 export const reviewEvents = {
   demand: base.extend({ kind: z.literal("demand"), quantity: positive, unit: z.enum(["charging ports", "service bays", "parking spaces", "vehicles"]), needBy: z.iso.date(), marketNeed: line }),

@@ -11,6 +11,9 @@ import { listAcquisitionSites, decideAcquisition, addAcquisitionEvidence, import
 import { listAcquisitionSummaries } from "@/lib/acquisition/serverSummary";
 import { acquisitionDetail, boundedPage } from "@/lib/acquisition/serverRead";
 
+import { importSheetHistory, grantSummaries, verifyIngest, ingestCounts } from "@/lib/acquisition/serverIngest";
+import { acquisitionEnrollmentCounts } from "@/lib/acquisition/serverEnrollment";
+
 const maxBodyBytes = 4 * 1024 * 1024;
 
 async function readBody(request: Request): Promise<unknown> {
@@ -92,13 +95,29 @@ export async function detail(request: Request) {
   });
 }
 
+export async function importStatus(request:Request) {
+  if (!acquisitionImportAuthorized(request)) return jsonError("A workspace import credential is required.",403);
+  return dataResponse(async sql=>({environment:process.env.VERCEL_ENV??"local",
+    release:process.env.VERCEL_GIT_COMMIT_SHA??null,counts:await ingestCounts(sql),enrollment:acquisitionEnrollmentCounts()}));
+}
+
 export async function importRecords(request: Request) {
   if (!acquisitionImportAuthorized(request)) return jsonError("A workspace import credential is required.", 403);
+  const suppliedHead=request.headers.get("X-Acquisition-Release");
+  if (suppliedHead !== null && (!/^[a-f0-9]{40}$/.test(suppliedHead) || suppliedHead!==process.env.VERCEL_GIT_COMMIT_SHA))
+    return jsonError("The deployed release changed.",409);
   const blocked = previewDatabaseWriteResponse();
   if (blocked) return blocked;
-  return dataResponse(async sql => {
+  return dataResponse<unknown>(async sql => {
+    const body=await readBody(request);
+    const action=body!==null && typeof body==="object" && "action" in body ? body.action : undefined;
+    if (action!==undefined && !suppliedHead) throw new InputError("Supply the expected deployed release.",409);
+    if(action==="verify") return verifyIngest(sql,body);
     assertEventsWritable();
-    return importAcquisitionRecords(sql, "acquisition-import", request.headers.get("Idempotency-Key"), await readBody(request));
+    const key=request.headers.get("Idempotency-Key");
+    if(action==="archive") return importSheetHistory(sql,key,body);
+    if(action==="summaries") return grantSummaries(sql,key,body);
+    return importAcquisitionRecords(sql, "acquisition-import", key, body);
   });
 }
 

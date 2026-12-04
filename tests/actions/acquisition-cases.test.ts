@@ -21,6 +21,7 @@ test("tour coverage, monthly offer units, and independent delivery evidence", ()
   assert.deepEqual(monthlyCosts(terms), { total: 450, perStall: 90 });
   assert.equal(caseEvent.safeParse({ ...terms, stalls: 0 }).success, false);
   assert.equal(caseEvent.safeParse({ ...terms, source: "http://example.test" }).success, false);
+  assert.equal(caseEvent.safeParse({ ...terms, source: "https://sample:sample@example.test/private" }).success, false);
   const history: CaseEvent[] = [];
   for (const status of ["Agreement executed", "Package submitted", "Returned for evidence", "Package submitted", "Accepted in writing"] as const) {
     assert.equal(deliveryIssue(history, delivery(status)), null);

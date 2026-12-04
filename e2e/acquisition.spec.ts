@@ -189,7 +189,7 @@ test("custodian previews, publishes and withdraws the workspace fields of one so
   } finally {await reader.dispose();}
 });
 
-test("a custodian links evidenced pursuit capacity to a market requirement and exports the protected portfolio", async({page,baseURL})=>{
+test("a custodian links evidenced pursuit capacity to a market requirement and exports the protected portfolio", async({page})=>{
   const unique = randomUUID().slice(0,8);
   const name = "Synthetic depot "+unique, market = "Capacity market "+unique;
   const now = new Date(), date = now.toISOString().slice(0,10);
@@ -200,8 +200,16 @@ test("a custodian links evidenced pursuit capacity to a market requirement and e
   expect(imported.status()).toBe(200);
   const [siteId] = (await imported.json()).sites as string[];
   await signIn(page.request,"acqreviewer");
-  const created = await page.request.post("/api/acquisition/cases",{headers:{"Idempotency-Key":randomUUID(),Origin:new URL(baseURL!).origin},
-    data:{action:"create",siteId,name:"Service option "+unique,use:"Service center",route:"Lease"}});
+  await page.goto("/acquisition?site="+siteId);
+  await page.getByRole("button",{name:"Diligence & delivery"}).click();
+  await page.getByLabel("Pursuit name").fill("Service option "+unique);
+  await page.getByLabel("Proposed use").selectOption("Service center");
+  await page.getByLabel("Transaction",{exact:true}).selectOption("Lease");
+  const [created] = await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).pathname === "/api/acquisition/cases"
+      && response.request().method() === "POST"),
+    page.getByRole("button",{name:"Create pursuit",exact:true}).click(),
+  ]);
   expect(created.status()).toBe(200);
   const pursuitId = (await created.json()).id as string;
   await page.goto("/acquisition");

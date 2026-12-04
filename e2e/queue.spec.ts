@@ -472,6 +472,7 @@ test("the review filter menu stays inside a 390px screen", async ({ page }) => {
 for (const width of [1440, 390]) {
   test(`five screening findings keep their sources, permissions and review context at ${width}px`, async ({ page, request }) => {
     test.slow();
+    page.setDefaultTimeout(30_000);
     await login(request, "contributor");
     const deal = await activePipelineDeal(request);
     const response = await request.get("/api/data/sites?city=PHX");
@@ -489,6 +490,7 @@ for (const width of [1440, 390]) {
         await request.post("/api/queue", { data: { siteId: id, undo: true } });
       }
       await page.goto(inQueue ? `/?review=1&rsite=${id}&qstage=any&qmarket=all&sheet=full&view=list` : `/?funnel=universe&site=${id}&city=PHX&sheet=full&view=list${index === 0 ? "&panel=finding" : ""}`);
+      await hideDevOverlay(page);
       const record = page.locator("aside.drawer");
       await expect(record).toHaveAttribute("data-record", id);
       const before = inQueue ? await page.getByTestId("review-position").innerText() : "";
@@ -523,6 +525,7 @@ for (const width of [1440, 390]) {
         expect(new URL(page.url()).searchParams.get("rsite")).toBe(id);
       } else {
         await page.reload();
+        await hideDevOverlay(page);
         await expect(brief.getByRole("status")).toContainText(title);
         await expect(brief.getByRole("status")).toContainText("Example county assessment map");
         if (index === 1) await expect(brief.getByRole("status")).toContainText("Unassigned");

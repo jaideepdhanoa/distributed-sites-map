@@ -33,7 +33,7 @@ export default function RagHistory() {
     {error ? <p className="acq-alert" role="alert">{error} <button className="text-link" type="button" onClick={() => {
       setError(""); setAttempt(n => n + 1);
     }}>Retry</button></p> : !page ? <p role="status">Loading historical changes…</p>
-    : page.changes.length ? <div className="acq-table-wrap"><table className="acq-table">
+    : page.changes.length ? <div className="acq-table-wrap"><table className="acq-table acq-history-table">
       <thead><tr><th scope="col">Changed at (PT)</th><th scope="col">Site in source</th><th scope="col">Field</th>
         <th scope="col">From</th><th scope="col">To</th><th scope="col">Source</th></tr></thead>
       <tbody>{page.changes.map(({sourceRow,sourceUrl,fields}) => <tr key={sourceRow}>

@@ -3143,7 +3143,7 @@ export default function Explorer() {
             signedIn={Boolean(me)}
             spaceCount={recordSpaces.length}
             spaceSlots={recordSpaces.reduce((sum, space) => sum + space.estSlots, 0)}
-            savedLots={<SavedLots key={selected} lots={recordSpaces} remove={me?.actionRole && canWrite(me.actionRole as ActionRole) ? removeSavedLot : undefined} />}
+            savedLots={<SavedLots key={`saved-lots:${selected}`} lots={recordSpaces} remove={me?.actionRole && canWrite(me.actionRole as ActionRole) ? removeSavedLot : undefined} />}
             spaceSqft={spaceSqft}
             onMarkSpace={me ? beginMark : undefined}
             spaceNote={mapNote}
@@ -3193,7 +3193,7 @@ export default function Explorer() {
             signedIn={Boolean(me)}
             spaceCount={recordSpaces.length}
             spaceSlots={recordSpaces.reduce((sum, space) => sum + space.estSlots, 0)}
-            savedLots={<SavedLots key={selected} lots={recordSpaces} remove={me?.actionRole && canWrite(me.actionRole as ActionRole) ? removeSavedLot : undefined} />}
+            savedLots={<SavedLots key={`saved-lots:${selected}`} lots={recordSpaces} remove={me?.actionRole && canWrite(me.actionRole as ActionRole) ? removeSavedLot : undefined} />}
             spaceSqft={spaceSqft}
             onMarkSpace={me ? beginMark : undefined}
             spaceNote={mapNote}

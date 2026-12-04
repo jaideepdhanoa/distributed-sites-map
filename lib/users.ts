@@ -1,3 +1,4 @@
+import { acquisitionOnly } from "./acquisition/serverMembership";
 import alertDefaults from "../config/alerts.json";
 
 export type AuthUser = {
@@ -53,4 +54,12 @@ export function getUsers(): AuthUser[] {
     if (u && h.startsWith("$2")) users.push({ u, h, role: accountRole, roleLabel, actionRole: accountAction, displayName, email });
   }
   return users;
+}
+
+/** Accounts that can open a Distributed Sites record for a mention, assignment or alert. */
+export function getDistributedUsers(): AuthUser[] {
+  return getUsers().filter(user => !acquisitionOnly({
+    u: user.u,
+    acquisitionOnly: user.roleLabel === "acquisition" ? true : undefined,
+  }));
 }

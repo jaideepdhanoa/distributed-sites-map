@@ -78,6 +78,10 @@ for (const width of [1360,390]) {
 
 test("acquisition membership is distinct from site-map permissions",async({page})=>{
   await signIn(page.request,"reviewer");
+  const directory = await page.request.get("/api/actions/accounts");
+  expect(directory.status()).toBe(200);
+  const {accounts} = await directory.json() as {accounts:{id:string}[]};
+  expect(accounts.map(user=>user.id).sort()).toEqual(["contributor","reviewer","viewer"]);
   expect((await page.request.get("/api/acquisition")).status()).toBe(403);
   await page.goto("/acquisition");
   await expect(page.getByRole("heading",{name:"Site acquisition"})).toHaveCount(0);

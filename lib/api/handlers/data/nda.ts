@@ -9,11 +9,11 @@ import { coveredSites, ndaQueueAllowed } from "@/lib/nda";
 import { ndaActivity } from "@/lib/ndaActivity";
 import { loadNdaSnapshot } from "@/lib/ndaLoad";
 import { loadNdaQueue } from "@/lib/ndaStore";
-import { getUsers } from "@/lib/users";
+import { getDistributedUsers } from "@/lib/users";
 
 function ownerNames(): Record<string, string> {
   const names: Record<string, string> = {};
-  for (const user of getUsers()) {
+  for (const user of getDistributedUsers()) {
     if (user.u && user.displayName) names[user.u] = user.displayName;
   }
   return names;

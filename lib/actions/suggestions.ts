@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { assertClean, safeSnapshot } from "@/lib/policy/banned";
-import { getUsers } from "@/lib/users";
+import { getDistributedUsers, getUsers } from "@/lib/users";
 import { ingestDecision, ingestProposalEvent } from "@/lib/agent/inbox";
 import { attachRecommendation } from "@/lib/agent/recommend";
 import { notifySuggestion } from "@/lib/alerts/notify";
@@ -222,7 +222,7 @@ export async function createSuggestion(
       reason: input.reason,
       targetOn: input.targetOn,
       ownerId: input.ownerId,
-    }, getUsers())
+    }, getDistributedUsers())
     : null;
   const title = normalized ? normalized.title : null;
   let proposedValue = normalized ? normalized.proposedValue : parseBody(input.proposedValue, "proposed value", 500);
@@ -234,7 +234,7 @@ export async function createSuggestion(
     const request = parseDocumentRequest(proposedValue);
     if (!request) throw new InputError("Choose the missing checklist items.");
     const owner = String(input.ownerId || "").trim().toLowerCase();
-    if (!owner || !getUsers().some((user) => user.u === owner)) throw new InputError("Name one owner.");
+    if (!owner || !getDistributedUsers().some((user) => user.u === owner)) throw new InputError("Name one owner.");
     ownerId = owner;
     targetOn = input.targetOn ? parseDate(input.targetOn) : null;
     if (request.reason) reason = parseBody(request.reason, "reason", 2000);
@@ -427,7 +427,7 @@ export async function decideSuggestion(
   }
   if (reply) {
     const { createNote } = await import("./notes");
-    const mention = row.author_id !== input.actorId && getUsers().some((user) => user.u === row.author_id) ? [row.author_id] : [];
+    const mention = row.author_id !== input.actorId && getDistributedUsers().some((user) => user.u === row.author_id) ? [row.author_id] : [];
     await createNote(sql, {
       targetKind: "suggestion",
       targetId: row.id,
@@ -584,7 +584,7 @@ export async function reviseSuggestion(
     let owner: string | null = null;
     if (allowsAssignee(row.detail)) {
       owner = input.ownerId === undefined ? row.owner_id : (String(input.ownerId || "").trim().toLowerCase() || null);
-      if (owner && !getUsers().some((user) => user.u === owner)) throw new InputError("Choose an account from the list.");
+      if (owner && !getDistributedUsers().some((user) => user.u === owner)) throw new InputError("Choose an account from the list.");
     }
     await sql.query(`UPDATE suggestions SET target_on = $2, owner_id = $3 WHERE id = $1`, [input.id, date, owner]);
     if (owner) {
@@ -608,7 +608,7 @@ export async function reviseSuggestion(
       reason: input.reason === undefined ? row.reason : input.reason,
       targetOn: input.targetOn === undefined ? dayOf(row.target_on) : input.targetOn,
       ownerId: input.ownerId === undefined ? row.owner_id : input.ownerId,
-    }, getUsers());
+    }, getDistributedUsers());
     await sql.query(
       `UPDATE suggestions SET detail = $2, title = $3, proposed_value = $4, reason = $5, target_on = $6, owner_id = $7 WHERE id = $1 AND status = 'open'`,
       [input.id, normalized.detail, normalized.title, normalized.proposedValue, normalized.reason, normalized.targetOn, normalized.ownerId],

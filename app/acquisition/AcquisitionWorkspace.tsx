@@ -181,9 +181,9 @@ export default function AcquisitionWorkspace({ shared }: { shared:boolean }) {
             <label>Find a site<input type="search" name="q" className="field" defaultValue={query} placeholder="Name, address or owner" /></label>
             <button className="paper-btn" type="submit">Search</button>
           </form>
-          <label>Market<select className="secondary" value={market} onChange={e=>filter("market",e.target.value)}>
+          <label>Market<select aria-label="Market" className="secondary" value={market} onChange={e=>filter("market",e.target.value)}>
             <option value="">All markets</option>{markets.map(m=><option key={m}>{m}</option>)}</select></label>
-          <label>Status<select className="secondary" value={state} onChange={e=>filter("state",e.target.value)}>
+          <label>Status<select aria-label="Status" className="secondary" value={state} onChange={e=>filter("state",e.target.value)}>
             <option value="leads">All leads</option>{projectReviewer && <option value="project">Project referrals</option>}{data.canReadPrivateSources && <><option value="pending">New referrals</option><option value="tracked">Tracked opportunities</option><option value="overdue">First decision past due</option><option value="conflicts">Conflicting evidence</option></>}
             {data.canReadPrivateSources && Object.entries(decisions).map(([k,v])=><option value={k} key={k}>{v}</option>)}
             <option value="unresolved">Needs identification</option><option value="example">Examples</option>

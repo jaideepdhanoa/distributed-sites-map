@@ -1,6 +1,6 @@
 import type { Sql } from "@/lib/actions/db";
 import { isExcludedSite } from "@/lib/alerts/excluded";
-import { getUsers } from "@/lib/users";
+import { getDistributedUsers } from "@/lib/users";
 
 export async function setFollow(sql: Sql, userId: string, siteId: string, follow: boolean): Promise<void> {
   if (follow) {
@@ -18,6 +18,6 @@ export async function autoFollow(sql: Sql, userId: string, siteId: string): Prom
   const id = userId.trim().toLowerCase();
   const site = siteId.trim();
   if (!id || !site || isExcludedSite(site)) return;
-  if (!getUsers().some((user) => user.u === id)) return;
+  if (!getDistributedUsers().some((user) => user.u === id)) return;
   await setFollow(sql, id, site, true);
 }

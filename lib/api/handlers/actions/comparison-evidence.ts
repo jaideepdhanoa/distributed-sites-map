@@ -4,14 +4,14 @@ import { gapReference } from "@/lib/actions/gapReference";
 import { isResponse, jsonError, jsonOk, openActions, runWrite } from "@/lib/actions/http";
 import { createNote } from "@/lib/actions/notes";
 import { createSuggestion } from "@/lib/actions/suggestions";
-import { getUsers } from "@/lib/users";
+import { getDistributedUsers } from "@/lib/users";
 
 export async function GET(request: Request) {
   const session = await openActions("viewer");
   if (isResponse(session)) return session;
   const data = await runWrite(session, { action: "comparison.evidence.read" }, async sql => ({
     followUp: await findRequest(sql, parseEvidenceTarget(new URL(request.url).searchParams)),
-    accounts: session.actionRole === "viewer" ? [] : getUsers().map(user => ({ id: user.u, name: user.displayName || user.u })),
+    accounts: session.actionRole === "viewer" ? [] : getDistributedUsers().map(user => ({ id: user.u, name: user.displayName || user.u })),
   }));
   return isResponse(data) ? data : jsonOk(data);
 }

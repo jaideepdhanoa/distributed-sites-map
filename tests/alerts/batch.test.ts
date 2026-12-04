@@ -8,8 +8,13 @@ import { Pool } from "pg";
 import type { Sql } from "../../lib/actions/db";
 import { migrate } from "../../lib/actions/migrate";
 import { DAILY_CAP, batchWindowMs, losAngelesParts } from "../../lib/alerts/clock";
-import { flushInstant } from "../../lib/alerts/deliver";
+import { deliverRows, enqueueAlert, flushInstant } from "../../lib/alerts/deliver";
+import { accountEmail } from "../../lib/alerts/recipients";
+import { preferencesForRole } from "../../lib/alerts/preferences";
 import { memorySql } from "../helpers/sql";
+import { installAlertDeliveryAccounts } from "../helpers/alertDeliveryAccounts";
+
+installAlertDeliveryAccounts();
 
 async function ready(context: TestContext) {
   const sql = await memorySql(context);
@@ -369,4 +374,40 @@ test("a recipient who is not opted in is logged and is not sent", async (context
   assert.equal(logged.rows[0]?.status, "would_send");
   assert.match(logged.rows[0]?.warning || "", /not approved for live mail/);
 });
+});
+
+test("revoked and acquisition-only accounts cannot receive previously queued distributed alerts", async context => {
+  const oldUsers = process.env.AUTH_USERS;
+  const oldViewers = process.env.ACQUISITION_VIEWERS;
+  const oldShared = process.env.ACQUISITION_SHARED_USERS;
+  const rows = [
+    {u:"jaideep",h:"$2b$test",role:"acquisition",email:"dedicated@example.org"},
+    {u:"reviewer",h:"$2b$test",email:"isolated@example.org"},
+    {u:"shared-fixture",h:"$2b$test",email:"current@example.org"},
+  ];
+  process.env.AUTH_USERS = JSON.stringify(rows);
+  process.env.ACQUISITION_VIEWERS = "reviewer,shared-fixture";
+  process.env.ACQUISITION_SHARED_USERS = "shared-fixture";
+  context.after(() => {
+    for (const [key,value] of Object.entries({AUTH_USERS:oldUsers,ACQUISITION_VIEWERS:oldViewers,ACQUISITION_SHARED_USERS:oldShared})) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  });
+  const sql = await ready(context);
+  assert.equal(accountEmail("jaideep"),null);
+  assert.equal(preferencesForRole("reviewer"),null);
+  await enqueueAlert(sql,{userId:"jaideep",email:"dedicated@example.org",category:"comments",channel:"instant",siteId:"",siteLabel:"",
+    summary:"Synthetic private update",authorId:"actor",href:"/",refId:"note-id",idempotencyKey:"denied-new-alert"});
+  assert.equal((await sql.query("SELECT id FROM alert_outbox")).rows.length,0);
+  assert.equal(await deliverRows(sql,{userId:"jaideep",email:"dedicated@example.org",rows:[],key:"forbidden",
+    extra:[{category:"comments",siteId:"",siteLabel:"",summary:"Synthetic private update",authorId:"actor",href:"/"}]}),"skipped");
+  const stamp = "2026-11-09T15:00:00.000Z";
+  for (const id of ["jaideep","reviewer","removed-account","shared-fixture"]) await enqueue(sql,stamp,randomUUID(),id);
+  await flushInstant(sql,new Date("2026-11-10T15:00:00.000Z"));
+  const statuses = await sql.query<{user_id:string;status:string}>("SELECT user_id,status FROM alert_outbox ORDER BY user_id");
+  assert.deepEqual(statuses.rows.map(r=>[r.user_id,r.status]),[
+    ["jaideep","skipped"],["removed-account","skipped"],["reviewer","skipped"],["shared-fixture","would_send"],
+  ]);
+  const log = await sql.query<{user_id:string;to_email:string}>("SELECT user_id,to_email FROM alert_log");
+  assert.deepEqual(log.rows.map(r=>[r.user_id,r.to_email]),[["shared-fixture","current@example.org"]]);
 });

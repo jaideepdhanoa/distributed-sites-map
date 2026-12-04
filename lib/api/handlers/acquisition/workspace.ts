@@ -12,6 +12,7 @@ import { listAcquisitionSummaries } from "@/lib/acquisition/serverSummary";
 import { acquisitionProjectReview, qualifyProjectSummaries } from "@/lib/acquisition/serverProjectReview";
 import { acquisitionDetail, boundedPage } from "@/lib/acquisition/serverRead";
 
+import { machineImportRole, scopedObservations } from "@/lib/acquisition/continuousIntake";
 import { importSheetHistory, grantSummaries, verifyIngest, ingestCounts } from "@/lib/acquisition/serverIngest";
 import { acquisitionEnrollmentCounts } from "@/lib/acquisition/serverEnrollment";
 
@@ -107,7 +108,8 @@ export async function importStatus(request:Request) {
 }
 
 export async function importRecords(request: Request) {
-  if (!acquisitionImportAuthorized(request)) return jsonError("A workspace import credential is required.", 403);
+  const role = machineImportRole(request);
+  if (!role) return jsonError("A workspace import credential is required.", 403);
   const suppliedHead=request.headers.get("X-Acquisition-Release");
   if (suppliedHead !== null && (!/^[a-f0-9]{40}$/.test(suppliedHead) || suppliedHead!==process.env.VERCEL_GIT_COMMIT_SHA))
     return jsonError("The deployed release changed.",409);
@@ -116,6 +118,13 @@ export async function importRecords(request: Request) {
   return dataResponse<unknown>(async sql => {
     const body=await readBody(request);
     const action=body!==null && typeof body==="object" && "action" in body ? body.action : undefined;
+    if (role !== "baseline") {
+      if (action !== undefined) throw new InputError("This credential accepts source observations only.",403);
+      const packet = scopedObservations(role,body);
+      assertEventsWritable();
+      const receipt = await importAcquisitionRecords(sql, "intake-"+role, request.headers.get("Idempotency-Key"), packet);
+      return { imported:receipt.imported, unchanged:receipt.unchanged, replayed:receipt.replayed };
+    }
     if (action!==undefined && !suppliedHead) throw new InputError("Supply the expected deployed release.",409);
     if(action==="verify") return verifyIngest(sql,body);
     assertEventsWritable();

@@ -1,5 +1,5 @@
 import alertDefaults from "../../config/alerts.json";
-import { getUsers } from "@/lib/users";
+import { getDistributedUsers } from "@/lib/users";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -30,8 +30,9 @@ function configuredEmail(id: string): string {
 /** Mailbox for an app account. ALERT_EMAILS overrides the account, then the config map. */
 export function accountEmail(username: string): string | null {
   const id = username.trim().toLowerCase();
-  if (!id || !getUsers().some((user) => user.u === id)) return null;
-  const email = alertEmailMap()[id] || getUsers().find((user) => user.u === id)?.email || configuredEmail(id);
+  const user = getDistributedUsers().find((account) => account.u === id);
+  if (!user) return null;
+  const email = alertEmailMap()[id] || user.email || configuredEmail(id);
   return EMAIL.test(email) ? email : null;
 }
 

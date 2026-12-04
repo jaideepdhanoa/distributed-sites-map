@@ -1,6 +1,6 @@
 import { resolveActionRole, type ActionRole } from "@/lib/actions/roles";
 import type { Sql } from "@/lib/actions/db";
-import { getUsers } from "@/lib/users";
+import { getDistributedUsers } from "@/lib/users";
 import { isOwnerAccount } from "./owner";
 
 export const ALERT_CATEGORIES = [
@@ -82,7 +82,7 @@ export function defaultPreferences(role: ActionRole): AlertPreferences {
 }
 
 export function preferencesForRole(username: string): AlertPreferences | null {
-  const user = getUsers().find((item) => item.u === username.trim().toLowerCase());
+  const user = getDistributedUsers().find((item) => item.u === username.trim().toLowerCase());
   if (!user) return null;
   const prefs = defaultPreferences(resolveActionRole(user));
   if (isOwnerAccount(user.u)) prefs.followAll = true;

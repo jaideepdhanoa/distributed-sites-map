@@ -52,7 +52,9 @@ async function lockImport(sql: Sql) {
   await sql.query("SELECT pg_advisory_xact_lock(hashtext('acquisition-source-bindings'))");
 }
 
-async function appendObservation(sql: Sql, actor: string, record: SourceInput, target?: string) {
+type ObservationRunner = "queue" | "gmail";
+
+async function appendObservation(sql: Sql, actor: string, record: SourceInput, target?: string, runner?: ObservationRunner) {
   const { sourceSystem, sourceKey, revision, identityKey, ...fields } = record;
   const native = [sourceSystem, sourceKey];
   const existing = (await sql.query<{site_id: string; identity_key: string; current_source_at: Date | null}>(
@@ -87,19 +89,29 @@ async function appendObservation(sql: Sql, actor: string, record: SourceInput, t
   if (!existing?.current_source_at || new Date(sourceTime).getTime() >= new Date(existing.current_source_at).getTime()) {
     await sql.query("UPDATE acq_sources SET current_revision=$3,current_source_at=$4 WHERE source_system=$1 AND source_key=$2",
       [...native,revision,sourceTime]);
-    await projectSourceSummary(sql, siteId, record);
+    if (!runner) {
+      await projectSourceSummary(sql, siteId, record);
+    } else if (runner === "queue" && !existing && sourceSystem === "asana" && record.recordKind === "lead") {
+      // The trusted project inbox may announce a new task. Every field visible
+      // in this stub comes from the platform itself, never from the submitted text.
+      await projectSourceSummary(sql,siteId,{
+        sourceSystem,sourceKey,visibility:"workspace",siteName:"Referral " + siteId.slice(0,8).toUpperCase(),
+        market:"Pending review",uses:[],facts:{},recordKind:"lead",
+      });
+    }
+    // Observation-only refreshes leave prior grants and explicit withdrawals intact.
   }
   return { siteId, inserted:true };
 }
 
-export function importAcquisitionRecords(sql: Sql, actor: string, key: string | null, input: unknown) {
+export function importAcquisitionRecords(sql: Sql, actor: string, key: string | null, input: unknown, runner?: ObservationRunner) {
   const body = validateInput(importBody, input);
   return withAcquisitionReceipt(sql, actor, "import", key, body, async tx => {
     await lockImport(tx);
     const sites = new Set<string>();
     let imported = 0;
     for (const row of body.records) {
-      const result = await appendObservation(tx, actor, row);
+      const result = await appendObservation(tx, actor, row, undefined, runner);
       sites.add(result.siteId);
       if (result.inserted) imported++;
     }

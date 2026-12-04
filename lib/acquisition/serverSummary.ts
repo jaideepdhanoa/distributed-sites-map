@@ -29,7 +29,9 @@ export function sourceLifecycle(status: string | null): Lifecycle {
 
 type SummaryPayload = Pick<AcquisitionSite,"name"|"market"|"address"|"uses"|"recordKind"|"sourceStatus">;
 
-export async function projectSourceSummary(sql: Sql, siteId: string, row: SourceInput) {
+type SummaryInput = Pick<SourceInput,"sourceSystem" | "sourceKey" | "visibility" | "siteName" | "market" | "address" | "uses" | "facts" | "recordKind">;
+
+export async function projectSourceSummary(sql: Sql, siteId: string, row: SummaryInput) {
   const native = [row.sourceSystem,row.sourceKey];
   let changed = false;
   if (row.visibility === "workspace" && (row.sourceSystem === "sheets" || row.sourceSystem === "asana")) {

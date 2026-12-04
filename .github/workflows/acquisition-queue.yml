@@ -1,0 +1,42 @@
+name: Private acquisition queue
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Validate the private queue without delivering records
+        type: boolean
+        default: true
+permissions:
+  contents: read
+concurrency:
+  group: acquisition-queue-delivery
+  cancel-in-progress: false
+jobs:
+  consume:
+    if: github.repository == 'jaideepdhanoa/distributed-sites-map' && !github.event.repository.fork && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.ACQUISITION_QUEUE_ENABLED == '1')
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -q 'google-auth[requests]>=2.29,<3'
+      - name: Read and verify the approved queue
+        env:
+          ACQUISITION_QUEUE_CONFIG: ${{ secrets.ACQUISITION_QUEUE_CONFIG }}
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          ACQUISITION_QUEUE_TOKEN: ${{ (github.event_name == 'schedule' || inputs.dry_run == false) && secrets.ACQUISITION_QUEUE_TOKEN || '' }}
+          ACQUISITION_QUEUE_BASELINE_SHA: ${{ vars.ACQUISITION_QUEUE_BASELINE_SHA }}
+          ACQUISITION_QUEUE_ENABLED: ${{ vars.ACQUISITION_QUEUE_ENABLED }}
+          DELIVERY: ${{ github.event_name == 'schedule' || inputs.dry_run == false }}
+        run: |
+          if [ "$DELIVERY" = true ]; then
+            python scripts/acquisition/cloud_queue.py --publish
+          else
+            python scripts/acquisition/cloud_queue.py
+          fi

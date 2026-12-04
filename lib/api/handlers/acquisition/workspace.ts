@@ -122,7 +122,7 @@ export async function importRecords(request: Request) {
       if (action !== undefined) throw new InputError("This credential accepts source observations only.",403);
       const packet = scopedObservations(role,body);
       assertEventsWritable();
-      const receipt = await importAcquisitionRecords(sql, "intake-"+role, request.headers.get("Idempotency-Key"), packet);
+      const receipt = await importAcquisitionRecords(sql, "intake-"+role, request.headers.get("Idempotency-Key"), packet,role);
       return { imported:receipt.imported, unchanged:receipt.unchanged, replayed:receipt.replayed };
     }
     if (action!==undefined && !suppliedHead) throw new InputError("Supply the expected deployed release.",409);

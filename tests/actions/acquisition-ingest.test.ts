@@ -50,3 +50,44 @@ test("archive, sanitized grants and bounded verification retain source chronolog
   const counted=await ingestCounts(db);
   assert.equal(counted.observations,2);assert.equal(counted.archive,1);assert.equal(counted.summaries,0);assert.equal(counted.decisions,0);
 });
+
+test("scoped intake preserves audited grants and withdrawals, and announces new project leads without source values",async t=>{
+  const db=await memorySql(t);
+  await db.exec(await readFile("db/migrations/040_acquisition_workspace.sql","utf8"));
+  const original={sourceSystem:"sheets",sourceKey:"existing-sheet",revision:"first",observedAt:"2026-01-01T12:00:00Z",
+    sourceUrl:"https://example.org/source",market:"Test City",siteName:"Private original",address:"Private address",
+    uses:["Private use"],sourceText:"Private terms and contact details",facts:{Status:"Dropped"},recordKind:"lead"};
+  const asana={...original,sourceSystem:"asana",sourceKey:"101",sourceUrl:"https://app.asana.com/1/1/project/2/task/101"};
+  const future={revision:"second",observedAt:"2026-01-02T12:00:00Z",siteName:"Confidential revision",market:"Other city"};
+  await importAcquisitionRecords(db,"baseline","seed",{records:[original,{...asana,sourceKey:"old-private"}]});
+  await grantSummaries(db,"approved",{action:"summaries",records:[{sourceSystem:"sheets",sourceKey:original.sourceKey,revision:"first",
+    summary:{name:"Approved property",address:null,market:"Test City",sourceStatus:null,uses:[]}}]});
+  const before=(await listAcquisitionSummaries(db))[0];
+  const batch={records:[{...original,...future},{...asana,sourceKey:"old-private",...future},asana,
+    {...asana,sourceKey:"102",recordKind:"example"},{...original,sourceKey:"new-sheet"}]};
+  await importAcquisitionRecords(db,"intake-queue","refresh",batch,"queue");
+  await importAcquisitionRecords(db,"intake-gmail","mail",{records:[{...original,sourceSystem:"gmail",sourceKey:"new-email"}]},"gmail");
+  const published=await listAcquisitionSummaries(db);
+  assert.equal(published.length,2);
+  assert.deepEqual(published.find(s=>s.id===before.id),before);
+  const stub=published.find(s=>s.id!==before.id)!;
+  assert.match(stub.name,/^Referral [0-9A-F]{8}$/);
+  assert.equal(stub.market,"Pending review");
+  assert.equal(stub.address,null);
+  assert.equal(stub.sourceStatus,null);
+  assert.deepEqual(stub.uses,[]);
+  assert.deepEqual(stub.sources,[]);
+  assert.equal(JSON.stringify(stub).includes("Private"),false);
+  await grantSummaries(db,"withdraw",{action:"summaries",records:[
+    {sourceSystem:"asana",sourceKey:"101",revision:"first",summary:null},
+    {sourceSystem:"sheets",sourceKey:original.sourceKey,revision:"second",summary:null},
+  ]});
+  assert.deepEqual(await listAcquisitionSummaries(db),[]);
+  await importAcquisitionRecords(db,"intake-queue","refresh",batch,"queue");
+  await importAcquisitionRecords(db,"intake-queue","later",{records:[
+    {...asana,...future},{...original,revision:"third",observedAt:"2026-01-03T12:00:00Z"}]},"queue");
+  assert.deepEqual(await listAcquisitionSummaries(db),[]);
+  await grantSummaries(db,"approved-again",{action:"summaries",records:[{sourceSystem:"asana",sourceKey:"101",revision:"second",
+    summary:{name:"Approved again",address:null,market:"Other city",sourceStatus:null,uses:[]}}]});
+  assert.deepEqual((await listAcquisitionSummaries(db)).map(s=>s.name),["Approved again"]);
+});

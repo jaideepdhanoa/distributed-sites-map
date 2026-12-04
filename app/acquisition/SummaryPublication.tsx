@@ -153,7 +153,7 @@ function PublicationEditor({siteId,source,onChange}:{siteId:string;source:Eligib
           </select></label>
         </div>
         <fieldset><legend>Uses to share</legend>{publicationUses.map(v=><label key={v}>
-          <input type="checkbox" checked={draft.uses.includes(v)} onChange={e=>setDraft({...draft,uses:e.target.checked?[...draft.uses,v]:draft.uses.filter(u=>u!==v)})}/> {v}
+          <input type="checkbox" className="check" checked={draft.uses.includes(v)} onChange={e=>setDraft({...draft,uses:e.target.checked?[...draft.uses,v]:draft.uses.filter(u=>u!==v)})}/> {v}
         </label>)}</fieldset>
         <div className="acq-tools"><button type="submit" className="paper-btn">Preview workspace summary</button>
           {state.summary && <button type="button" className="text-link" onClick={()=>{setConfirm("withdraw");setError("");setNotice("");}}>Withdraw summary</button>}</div>

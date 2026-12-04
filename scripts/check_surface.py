@@ -31,6 +31,8 @@ PANEL_FILES = {
     # The acquisition workspace records capacity requests and evidence. The
     # operating review records the promised kW for a specific date and layout.
     "app/acquisition/AcquisitionCaseReview.tsx",
+    "app/acquisition/ApprovalHandoff.tsx",
+    "lib/acquisition/approvalHandoff.ts",
     "app/acquisition/EvidenceForm.tsx",
     "lib/acquisition/screening.ts",
     "components/DistributedOperatingReview.tsx",

@@ -1,4 +1,5 @@
 import * as acquisition from "./handlers/acquisition/workspace";
+import * as acquisitionCapacity from "./handlers/acquisition/capacity";
 import * as acquisitionCases from "./handlers/acquisition/cases";
 import * as acquisitionIdentity from "./handlers/acquisition/identity";
 import * as acquisitionHistory from "./handlers/acquisition/history";
@@ -106,6 +107,7 @@ export const apiRoutes: ApiRoute[] = [
   route("/api/acquisition/import", { GET: acquisition.importStatus, POST: acquisition.importRecords }),
   route("/api/acquisition/evidence", { POST: acquisition.evidence }),
   route("/api/acquisition/decision", { POST: acquisition.review }),
+  route("/api/acquisition/capacity", { GET: acquisitionCapacity.GET, POST: acquisitionCapacity.POST }),
   route("/api/acquisition/cases", { GET: acquisitionCases.GET, POST: acquisitionCases.POST }),
   route("/api/acquisition/identity", { GET: acquisitionIdentity.GET, POST: acquisitionIdentity.POST }),
   route("/api/acquisition/history", { GET: acquisitionHistory.GET }),

@@ -6,6 +6,7 @@ import type { AcquisitionSite } from "@/lib/acquisition/serverTypes";
 import { screenAcquisition } from "@/lib/acquisition/screening";
 import { loadAcquisitionPage, loadSourceHistory } from "./clientRead";
 import PilotReviewReport from "./PilotReviewReport";
+import CapacityWorkspace from "./CapacityWorkspace";
 import SiteDetail from "./SiteDetail";
 import EvidenceForm from "./EvidenceForm";
 import { decisions, displayDate, isFirstPass, siteStatus, type Mutate } from "./presentation";
@@ -148,6 +149,7 @@ export default function AcquisitionWorkspace({ shared }: { shared:boolean }) {
     setNotice("Evidence saved.");
     router.push(href({view: null, site: id || null, state: null, market: null, q: null}));
   }
+  const canPlanCapacity = Boolean(data?.canDecide && data.canReadPrivateSources);
   return <main className="acq-page"><div className="acq-wrap">
     <header className="acq-header"><div>{shared && <a className="text-link" href="/">← Distributed Sites</a>}<h1>Site acquisition</h1></div>
       <div className="acq-tools">
@@ -162,6 +164,7 @@ export default function AcquisitionWorkspace({ shared }: { shared:boolean }) {
     <nav className="acq-tabs" aria-label="Acquisition workspace">
       <Link className="text-link" aria-current={view === "inbox" && !siteId ? "page" : undefined} href={href({view: null,site: null})}>Intake</Link>
       <Link className="text-link" aria-current={view === "reports" ? "page" : undefined} href={href({view: "reports",site: null})}>Market overview</Link>
+      {canPlanCapacity && <Link className="text-link" aria-current={view === "capacity" ? "page" : undefined} href={href({ view:"capacity", site:null, pursuit:null })}>Capacity plan</Link>}
     </nav>
     {data && !data.canReadPrivateSources && <p className="acq-meta">{projectReviewer ? "Project review access · Open a project referral to see its source and record a first decision." : "Summary access · Source documents, private evidence and decision entry require additional access."}</p>}
     {error && <div className="acq-alert" role="alert">{error} <button className="text-link" type="button" onClick={reload}>Retry</button></div>}
@@ -173,6 +176,7 @@ export default function AcquisitionWorkspace({ shared }: { shared:boolean }) {
       canReadSources={Boolean(data.canReadPrivateSources || detail.projectReview)} canReadPrivateSources={data.canReadPrivateSources} canAddEvidence={data.canAddEvidence && Boolean(readyHistory)} mutate={mutate} back={href({site:null})} /> :
       <p>Record unavailable. <Link className="text-link" href={href({site:null})}>Return to intake</Link></p>
       : view === "new" ? data.canAddEvidence ? <EvidenceForm mutate={mutate} onSaved={showAfterEvidence} /> : <p>Only authorized contributors can add referrals.</p>
+      : view === "capacity" ? canPlanCapacity ? <CapacityWorkspace initialPursuit={params.get("pursuit")}/> : <p>This view requires acquisition reviewer access.</p>
       : view === "reports" ? <MarketOverview detailed={data.canReadPrivateSources} leads={leads} href={href} />
       : <section className="acq-inbox" aria-label="Intake">
         <div className="acq-heading"><h2>Intake</h2><span>{scoped.length} matching</span></div>

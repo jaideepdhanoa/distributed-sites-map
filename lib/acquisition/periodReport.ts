@@ -15,9 +15,9 @@ export function periodDecisions(sites: AcquisitionSite[], start: string, end: st
     }).sort((a,b) => Date.parse(b.at) - Date.parse(a.at) || b.version - a.version || a.siteId.localeCompare(b.siteId));
 }
 
-function csvCell(value: string | number | null) {
+export function csvCell(value: string | number | null) {
   const raw = String(value ?? "");
-  const text = /^[\s]*[=+@\-]/.test(raw) || /^[\n\r\t]/.test(raw) ? "'" + raw : raw;
+  const text = typeof value === "string" && (/^[\s]*[=+@\-]/.test(raw) || /^[\n\r\t]/.test(raw)) ? "'" + raw : raw;
   return '"' + text.replaceAll('"', '""') + '"';
 }
 

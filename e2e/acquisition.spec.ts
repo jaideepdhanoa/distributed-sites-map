@@ -187,3 +187,68 @@ test("custodian previews, publishes and withdraws the workspace fields of one so
     expect((await results()).find(row=>row.id===siteId)).toBeUndefined();
   } finally {await reader.dispose();}
 });
+
+test("a custodian links evidenced pursuit capacity to a market requirement and exports the protected portfolio", async({page,baseURL})=>{
+  const unique = randomUUID().slice(0,8);
+  const name = "Synthetic depot "+unique, market = "Capacity market "+unique;
+  const now = new Date(), date = now.toISOString().slice(0,10);
+  const needBy = new Date(now.valueOf()+28*86400000).toISOString().slice(0,10);
+  const source = {sourceSystem:"asana",sourceKey:unique,revision:"1",recordKind:"lead",visibility:"restricted",
+    sourceUrl:"https://example.org/source",observedAt:now.toISOString(),market,siteName:name,uses:["Service center"]};
+  const imported = await page.request.post("/api/acquisition/import",{headers:{Authorization:"Bearer e2e-acquisition-import","Idempotency-Key":randomUUID()},data:{records:[source]}});
+  expect(imported.status()).toBe(200);
+  const [siteId] = (await imported.json()).sites as string[];
+  await signIn(page.request,"acqreviewer");
+  const created = await page.request.post("/api/acquisition/cases",{headers:{"Idempotency-Key":randomUUID(),Origin:new URL(baseURL!).origin},
+    data:{action:"create",siteId,name:"Service option "+unique,use:"Service center",route:"Lease"}});
+  expect(created.status()).toBe(200);
+  const pursuitId = (await created.json()).id as string;
+  await page.goto("/acquisition");
+  await page.getByRole("link",{name:"Capacity plan",exact:true}).click();
+  await page.getByRole("button",{name:"Add market requirement"}).click();
+  let form = page.getByRole("form",{name:"Market requirement"});
+  await form.getByLabel("Market",{exact:true}).fill(market);
+  await form.getByLabel("Operating use").selectOption("Service center");
+  await form.getByLabel("Capacity unit").selectOption("service bays");
+  await form.getByLabel("Required by").fill(needBy);
+  await form.getByLabel("Required quantity").fill("10");
+  async function fillEvidence(scope:ReturnType<typeof page.getByRole>) {
+    await scope.getByLabel("Evidence date").fill(date);
+    await scope.getByLabel("Evidence owner").fill("Synthetic reviewer");
+    await scope.getByLabel("Source link").fill("https://example.org/authorized-capacity");
+    await scope.getByLabel("Evidence and conditions").fill("Synthetic operating plan for the selected date.");
+  }
+  await fillEvidence(form);
+  await form.getByRole("button",{name:"Save requirement"}).click();
+  const targetRow = page.getByRole("table",{name:"Dated market requirements"}).getByRole("row").filter({hasText:market});
+  await expect(targetRow).toContainText("10 service bays");
+  await targetRow.getByRole("button",{name:/Revise/}).click();
+  form = page.getByRole("form",{name:"Market requirement"});
+  await form.getByLabel("Required quantity").fill("12");
+  await form.getByRole("button",{name:"Save requirement"}).click();
+  await expect(targetRow).toContainText("12 service bays");
+  await page.goto("/acquisition?site="+siteId);
+  await page.getByRole("button",{name:"Diligence & delivery"}).click();
+  await page.getByLabel("Pursuit",{exact:true}).selectOption(pursuitId);
+  await page.getByRole("link",{name:"Review this pursuit’s capacity"}).click();
+  const allocation = page.getByRole("region",{name:"Pursuit capacity evidence"});
+  await expect(allocation.getByLabel("Pursuit",{exact:true})).toHaveValue(pursuitId);
+  await allocation.getByLabel("Portfolio role").selectOption("lead");
+  await allocation.getByLabel("Evidence status").selectOption("confirmed");
+  await allocation.getByLabel("Available quantity").fill("8");
+  await allocation.getByLabel("Ready for use on").fill(needBy);
+  await fillEvidence(allocation);
+  await allocation.getByRole("button",{name:"Save capacity evidence"}).click();
+  await expect(targetRow).toContainText("8 service bays");
+  await expect(targetRow).toContainText("4 service bays");
+  const path = await page.getByRole("link",{name:"Export portfolio CSV"}).getAttribute("href");
+  const csv = await page.request.get(path!);
+  expect(csv.status()).toBe(200);
+  expect(csv.headers()["content-type"]).toContain("text/csv");
+  expect(await csv.text()).toContain(market);
+  await signIn(page.request,"acqreader");
+  await page.goto("/acquisition?view=capacity");
+  await expect(page.getByText("This view requires acquisition reviewer access.")).toBeVisible();
+  await expect(page.getByRole("link",{name:"Capacity plan",exact:true})).toHaveCount(0);
+  expect((await page.request.get(path!)).status()).toBe(403);
+});

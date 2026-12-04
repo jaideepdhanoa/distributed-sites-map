@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import ApprovalHandoff from "./ApprovalHandoff";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { monthlyCosts, routes, tourCategories, tourResult, uses, type CaseEvent, type CaseRecord } from "@/lib/acquisition/caseReview";
@@ -109,6 +111,7 @@ function ReviewEditor({siteId}:{siteId:string}) {
     <label>Pursuit <select className="secondary" value={selected} disabled={busy} onChange={e=>setSelected(e.target.value)}>
       <option value="">New pursuit</option>{cases.map(c=><option key={c.id} value={c.id}>{c.name} · {c.route}</option>)}
     </select></label>
+    {pursuit && <p><Link className="text-link" href={"/acquisition?view=capacity&pursuit=" + encodeURIComponent(pursuit.id)}>Review this pursuit’s capacity</Link></p>}
     {message && <p role="status">{message}</p>}
     {!ready && <button type="button" className="paper-btn" onClick={()=>refresh(x=>x+1)}>Reload pursuits</button>}
     {pursuit && <><p>{pursuit.use} · {pursuit.route}</p>

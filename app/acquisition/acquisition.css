@@ -79,3 +79,6 @@
 .acq-tools { display:flex; align-items:center; gap:16px; }
 
 .acq-pagination { display:flex; justify-content:center; align-items:center; gap:12px; }
+
+.acq-capacity-actions { flex-wrap:wrap; margin:16px 0; }
+.acq-capacity-heading { margin-top:24px !important; margin-bottom:10px !important; }

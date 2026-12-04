@@ -134,16 +134,19 @@ function fifthBusinessDay(submission: string) {
   return due.toISOString().slice(0, 10);
 }
 
-type SlaStatus = "awaiting" | "due-today" | "overdue" | "reviewed" | "unknown" | "not-applicable";
+type SlaStatus = "awaiting" | "due-today" | "overdue" | "reviewed" | "unknown" | "no-target" | "not-applicable";
 type ReviewSla = { status: SlaStatus; submittedAt: string | null; dueDate: string | null; reviewedAt: string | null; activityAt: string | null; activity: string | null };
 
 function reviewSla(site: AcquisitionSite, sources: AcquisitionSource[], asOf: string | Date): ReviewSla {
   // Import timestamps and regional "Date Shared" are not an intake submission.
-  const findDates = (labels: string[]) => sources.flatMap(source => Object.entries(source.facts)
+  const qualified = sources.filter(s => s.recordKind === "lead" && s.reviewProgram === "us-internal-referral" && (s.sourceSystem === "asana" || s.sourceSystem === "manual"));
+  const findDates = (rows: AcquisitionSource[], labels: string[]) => rows.flatMap(source => Object.entries(source.facts)
     .filter(([key]) => labels.includes(normalize(key)))
     .map(([, value]) => isoDay(value)).filter((v): v is string => !!v));
-  const submittedAt = findDates(["submission date", "intake submission date", "submitted at"]).sort()[0] ?? null;
-  const reviewedAt = [...findDates(["first review date", "first reviewed at"]),
+  const dates = ["submission date", "intake submission date", "submitted at"];
+  const qualifiedAt = findDates(qualified, dates).sort()[0] ?? null;
+  const submittedAt = qualifiedAt ?? findDates(sources, dates).sort()[0] ?? null;
+  const reviewedAt = [...findDates(qualified.length ? qualified : sources, ["first review date", "first reviewed at"]),
     ...site.history.map(event => isoDay(event.at)).filter((v): v is string => !!v)]
     .filter(day => !submittedAt || day >= submittedAt).sort()[0] ?? null;
   const activities = sources.flatMap(source => {
@@ -152,10 +155,11 @@ function reviewSla(site: AcquisitionSite, sources: AcquisitionSource[], asOf: st
     return activityAt && activity ? [{ activityAt, activity }] : [];
   }).sort((a, b) => a.activityAt.localeCompare(b.activityAt));
   const { activityAt, activity } = activities[0] ?? { activityAt: null, activity: null };
-  const dueDate = submittedAt ? fifthBusinessDay(submittedAt) : null;
+  const dueDate = site.recordKind === "lead" && qualifiedAt ? fifthBusinessDay(qualifiedAt) : null;
   const today = isoDay(typeof asOf === "string" ? asOf : Number.isFinite(asOf.getTime()) ? asOf.toISOString() : null);
   let status: SlaStatus;
   if (site.recordKind !== "lead") status = "not-applicable";
+  else if (!qualified.length) status = "no-target";
   else if (reviewedAt) status = "reviewed";
   else if (!dueDate || !today) status = "unknown";
   else if (today > dueDate) status = "overdue";

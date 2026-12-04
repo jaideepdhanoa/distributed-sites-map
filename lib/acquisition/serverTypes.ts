@@ -3,6 +3,7 @@ export type AcquisitionRecordKind = "lead" | "example" | "unresolved";
 export type AcquisitionDisposition = "pursue" | "hold" | "pass";
 
 export type AcquisitionSource = {
+  reviewProgram?: import("./referralProgram").ReferralProgram;
   sourceSystem: AcquisitionSourceSystem;
   sourceKey: string;
   revision: string;

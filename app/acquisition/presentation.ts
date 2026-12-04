@@ -12,8 +12,13 @@ export function displayDate(value?: string | null) {
   });
 }
 export function isFirstPass(site: AcquisitionSite) {
-  return site.recordKind === "lead" && !site.decision && !site.sourceStatus &&
-    site.sources.some(s => s.isCurrent && (s.sourceSystem === "asana" || s.sourceSystem === "manual" || s.sourceSystem === "gmail"));
+  if (site.recordKind !== "lead" || site.decision) return false;
+  const status = site.sourceStatus?.trim().toLowerCase();
+  if (status && !["new","new referral","submitted","awaiting review","unreviewed"].includes(status)) return false;
+  const current = site.sources.filter(s => s.isCurrent);
+  if (current.some(s => Object.entries(s.facts).some(([key,value]) =>
+    ["first review date","first reviewed at"].includes(key.trim().toLowerCase()) && /^\d{4}-\d{2}-\d{2}/.test(value)))) return false;
+  return current.some(s => s.sourceSystem === "asana" || s.sourceSystem === "manual" || s.sourceSystem === "gmail");
 }
 export function siteStatus(site: AcquisitionSite) {
   if (site.recordKind === "example") return "Example";

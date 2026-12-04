@@ -58,3 +58,10 @@ Tests use synthetic mail and project tasks. They perform no external requests.
 ```sh
 python3 -m unittest discover -s scripts/acquisition -p 'test_sync_intake.py'
 ```
+
+
+## First-review target
+
+The five-weekday target applies to US internal referrals. A native submitter can select **Internal referral for a confirmed US site**. For a configured internal Asana project, the server qualifies its current lead records only when the original task permalink matches the project and task ID and the source market is on the operator-verified US list. A conflicting country excludes the record. Configure the server-only `ACQUISITION_US_INTERNAL_REFERRALS` JSON with `asanaProjectId` and `usMarkets`. The local pilot reads the same JSON from its private `review-policy.json`. Keep the actual project and market list private.
+
+Qualification annotates reads and preserves original source revision hashes. Broker mail, other projects, international or unknown markets, and unqualified manual receipts retain their received date with **No configured review target**. On a record with several sources, only the applicable internal referral starts the clock. Its documented review or a subsequent human platform decision closes the clock. The calendar counts Monday through Friday starting the day after submission.

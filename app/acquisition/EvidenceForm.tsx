@@ -26,10 +26,12 @@ export default function EvidenceForm({ site, mutate, onSaved }: {
     const address = site?.address || value("address");
     const record = { sourceSystem: "manual", siteName, market, ...(address && {address}),
       uses, sourceText, ...(sourceUrl ? {sourceUrl} : {}), facts: fact ? { [fact]: reading } : {} };
-    const signature = JSON.stringify([record, observed, site?.version]);
+    const internalUs = !site && value("reviewProgram") === "us-internal-referral";
+    const signature = JSON.stringify([record, observed, internalUs, site?.version]);
     if (!request.current || request.current.signature !== signature) {
       const key = crypto.randomUUID(), observedAt = submittedAt || new Date().toISOString();
-      const facts = site ? record.facts : { ...record.facts, "Submission date": new Date().toISOString().slice(0,10) };
+      const facts = site ? record.facts : { ...record.facts, "Submission date": new Date().toISOString().slice(0,10),
+        ...(internalUs && { "Referral channel": "Internal referral", "Referral country": "US" }) };
       request.current = { key, signature, record: { ...record, facts, sourceKey: key, revision: key, observedAt } };
     }
     const { key, record: stableRecord } = request.current;
@@ -48,6 +50,7 @@ export default function EvidenceForm({ site, mutate, onSaved }: {
       <label>Street address<input className="field" name="address" maxLength={1000}/></label>
       <label>Possible uses, separated by commas<input className="field" name="uses" maxLength={500} placeholder="Pit stop, service center"/></label>
     </div>}
+    {!site && <label>Referral program<select className="field" name="reviewProgram" defaultValue=""><option value="">Unspecified or other</option><option value="us-internal-referral">Internal referral for a confirmed US site</option></select></label>}
     <label>Evidence note<textarea className="field" name="notes" required rows={4} maxLength={8000}
       placeholder="What did the source establish? Include any uncertainty." /></label>
     <div className="acq-fields"><label>Source link, if available<input name="sourceUrl" type="url" className="field" placeholder="https://" maxLength={2000}/></label>

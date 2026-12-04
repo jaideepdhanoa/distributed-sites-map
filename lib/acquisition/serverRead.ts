@@ -2,6 +2,7 @@ import type { Sql } from "../actions/db";
 import { InputError, stamp } from "../actions/text";
 import type { AcquisitionDecision, AcquisitionSite, AcquisitionSource } from "./serverTypes";
 import { reportedStatus, sourceLifecycle } from "./serverSummary";
+import { parseReferralScope, referralProgram } from "./referralProgram";
 
 export type SiteWindow = { after: string | null; limit: number };
 const sourceProjection = `o.payload || jsonb_build_object(
@@ -18,7 +19,7 @@ type SiteRow = {
   source_count: number; current_source_count: number; decision_count: number;
 };
 
-function toSite(row: SiteRow): AcquisitionSite {
+function toSite(row: SiteRow, scope: ReturnType<typeof parseReferralScope>): AcquisitionSite {
   const current = row.sources.filter(source => source.isCurrent);
   const primary = current.find(source => source.sourceSystem !== "manual") ?? current[0];
   const latest = row.history[0];
@@ -31,7 +32,7 @@ function toSite(row: SiteRow): AcquisitionSite {
     sourceStatus, sourceLifecycle: sourceLifecycle(sourceStatus),
     decision: latest?.decision ?? null, reason: latest?.reason ?? null, owner: latest?.owner ?? null,
     nextStep: latest?.nextStep ?? null, dueDate: latest?.dueDate ?? null,
-    sources: row.sources, history: row.history,
+    sources: row.sources.map(source => ({ ...source, reviewProgram: referralProgram(source, scope) })), history: row.history,
     sourceCount: row.source_count, currentSourceCount: row.current_source_count, decisionCount: row.decision_count,
   };
 }
@@ -66,7 +67,8 @@ export async function listAcquisitionSites(sql: Sql, window?: SiteWindow): Promi
     WHERE e.sources IS NOT NULL ORDER BY p.id`, [
     window?.after ?? null, window?.limit ?? null, window ? 4 : null, window ? 1 : null,
   ]);
-  return rows.map(toSite);
+  const scope = parseReferralScope(process.env.ACQUISITION_US_INTERNAL_REFERRALS);
+  return rows.map(row => toSite(row, scope));
 }
 
 export function boundedPage<T>(rows: T[], limit: number) {
@@ -104,8 +106,12 @@ export async function acquisitionDetail(sql: Sql, siteId: string, before: number
   const { items, hasMore } = boundedPage(rows[0].entries,limit);
   const sources: AcquisitionSource[] = [];
   const history: AcquisitionDecision[] = [];
+  const scope = parseReferralScope(process.env.ACQUISITION_US_INTERNAL_REFERRALS);
   for (const entry of items) {
-    if (entry.kind === "source") sources.push(entry.data as AcquisitionSource);
+    if (entry.kind === "source") {
+      const source = entry.data as AcquisitionSource;
+      sources.push({ ...source, reviewProgram: referralProgram(source, scope) });
+    }
     else history.push(entry.data as AcquisitionDecision);
   }
   return { siteId, version:rows[0].version, sources, history, nextCursor:hasMore ? items[items.length-1].sortVersion : null };

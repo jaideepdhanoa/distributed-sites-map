@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { screenAcquisition } from "../../lib/acquisition/screening.ts";
+import { parseReferralScope, referralProgram } from "../../lib/acquisition/referralProgram.ts";
 import type { AcquisitionSite, AcquisitionSource } from "../../lib/acquisition/serverTypes";
 
 function source(facts: Record<string, string>, overrides: Partial<AcquisitionSource> = {}): AcquisitionSource {
@@ -10,6 +11,10 @@ function source(facts: Record<string, string>, overrides: Partial<AcquisitionSou
     siteName: "Test lot", uses: ["Employee Parking"], facts, sourceText: "", isCurrent: true,
     recordKind: "lead", actor: "test-import", ...overrides
   };
+}
+
+function internal(facts: Record<string,string>) {
+  return source(facts, { reviewProgram: "us-internal-referral" });
 }
 
 function site(sources: AcquisitionSource[], extra: Partial<AcquisitionSite> = {}): AcquisitionSite {
@@ -22,7 +27,7 @@ function site(sources: AcquisitionSource[], extra: Partial<AcquisitionSite> = {}
 }
 
 test("employee screening preserves dated evidence and leaves AV-only criteria out", () => {
-  const current = source({ "Walk time": "8 minutes", "Submission date": "2026-01-02T15:00:00Z", "Parking stalls": "TBD" });
+  const current = internal({ "Walk time": "8 minutes", "Submission date": "2026-01-02T15:00:00Z", "Parking stalls": "TBD" });
   const result = screenAcquisition(site([current]), "2026-01-09");
   assert.equal(result.sla.status, "due-today");
   assert.equal(result.sla.dueDate, "2026-01-09");
@@ -66,9 +71,9 @@ test("narrative concern is source-reported and superseded examples cannot trigge
 
 test("only documented intake dates start the clock and a human review closes it", () => {
   const historic = source({ "Date Shared": "2025-01-01", "Asana completion date": "2025-01-10" }, { sourceSystem: "sheets" });
-  assert.equal(screenAcquisition(site([historic])).sla.status, "unknown");
+  assert.equal(screenAcquisition(site([historic])).sla.status, "no-target");
   assert.equal(screenAcquisition(site([source({ "Submission date": "2026-02-30" })])).sla.dueDate, null);
-  const request = source({ "Submission date": "2026-01-03" });
+  const request = internal({ "Submission date": "2026-01-03" });
   const merged = site([request, historic], { dueDate: "2026-03-01" });
   assert.equal(screenAcquisition(merged, "2026-01-08").sla.status, "awaiting");
   assert.equal(screenAcquisition(merged, "2026-01-10").sla.status, "overdue");
@@ -90,7 +95,7 @@ test("sheet placeholders do not substantiate pricing and raw context cannot veri
 });
 
 test("source-documented initial review and open questions survive a blank workflow disposition", () => {
-  const s = source({
+  const s = internal({
     "Submission date": "2026-01-05", "First review date": "2026-01-07", "Offered terms": "Available to lease",
     "Outstanding verification": "Confirm the renewal option with the owner"
   });
@@ -107,4 +112,48 @@ test("a generic parking label requests clarification without applying fleet elig
   const result = screenAcquisition(site([s]));
   assert.match(result.uncertainty, /intended operating use/);
   assert(!result.criteria.some(rule => rule.id === "daily" || rule.id === "walk" || rule.id === "power"));
+});
+
+
+test("only the privately configured internal US program starts an Asana clock", () => {
+  const scope = parseReferralScope(JSON.stringify({ asanaProjectId: "122", usMarkets: ["Domestic test market"] }));
+  const good = source({ "Submission date": "2026-01-02" }, { sourceKey: "244", sourceUrl: "https://app.asana.com/1/111/project/122/task/244", market: "Domestic test market" });
+  assert.equal(referralProgram(good, scope), "us-internal-referral");
+  const alternatives: Partial<AcquisitionSource>[] = [
+    { market: "International test market" }, { market: "Unspecified" }, { facts: { ...good.facts, Country: "CA" } },
+    { sourceUrl: "https://app.asana.com/1/111/project/123/task/244" }, { sourceKey: "245" },
+    { sourceSystem: "gmail" }, { sourceSystem: "sheets" }, { sourceSystem: "manual" }
+  ];
+  for (const other of alternatives) {
+    const s = { ...good, ...other };
+    const program = referralProgram(s, scope);
+    assert.equal(program, undefined);
+    const sla = screenAcquisition(site([{ ...s, reviewProgram: program }]), "2026-01-20").sla;
+    assert.equal(sla.status, "no-target");
+    assert.equal(sla.submittedAt, "2026-01-02");
+    assert.equal(sla.dueDate, null);
+  }
+  assert.equal(referralProgram(good, parseReferralScope("malformed")), undefined);
+  assert.equal(screenAcquisition(site([{ ...good, reviewProgram: referralProgram(good, scope) }]), "2026-01-09").sla.status, "due-today");
+});
+
+test("native referrals require explicit internal origin and US confirmation", () => {
+  const s = source({ "Submission date": "2026-01-02", "Referral channel": "Internal referral", "Referral country": "US" }, { sourceSystem: "manual" });
+  const qualified = referralProgram(s, null);
+  assert.equal(qualified, "us-internal-referral");
+  assert.equal(screenAcquisition(site([{ ...s, reviewProgram: qualified }]), "2026-01-09").sla.dueDate, "2026-01-09");
+  assert.equal(referralProgram({ ...s, facts: { ...s.facts, "Referral country": "Other" } }, null), undefined);
+  assert.equal(referralProgram({ ...s, facts: { ...s.facts, "Referral channel": "Broker" } }, null), undefined);
+  assert.equal(referralProgram({ ...s, sourceSystem: "gmail" }, null), undefined);
+});
+
+test("an earlier broker receipt or review cannot start or satisfy another source's target", () => {
+  const broker = source({ "Submission date": "2026-01-01", "First review date": "2026-01-12" }, { sourceSystem: "gmail", sourceKey: "testbroker" });
+  const s = internal({ "Submission date": "2026-01-09" });
+  const sla = screenAcquisition(site([broker,s]), "2026-01-16").sla;
+  assert.equal(sla.submittedAt, "2026-01-09");
+  assert.equal(sla.dueDate, "2026-01-16");
+  assert.equal(sla.reviewedAt, null);
+  assert.equal(sla.status, "due-today");
+  assert.equal(screenAcquisition(site([broker, internal({})]), "2026-01-16").sla.dueDate, null);
 });

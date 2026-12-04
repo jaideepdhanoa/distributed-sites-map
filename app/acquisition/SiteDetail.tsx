@@ -12,7 +12,7 @@ import { decisions, displayDate, externalSource, siteStatus, systemNames, type M
 
 const tabs = ["First review", "Source history", "Diligence & delivery"] as const;
 const states = {missing:"Unknown", reported:"Reported", flagged:"Flagged", conflicting:"Conflicting"};
-const slaNames = {awaiting:"Awaiting review", "due-today":"Due today", overdue:"No first decision recorded by due date", reviewed:"Reviewed", unknown:"Submission date unknown", "not-applicable":"Not applicable"};
+const slaNames = {awaiting:"Awaiting review", "due-today":"Due today", overdue:"No first decision recorded by due date", reviewed:"Reviewed", unknown:"Qualifying submission date unknown", "no-target":"No configured review target", "not-applicable":"Not applicable"};
 
 function SourceLink({url}:{url:string}) {
   const href=externalSource(url);
@@ -61,7 +61,8 @@ export default function SiteDetail({site,canDecide,canReadPrivateSources,canAddE
         </section>
         <section className="acq-card"><div className="acq-heading"><h3>First-pass decision</h3>
           {canDecide && actionable && <button className="paper-btn" type="button" onClick={()=>setForm(form==="decision" ? null : "decision")}>{form==="decision" ? "Cancel" : site.decision ? "Update decision":"Record decision"}</button>}</div>
-          <dl className="acq-facts"><div><dt>Review window</dt><dd>{slaNames[review.sla.status]}{review.sla.dueDate && " · "+displayDate(review.sla.dueDate)}</dd></div>
+          <dl className="acq-facts">{review.sla.submittedAt && <div><dt>Received</dt><dd>{displayDate(review.sla.submittedAt)}</dd></div>}<div><dt>Review window</dt><dd>{slaNames[review.sla.status]}{review.sla.dueDate && " · "+displayDate(review.sla.dueDate)}</dd></div>
+            {review.sla.reviewedAt && <div><dt>Recorded first review</dt><dd>{displayDate(review.sla.reviewedAt)}</dd></div>}
             {review.sla.activityAt && <div><dt>Recorded handoff</dt><dd>{review.sla.activity} · {displayDate(review.sla.activityAt)}</dd></div>}
             {site.sourceStatus && <div><dt>Source status</dt><dd>{site.sourceStatus}</dd></div>}
             {site.reason && <div><dt>Decision reason</dt><dd>{site.reason}</dd></div>}<div><dt>Owner</dt><dd>{site.owner || "Unassigned"}</dd></div>

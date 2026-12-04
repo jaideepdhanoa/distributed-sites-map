@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Sql } from "../actions/db";
 import { InputError } from "../actions/text";
 import { validateInput, type SourceInput } from "./serverInput";
+import { summaryProjection } from "./summaryValidation";
 import { withAcquisitionReceipt } from "./serverStore";
 import { projectSourceSummary, reportedStatus } from "./serverSummary";
 
@@ -24,14 +25,7 @@ const archive = z.strictObject({
      row.addressMatches.some(key=>key.split(":")[0]!==parts[0] || key.split(":")[1]===parts[1]))
     ctx.addIssue({code:"custom",message:"Historical association does not match its source."});
 });
-const cleanSummaryText=(max:number)=>text(max).refine(s=>s===s.trim() &&
-  !/[@<>\r\n\t$£€¥]|(?:https?:\/\/|www\.)|(?:\b(?:asking price|landlord|broker contact|listing price)\b)|(?:\b\d{3}[-.\s]\d{3}[-.\s]\d{4}\b)/i.test(s));
-const uses=z.enum(["Pit stop","Service center","Off-hail parking","Defleet parking","Distributed charging","Employee parking","Combined use","Other"]);
-const operational=z.enum(["active","sourced","pursuing","backup","pursue","pending clarification","shortlist pursuit",
-  "shortlist backup","shortlisted","contracted","loi pursuit","lease pursuit","dropped"]);
-const projection = z.strictObject({name:cleanSummaryText(400),address:cleanSummaryText(500).nullable().optional(),
-  market:cleanSummaryText(120),uses:z.array(uses).max(8),sourceStatus:operational.nullable()});
-const grant = z.strictObject({...sourceRef,sourceSystem:z.enum(["asana","sheets"]),summary:projection.nullable()});
+const grant = z.strictObject({...sourceRef,sourceSystem:z.enum(["asana","sheets"]),summary:summaryProjection.nullable()});
 const historicBatch=z.strictObject({action:z.literal("archive"),records:z.array(archive).min(1).max(100)});
 const grantsBatch=z.strictObject({action:z.literal("summaries"),records:z.array(grant).min(1).max(100)});
 const verifyBatch=z.discriminatedUnion("kind",[

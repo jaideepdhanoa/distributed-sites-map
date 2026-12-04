@@ -7,6 +7,7 @@ import AcquisitionCaseReview from "./AcquisitionCaseReview";
 import EvidenceForm from "./EvidenceForm";
 import ArchiveHistory from "./ArchiveHistory";
 import IdentityReview from "./IdentityReview";
+import SummaryPublication from "./SummaryPublication";
 import DecisionForm from "./DecisionForm";
 import { decisions, displayDate, externalSource, siteStatus, systemNames, type Mutate } from "./presentation";
 
@@ -40,6 +41,7 @@ export default function SiteDetail({site,canDecide,canReadSources,canReadPrivate
       <div className="acq-heading"><h3>Source history</h3>{canAddEvidence && <button type="button" className="paper-btn" onClick={()=>setForm(form==="evidence" ? null : "evidence")}>{form==="evidence" ? "Cancel" : "Add evidence"}</button>}</div>
       {form==="evidence" && <EvidenceForm site={site} mutate={mutate} onSaved={()=>{setForm(null);setNotice("Evidence saved.");}}/>}
       {canReadPrivateSources && canDecide && <IdentityReview siteId={site.id} sites={sites} onChange={reload} />}
+      {canReadPrivateSources && canDecide && <SummaryPublication siteId={site.id} sources={site.sources} onChange={reload}/>}
       {canReadPrivateSources && <ArchiveHistory siteId={site.id} />}
       <p className="acq-meta">{currentSources} current source records · {site.sources.length} revisions</p>
       {site.sources.map(source=><section className="acq-source" key={source.sourceSystem+"|"+source.sourceKey+"|"+source.revision}>

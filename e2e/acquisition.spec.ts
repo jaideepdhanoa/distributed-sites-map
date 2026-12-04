@@ -143,3 +143,46 @@ test("distributed reviewer saves and reopens an operating finding",async({page})
   await expect(page).toHaveURL(/\/acquisition(?:\?|$)/);
   await expect(page.getByRole("heading",{name:"Site acquisition",exact:true})).toBeVisible();
 });
+
+test("custodian previews, publishes and withdraws the workspace fields of one source",async({page,playwright,baseURL})=>{
+  const sourceKey=String(Date.now());
+  const market="Example summary market";
+  const name="Example workspace property "+sourceKey;
+  const privateText="Private synthetic commercial context "+sourceKey;
+  const source={sourceSystem:"asana",sourceKey,revision:sourceKey,recordKind:"lead",visibility:"restricted",
+    sourceUrl:"https://app.asana.com/1/10001/project/20002/task/"+sourceKey,observedAt:new Date().toISOString(),
+    siteName:"Example private referral "+sourceKey,market,sourceText:privateText,uses:["Service center"]};
+  const imported=await page.request.post("/api/acquisition/import",{
+    headers:{Authorization:"Bearer e2e-acquisition-import","Idempotency-Key":randomUUID()},data:{records:[source]}});
+  expect(imported.status()).toBe(200);
+  const [siteId]=(await imported.json()).sites as string[];
+  await signIn(page.request,"acqreviewer");
+  await page.goto("/acquisition?site="+siteId);
+  await page.getByRole("button",{name:"Source history",exact:true}).click();
+  const panel=page.getByRole("region",{name:"Workspace summary publication"});
+  await panel.getByRole("button",{name:"Manage workspace summaries"}).click();
+  await panel.getByRole("combobox",{name:"Private source record"}).selectOption({index:1});
+  await panel.getByLabel("Property name to share").fill(name);
+  await panel.getByRole("button",{name:"Preview workspace summary"}).click();
+  const preview=panel.getByRole("region",{name:"Review publication change"});
+  await expect(preview.getByText(name,{exact:true})).toBeVisible();
+  await expect(preview).not.toContainText(privateText);
+  await preview.getByRole("button",{name:"Publish reviewed fields"}).click();
+  await expect(panel.getByText("Workspace summary published and verified.")).toBeVisible();
+  const reader=await playwright.request.newContext({baseURL});
+  try {
+    await signIn(reader,"acqreader");
+    const results=async()=>{
+      const res=await reader.get("/api/acquisition");
+      expect(res.status()).toBe(200);
+      return (await res.json()).sites as {id:string;name:string;sources:unknown[]}[];
+    };
+    const visible=(await results()).find(row=>row.id===siteId);
+    expect(visible?.name).toEqual(name);
+    expect(visible?.sources).toEqual([]);
+    await panel.getByRole("button",{name:"Withdraw summary"}).click();
+    await panel.getByRole("button",{name:"Confirm withdrawal"}).click();
+    await expect(panel.getByText("Workspace summary withdrawn and verified.")).toBeVisible();
+    expect((await results()).find(row=>row.id===siteId)).toBeUndefined();
+  } finally {await reader.dispose();}
+});

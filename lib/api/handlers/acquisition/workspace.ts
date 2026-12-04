@@ -6,7 +6,7 @@ import { isSession } from "@/lib/guard";
 import { cookieWriteAllowed } from "@/lib/changes/csrf";
 import { assertEventsWritable, ProductionWriteRefused } from "@/lib/changes/guard";
 import { previewDatabaseWriteResponse } from "@/lib/preview/block";
-import { requireAcquisitionUser, canAddAcquisitionEvidence, canReadPrivateAcquisitionSources, canReviewAcquisition, acquisitionImportAuthorized } from "@/lib/acquisition/serverAccess";
+import { requireAcquisitionUser, canAddAcquisitionEvidence, canReadPrivateAcquisitionSources, canReviewAcquisition } from "@/lib/acquisition/serverAccess";
 import { listAcquisitionSites, decideAcquisition, addAcquisitionEvidence, importAcquisitionRecords } from "@/lib/acquisition/serverStore";
 import { listAcquisitionSummaries } from "@/lib/acquisition/serverSummary";
 import { acquisitionProjectReview, qualifyProjectSummaries } from "@/lib/acquisition/serverProjectReview";
@@ -102,7 +102,14 @@ export async function detail(request: Request) {
 }
 
 export async function importStatus(request:Request) {
-  if (!acquisitionImportAuthorized(request)) return jsonError("A workspace import credential is required.",403);
+  const role = machineImportRole(request);
+  if (!role) return jsonError("A workspace import credential is required.",403);
+  if (role !== "baseline") {
+    return dataResponse(async sql => {
+      await sql.query("SELECT current_revision FROM acq_sources LIMIT 0");
+      return {ready:true, scope:role};
+    });
+  }
   return dataResponse(async sql=>({environment:process.env.VERCEL_ENV??"local",
     release:process.env.VERCEL_GIT_COMMIT_SHA??null,counts:await ingestCounts(sql),enrollment:acquisitionEnrollmentCounts()}));
 }

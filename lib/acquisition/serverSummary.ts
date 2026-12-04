@@ -32,15 +32,24 @@ type SummaryPayload = Pick<AcquisitionSite,"name"|"market"|"address"|"uses"|"rec
 type SummaryInput = Pick<SourceInput,"sourceSystem" | "sourceKey" | "visibility" | "siteName" | "market" | "address" | "uses" | "facts" | "recordKind">;
 
 export async function projectSourceSummary(sql: Sql, siteId: string, row: SummaryInput) {
-  const native = [row.sourceSystem,row.sourceKey];
-  let changed = false;
   if (row.visibility === "workspace" && (row.sourceSystem === "sheets" || row.sourceSystem === "asana")) {
     const rawStatus = reportedStatus([row]);
     const status = rawStatus?.toLowerCase() ?? "";
-    const summary: SummaryPayload = {
+    return storeApprovedSummary(sql,siteId,row.sourceSystem,row.sourceKey,{
       name:row.siteName, market:row.market, address:row.address ?? null, uses:row.uses, recordKind:row.recordKind,
       sourceStatus:Object.hasOwn(statusGroups,status) ? status : null,
-    };
+    });
+
+  }
+  return storeApprovedSummary(sql,siteId,row.sourceSystem,row.sourceKey,null);
+}
+
+// Accept only an audience-safe projection. Callers must authorize the source and
+// audience before using this primitive; it does not interpret raw observations.
+export async function storeApprovedSummary(sql:Sql, siteId:string, sourceSystem:SourceInput["sourceSystem"], sourceKey:string, summary:SummaryPayload|null) {
+  const native = [sourceSystem,sourceKey];
+  let changed = false;
+  if (summary) {
     const saved = await sql.query(`INSERT INTO acq_source_summaries(source_system,source_key,public_id,site_id,payload,summary_version)
       VALUES($1,$2,$3,$4,$5::jsonb,1) ON CONFLICT(source_system,source_key) DO UPDATE SET
       payload=EXCLUDED.payload, summary_version=acq_source_summaries.summary_version+1, published_at=now()

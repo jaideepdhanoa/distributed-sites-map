@@ -2,6 +2,7 @@ import * as acquisition from "./handlers/acquisition/workspace";
 import * as acquisitionCases from "./handlers/acquisition/cases";
 import * as acquisitionIdentity from "./handlers/acquisition/identity";
 import * as acquisitionHistory from "./handlers/acquisition/history";
+import * as acquisitionPublication from "./handlers/acquisition/publication";
 import * as acquisitionReport from "./handlers/acquisition/report";
 import * as charging from "./handlers/actions/charging";
 import * as decision from "@/lib/api/handlers/actions/comparison-decision";
@@ -108,6 +109,7 @@ export const apiRoutes: ApiRoute[] = [
   route("/api/acquisition/cases", { GET: acquisitionCases.GET, POST: acquisitionCases.POST }),
   route("/api/acquisition/identity", { GET: acquisitionIdentity.GET, POST: acquisitionIdentity.POST }),
   route("/api/acquisition/history", { GET: acquisitionHistory.GET }),
+  route("/api/acquisition/publication", { GET: acquisitionPublication.GET, POST: acquisitionPublication.POST }),
   route("/api/acquisition/report", { GET: acquisitionReport.GET }),
   route("/api/actions/accounts", { GET: accounts.GET as Handler }),
   route("/api/actions/audit", { GET: audit.GET as Handler }),

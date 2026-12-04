@@ -1,6 +1,6 @@
 """Shipped files stay free of removed proximity fields.
 
-Site capacity may appear on the card, the key strip, and the list filter.
+Capacity evidence may appear in the site dossier, acquisition forms, and list or panel views.
 Map pin code stays off that list, so a grade mark cannot land on a pin.
 """
 
@@ -28,6 +28,14 @@ GENERATED = (
     "build_report.json",
 )
 PANEL_FILES = {
+    # The acquisition workspace records capacity requests and evidence. The
+    # operating review records the promised kW for a specific date and layout.
+    "app/acquisition/AcquisitionCaseReview.tsx",
+    "app/acquisition/EvidenceForm.tsx",
+    "lib/acquisition/screening.ts",
+    "components/DistributedOperatingReview.tsx",
+    "lib/selection/operatingReviewNote.ts",
+    "lib/noteDisplay.ts",
     "components/KeyStrip.tsx",
     "components/PowerEvidence.tsx",
     "components/MapPowerCard.tsx",

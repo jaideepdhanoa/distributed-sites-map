@@ -73,6 +73,8 @@ class HandoffTest(unittest.TestCase):
         self.assertEqual(self.p.writes, [{"300": "400"}])
         receipt = handoff.load(self.root / "receipts.json")[key]
         self.assertEqual(receipt["remoteVersion"], "t1")
+        self.assertEqual(receipt["delivery"], "write-read-back")
+        self.assertEqual(len(receipt["readbackHash"]), 64)
 
     def test_source_version_and_remote_concurrency_conflicts(self):
         key = self.plan()
@@ -124,6 +126,9 @@ class HandoffTest(unittest.TestCase):
             self.apply(key)
         self.assertEqual(self.apply(key), "verified")
         self.assertEqual(len(self.p.writes), 1)
+        receipt = handoff.load(self.root / "receipts.json")[key]
+        self.assertEqual(receipt["delivery"], "matched-after-pending")
+        self.assertEqual(receipt["attempts"], 1)
 
     def test_timeout_before_provider_apply_requires_explicit_retry(self):
         key = self.plan()
@@ -171,6 +176,31 @@ class HandoffTest(unittest.TestCase):
         self.assertNotIn("301", manifest["review"]["desired"])
         self.apply(key)
         self.assertEqual(self.p.writes, [{"300": "400"}])
+
+    def test_live_reader_pages_to_mapped_site_and_validates_all_evidence(self):
+        from urllib.parse import parse_qs, urlsplit
+        real = handoff.Provider.__new__(handoff.Provider)
+        real.workspace, real.cookie = "https://example.invalid/api/acquisition", "synthetic"
+        original = self.p.site(None)
+        def fetch(url, headers):
+            path = urlsplit(url)
+            fields = parse_qs(path.query)
+            if path.path.endswith("/detail"):
+                self.assertEqual(fields["siteId"], ["synthetic"])
+                if "cursor" not in fields:
+                    return {"siteId": "synthetic", "version": 7, "sources": [], "history": original["history"], "nextCursor": 3}
+                self.assertEqual(fields["cursor"], ["3"])
+                return {"siteId": "synthetic", "version": 7, "sources": original["sources"], "history": [], "nextCursor": None}
+            if "cursor" not in fields:
+                return {"canReadPrivateSources": True, "sites": [{"id": "other"}], "nextCursor": "other"}
+            return {"canReadPrivateSources": True, "sites": [{**original, "sources": [], "history": []}], "nextCursor": None}
+        real.fetch = fetch
+        got = real.site(self.mapping)
+        self.assertEqual(got, original)
+        self.assertEqual(handoff.reviewed(self.mapping, got)["sourceRevision"], "observed")
+        real.fetch = lambda url, headers: ({**fetch(url, headers), "version": 8} if "/detail?" in url else fetch(url, headers))
+        with self.assertRaises(handoff.ReconcileError):
+            real.site(self.mapping)
 
     def test_tampering_stops_before_remote_changes(self):
         key = self.plan()

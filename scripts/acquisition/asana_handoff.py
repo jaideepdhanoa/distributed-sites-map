@@ -153,7 +153,9 @@ def apply(root, mapping, key, provider, retry_unapplied=False):
         if prior and prior["state"] == "pending" and current["values"] == desired:
             # A prior request may have committed before its response or our local write was lost.
             # Close that intent even if the upstream reviewer has since edited the next decision.
-            entries[key] = {**prior, "state": "verified", "verifiedAt": now(), "remoteVersion": current["version"]}
+            prior = {**prior, "state": "verified", "verifiedAt": now(), "remoteVersion": current["version"],
+                     "delivery": "matched-after-pending", "readbackHash": digest(current["values"])}
+            entries[key] = prior
             save(journal_path, entries)
         require(reviewed(mapping, provider.site(mapping)) == expected,
                 "The reviewed platform record changed. Generate a fresh reconciliation.")
@@ -162,7 +164,8 @@ def apply(root, mapping, key, provider, retry_unapplied=False):
             require(current["values"] == desired, "The previously acknowledged result has drifted. Reconcile again.")
             return "verified"
         if current["values"] == desired:
-            entries[key] = {"target": target_key, "state": "verified", "verifiedAt": now(), "remoteVersion": current["version"]}
+            entries[key] = {"target": target_key, "state": "verified", "verifiedAt": now(), "remoteVersion": current["version"],
+                            "delivery": "already-aligned", "readbackHash": digest(current["values"])}
             save(journal_path, entries)
             return "verified"
         require(current == manifest["observed"], "The original task version or field values changed. Reconcile again.")
@@ -175,7 +178,8 @@ def apply(root, mapping, key, provider, retry_unapplied=False):
         provider.update(mapping, changes)
         readback = task_state(mapping, provider.task(mapping), desired)
         require(readback["values"] == desired, "The provider did not confirm the desired values. Reconciliation required.")
-        entries[key].update(state="verified", verifiedAt=now(), remoteVersion=readback["version"])
+        entries[key].update(state="verified", verifiedAt=now(), remoteVersion=readback["version"],
+                            delivery="write-read-back", readbackHash=digest(readback["values"]))
         save(journal_path, entries)
         require(reviewed(mapping, provider.site(mapping)) == expected,
                 "The reviewed platform record changed during delivery. Reconcile again.")
@@ -223,11 +227,42 @@ class Provider:
             return json.load(response)
 
     def site(self, mapping):
-        result = self.fetch(self.workspace, {"Cookie": self.cookie})
-        require(result.get("canReadPrivateSources") is True, "Platform source-read permission is required.")
-        matches = [site for site in result.get("sites", []) if site.get("id") == mapping["siteId"]]
-        require(len(matches) == 1, "The named site was not returned.")
-        return matches[0]
+        headers = {"Cookie": self.cookie}
+        cursor = None
+        visited = set()
+        while True:
+            query = {"pageSize": 50}
+            if cursor is not None:
+                query["cursor"] = cursor
+            result = self.fetch(self.workspace + "?" + urlencode(query), headers)
+            require(result.get("canReadPrivateSources") is True, "Platform source-read permission is required.")
+            matches = [s for s in result.get("sites", []) if s.get("id") == mapping["siteId"]]
+            if matches:
+                require(len(matches) == 1, "The site mapping is ambiguous.")
+                site = dict(matches[0])
+                break
+            cursor = result.get("nextCursor")
+            require(isinstance(cursor, str) and cursor and cursor not in visited, "The named site could not be verified.")
+            visited.add(cursor)
+
+        # The queue contains a bounded preview. The named task binding and review
+        # can occur outside it, and every history page must describe the same version.
+        sources, decisions, cursor, visited = [], [], None, set()
+        while True:
+            query = {"siteId": mapping["siteId"], "pageSize": 50}
+            if cursor is not None:
+                query["cursor"] = cursor
+            detail = self.fetch(self.workspace + "/detail?" + urlencode(query), headers)
+            require(detail.get("siteId") == site["id"] and detail.get("version") == site.get("version")
+                    and isinstance(detail.get("sources"), list) and isinstance(detail.get("history"), list),
+                    "The site or its review history changed during reconciliation.")
+            sources.extend(detail["sources"])
+            decisions.extend(detail["history"])
+            cursor = detail.get("nextCursor")
+            if cursor is None:
+                return {**site, "sources": sources, "history": decisions}
+            require(type(cursor) is int and cursor > 0 and cursor not in visited, "The history cursor could not be verified.")
+            visited.add(cursor)
 
     def task(self, mapping):
         url = ASANA + "tasks/" + mapping["taskId"] + "?" + urlencode({"opt_fields": TASK_FIELDS})
@@ -262,7 +297,9 @@ def main():
             retire_pending(args.private_dir, mapping, *args.retire_pending, Provider(False))
             print("retired")
         elif args.apply:
-            print(apply(args.private_dir, mapping, args.apply, Provider(True), args.retry_unapplied))
+            status = apply(args.private_dir, mapping, args.apply, Provider(True), args.retry_unapplied)
+            withheld = load(args.private_dir / "manifests" / (args.apply + ".json"))["review"]["withheldNextStep"]
+            print(status + ("; unmapped next action withheld" if withheld else ""))
         else:
             if args.offline:
                 snapshots = load(args.offline)
@@ -271,7 +308,9 @@ def main():
                 provider = Provider(False)
                 site, task = provider.site(mapping), provider.task(mapping)
             key, aligned = plan(args.private_dir, mapping, site, task)
-            print(("aligned " if aligned else "review ") + key)
+            withheld = load(args.private_dir / "manifests" / (key + ".json"))["review"]["withheldNextStep"]
+            state = "aligned" if aligned else "review"
+            print(state + (" (unmapped next action withheld) " if withheld else " ") + key)
         return 0
     except ReconcileError as error:
         print(str(error), file=sys.stderr)

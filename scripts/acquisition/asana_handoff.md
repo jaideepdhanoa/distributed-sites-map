@@ -39,7 +39,7 @@ For an offline rehearsal, provide a JSON object with `site` from the private acq
 python3 scripts/acquisition/asana_handoff.py --private-dir "$HANDOFF_STATE" --mapping "$HANDOFF_MAPPING" --offline "$HANDOFF_SNAPSHOT"
 ```
 
-For a current reconciliation, omit `--offline`. Supply the approved platform origin under `ACQUISITION_REVIEW_ORIGIN`, an authenticated private-source reader's session in `ACQUISITION_REVIEW_COOKIE`, and `ACQUISITION_ASANA_READ_TOKEN` for the approved Asana identity. HTTPS reads use fixed endpoint paths and disable redirects. Live planning uses GET only.
+For a current reconciliation, omit `--offline`. Supply the approved platform origin under `ACQUISITION_REVIEW_ORIGIN`, an authenticated private-source reader's session in `ACQUISITION_REVIEW_COOKIE`, and `ACQUISITION_ASANA_READ_TOKEN` for the approved Asana identity. HTTPS reads use fixed endpoint paths and disable redirects. Live planning uses GET only. The reader follows the workspace cursor to the mapped lead and reads all of that lead’s evidence and decision pages against the same site version.
 
 ## Apply one reviewed manifest
 

@@ -493,7 +493,11 @@ for (const width of [1440, 390]) {
       await expect(record).toHaveAttribute("data-record", id);
       const before = inQueue ? await page.getByTestId("review-position").innerText() : "";
       const brief = record.getByRole("region", { name: "Screening decision" });
-      if (index !== 0) await brief.getByRole("button", { name: "Record finding", exact: true }).click();
+      if (index !== 0) {
+        const openFinding = brief.getByRole("button", { name: "Record finding", exact: true });
+        await openFinding.evaluate(button => button.scrollIntoView({block:"center",inline:"nearest"}));
+        await openFinding.click();
+      }
       const form = brief.getByRole("form", { name: "Record finding" });
       if (index === 0) await expect(form.getByRole("textbox", { name: "Source", exact: true })).toHaveValue(/^https?:/);
       if (index === 1) {

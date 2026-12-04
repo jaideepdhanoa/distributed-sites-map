@@ -190,6 +190,7 @@ test("custodian previews, publishes and withdraws the workspace fields of one so
 });
 
 test("a custodian links evidenced pursuit capacity to a market requirement and exports the protected portfolio", async({page})=>{
+  page.setDefaultTimeout(20_000);
   const unique = randomUUID().slice(0,8);
   const name = "Synthetic depot "+unique, market = "Capacity market "+unique;
   const now = new Date(), date = now.toISOString().slice(0,10);
@@ -204,7 +205,7 @@ test("a custodian links evidenced pursuit capacity to a market requirement and e
   await page.getByRole("button",{name:"Diligence & delivery"}).click();
   await page.getByLabel("Pursuit name").fill("Service option "+unique);
   await page.getByLabel("Proposed use").selectOption("Service center");
-  await page.getByLabel("Transaction",{exact:true}).selectOption("Lease");
+  await page.getByRole("combobox",{name:/^Transaction/}).selectOption("Lease");
   const [created] = await Promise.all([
     page.waitForResponse(response => new URL(response.url()).pathname === "/api/acquisition/cases"
       && response.request().method() === "POST"),
@@ -238,10 +239,10 @@ test("a custodian links evidenced pursuit capacity to a market requirement and e
   await expect(targetRow).toContainText("12 service bays");
   await page.goto("/acquisition?site="+siteId);
   await page.getByRole("button",{name:"Diligence & delivery"}).click();
-  await page.getByLabel("Pursuit",{exact:true}).selectOption(pursuitId);
+  await page.getByRole("region",{name:"Diligence and delivery"}).getByRole("combobox",{name:/^Pursuit/}).selectOption(pursuitId);
   await page.getByRole("link",{name:"Review this pursuit’s capacity"}).click();
   const allocation = page.getByRole("region",{name:"Pursuit capacity evidence"});
-  await expect(allocation.getByLabel("Pursuit",{exact:true})).toHaveValue(pursuitId);
+  await expect(allocation.getByRole("combobox",{name:/^Pursuit/})).toHaveValue(pursuitId);
   await allocation.getByLabel("Portfolio role").selectOption("lead");
   await allocation.getByLabel("Evidence status").selectOption("confirmed");
   await allocation.getByLabel("Available quantity").fill("8");

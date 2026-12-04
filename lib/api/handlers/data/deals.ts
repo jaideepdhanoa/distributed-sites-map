@@ -99,7 +99,8 @@ export async function loadMapDeals(role: ActionRole, includePurchase = true) {
     const active = d.stage_group !== "dropped" && !/off[ -]?market/i.test(d.stage || "");
     const screening = active && (row || selection?.[d.deal_id]) ? screenSummary(d.city,selection?.[d.deal_id],view,d) : undefined;
     const track=pipelineTrack(reviews?.[d.deal_id]?.primary.disposition);
-    if (!allowed) return {...feature, properties:{...d,screening,pipelineTrack:track}};
+    const pausedOperating = operatingReviewEnabled() && selection?.[d.deal_id]?.land ? {operatingReviewPaused: true as const} : {};
+    if (!allowed) return {...feature, properties:{...d, ...pausedOperating, screening,pipelineTrack:track}};
     const statementCoverage = !captured ? "unavailable" : captured.has(d.deal_id) || captured.has(d.universe_id || "") ? "present" : "empty";
     const operatingApproaches: Record<string, string[]> = {};
     const showOperating = operatingReviewEnabled() && !selection?.[d.deal_id]?.land && canAssessDistributedDeal({...d, pipelineTrack: track});
@@ -109,7 +110,7 @@ export async function loadMapDeals(role: ActionRole, includePurchase = true) {
     const pendingDropReason = active && pendingDrops
       ? pendingDrops.get("deal:" + d.deal_id) ?? pendingDrops.get("site:" + d.universe_id) : undefined;
     const pendingDrop = active && pendingDrops ? pendingDropReason !== undefined : undefined;
-    const record:DealProps={...d,pipelineTrack:track,pendingDrop,pendingDropReason,chargingSpace,chargingHold:chargingHold(selection?.[d.deal_id]),screening,statementCoverage,opportunityReview:reviewAtStage(reviews?.[d.deal_id], d.stage, d.decision_reason || d.chips?.find(c => c.family === "drop_reason")?.label),selectionResearch:research?.get(d.deal_id),...(inputs && purchase ? {purchase:{inputs,assumptions:purchase.assumptions,
+    const record:DealProps={...d,...pausedOperating,pipelineTrack:track,pendingDrop,pendingDropReason,chargingSpace,chargingHold:chargingHold(selection?.[d.deal_id]),screening,statementCoverage,opportunityReview:reviewAtStage(reviews?.[d.deal_id], d.stage, d.decision_reason || d.chips?.find(c => c.family === "drop_reason")?.label),selectionResearch:research?.get(d.deal_id),...(inputs && purchase ? {purchase:{inputs,assumptions:purchase.assumptions,
       layout:layouts.get(d.deal_id)}} : {})};
     if(active && ["MIA","PHX","LAS"].includes(d.city) && !selection?.[d.deal_id]?.land) record.charging=summarize(record,sourceRevision(record,purchase?.assumptions),saved?.get(d.deal_id),purchase?.assumptions,powerLinks?.siteFor(record));
     if (active) record.opportunityReview = acquisitionReview(record.opportunityReview, record);

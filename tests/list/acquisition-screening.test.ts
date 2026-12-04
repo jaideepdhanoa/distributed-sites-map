@@ -5,7 +5,7 @@ import type { AcquisitionSite, AcquisitionSource } from "../../lib/acquisition/s
 
 function source(facts: Record<string, string>, overrides: Partial<AcquisitionSource> = {}): AcquisitionSource {
   return {
-    sourceSystem: "asana", sourceKey: "demo/1", revision: "a", sourceUrl: "https://example.com/test-intake",
+    sourceSystem: "asana", sourceKey: "demo/1", revision: "a", siteVersion: 1, sourceUrl: "https://example.com/test-intake",
     observedAt: "2026-02-01T10:00:00Z", sourceUpdatedAt: null, address: null, market: "Test market",
     siteName: "Test lot", uses: ["Employee Parking"], facts, sourceText: "", isCurrent: true,
     recordKind: "lead", actor: "test-import", ...overrides
@@ -15,7 +15,7 @@ function source(facts: Record<string, string>, overrides: Partial<AcquisitionSou
 function site(sources: AcquisitionSource[], extra: Partial<AcquisitionSite> = {}): AcquisitionSite {
   return {
     id: "sample", name: "Test lot", market: "Test market", address: null,
-    uses: [], recordKind: "lead", version: 1, decision: null, reason: null, owner: null,
+    uses: [], recordKind: "lead", sourceStatus: null, sourceLifecycle: "unknown", version: 1, decision: null, reason: null, owner: null,
     nextStep: null, dueDate: null, createdAt: "2026-02-01T10:00:00Z", updatedAt: "2026-02-01T10:00:00Z",
     sources, history: [], ...extra
   };

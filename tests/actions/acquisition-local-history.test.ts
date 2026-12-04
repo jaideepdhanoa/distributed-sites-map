@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { mkdtemp, mkdir, chmod, rm, symlink, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { localStore } from "../../scripts/acquisition/sheets_local_db";
+import { localStore, lockLocalDatabase } from "../../scripts/acquisition/sheets_local_db";
 import { getSiteSourceHistory } from "../../lib/acquisition/sourceHistory";
 import { memorySql } from "../helpers/sql";
 
@@ -15,6 +15,10 @@ test("persistent staging refuses symlinks and pre-existing unmarked directories"
   await mkdir(path.join(root,"foreign"),{mode:0o700});
   await assert.rejects(localStore(repo,root,"foreign"));
   const base=await localStore(repo,root,"staging");
+  const unlock=await lockLocalDatabase(base.folder);
+  try { await assert.rejects(lockLocalDatabase(base.folder)); }
+  finally { await unlock(); }
+  await (await lockLocalDatabase(base.folder))();
   await symlink(path.join(root,"foreign"),path.join(base.folder,"link"));
   await assert.rejects(localStore(repo,root,"staging"));
   await rm(path.join(base.folder,"link"));

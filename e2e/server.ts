@@ -20,7 +20,7 @@ async function main() {
   const database = new PGLiteSocketServer({ db, host: "127.0.0.1", port: databasePort, maxConnections: 10 });
   await database.start();
 
-  const child: ChildProcess = spawn("npx", ["next", "dev", "-H", "127.0.0.1", "-p", String(port)], {
+  const child: ChildProcess = spawn("npx", ["next", "dev", ...(process.env.E2E_WEBPACK === "1" ? ["--webpack"] : []), "-H", "127.0.0.1", "-p", String(port)], {
     stdio: "inherit",
     env: {
       ...process.env,

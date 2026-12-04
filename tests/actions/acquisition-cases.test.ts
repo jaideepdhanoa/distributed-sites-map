@@ -57,3 +57,22 @@ test("independent offers at a property have replay-safe, versioned evidence hist
   assert.equal(readback.find(c => c.id === first.id)?.events.length, 1);
   assert.equal(readback.find(c => c.id === other.id)?.version, 0);
 });
+
+test("dated decision reports include earlier revisions and support deterministic continuation", async t => {
+  const { readDecisionPeriod, reportQuery } = await import("../../lib/acquisition/decisionReportStore");
+  const sql = await memorySql(t);
+  await sql.exec(await readFile("db/migrations/040_acquisition_workspace.sql","utf8"));
+  const siteId = randomUUID();
+  await sql.query("INSERT INTO acq_sites(id,identity_key) VALUES ($1,'report')",[siteId]);
+  await sql.query(`INSERT INTO acq_decisions(site_id,version,decision,reason,actor,decided_at)
+    SELECT $1,n,'hold','Recorded review','reviewer','2026-03-01T22:30:00-05:00'::timestamptz FROM generate_series(1,102) n`,[siteId]);
+  const window = {start:"2026-03-02",end:"2026-03-02",afterSite:null,afterVersion:null};
+  assert.equal(reportQuery.safeParse({...window, start:"no"}).success,false);
+  const page = await readDecisionPeriod(sql,window);
+  assert.equal(page.events.length,100);
+  assert.deepEqual(page.next,{siteId,version:100});
+  const next = await readDecisionPeriod(sql,{...window,afterSite:siteId,afterVersion:100});
+  assert.deepEqual(next.events.map(e => e.version),[101,102]);
+  assert.equal(next.next,null);
+  assert.deepEqual((await readDecisionPeriod(sql, {...window,start:"2026-03-01",end:"2026-03-01"})).events,[]);
+});

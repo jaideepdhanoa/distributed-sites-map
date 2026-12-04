@@ -21,7 +21,7 @@ export default function ArchiveHistory({siteId}:{siteId:string}) {
   return <section className="acq-card"><button type="button" className="paper-btn" aria-expanded={open} onClick={()=>setOpen(!open)}>{open ? "Hide archived rows":"View archived rows"}</button>
     {open && (error ? <p role="alert">{error} <button type="button" className="text-link" onClick={()=>retry(v=>v+1)}>Retry</button></p> : !data ? <p>Loading archive…</p> : <>
       <p>{data.history.length} linked archive rows · {data.candidatesNeedingReview} possible matches awaiting review</p>
-      {data.history.map((r,i)=><article key={r.revision+"|"+i} className="acq-source"><h4>{r.kind} · {displayDate(r.observedAt)}</h4>
+      {data.history.map((r,i)=><article key={r.revision+"|"+i} className="acq-source"><h4>{r.kind} · Captured {displayDate(r.observedAt)}</h4>
         <dl className="acq-facts">{Object.entries(r.fields).map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
         {externalSource(r.sourceUrl) && <a href={r.sourceUrl} className="text-link" target="_blank" rel="noreferrer">Open archived source ↗</a>}
       </article>)}

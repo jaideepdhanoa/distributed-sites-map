@@ -5,6 +5,7 @@ import { memorySql } from "../helpers/sql";
 import { importAcquisitionRecords, addAcquisitionEvidence, listAcquisitionSites, decideAcquisition } from "../../lib/acquisition/serverStore";
 import { acquisitionOnly, canReviewAcquisition, canViewAcquisition } from "../../lib/acquisition/serverMembership";
 import { listAcquisitionSummaries } from "../../lib/acquisition/serverSummary";
+import { acquisitionDetail } from "../../lib/acquisition/serverRead";
 import type { SessionUser } from "../../lib/session";
 
 const base = {
@@ -45,6 +46,17 @@ test("source revisions, retries, decisions and evidence remain tied to the revie
   assert.equal(site.history[0].dueDate,"2026-02-05");
   assert.equal(site.sources.filter(source=>source.isCurrent).length,2);
   assert.equal(site.history[0].version,4);
+  const partial = await listAcquisitionSites(sql,{after:null,limit:1});
+  assert.equal(partial[0].sourceCount,4);
+  assert.equal(partial[0].sources.length,2);
+  assert.deepEqual(await listAcquisitionSites(sql,{after:partial[0].id,limit:1}),[]);
+  const first = await acquisitionDetail(sql,siteId,null,2);
+  assert.equal(first.sources[0].siteVersion,5);
+  assert.equal(first.history[0].version,4);
+  assert.equal(first.nextCursor,4);
+  const remaining = await acquisitionDetail(sql,siteId,first.nextCursor,10);
+  assert.equal(remaining.sources.length,3);
+  assert.equal(remaining.nextCursor,null);
 });
 
 test("only explicit identities group unrelated native records, and examples retain their kind", async t => {

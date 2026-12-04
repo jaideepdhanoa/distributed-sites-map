@@ -57,6 +57,7 @@ test("suggestions require corroborating text and allow searching other leads wit
   const japan = {...a,id:"t",market:"東京都", name:"施設", address:"東京都港区六本木一丁目"};
   assert.equal(matchHint(a,b),"Matching address");
   assert.equal(matchHint(a,{...b,market:"Other"}),null);
+  assert.equal(matchHint({...a,market:"PHX",address:"24 Fictional Rd Suite 1"},{...b,market:"Phoenix",address:"24 Fictional Road Suite 2"}), "Matching street; check unit or parcel");
   assert.equal(matchHint(a,sample),null);
   assert.equal(matchHint(japan,{...japan,id:"t2"}),"Matching address");
   assert.deepEqual(propertyCandidates(a,[a,b,c,sample],"",new Set()).map(r=>r.site.id),["b"]);

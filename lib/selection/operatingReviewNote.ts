@@ -62,11 +62,11 @@ export function operatingReviewEnabled() {
 }
 
 export function canAssessDistributedDeal(deal: {
-  kind?: unknown; deal_id?: unknown; pipelineTrack?: unknown; opportunityReview?: unknown;
+  kind?: unknown; deal_id?: unknown; pipelineTrack?: unknown; opportunityReview?: unknown; operatingReviewPaused?: unknown;
 } | null | undefined) {
   const review = deal?.opportunityReview as {primary?: {disposition?: unknown}} | undefined;
   return !!deal && typeof deal.deal_id === "string" && /^PIPE-[A-Z]{3}-\d{4,}$/.test(deal.deal_id) &&
-    deal.kind === "pipeline" && !isExcludedSite(deal.deal_id) && deal.pipelineTrack !== "service" &&
+    deal.operatingReviewPaused !== true && deal.kind === "pipeline" && !isExcludedSite(deal.deal_id) && deal.pipelineTrack !== "service" &&
     review?.primary?.disposition !== "Service diligence";
 }
 

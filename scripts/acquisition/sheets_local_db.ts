@@ -2,6 +2,7 @@ import { constants } from "node:fs";
 import { lstat, mkdir, open, readdir, readFile, realpath, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
+import { spawn } from "node:child_process";
 import type { Sql } from "../../lib/actions/db";
 
 export const sha = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -10,7 +11,7 @@ const ownedByProcess = (uid: number) => typeof process.getuid !== "function" || 
 
 async function isPrivate(name: string, directory: boolean) {
   const attrs = await lstat(name);
-  if (attrs.isSymbolicLink() || (directory ? !attrs.isDirectory() : !attrs.isFile()) ||
+  if (attrs.isSymbolicLink() || (directory ? !attrs.isDirectory() : !attrs.isFile() || attrs.nlink !== 1) ||
       !ownedByProcess(attrs.uid) || (attrs.mode & 0o077) !== 0) {
     throw new Error("The local database storage must be privately owned, without symlinks.");
   }
@@ -22,6 +23,27 @@ export async function validatePrivateTree(folder: string) {
     const name=path.join(folder,entry.name);
     if (entry.isDirectory()) await validatePrivateTree(name);
     else await isPrivate(name,false);
+  }
+}
+
+// The embedded PostgreSQL filesystem sets modes during sync, independently of
+// process.umask. The 0700 parent protects the directory while the DB is open.
+// Seal only the database we just closed, without following links or touching
+// a hard-linked file outside this private tree.
+export async function sealLocalDatabase(name: string) {
+  const entry = await lstat(name);
+  if (entry.isSymbolicLink() || !ownedByProcess(entry.uid) ||
+      (!entry.isDirectory() && (!entry.isFile() || entry.nlink !== 1))) {
+    throw new Error("Unexpected object in local database storage.");
+  }
+  const handle = await open(name,constants.O_RDONLY | constants.O_NOFOLLOW);
+  try {
+    const actual = await handle.stat();
+    if (entry.dev !== actual.dev || entry.ino !== actual.ino) throw new Error("Local storage changed unexpectedly.");
+    await handle.chmod(entry.isDirectory()?0o700:0o600);
+  } finally { await handle.close(); }
+  if (entry.isDirectory()) {
+    for (const child of await readdir(name)) await sealLocalDatabase(path.join(name,child));
   }
 }
 
@@ -73,4 +95,28 @@ export async function writeReport(folder: string, report: object) {
   const temp=path.join(folder,randomUUID()+".tmp");
   await writeFile(temp,text,{flag:"wx",mode:0o600});
   await rename(temp,path.join(folder,"last-rehearsal.json"));
+}
+
+export async function lockLocalDatabase(folder: string) {
+  // flock is released by the OS if this process exits, including a failed run.
+  const code = [
+    "import fcntl, os, stat, sys",
+    "fd=os.open(sys.argv[1],os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)",
+    "s=os.fstat(fd)",
+    "assert stat.S_ISREG(s.st_mode) and s.st_nlink==1 and s.st_uid==os.getuid() and not (s.st_mode&0o077)",
+    "fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)",
+    "print('locked',flush=True)",
+    "sys.stdin.buffer.read()",
+  ].join("\n");
+  const child = spawn("python3",["-B","-c",code,path.join(folder,"writer.lock")],{stdio:["pipe","pipe","ignore"]});
+  const exit = new Promise<void>((resolve,reject)=>{
+    child.once("error",reject);
+    child.once("exit",()=>resolve());
+  });
+  const acquired = await Promise.race([
+    new Promise<boolean>(resolve=>child.stdout.once("data",data=>resolve(String(data).trim()==="locked"))),
+    exit.then(()=>false),
+  ]);
+  if (!acquired) throw new Error("The local staging database is locked or unavailable.");
+  return async () => { child.stdin.end(); await exit; };
 }

@@ -83,6 +83,17 @@ class SheetsTests(unittest.TestCase):
             return {"properties":{"title":"Sample"},"sheets":[]}
         with self.assertRaisesRegex(ValueError,"disappeared"): capture(self.root,"unused",mock)
         self.assertEqual((self.root/"RAW_CURRENT").read_text(),"a"*32)
+    def test_capture_checks_account_before_reading_registered_files(self):
+        reg=json.loads(self.register.read_text())
+        reg["account"]="operator@example.org"
+        self.register.write_text(json.dumps(reg))
+        calls=[]
+        def mock(url,token,query):
+            calls.append(url)
+            return {"user":{"emailAddress":"different@example.org"}}
+        with self.assertRaisesRegex(ValueError,"account"):
+            capture(self.root,"unused",mock)
+        self.assertEqual(calls,["https://www.googleapis.com/drive/v3/about"])
 
 
 if __name__=="__main__":unittest.main()

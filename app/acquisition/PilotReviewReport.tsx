@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { AcquisitionSite } from "@/lib/acquisition/serverTypes";
 import { decisionReportCsv, periodDecisions } from "@/lib/acquisition/periodReport";
+import type { ReportEvent } from "@/lib/acquisition/decisionReportStore";
 import { decisions, displayDate } from "./presentation";
 
 function utcDate(daysAgo: number) {
@@ -17,7 +18,41 @@ export default function PilotReviewReport({ sites }: { sites: AcquisitionSite[] 
   const [end, setEnd] = useState(() => utcDate(0));
   const [market, setMarket] = useState("");
   const markets = useMemo(() => [...new Set(sites.map(site => site.market))].sort(), [sites]);
-  const events = useMemo(() => periodDecisions(sites,start,end,market), [sites,start,end,market]);
+  const [result,setResult] = useState<{ key:string; rows:ReportEvent[]; error:string } | null>(null);
+  const [reload,setReload] = useState(0);
+  const requestKey = start + "/" + end + "/" + reload;
+  useEffect(() => {
+    if (!start || !end || start > end) return;
+    const controller = new AbortController();
+    async function load() {
+      const params = new URLSearchParams({start,end});
+      const rows:ReportEvent[] = [];
+      while (!controller.signal.aborted) {
+        const response = await fetch("/api/acquisition/report?" + params, {signal:controller.signal, cache:"no-store"});
+        if (!response.ok) throw Error("Could not load the decision report.");
+        const page = await response.json();
+        rows.push(...page.events);
+        if (!page.next) break;
+        params.set("afterSite",page.next.siteId);
+        params.set("afterVersion",String(page.next.version));
+      }
+      if (!controller.signal.aborted) setResult({key:requestKey,rows,error:""});
+    }
+    load().catch(() => {
+      if (!controller.signal.aborted) setResult({key:requestKey,rows:[],error:"Could not load the decision report."});
+    });
+    return () => controller.abort();
+  },[start,end,requestKey]);
+  const events = useMemo(() => {
+    if (result?.key !== requestKey) return [];
+    const history = new Map<string, ReportEvent[]>();
+    for (const event of result.rows) {
+      const group = history.get(event.siteId) || [];
+      group.push(event);
+      history.set(event.siteId,group);
+    }
+    return periodDecisions(sites.map(s => ({...s, history:history.get(s.id) || []})),start,end,market);
+  }, [sites,start,end,market,result,requestKey]);
   const valid = Boolean(start && end && start <= end);
   function download() {
     const url = URL.createObjectURL(new Blob([decisionReportCsv(events)], {type:"text/csv;charset=utf-8"}));
@@ -38,7 +73,7 @@ export default function PilotReviewReport({ sites }: { sites: AcquisitionSite[] 
       </select></label>
       <button className="paper-btn" type="button" onClick={download} disabled={!valid || !events.length}>Export decisions</button>
     </div>
-    {!valid ? <p role="status">Choose a valid date range.</p> : events.length ? <>
+    {!valid ? <p role="status">Choose a valid date range.</p> : result?.key !== requestKey ? <p role="status">Loading decision history…</p> : result.error ? <p role="alert">{result.error} <button className="text-link" type="button" onClick={()=>setReload(n=>n+1)}>Retry report</button></p> : events.length ? <>
       <p>{events.length} decision changes across {new Set(events.map(e=>e.siteId)).size} source records.</p>
       <div className="acq-table-wrap"><table className="acq-table"><caption>Recorded decisions</caption>
         <thead><tr>{["Date","Site","Decision","Reason","Owner and next action"].map(h=><th key={h}>{h}</th>)}</tr></thead>

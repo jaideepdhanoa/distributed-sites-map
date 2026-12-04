@@ -10,7 +10,7 @@ import { listAcquisitionSummaries } from "../../lib/acquisition/serverSummary";
 import { getSiteSourceHistory } from "../../lib/acquisition/sourceHistory";
 import { importBody, validateInput, type SourceInput } from "../../lib/acquisition/serverInput";
 import { isFirstPass } from "../../app/acquisition/presentation";
-import { localMigrations, localStore, sha, validatePrivateTree, writeReport } from "./sheets_local_db";
+import { localMigrations, localStore, lockLocalDatabase, sealLocalDatabase, sha, validatePrivateTree, writeReport } from "./sheets_local_db";
 
 const archiveRow=z.object({evidenceId:z.string().regex(/^[\da-f]{64}$/),sourceKey:z.string(),revision:z.string(),
   kind:z.enum(["regional-archive","regional-supplement"]),sourceUrl:z.url({protocol:/^https$/}),observedAt:z.iso.datetime({offset:true}),
@@ -42,6 +42,7 @@ async function archive(sql: Sql,file: string) {
     ambiguous:rows.filter(r=>r.state==="multiple-address-matches").length,unmatched:rows.filter(r=>r.state==="unmatched").length};
 }
 
+let phase = "validate staging inputs";
 async function run() {
   process.umask(0o077);
   const args=process.argv.slice(2), inputs:string[]=[];
@@ -78,14 +79,19 @@ async function run() {
     }
   }
   if (!records.length) throw new Error("No records in the input.");
+  const release = persistent ? await lockLocalDatabase(persistent.folder) : null;
+  try {
   const db=new PGlite(persistent?.data);
   let result:Record<string,unknown>;
   try {
     const sql: Sql={query:(q,p)=>db.query(q,p),exec:async q=>{await db.exec(q);}};
+    phase="apply local migrations";
     await localMigrations(sql,repo);
+    phase="read existing sites";
     const before=await listAcquisitionSites(sql), bySource:Record<string,number>={};
     const known=new Map(before.flatMap(s=>s.sources.filter(v=>v.isCurrent).map(v=>[v.sourceSystem+":"+v.sourceKey,s.id] as const)));
     let inserted=0,replayedBatches=0,unchanged=0,newReceipts=0;
+    phase="import sources";
     for(let i=0;i<records.length;i+=100){
       const body={records:records.slice(i,i+100)}, key=sha(JSON.stringify(body));
       const first=await importAcquisitionRecords(sql,"local-rehearsal",key,body);
@@ -95,7 +101,9 @@ async function run() {
       const reread=await importAcquisitionRecords(sql,"local-rehearsal","fresh-"+key,body);
       assert.equal(reread.imported,0);assert.deepEqual(reread.sites,first.sites);unchanged+=reread.unchanged;
     }
+    phase="reconcile archive";
     const historical=archiveName?await archive(sql,await privatePath(archiveName)):null;
+    phase="verify workspace readback";
     const sites=await listAcquisitionSites(sql), summaries=await listAcquisitionSummaries(sql);
     assert.ok(summaries.every(s=>!s.sources.length&&!s.history.length));
     const ids=new Map(sites.flatMap(s=>s.sources.filter(v=>v.isCurrent).map(v=>[v.sourceSystem+":"+v.sourceKey,s.id] as const)));
@@ -118,8 +126,18 @@ async function run() {
       sites:sites.length,currentSources:current.length,observations:sites.flatMap(s=>s.sources).length,examples:sites.filter(s=>s.recordKind==="example").length,
       decisions:sites.filter(s=>s.decision).length,firstPassCandidates:firstPass.length,limitedViewerSites:summaries.length,
       historical,stablePriorSourceIds:known.size,versionsChanged:sites.filter(s=>priorVersions.has(s.id)&&s.version!==priorVersions.get(s.id)).length};
-  } finally { await db.close(); }
+  } finally {
+    try { await db.close(); }
+    finally { if(persistent) await sealLocalDatabase(persistent.data); }
+  }
+  phase="validate local permissions and save aggregates";
   if(persistent){await validatePrivateTree(persistent.folder);await writeReport(persistent.folder,result);}
   console.log(JSON.stringify(result));
+  } finally { if(release) await release(); }
 }
-run().catch(error=>{console.error(error instanceof Error ? error.name+": private staging rehearsal failed." : "Staging rehearsal failed.");process.exitCode=1;});
+run().catch(error=>{
+  const stack = error instanceof Error ? error.stack ?? "" : "";
+  const location = stack.match(/(?:sheets_rehearse|sheets_local_db|serverStore|sourceHistory)\.ts:\d+:\d+/)?.[0];
+  const code = error && typeof error.code==="string" && /^[A-Z0-9_]+$/.test(error.code) ? error.code : null;
+  console.error(JSON.stringify({error:"Local rehearsal failed",phase,code,location}));process.exitCode=1;
+});

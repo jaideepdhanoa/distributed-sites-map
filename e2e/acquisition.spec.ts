@@ -33,6 +33,7 @@ for (const width of [1360,390]) {
     await expect(page.getByRole("heading",{name:label,exact:true})).toBeVisible();
     const recordUrl = page.url();
     await page.getByRole("button",{name:"Source history",exact:true}).click();
+    await expect(page.getByRole("heading",{name:"Related property records"})).toBeVisible();
     await expect(page.getByText("Synthetic utility correspondence is pending.",{exact:true})).toBeVisible();
     await page.getByRole("button",{name:"Add evidence"}).click();
     await page.getByLabel("Evidence note").fill("A second synthetic source gives a different layout.");
@@ -49,6 +50,19 @@ for (const width of [1360,390]) {
     await page.getByLabel("Due date",{exact:true}).fill("2030-03-04");
     await page.getByRole("button",{name:"Save decision"}).click();
     await expect(page.getByText("Decision recorded.",{exact:true})).toBeVisible();
+    await page.getByRole("button",{name:"Diligence & delivery"}).click();
+    await page.getByLabel("Pursuit name").fill("Example operating site");
+    await page.getByRole("button",{name:"Create pursuit"}).click();
+    await page.getByLabel("Market requirement").fill("Support the example service shift");
+    await page.getByLabel("Required by").fill("2030-04-01");
+    await page.getByLabel("Quantity").fill("12");
+    await page.getByLabel("Evidence date").fill("2026-12-01");
+    await page.getByLabel("Source link (HTTPS)").fill("https://example.org/synthetic/plan");
+    await page.getByLabel("Responsible person").fill("Example planner");
+    await page.getByLabel("Next action").fill("Review shift coverage");
+    await page.getByLabel("Evidence or conditions").fill("Synthetic shift demand confirmed.");
+    await page.getByRole("button",{name:"Save evidence"}).click();
+    await expect(page.getByText("Synthetic shift demand confirmed.",{exact:true})).toBeVisible();
     await page.goto(recordUrl);
     await expect(page.getByRole("heading",{name:"Decision history"})).toBeVisible();
     await page.getByRole("link",{name:"Intake results"}).click();
@@ -92,4 +106,8 @@ test("distributed reviewer saves and reopens an operating finding",async({page})
   await page.reload();
   await details.locator("summary").click();
   await expect(details.getByText(observation,{exact:true})).toBeVisible();
+  await page.getByRole("button",{name:"More",exact:true}).click();
+  await page.getByRole("menuitem",{name:"Site acquisition"}).click();
+  await expect(page).toHaveURL(/\/acquisition(?:\?|$)/);
+  await expect(page.getByRole("heading",{name:"Site acquisition",exact:true})).toBeVisible();
 });

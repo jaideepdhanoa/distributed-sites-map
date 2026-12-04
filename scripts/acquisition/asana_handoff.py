@@ -5,7 +5,6 @@ import json
 import os
 import re
 import sys
-from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, build_opener
 
@@ -46,9 +45,14 @@ def mapping_valid(m):
             "Only a disposition field and optional next-action field may be mapped.")
     field_ids = []
     for key, field in fields.items():
-        expected = {"id", "name", "options"} if key == "disposition" else {"id", "name"}
+        expected = {"id", "name", "options"} if key == "disposition" else {"id", "name", "approvedValues"}
         require(isinstance(field, dict) and set(field) == expected and gid(field["id"]) and field["name"],
                 "Invalid custom-field mapping.")
+        if key == "nextStep":
+            approved = field["approvedValues"]
+            require(isinstance(approved, list) and all(isinstance(v, str) and 0 < len(v) <= 2000 and
+                    not re.search(r"@|https?://|www\.|(?:\d[(). +\-]*){7}", v, re.I) for v in approved),
+                    "Use reviewed next-action labels without contact information or links.")
         field_ids.append(field["id"])
     require(len(set(field_ids)) == len(field_ids), "Each mapped field must be distinct.")
     options = fields["disposition"]["options"]
@@ -72,12 +76,16 @@ def reviewed(m, site):
             and decision in m["fields"]["disposition"]["options"] and isinstance(site.get("version"), int)
             and site["version"] >= event["version"], "The latest decision is absent, stale or unmapped.")
     target = {m["fields"]["disposition"]["id"]: m["fields"]["disposition"]["options"][decision]["id"]}
+    withheld = False
     if "nextStep" in m["fields"] and event.get("nextStep"):
         require(isinstance(event["nextStep"], str) and event["nextStep"] == site.get("nextStep")
                 and len(event["nextStep"]) <= 2000, "The reviewed next action could not be verified.")
-        target[m["fields"]["nextStep"]["id"]] = event["nextStep"]
+        if event["nextStep"] in m["fields"]["nextStep"]["approvedValues"]:
+            target[m["fields"]["nextStep"]["id"]] = event["nextStep"]
+        else:
+            withheld = True
     return {"siteVersion": site["version"], "reviewVersion": event["version"],
-            "sourceRevision": sources[0]["revision"], "desired": target}
+            "sourceRevision": sources[0]["revision"], "desired": target, "withheldNextStep": withheld}
 
 
 def task_state(m, task, desired):
@@ -204,6 +212,7 @@ class Provider:
         self.read_token = os.environ.get("ACQUISITION_ASANA_READ_TOKEN")
         self.write_token = os.environ.get("ACQUISITION_ASANA_HANDOFF_TOKEN") if apply_enabled else None
         require(self.cookie and self.read_token, "Missing read credentials.")
+        require(not apply_enabled or self.write_token, "Missing handoff write credential.")
 
     @staticmethod
     def fetch(url, headers, payload=None):

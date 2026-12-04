@@ -2,6 +2,7 @@ import * as acquisition from "./handlers/acquisition/workspace";
 import * as acquisitionCases from "./handlers/acquisition/cases";
 import * as acquisitionIdentity from "./handlers/acquisition/identity";
 import * as acquisitionHistory from "./handlers/acquisition/history";
+import * as acquisitionReport from "./handlers/acquisition/report";
 import * as charging from "./handlers/actions/charging";
 import * as decision from "@/lib/api/handlers/actions/comparison-decision";
 import * as evidence from "@/lib/api/handlers/actions/comparison-evidence";
@@ -100,12 +101,14 @@ function route(path: string, methods: Record<string, Handler>): ApiRoute {
 // Static siblings of a :id segment are listed first so they are not captured as ids.
 export const apiRoutes: ApiRoute[] = [
   route("/api/acquisition", { GET: acquisition.GET }),
+  route("/api/acquisition/detail", { GET: acquisition.detail }),
   route("/api/acquisition/import", { POST: acquisition.importRecords }),
   route("/api/acquisition/evidence", { POST: acquisition.evidence }),
   route("/api/acquisition/decision", { POST: acquisition.review }),
   route("/api/acquisition/cases", { GET: acquisitionCases.GET, POST: acquisitionCases.POST }),
   route("/api/acquisition/identity", { GET: acquisitionIdentity.GET, POST: acquisitionIdentity.POST }),
   route("/api/acquisition/history", { GET: acquisitionHistory.GET }),
+  route("/api/acquisition/report", { GET: acquisitionReport.GET }),
   route("/api/actions/accounts", { GET: accounts.GET as Handler }),
   route("/api/actions/audit", { GET: audit.GET as Handler }),
   route("/api/actions/exports", { POST: exportsRoute.POST as Handler }),

@@ -1,7 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { DealProps, SiteProps } from "../../lib/types";
-import type { ChargingFootprint } from "../../lib/spaces/pipelineFit";
+import { sourceRevision } from "../../lib/charging/source";
+import type { MapSpaceSite } from "../../lib/spaces/mapCatalog";
+import type { Assessment, Zone } from "../../lib/spaces/options";
+import { pipelineFit, type ChargingFootprint } from "../../lib/spaces/pipelineFit";
 import {
   canAssessDistributedDeal, operatingCriteria, operatingFacts, operatingNoteBody, operatingNotePrefix,
   powerCommitmentCovers, readOperatingNote, scopeApplies, type OperatingFinding,
@@ -27,6 +30,26 @@ test("operating findings retain independent routes and layouts, including withdr
   assert.deepEqual(rows({kind: "layout", id: "apron"}), ["apron"]);
   assert.deepEqual(rows({kind: "layout", id: "retired"}), []);
   assert.deepEqual(rows({kind: "site"}), ["apron", "rear", "side"]);
+});
+
+test("enabling a named access overlay leaves the priced footprint and selected-case revision intact", () => {
+  const frame = {width: 200, height: 200, metersPerPixel: .3048};
+  const zone: Zone = {label: "Parking", kind: "parking", points: [[20,30],[40,30],[40,40],[20,40]],
+    driveAisle: [[19,17],[43,17],[43,30],[19,30]],
+    approaches: [0,1,2,3].map(edge => ({edge, id: "shared-entry"})),
+    useRight: {status: "unconfirmed", detail: "Confirm parking allocation."}};
+  const site = {frame, zones:[zone]} as MapSpaceSite;
+  const assessment = {status: "reviewed", zones: [zone]} as Assessment;
+  const legacy = pipelineFit(site, assessment, true, null);
+  const routes: Record<string, string[]> = {};
+  const shadow = pipelineFit(site, assessment, true, null, (layout, ids) => {routes[layout] = ids;});
+  assert.equal(legacy.count, 4);
+  assert.deepEqual(shadow, legacy);
+  const match = shadow.layouts?.find(layout => scopeApplies(review.scope, layout, routes));
+  assert.ok(match);
+  assert.deepEqual(match.rights, {documented: 0, pending: 4, checks: ["Confirm parking allocation."]});
+  const deal = {deal_id: dealId, kind: "pipeline", chargingSpace: legacy} as DealProps;
+  assert.equal(sourceRevision(deal), sourceRevision({...deal, chargingSpace: shadow, operatingApproaches: routes}));
 });
 
 test("written utility evidence supports only a covered load and opening within its recorded scope", () => {
@@ -80,7 +103,7 @@ test("a source, date and valid scope are required; generic notes, corrupt findin
   assert.equal(readOperatingNote("Ordinary source note"), null);
   const deal = {kind: "pipeline", deal_id: dealId};
   assert.equal(canAssessDistributedDeal(deal), true);
-  for (const change of [{deal_id: EXCLUDED_SITE_ID}, {kind: "land"}, {deal_id: "LAND-LAS-9000"}, {pipelineTrack: "service"},
+  for (const change of [{deal_id: EXCLUDED_SITE_ID}, {kind: "land"}, {operatingReviewPaused: true}, {deal_id: "LAND-LAS-9000"}, {pipelineTrack: "service"},
     {opportunityReview: {primary: {disposition: "Service diligence"}}}]) {
     assert.equal(canAssessDistributedDeal({...deal, ...change}), false);
   }

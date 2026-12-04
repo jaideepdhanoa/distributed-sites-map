@@ -16,6 +16,8 @@ import { SPACE_ID } from "@/lib/spaces/vocab";
 import { checkObservationId } from "@/lib/spaces/groundObservationStore";
 import { GROUND_NOTE_PREFIX, groundObservationNotification, readGroundObservation, validateGroundObservationNote } from "@/lib/spaces/groundObservationNote";
 import { canAssessDistributedDeal, operatingNotePrefix, operatingReviewEnabled, readOperatingNote } from "@/lib/selection/operatingReviewNote";
+import { readGeneratedOptional } from "@/lib/snapshot/read";
+import type { Inputs } from "@/lib/selection/screen";
 import { opportunityRegister } from "@/lib/selection/opportunityLoad";
 import { suggestBrokerQuestion, type CommentAnchor } from "@/lib/comments/anchor";
 
@@ -229,6 +231,8 @@ export async function createNote(
     const site = record?.universe_id ? lookup("site", String(record.universe_id)) : null;
     if (!operatingReviewEnabled() || targetKind !== "deal" || parentId || site?.land_only || site?.quarantine ||
       !canAssessDistributedDeal(record) || opportunityRegister()?.sites[targetId]?.primary.disposition === "Service diligence") throw new InputError("Operating review unavailable on this record.", 403);
+    const input = (readGeneratedOptional("selection-inputs.json") as Record<string, Inputs> | undefined)?.[targetId];
+    if (input?.land) throw new InputError("Operating review unavailable on this record.", 403);
     if (!readOperatingNote(body)) throw new InputError("Check the operating review, scope, source and date.");
   }
   validateGroundObservationNote(body, targetKind, targetId, parentId);

@@ -72,6 +72,11 @@ def compact_grid(grid):
 
 def capture(root, token, get=fetch):
     register=json.loads((root/"source-register.json").read_text())
+    if register.get("account"):
+        account=get("https://www.googleapis.com/drive/v3/about",token,{"fields":"user(emailAddress)"})
+        email=account.get("user",{}).get("emailAddress","")
+        if email.casefold()!=register["account"].casefold():
+            raise ValueError("The connected Google account does not match the private source register.")
     generation=uuid4().hex
     staging=root/"captures"/generation
     staging.mkdir(parents=True, mode=0o700)

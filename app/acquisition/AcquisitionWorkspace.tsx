@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AcquisitionSite } from "@/lib/acquisition/serverTypes";
 import { screenAcquisition } from "@/lib/acquisition/screening";
+import { loadAcquisitionPage, loadSourceHistory } from "./clientRead";
 import PilotReviewReport from "./PilotReviewReport";
 import SiteDetail from "./SiteDetail";
 import EvidenceForm from "./EvidenceForm";
@@ -17,22 +18,51 @@ export default function AcquisitionWorkspace({ shared }: { shared:boolean }) {
   const [data, setData] = useState<WorkspaceData | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const revision = useRef(0);
+  const pendingRead = useRef<AbortController | null>(null);
+  const [loadedHistory,setLoadedHistory] = useState<{id:string;version:number;sources:AcquisitionSite["sources"];history:AcquisitionSite["history"]}|null>(null);
+  const [historyIssue,setHistoryIssue] = useState("");
 
   const read = useCallback(async () => {
-    const sequence = ++revision.current;
-    const response = await fetch("/api/acquisition", { cache: "no-store" });
-    if (!response.ok) {
-      if (sequence === revision.current && (response.status === 401 || response.status === 403)) setData(null);
-      throw new Error(response.status === 401 ? "Sign in again to open acquisition." : response.status === 403 ? "This account does not have acquisition access." : "The acquisition records could not be loaded.");
+    pendingRead.current?.abort();
+    const control = new AbortController();
+    pendingRead.current = control;
+    try {
+      const sites = new Map<string,AcquisitionSite>();
+      const cursors = new Set<string>();
+      let cursor: string | null = null;
+      let first: WorkspaceData | undefined;
+      do {
+        const page = await loadAcquisitionPage(cursor,control.signal);
+        if (!first) first = page;
+        if (first.canReadPrivateSources !== page.canReadPrivateSources || first.canDecide !== page.canDecide || first.canAddEvidence !== page.canAddEvidence) {
+          setData(null);
+          throw Error("Your acquisition access changed. Reload to see the current records.");
+        }
+        // A busy property may have more current sources than the queue preview.
+        // Resolve those few properties before calculating conflicts, deadlines or market totals.
+        for (let offset=0; offset<page.sites.length; offset+=4) {
+          const complete = await Promise.all(page.sites.slice(offset,offset+4).map(async site=>{
+            if (!page.canReadPrivateSources || (site.currentSourceCount ?? 0) <= site.sources.filter(s=>s.isCurrent).length) return site;
+            const detail = await loadSourceHistory(site.id,site.version,control.signal);
+            return {...site,sources:detail.sources.filter(s=>s.isCurrent)};
+          }));
+          for (const site of complete) sites.set(site.id,site);
+        }
+        cursor = page.nextCursor || null;
+        if (cursor && cursors.has(cursor)) throw Error("The next page could not be verified. Retry loading the records.");
+        if (cursor) cursors.add(cursor);
+      } while (cursor);
+      if (!control.signal.aborted) { setData({...first!,sites:[...sites.values()]}); setError(""); }
+    } catch(err) {
+      if (control.signal.aborted) return;
+      if (err instanceof Error && err.name === "AccessError") {setData(null);setLoadedHistory(null);}
+      throw err;
     }
-    const next: WorkspaceData = await response.json();
-    if (sequence === revision.current) { setData(next); setError(""); }
   }, []);
   const reload = useCallback(() => {
     read().catch((err: Error) => setError(err.message));
   }, [read]);
-  useEffect(() => { reload(); return () => { revision.current++; }; }, [reload]);
+  useEffect(() => { reload(); return () => pendingRead.current?.abort(); }, [reload]);
 
   const mutate: Mutate = async (endpoint, body, key) => {
     const res = await fetch("/api/acquisition/" + endpoint, {
@@ -66,6 +96,25 @@ export default function AcquisitionWorkspace({ shared }: { shared:boolean }) {
     return [s.id, { late: screen.sla.status === "overdue", conflict: screen.criteria.some(c => c.state === "conflicting") }];
   })), [data,state]);
   const selected = siteId ? all.find(s => s.id === siteId) : undefined;
+  const selectedVersion = selected?.version;
+  const privateDetail = Boolean(siteId && selected && data?.canReadPrivateSources);
+  const [historyEpoch, setHistoryEpoch] = useState(0);
+  useEffect(() => {
+    if (!privateDetail || !siteId || selectedVersion === undefined) return;
+    const control = new AbortController();
+    setHistoryIssue("");
+    loadSourceHistory(siteId,selectedVersion,control.signal).then(snapshot=>{
+      if (!control.signal.aborted) setLoadedHistory({id:siteId,version:selectedVersion,...snapshot});
+    }).catch((err:Error)=>{
+      if (control.signal.aborted) return;
+      setLoadedHistory(null);
+      setHistoryIssue(err.message);
+      if (err.name === "VersionError" || err.name === "AccessError") reload();
+    });
+    return ()=>control.abort();
+  },[privateDetail,siteId,selectedVersion,historyEpoch,reload]);
+  const readyHistory = privateDetail && loadedHistory?.id === siteId && loadedHistory?.version === selectedVersion;
+  const detail = selected && (readyHistory && loadedHistory ? {...selected,sources:loadedHistory.sources,history:loadedHistory.history} : selected);
   const leads = all.filter(s => s.recordKind === "lead");
   const markets = Array.from(new Set(all.map(s => s.market).filter(Boolean))).sort();
   const scoped = all.filter(s => {
@@ -108,8 +157,10 @@ export default function AcquisitionWorkspace({ shared }: { shared:boolean }) {
     {error && <div className="acq-alert" role="alert">{error} <button className="text-link" type="button" onClick={reload}>Retry</button></div>}
     {notice && <p className="acq-notice" role="status">{notice}</p>}
     {!data && !error && <p role="status">Loading intake records…</p>}
-    {data && (siteId ? selected ? <SiteDetail key={selected.id} site={selected} sites={all} reload={reload} canDecide={data.canDecide}
-      canReadPrivateSources={data.canReadPrivateSources} canAddEvidence={data.canAddEvidence} mutate={mutate} back={href({site:null})} /> :
+    {data && (siteId ? detail ? privateDetail && historyIssue ? <div role="alert" className="acq-alert">{historyIssue} <button type="button" className="text-link" onClick={()=>setHistoryEpoch(n=>n+1)}>Retry history</button></div>
+      : privateDetail && !readyHistory && loadedHistory?.id !== siteId ? <p role="status">Loading this property's evidence…</p>
+      : <SiteDetail key={detail.id} site={detail} sites={all} reload={reload} canDecide={data.canDecide && Boolean(readyHistory)}
+      canReadPrivateSources={data.canReadPrivateSources} canAddEvidence={data.canAddEvidence && Boolean(readyHistory)} mutate={mutate} back={href({site:null})} /> :
       <p>Record unavailable. <Link className="text-link" href={href({site:null})}>Return to intake</Link></p>
       : view === "new" ? data.canAddEvidence ? <EvidenceForm mutate={mutate} onSaved={showAfterEvidence} /> : <p>Only authorized contributors can add referrals.</p>
       : view === "reports" ? <MarketOverview detailed={data.canReadPrivateSources} leads={leads} href={href} />
@@ -123,8 +174,8 @@ export default function AcquisitionWorkspace({ shared }: { shared:boolean }) {
           <label>Market<select className="secondary" value={market} onChange={e=>filter("market",e.target.value)}>
             <option value="">All markets</option>{markets.map(m=><option key={m}>{m}</option>)}</select></label>
           <label>Status<select className="secondary" value={state} onChange={e=>filter("state",e.target.value)}>
-            <option value="leads">All leads</option><option value="pending">New referrals</option><option value="tracked">Tracked opportunities</option><option value="overdue">Overdue first review</option><option value="conflicts">Conflicting evidence</option>
-            {Object.entries(decisions).map(([k,v])=><option value={k} key={k}>{v}</option>)}
+            <option value="leads">All leads</option>{data.canReadPrivateSources && <><option value="pending">New referrals</option><option value="tracked">Tracked opportunities</option><option value="overdue">First decision past due</option><option value="conflicts">Conflicting evidence</option></>}
+            {data.canReadPrivateSources && Object.entries(decisions).map(([k,v])=><option value={k} key={k}>{v}</option>)}
             <option value="unresolved">Needs identification</option><option value="example">Examples</option>
           </select></label>
         </div>
@@ -132,7 +183,7 @@ export default function AcquisitionWorkspace({ shared }: { shared:boolean }) {
         {scoped.length ? <ul className="acq-rows">{visibleRows.map(s=>
           <li key={s.id}><div><Link className="acq-record-link" href={href({site:s.id})}>{s.name}</Link>
             <p>{[s.market, s.address !== s.name && s.address, s.uses.join(", ")].filter(Boolean).join(" · ")}</p></div>
-            <div className="acq-row-state"><b>{siteStatus(s)}</b>{flagged.get(s.id)?.late && <small>First review overdue</small>}{flagged.get(s.id)?.conflict && <small>Conflicting evidence</small>}{data.canReadPrivateSources && <span>{s.owner || "Unassigned"}</span>}</div>
+            <div className="acq-row-state"><b>{siteStatus(s)}</b>{flagged.get(s.id)?.late && <small>First decision past due</small>}{flagged.get(s.id)?.conflict && <small>Conflicting evidence</small>}{data.canReadPrivateSources && <span>{s.owner || "Unassigned"}</span>}</div>
             {data.canReadPrivateSources && <div className="acq-row-next"><span>{s.nextStep || "Next step open"}</span>{s.dueDate && <small>Due {displayDate(s.dueDate)}</small>}</div>}
           </li>)}</ul> : <div className="acq-empty"><h3>{all.length ? "No matching records" : "No referrals yet"}</h3>
             <p>{all.length ? "Change the market, status or search." : "Referrals appear here when a source is imported or a team member adds one."}</p></div>}

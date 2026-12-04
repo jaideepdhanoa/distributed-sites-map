@@ -8,6 +8,7 @@ import { previewDatabaseWriteResponse } from "@/lib/preview/block";
 import { requireAcquisitionUser, canReviewAcquisition, canReadPrivateAcquisitionSources } from "@/lib/acquisition/serverAccess";
 import { withAcquisitionReceipt } from "@/lib/acquisition/serverStore";
 import { caseCommand, caseSiteId } from "@/lib/acquisition/caseReview";
+import { parkingPolicyForMarket } from "@/lib/acquisition/employeeParking";
 import { acquisitionCases, applyCaseCommand } from "@/lib/acquisition/caseStore";
 
 function caseError(err: unknown) {
@@ -23,7 +24,14 @@ export async function GET(request: Request) {
   const id = caseSiteId.safeParse(new URL(request.url).searchParams.get("siteId"));
   if (!id.success) return jsonError("Choose a site.", 400);
   try {
-    return jsonOk({ cases: await withSql(sql => acquisitionCases(sql, id.data)) });
+    return jsonOk(await withSql(async sql => {
+      const cases = await acquisitionCases(sql,id.data);
+      if (!cases.some(c => c.use === "Employee parking")) return { cases, parkingPolicy: null };
+      const { rows } = await sql.query<{market: string}>(`SELECT DISTINCT o.payload->>'market' AS market
+        FROM acq_sources s JOIN acq_observations o ON o.source_system=s.source_system
+        AND o.source_key=s.source_key AND o.revision=s.current_revision WHERE s.site_id=$1 AND o.payload->>'market' IS NOT NULL`,[id.data]);
+      return { cases, parkingPolicy: parkingPolicyForMarket(process.env.ACQUISITION_PARKING_CRITERIA, rows.map(r=>r.market)) };
+    }));
   } catch (err) { return caseError(err); }
 }
 

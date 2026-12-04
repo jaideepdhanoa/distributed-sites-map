@@ -6,6 +6,9 @@ import ApprovalHandoff from "./ApprovalHandoff";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { monthlyCosts, routes, tourCategories, tourResult, uses, type CaseEvent, type CaseRecord } from "@/lib/acquisition/caseReview";
 
+import EmployeeParking from "./EmployeeParking";
+import type { ParkingPolicy } from "@/lib/acquisition/employeeParking";
+
 const kinds = { demand: "Capacity need", tour: "Site tour", economics: "Monthly economics", review: "External review evidence", delivery: "Delivery handoff" };
 type Kind = keyof typeof kinds;
 type Field = { name: string; label: string; type?: "number" | "date" | "url"; options?: readonly string[]; optional?: boolean; min?: number; max?: number; step?: string };
@@ -33,6 +36,7 @@ function FieldInput({ field }: { field: Field }) {
 
 function details(event: CaseEvent) {
   switch (event.kind) {
+    case "parking": return event.record.type === "comparison" ? "Market comparable · "+event.record.catchment+" · "+event.record.depot : event.record.type === "offer" ? "Parking offer · "+event.record.depot : "Demand window · "+event.record.reference+" · "+event.record.depot;
     case "demand": return event.marketNeed + " · " + event.quantity + " " + event.unit + " by " + event.needBy;
     case "review": return event.route + " · " + event.outcome + " · " + event.authority;
     case "delivery": return event.status + " · " + event.receiver;
@@ -54,6 +58,7 @@ export default function AcquisitionCaseReview({ opportunityId, editable }: { opp
 
 function ReviewEditor({siteId}:{siteId:string}) {
   const [cases,setCases]=useState<CaseRecord[]>([]);
+  const [parkingPolicy,setParkingPolicy]=useState<ParkingPolicy|null>(null);
   const [selected,setSelected]=useState("");
   const [kind,setKind]=useState<Kind>("demand");
   const [busy,setBusy]=useState(false);
@@ -69,7 +74,7 @@ function ReviewEditor({siteId}:{siteId:string}) {
       .then(async res=>{
         const body=await res.json();
         if(!res.ok) throw Error(body.error || "Could not load pursuits.");
-        if(!controller.signal.aborted){setCases(body.cases);setReady(true);}
+        if(!controller.signal.aborted){setCases(body.cases);setParkingPolicy(body.parkingPolicy??null);setReady(true);}
       }).catch((err:Error)=>{if(!controller.signal.aborted)setMessage(err.message);});
     return ()=>controller.abort();
   },[siteId,epoch]);
@@ -116,9 +121,11 @@ function ReviewEditor({siteId}:{siteId:string}) {
     {!ready && <button type="button" className="paper-btn" onClick={()=>refresh(x=>x+1)}>Reload pursuits</button>}
     {pursuit && <><p>{pursuit.use} · {pursuit.route}</p>
       <ApprovalHandoff key={pursuit.id} siteId={siteId} pursuit={pursuit} onChange={()=>refresh(x=>x+1)}/>
-      <ol>{pursuit.events.slice().reverse().map(({event,revision,actor})=><li key={revision}><strong>{event.date} · {kinds[event.kind]}</strong>
+      <ol>{pursuit.events.slice().reverse().map(({event,revision,actor})=><li key={revision}><strong>{event.date} · {event.kind==="parking" ? "Employee parking" : kinds[event.kind]}</strong>
         <div>{details(event)}</div><div>{event.evidence}</div><div>{event.owner} · {event.nextCheck}</div>
         <a className="text-link" href={event.source} rel="noreferrer" target="_blank">Source</a> · Recorded by {actor}</li>)}</ol></>}
+    {pursuit?.use==="Employee parking" && <EmployeeParking key={pursuit.id} siteId={siteId} pursuit={pursuit}
+      cases={cases} policy={parkingPolicy} ready={ready&&!busy} onChange={()=>refresh(x=>x+1)}/>}
     <form key={(pursuit?.id||"new")+kind} onSubmit={submit}>
       {pursuit && <label>Record <select className="secondary" value={kind} onChange={e=>setKind(e.target.value as Kind)}>
         {Object.entries(kinds).map(([value,label])=><option value={value} key={value}>{label}</option>)}</select></label>}

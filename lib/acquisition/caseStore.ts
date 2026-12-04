@@ -25,9 +25,12 @@ export async function applyCaseCommand(sql: Sql, actor: string, command: z.infer
     if (!result.rows.length) throw new InputError("This record could not be found.", 404);
     return { id, version: 0 };
   }
-  const current = await sql.query<{version:number}>("SELECT version FROM acq_cases WHERE id=$1 AND site_id=$2 FOR UPDATE", [command.caseId, command.siteId]);
+  const current = await sql.query<{version:number;use:string}>("SELECT version,proposed_use AS use FROM acq_cases WHERE id=$1 AND site_id=$2 FOR UPDATE", [command.caseId, command.siteId]);
   if (!current.rows.length) throw new InputError("This pursuit could not be found.", 404);
   if (current.rows[0].version !== command.version) throw new InputError("This pursuit changed. Reload its evidence before saving.", 409);
+  if (command.event.kind === "parking" && current.rows[0].use !== "Employee parking") {
+    throw new InputError("Select an employee-parking pursuit for this assessment.");
+  }
   if (command.event.kind === "review" || command.event.kind === "delivery") {
     const history = await sql.query<{revision:number;event:CaseEvent}>("SELECT revision,payload AS event FROM acq_case_events WHERE case_id=$1 ORDER BY revision",[command.caseId]);
     const issue = approvalHandoffIssue(history.rows,command.event,command.version) || deliveryIssue(history.rows.map(r=>r.event),command.event);

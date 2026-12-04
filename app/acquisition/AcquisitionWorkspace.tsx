@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AcquisitionSite } from "@/lib/acquisition/serverTypes";
 import { screenAcquisition } from "@/lib/acquisition/screening";
 import { loadAcquisitionPage, loadSourceHistory } from "./clientRead";
+import RagHistory from "./RagHistory";
 import PilotReviewReport from "./PilotReviewReport";
 import CapacityWorkspace from "./CapacityWorkspace";
 import SiteDetail from "./SiteDetail";
@@ -163,7 +164,7 @@ export default function AcquisitionWorkspace({ shared }: { shared:boolean }) {
     </header>
     <nav className="acq-tabs" aria-label="Acquisition workspace">
       <Link className="text-link" aria-current={view === "inbox" && !siteId ? "page" : undefined} href={href({view: null,site: null})}>Intake</Link>
-      <Link className="text-link" aria-current={view === "reports" ? "page" : undefined} href={href({view: "reports",site: null})}>Market overview</Link>
+      <Link className="text-link" aria-current={view === "reports" || view === "rag-history" ? "page" : undefined} href={href({view: "reports",site: null})}>Market overview</Link>
       {canPlanCapacity && <Link className="text-link" aria-current={view === "capacity" ? "page" : undefined} href={href({ view:"capacity", site:null, pursuit:null })}>Capacity plan</Link>}
     </nav>
     {data && !data.canReadPrivateSources && <p className="acq-meta">{projectReviewer ? "Project review access · Open a project referral to see its source and record a first decision." : "Summary access · Source documents, private evidence and decision entry require additional access."}</p>}
@@ -177,7 +178,8 @@ export default function AcquisitionWorkspace({ shared }: { shared:boolean }) {
       <p>Record unavailable. <Link className="text-link" href={href({site:null})}>Return to intake</Link></p>
       : view === "new" ? data.canAddEvidence ? <EvidenceForm mutate={mutate} onSaved={showAfterEvidence} /> : <p>Only authorized contributors can add referrals.</p>
       : view === "capacity" ? canPlanCapacity ? <CapacityWorkspace initialPursuit={params.get("pursuit")}/> : <p>This view requires acquisition reviewer access.</p>
-      : view === "reports" ? <MarketOverview detailed={data.canReadPrivateSources} leads={leads} href={href} />
+      : view === "rag-history" ? canPlanCapacity ? <RagHistory /> : <p>This view requires full acquisition reviewer access.</p>
+      : view === "reports" ? <MarketOverview historyAccess={canPlanCapacity} detailed={data.canReadPrivateSources} leads={leads} href={href} />
       : <section className="acq-inbox" aria-label="Intake">
         <div className="acq-heading"><h2>Intake</h2><span>{scoped.length} matching</span></div>
         <div className="acq-filters">
@@ -209,7 +211,7 @@ export default function AcquisitionWorkspace({ shared }: { shared:boolean }) {
       </section>)}
   </div></main>;
 }
-function MarketOverview({leads,href,detailed}:{detailed:boolean;leads:AcquisitionSite[];href:(c:Record<string,string|null>)=>string}) {
+function MarketOverview({leads,href,detailed,historyAccess}:{detailed:boolean;historyAccess:boolean;leads:AcquisitionSite[];href:(c:Record<string,string|null>)=>string}) {
   const markets = Array.from(new Set(leads.map(s=>s.market))).sort();
   if (!detailed) return <section><h2>Market overview</h2><div className="acq-table-wrap"><table className="acq-table">
     <caption>Visible source records by market</caption><thead><tr><th>Market</th><th>Identified leads</th></tr></thead>
@@ -227,6 +229,7 @@ function MarketOverview({leads,href,detailed}:{detailed:boolean;leads:Acquisitio
       <td>{sites.filter(isFirstPass).length}</td><td>{sites.filter(s=>!s.decision && !isFirstPass(s)).length}</td>
       {(["pursue","hold","pass"] as const).map(d=><td key={d}>{sites.filter(s=>s.decision===d).length}</td>)}</tr>;})}</tbody></table></div>
     : <p>No identified leads are available for reporting.</p>}
+    {historyAccess && <p><Link className="text-link" href={href({view:"rag-history",site:null})}>Historical RAG changes</Link></p>}
     <PilotReviewReport sites={leads}/>
   </section>;
 }

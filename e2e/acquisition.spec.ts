@@ -253,3 +253,52 @@ test("a custodian links evidenced pursuit capacity to a market requirement and e
   await expect(page.getByRole("link",{name:"Capacity plan",exact:true})).toHaveCount(0);
   expect((await page.request.get(path!)).status()).toBe(403);
 });
+
+test("historical RAG register restricts source cells and supports paging at desktop and phone sizes", async ({page}) => {
+  const endpoint = "/api/acquisition/rag-history";
+  expect((await page.request.get(endpoint)).status()).toBe(401);
+  for (const name of ["acqreader","projectreviewer","reviewer"]) {
+    await signIn(page.request, name);
+    const res = await page.request.get(endpoint);
+    expect(res.status()).toBe(403);
+    expect(await res.json()).not.toHaveProperty("changes");
+  }
+  await signIn(page.request,"acqreader");
+  await page.goto("/acquisition?view=reports");
+  await expect(page.getByRole("heading",{name:"Market overview"})).toBeVisible();
+  await expect(page.getByRole("link",{name:"Historical RAG changes"})).toHaveCount(0);
+
+  const {importRag} = await import("../lib/acquisition/ragIngest");
+  const {createHash} = await import("node:crypto");
+  const rows = Array.from({length: 26}, (_, i) => {
+    const fields = {"Changed At (PT)":"2025-03-01 09:45",Site:"Fixture row " + (i+2),Column:"Example field",
+      "Old Value":null,"New Value":"Fixture update"};
+    return {eventType:"reported-field-change",sourceUrl:"https://docs.google.com/spreadsheets/d/fixture-book/edit#gid=9&range=A"+(i+2),
+      fields,revision:createHash("sha256").update(JSON.stringify(Object.values(fields))).digest("hex")};
+  });
+  await withConnectionString(database,async sql => {
+    await importRag(sql,"fixture-history-a",rows.slice(0,25));
+    await importRag(sql,"fixture-history-b",rows.slice(25));
+  });
+  await signIn(page.request,"acqreviewer");
+  expect((await page.request.get(endpoint+"?pageSize=51")).status()).toBe(400);
+  const res = await page.request.get(endpoint+"?pageSize=2");
+  expect(res.status()).toBe(200);
+  expect(res.headers()["cache-control"]).toContain("no-store");
+  const payload = await res.json();
+  expect(payload.changes).toHaveLength(2);
+  expect(payload.nextCursor).toBe(26);
+  for (const width of [1360,390]) {
+    await page.setViewportSize({width,height:850});
+    await page.goto("/acquisition?view=reports");
+    await page.getByRole("link",{name:"Historical RAG changes"}).click();
+    await expect(page.getByRole("rowheader",{name:"Fixture row 27"})).toBeVisible();
+    expect(await page.getByRole("link",{name:"Row 27 ↗"}).getAttribute("href")).toBe(rows[25].sourceUrl);
+    await page.getByRole("button",{name:"Next",exact:true}).click();
+    await expect(page.getByRole("rowheader",{name:"Fixture row 2",exact:true})).toBeVisible();
+    await expect(page.getByRole("button",{name:"Next",exact:true})).toHaveCount(0);
+    await page.getByRole("button",{name:"Previous",exact:true}).click();
+    await expect(page.getByRole("rowheader",{name:"Fixture row 27"})).toBeVisible();
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+  }
+});

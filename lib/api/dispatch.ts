@@ -2,6 +2,7 @@ import * as acquisition from "./handlers/acquisition/workspace";
 import * as acquisitionCapacity from "./handlers/acquisition/capacity";
 import * as acquisitionCases from "./handlers/acquisition/cases";
 import * as acquisitionIdentity from "./handlers/acquisition/identity";
+import * as acquisitionRagHistory from "./handlers/acquisition/rag-history";
 import * as acquisitionHistory from "./handlers/acquisition/history";
 import * as acquisitionPublication from "./handlers/acquisition/publication";
 import * as acquisitionReport from "./handlers/acquisition/report";
@@ -110,6 +111,7 @@ export const apiRoutes: ApiRoute[] = [
   route("/api/acquisition/capacity", { GET: acquisitionCapacity.GET, POST: acquisitionCapacity.POST }),
   route("/api/acquisition/cases", { GET: acquisitionCases.GET, POST: acquisitionCases.POST }),
   route("/api/acquisition/identity", { GET: acquisitionIdentity.GET, POST: acquisitionIdentity.POST }),
+  route("/api/acquisition/rag-history", { GET: acquisitionRagHistory.GET }),
   route("/api/acquisition/history", { GET: acquisitionHistory.GET }),
   route("/api/acquisition/publication", { GET: acquisitionPublication.GET, POST: acquisitionPublication.POST }),
   route("/api/acquisition/report", { GET: acquisitionReport.GET }),

@@ -44,7 +44,7 @@ def unb64(value):
 def canon_date(value):
     dt=datetime.fromisoformat(value.replace('Z','+00:00'))
     require(dt.tzinfo is not None,'Missing source timezone')
-    return dt.astimezone(timezone.utc).isoformat()
+    return dt.astimezone(timezone.utc).isoformat(timespec='milliseconds').replace('+00:00','Z')
 
 
 def clean(value,limit):
@@ -62,7 +62,7 @@ def project(packet,mailbox,label):
     for item in packet['items']:
         require(set(item)<= {'kind','location','evidence','address','propertyReference','market'},'Unexpected option fields')
         kind=item['kind'];require(kind in ('lead','unresolved'),'Unsupported source option')
-        location=clean(item['location'],400).casefold(); require(location and location not in seen,'Invalid option location');seen.add(location)
+        location=clean(item['location'],400).lower(); require(location and location not in seen,'Invalid option location');seen.add(location)
         address=clean(item.get('address',''),1000);parcel=clean(item.get('propertyReference',''),1000)
         evidence=clean(item['evidence'],6500);market=clean(item.get('market',''),120) or 'Unassigned'
         require(evidence and all(ident.casefold() in evidence.casefold() for ident in (address,parcel) if ident) and (kind=='unresolved' or address or parcel),'Ungrounded property evidence')

@@ -43,6 +43,7 @@ class TestPrivateGmailRelay(unittest.TestCase):
         self.assertNotIn('3 Test Way',str(encrypted))
         [(ident,payload)]=open_rows(self.key,[HEADER]+encrypted+encrypted)
         self.assertEqual(len(payload['records']),2)
+        self.assertEqual((ident,payload),project(self.packet,self.config['mailbox'],self.config['label']))
         for row in payload['records']:
             validate_observation(row,ident,self.config['mailbox'])
         saved=set()

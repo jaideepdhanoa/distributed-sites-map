@@ -27,6 +27,7 @@ const nextConfig: NextConfig = {
     // directory otherwise traces every image into every route that shares
     // the helper, and Vercel then splits the deployment past the Hobby cap.
     "/api/[[]...route[]]": ["./data/generated/photos/**"],
+    "/acquisition": ["./data/**"],
     "/admin": ["./data/generated/photos/**"],
     "/admin/**": ["./data/generated/photos/**"],
   },

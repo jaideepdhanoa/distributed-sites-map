@@ -12,6 +12,8 @@ import { listAcquisitionSummaries } from "@/lib/acquisition/serverSummary";
 import { acquisitionProjectReview, qualifyProjectSummaries } from "@/lib/acquisition/serverProjectReview";
 import { acquisitionDetail, boundedPage } from "@/lib/acquisition/serverRead";
 
+import { approvedReferencePacket, importPlanningReferences, verifyPlanningReferences } from "@/lib/acquisition/referenceIngest";
+import { importRag, verifyRag } from "@/lib/acquisition/ragIngest";
 import { machineImportRole, scopedObservations } from "@/lib/acquisition/continuousIntake";
 import { importSheetHistory, grantSummaries, verifyIngest, ingestCounts } from "@/lib/acquisition/serverIngest";
 import { acquisitionEnrollmentCounts } from "@/lib/acquisition/serverEnrollment";
@@ -134,6 +136,14 @@ export async function importRecords(request: Request) {
     }
     if (action!==undefined && !suppliedHead) throw new InputError("Supply the expected deployed release.",409);
     if(action==="verify") return verifyIngest(sql,body);
+    if (action === "referenceImport" || action === "referenceVerify") {
+      const packet = approvedReferencePacket(body);
+      if (action === "referenceVerify") return packet.kind === "rag"
+        ? verifyRag(sql,packet.records) : verifyPlanningReferences(sql,packet.records);
+      assertEventsWritable();
+      const key=request.headers.get("Idempotency-Key");
+      return packet.kind === "rag" ? importRag(sql,key,packet.records) : importPlanningReferences(sql,key,packet.records);
+    }
     assertEventsWritable();
     const key=request.headers.get("Idempotency-Key");
     if(action==="archive") return importSheetHistory(sql,key,body);

@@ -6,7 +6,7 @@ import unittest
 from copy import deepcopy
 from pathlib import Path
 
-from cloud_queue import packets, records_for, run
+from cloud_queue import cursor_position, drain, packets, records_for, run
 from intake_records import asana_record
 from sheets_stage import stage
 
@@ -301,6 +301,118 @@ class DeliveryTests(unittest.TestCase):
         bad["sourceUpdatedAt"] = LATER
         with self.assertRaises(ValueError):
             records_for(bad,scope())
+
+
+class CursorDeliveryTests(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.file = Path(self.folder.name) / "cursor.json"
+        self.scope = {**scope(), "queueId":"synthetic-queue"}
+        self.baseline = "a" * 40
+        self.rows = [HEADER]
+        self.requests = []
+
+    def read(self, start, end):
+        self.requests.append((start,end))
+        return self.rows[start-1:end]
+
+    def drain(self, send, **kwargs):
+        return drain(self.scope,self.read,"test-only",self.file,self.baseline,send,**kwargs)
+
+    def test_resume_after_commit_without_receipt_and_duplicate_whole_packet(self):
+        first, second = parts(asana_packet()), parts(sheet_packet())
+        self.rows.extend([*first,*second,*second])
+        received = []
+        receipts = {}
+        def send(endpoint,token,payload,key):
+            received.append(key)
+            if key in receipts:
+                return {**receipts[key],"replayed":True}
+            receipts[key] = {"imported":1,"unchanged":0,"replayed":False}
+            if len(receipts) == 2:
+                raise TimeoutError("Simulated loss of the reply.")
+            return receipts[key]
+        with self.assertRaises(TimeoutError):
+            self.drain(send)
+        position = cursor_position(self.file,"test-only",self.scope,self.baseline)
+        self.assertEqual(position,(4,first[0][0]))
+        self.assertEqual(self.file.stat().st_mode & 0o777,0o600)
+        report = self.drain(send)
+        self.assertEqual((report["packets"],report["imported"],report["replayed"]), (2,0,2))
+        self.assertEqual(received, [received[0],received[1],received[1],received[1]])
+        self.assertEqual(self.drain(send)["packets"],0)
+        self.assertEqual(len(received),4)
+
+    def test_incomplete_packet_preserves_only_last_verified_cursor(self):
+        complete, partial = parts(asana_packet()), parts(sheet_packet())
+        self.rows.extend([*complete,partial[0]])
+        published = []
+        def send(endpoint,token,payload,key):
+            published.append(key)
+            return {"imported":1,"unchanged":0,"replayed":False}
+        with self.assertRaises(ValueError):
+            self.drain(send)
+        self.assertEqual(len(published),1)
+        self.assertEqual(cursor_position(self.file,"test-only",self.scope,self.baseline),(4,complete[0][0]))
+        previous = self.file.read_bytes()
+        with self.assertRaises(ValueError):
+            self.drain(send)
+        self.assertEqual(self.file.read_bytes(),previous)
+        self.assertEqual(len(published),1)
+        self.rows.append(partial[1])
+        self.assertEqual(self.drain(send)["imported"],1)
+
+    def test_corrupt_boundary_does_not_write_receipt_or_cursor(self):
+        a, b = parts(asana_packet()), parts(sheet_packet())
+        for invalid in ([a[1],a[0]], [a[0],b[1]], [a[0],a[0]], [a[0]]):
+            self.rows[:] = [HEADER,*invalid]
+            with self.subTest(partCount=len(invalid)),self.assertRaises(ValueError):
+                self.drain(lambda *args,**kwargs: self.fail("Sent malformed packet."))
+            self.assertFalse(self.file.exists())
+
+    def test_crosses_provider_read_window_and_limit_on_complete_packet(self):
+        chunks = parts(sheet_packet())
+        raw = "".join(c[-1] for c in chunks)
+        count = 65
+        for i in range(count):
+            piece = raw[len(raw)*i//count:len(raw)*(i+1)//count]
+            self.rows.append([chunks[0][0],str(i+1),str(count),*chunks[0][3:6],piece])
+        self.rows.extend(parts(asana_packet()))
+        send = lambda *args,**kwargs: {"imported":1,"unchanged":0,"replayed":False}
+        self.assertEqual(self.drain(send,limit=1)["records"],1)
+        self.assertIn((66,129),self.requests)
+        self.assertEqual(cursor_position(self.file,"test-only",self.scope,self.baseline),(67,chunks[0][0]))
+        self.assertEqual(self.drain(send,limit=1)["records"],1)
+
+    def test_erased_shifted_or_replaced_last_packet_fails_closed(self):
+        original = parts(asana_packet())
+        replacement = parts(sheet_packet())
+        self.rows.extend(original)
+        self.drain(lambda *args,**kwargs: {"imported":1,"unchanged":0,"replayed":False})
+        old_checkpoint = self.file.read_bytes()
+        for bad_inventory in ([HEADER], [HEADER,*replacement], [HEADER,original[0],*original]):
+            self.rows[:] = bad_inventory
+            with self.subTest(length=len(self.rows)), self.assertRaises(ValueError):
+                self.drain(lambda *args,**kwargs: self.fail("Published after the anchor changed."))
+            self.assertEqual(self.file.read_bytes(),old_checkpoint)
+
+    def test_moved_or_tampered_checkpoint_is_rejected_before_delivery(self):
+        self.rows.extend(parts(asana_packet()))
+        self.drain(lambda *args,**kwargs: {"imported":1,"unchanged":0,"replayed":False})
+        original = self.file.read_bytes()
+        for token, queue, baseline in (
+            ("other",self.scope["queueId"],self.baseline),
+            ("test-only","different-queue",self.baseline),
+            ("test-only",self.scope["queueId"],"b"*40),
+        ):
+            with self.subTest(token=token,queue=queue,baseline=baseline), self.assertRaises(ValueError):
+                cursor_position(self.file,token,{**self.scope,"queueId":queue},baseline)
+        data = json.loads(original)
+        data["checkpoint"]["nextRow"] += 20
+        self.file.write_text(json.dumps(data))
+        with self.assertRaises(ValueError):
+            self.drain(lambda *args,**kwargs: self.fail("Sent with invalid checkpoint."))
 
 
 if __name__ == "__main__":

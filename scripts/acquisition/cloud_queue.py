@@ -215,7 +215,7 @@ def cursor_mac(key, value):
 
 def cursor_position(path, token, scope, baseline):
     if not path.exists():
-        return 2
+        return 2, ''
     value=json.loads(path.read_text())
     item=value.get('checkpoint',{})
     if not token or not hmac.compare_digest(str(value.get('mac','')),cursor_mac(token,item)):
@@ -224,18 +224,25 @@ def cursor_position(path, token, scope, baseline):
         fail('Unverified consumer checkpoint binding.')
     n=item.get('nextRow')
     if type(n) is not int or n<2: fail('Invalid consumer checkpoint.')
-    return n
+    anchor=item.get('anchor','')
+    if (n==2 and anchor) or (n>2 and not re.fullmatch('[a-f0-9]{64}',anchor)):
+        fail('Invalid consumer checkpoint anchor.')
+    return n,anchor
 
 
-def checkpoint(path,token,scope,baseline,position):
+def checkpoint(path,token,scope,baseline,position,anchor):
     from sync_intake import save
-    item={'queueHash':digest(scope['queueId']),'baseline':baseline,'nextRow':position}
+    item={'queueHash':digest(scope['queueId']),'baseline':baseline,'nextRow':position,'anchor':anchor}
     save(path,{'checkpoint':item,'mac':cursor_mac(token,item)})
 
 
 def drain(scope, read, token=None, path=None, baseline='', send=request, limit=150):
     if read(1,1)!=[HEADER]: fail('Queue header mismatch.')
-    start=cursor_position(path,token,scope,baseline) if token and path else 2
+    start,anchor=cursor_position(path,token,scope,baseline) if token and path else (2,'')
+    if anchor:
+        prior=read(start-1,start-1)
+        if len(prior)!=1 or len(prior[0])!=7 or prior[0][0]!=anchor or prior[0][1]!=prior[0][2]:
+            fail('Queue history changed behind the signed checkpoint.')
     report={'packets':0,'records':0,'imported':0,'unchanged':0,'replayed':0,'mode':'publish' if token else 'dry-run'}
     pending=[]
     next_row=start
@@ -251,12 +258,12 @@ def drain(scope, read, token=None, path=None, baseline='', send=request, limit=1
             if len(pending)==int(row[2]):
                 ack=run(scope,[HEADER,*pending],token,send)
                 for k in ('packets','records','imported','unchanged','replayed'):report[k]+=ack[k]
-                if token and path:checkpoint(path,token,scope,baseline,next_row)
+                if token and path:checkpoint(path,token,scope,baseline,next_row,row[0])
                 pending=[]
             if report['packets']>=limit:break
         if len(window)<64:break
     if pending:fail('Incomplete private queue packet.')
-    if token and path and not path.exists():checkpoint(path,token,scope,baseline,next_row)
+    if token and path and not path.exists():checkpoint(path,token,scope,baseline,next_row,'')
     return report
 
 

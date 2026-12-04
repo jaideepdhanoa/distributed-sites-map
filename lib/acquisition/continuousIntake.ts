@@ -57,9 +57,15 @@ function allowedSource(row: SourceInput, scope: IntakeScope, role: "queue" | "gm
 
 export function scopedObservations(role: "queue" | "gmail", input: unknown, policy = process.env.ACQUISITION_INTAKE_SCOPE) {
   const body = validateInput(importBody, input);
-  let scope: IntakeScope | null = null;
-  try { scope = JSON.parse(policy || "null"); } catch { /* A malformed policy authorizes no sources. */ }
-  if (!scope || body.records.length > 25 || !body.records.every(row => allowedSource(row, scope!, role)))
+  let candidate: Partial<IntakeScope> | null = null;
+  try { candidate = JSON.parse(policy || "null"); } catch { /* A malformed policy authorizes no sources. */ }
+  const scope = candidate && Array.isArray(candidate.sheets) &&
+    candidate.sheets.every(id => typeof id === "string" && /^[a-zA-Z0-9_-]+:[0-9]+$/.test(id)) &&
+    typeof candidate.asanaWorkspace === "string" && /^[0-9]+$/.test(candidate.asanaWorkspace) &&
+    typeof candidate.asanaProject === "string" && /^[0-9]+$/.test(candidate.asanaProject) &&
+    typeof candidate.mailbox === "string" && /^[^\s/@]+@[^\s/@]+\.[^\s/@]+$/.test(candidate.mailbox)
+    ? candidate as IntakeScope : null;
+  if (!scope || body.records.length > 25 || !body.records.every(row => allowedSource(row, scope, role)))
     throw new InputError("This credential cannot submit this source or action.", 403);
   return body;
 }

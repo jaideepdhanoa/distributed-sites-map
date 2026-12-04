@@ -3,8 +3,10 @@ import argparse
 from collections import defaultdict
 from datetime import datetime, timezone
 import hashlib
+import hmac
 import json
 import os
+from pathlib import Path
 import re
 import sys
 from urllib.parse import quote, urlencode, urlsplit
@@ -72,20 +74,16 @@ def asana_feed(payload, scope):
     if payload['projectId'] != project or not re.fullmatch(r'[a-zA-Z0-9_-]{1,100}', gid):
         fail('Unknown project or task.')
     url = urlsplit(task['permalink_url'])
-    paths = [f'/0/{project}/{gid}']
-    workspace = scope.get('workspace')
-    if workspace:
-        paths.append(f'/1/{workspace}/project/{project}/task/{gid}')
-    else:
-        # Synthetic fixtures and legacy configurations with an explicit /project/<id>/task/<id> link.
-        if re.fullmatch(r'/1/[a-zA-Z0-9_-]+/project/' + re.escape(project) + r'/task/' + re.escape(gid), url.path):
-            paths.append(url.path)
-    if url.scheme != 'https' or url.netloc != 'app.asana.com' or url.path not in paths or url.query or url.fragment:
+    workspace = scope['workspace']
+    expected_path = f'/1/{workspace}/project/{project}/task/{gid}'
+    if url.scheme != 'https' or url.netloc != 'app.asana.com' or url.path != expected_path or url.query or url.fragment:
         fail('Task source URL outside approved scope.')
+    if stamp(task['modified_at']) != stamp(payload['sourceUpdatedAt']):
+        fail('Task timestamp differs from the observed source version.')
     if not isinstance(task.get('comments'), list) or not isinstance(task.get('attachments'), list) or not task.get('modified_at'):
         fail('Incomplete acquisition task.')
     memberships = task.get('memberships', [])
-    if memberships and not any((m.get('project') or {}).get('gid') == project for m in memberships):
+    if not isinstance(memberships,list) or not any((m.get('project') or {}).get('gid') == project for m in memberships):
         fail('Task membership does not match project.')
     row = asana_record(task, project, set(scope.get('exampleIds', [])), payload['observedAt'], scope.get('commentEvents', {}).get(gid, []))
     return [row]
@@ -159,7 +157,7 @@ def records_for(payload,scope):
     fail('Invalid source fields.')
 
 
-def google_queue_rows(scope, get=request):
+def google_queue_reader(scope, get=request):
     from google.oauth2 import service_account
     from google.auth.transport.requests import Request
     info=json.loads(os.environ['GOOGLE_SERVICE_ACCOUNT_JSON'])
@@ -171,10 +169,24 @@ def google_queue_rows(scope, get=request):
     if not re.fullmatch(r'[A-Za-z0-9_-]+',queue_id):
         fail('Invalid queue source.')
     url='https://www.googleapis.com/drive/v3/files/'+queue_id
-    meta=get(url,credential.token,{'fields':'id,parents,trashed,mimeType','supportsAllDrives':'true'})
-    if meta.get('id')!=queue_id or meta.get('parents')!=[scope['folderId']] or meta.get('trashed') or meta.get('mimeType')!='application/vnd.google-apps.spreadsheet':
-        fail('Unverified queue location.')
-    return get('https://sheets.googleapis.com/v4/spreadsheets/'+queue_id+'/values/'+quote("'Packets'!A:G",safe=''),credential.token,{'valueRenderOption':'UNFORMATTED_VALUE'}).get('values',[])
+    meta=get(url,credential.token,{'fields':'id,parents,trashed,mimeType,owners(emailAddress),permissions(type,role,emailAddress)','supportsAllDrives':'true'})
+    if meta.get('id')!=queue_id or meta.get('trashed') or meta.get('mimeType')!='application/vnd.google-apps.spreadsheet':
+        fail('Unverified queue object.')
+    if meta.get('parents') and meta['parents'] != [scope['folderId']]:
+        fail('Unexpected queue location.')
+    # Drive can elide an unshared parent and the permissions list when the caller has Reader on a file.
+    # The independently pinned immutable ID and owner are always required; the live writer checks full ACLs.
+    if [o.get('emailAddress') for o in meta.get('owners',[])] != [scope['owner']]:
+        fail('Unverified queue owner.')
+    if meta.get('permissions'):
+        grants={(p.get('type'),p.get('role'),p.get('emailAddress')) for p in meta['permissions']}
+        if grants != {('user','owner',scope['owner']),('user','reader',scope['service'])}:
+            fail('Unexpected queue access.')
+    def rows(start,end):
+        target=f"'Packets'!A{start}:G{end}"
+        return get('https://sheets.googleapis.com/v4/spreadsheets/'+queue_id+'/values/'+quote(target,safe=''),credential.token,
+                   {'valueRenderOption':'UNFORMATTED_VALUE'}).get('values',[])
+    return rows
 
 
 def run(scope,rows,token=None,send=request):
@@ -187,10 +199,65 @@ def run(scope,rows,token=None,send=request):
         for offset in range(0,len(data),25):
             group=data[offset:offset+25];body={'records':group}
             ack=send(ENDPOINT,token,payload=body,key=digest(body))
-            if not isinstance(ack,dict) or any(type(ack.get(k)) is not int or ack[k]<0 for k in ('imported','unchanged')) or type(ack.get('replayed')) is not bool or (not ack['replayed'] and ack['imported']+ack['unchanged']!=len(group)):
+            if not isinstance(ack,dict) or any(type(ack.get(k)) is not int or ack[k]<0 for k in ('imported','unchanged')) or type(ack.get('replayed')) is not bool or ack['imported']+ack['unchanged']!=len(group):
                 fail('Invalid private import receipt.')
-            for key in ('imported','unchanged','replayed'):counts[key]+=int(ack[key])
+            if ack['replayed']:
+                counts['replayed']+=1
+            else:
+                counts['imported']+=ack['imported']
+                counts['unchanged']+=ack['unchanged']
     return counts
+
+
+def cursor_mac(key, value):
+    return hmac.new(key.encode(), canonical(value).encode(), hashlib.sha256).hexdigest()
+
+
+def cursor_position(path, token, scope, baseline):
+    if not path.exists():
+        return 2
+    value=json.loads(path.read_text())
+    item=value.get('checkpoint',{})
+    if not token or not hmac.compare_digest(str(value.get('mac','')),cursor_mac(token,item)):
+        fail('Unsigned private consumer checkpoint.')
+    if item.get('queueHash') != digest(scope['queueId']) or item.get('baseline')!=baseline:
+        fail('Unverified consumer checkpoint binding.')
+    n=item.get('nextRow')
+    if type(n) is not int or n<2: fail('Invalid consumer checkpoint.')
+    return n
+
+
+def checkpoint(path,token,scope,baseline,position):
+    from sync_intake import save
+    item={'queueHash':digest(scope['queueId']),'baseline':baseline,'nextRow':position}
+    save(path,{'checkpoint':item,'mac':cursor_mac(token,item)})
+
+
+def drain(scope, read, token=None, path=None, baseline='', send=request, limit=150):
+    if read(1,1)!=[HEADER]: fail('Queue header mismatch.')
+    start=cursor_position(path,token,scope,baseline) if token and path else 2
+    report={'packets':0,'records':0,'imported':0,'unchanged':0,'replayed':0,'mode':'publish' if token else 'dry-run'}
+    pending=[]
+    next_row=start
+    while report['packets']<limit:
+        window=read(next_row,next_row+63)
+        if not window: break
+        for row in window:
+            if len(row)!=7 or not str(row[1]).isdigit() or not str(row[2]).isdigit():
+                fail('Invalid private queue row.')
+            if pending and row[0]!=pending[0][0] or int(row[1])!=len(pending)+1 or not 1<=int(row[2])<=512:
+                fail('Invalid packet boundary.')
+            pending.append(row);next_row+=1
+            if len(pending)==int(row[2]):
+                ack=run(scope,[HEADER,*pending],token,send)
+                for k in ('packets','records','imported','unchanged','replayed'):report[k]+=ack[k]
+                if token and path:checkpoint(path,token,scope,baseline,next_row)
+                pending=[]
+            if report['packets']>=limit:break
+        if len(window)<64:break
+    if pending:fail('Incomplete private queue packet.')
+    if token and path and not path.exists():checkpoint(path,token,scope,baseline,next_row)
+    return report
 
 
 def main():
@@ -202,7 +269,8 @@ def main():
             fail('Unverified baseline or paused publication.')
         token=os.environ['ACQUISITION_QUEUE_TOKEN'].strip()
         if len(token)<40:fail('Unconfigured source credential.')
-    print(json.dumps(run(scope,google_queue_rows(scope),token),sort_keys=True))
+    path=Path(os.environ['ACQUISITION_QUEUE_CURSOR']) if token else None
+    print(json.dumps(drain(scope,google_queue_reader(scope),token,path,os.environ.get('ACQUISITION_QUEUE_BASELINE_SHA','')),sort_keys=True))
 
 
 if __name__=='__main__':

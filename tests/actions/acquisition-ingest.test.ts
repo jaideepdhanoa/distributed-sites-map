@@ -91,3 +91,40 @@ test("scoped intake preserves audited grants and withdrawals, and announces new 
     summary:{name:"Approved again",address:null,market:"Other city",sourceStatus:null,uses:[]}}]});
   assert.deepEqual((await listAcquisitionSummaries(db)).map(s=>s.name),["Approved again"]);
 });
+
+test("continuous Sheets restores prior content on a newer source edit and ignores stale replays", async t => {
+  const db = await memorySql(t);
+  await db.exec(await readFile("db/migrations/040_acquisition_workspace.sql", "utf8"));
+  const source = {sourceSystem:"sheets", sourceKey:"fixture:0:id:5", sourceUrl:"https://example.org/sheet",
+    market:"Fixture", siteName:"1 Fixture Road"};
+  const timestamp = (day:number) => new Date(Date.UTC(2026,0,day)).toISOString();
+  const record = (revision:string, day:number) => ({...source, revision, facts:{Status:revision},
+    sourceUpdatedAt:timestamp(day), observedAt:timestamp(day)});
+  const send = (key:string, revision:string, day:number) =>
+    importAcquisitionRecords(db,"intake-queue",key,{records:[record(revision,day)]},"queue");
+  const state = async () => {
+    const {rows:[row]} = await db.query<{current_revision:string;current_source_at:Date;version:number}>(
+      "SELECT current_revision,current_source_at,version FROM acq_sources s JOIN acq_sites p ON p.id=s.site_id");
+    return {revision:row.current_revision, sourceAt:row.current_source_at.toISOString(), version:row.version};
+  };
+
+  await importAcquisitionRecords(db,"baseline","original",{records:[record("A",1)]});
+  await send("edit","B",2);
+  const initialVersion = (await state()).version;
+  assert.equal((await send("restore","A",3)).imported,1);
+  assert.deepEqual(await state(), {revision:"A",sourceAt:timestamp(3),version:initialVersion+1});
+  assert.equal((await send("restore","A",3)).replayed,true);
+  assert.equal((await send("same-event","A",3)).unchanged,1);
+  assert.equal((await send("older-edit","B",2)).unchanged,1);
+  assert.equal((await send("equal-time","B",3)).unchanged,1);
+  assert.deepEqual(await state(), {revision:"A",sourceAt:timestamp(3),version:initialVersion+1});
+
+  // A later confirmation of unchanged content prevents a delayed, older event from winning.
+  assert.equal((await send("confirmed","A",5)).unchanged,1);
+  assert.equal((await send("late","B",4)).unchanged,1);
+  await importAcquisitionRecords(db,"baseline","baseline-recapture",{records:[record("B",6)]});
+  assert.deepEqual(await state(), {revision:"A",sourceAt:timestamp(5),version:initialVersion+1});
+  const {rows} = await db.query<{revision:string;first_date:string}>(
+    "SELECT revision,payload->>'sourceUpdatedAt' AS first_date FROM acq_observations ORDER BY revision");
+  assert.deepEqual(rows,[{revision:"A",first_date:timestamp(1)},{revision:"B",first_date:timestamp(2)}]);
+});

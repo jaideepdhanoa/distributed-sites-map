@@ -241,6 +241,25 @@ class DeliveryTests(unittest.TestCase):
         run(scope(), [HEADER, *parts(second), *parts(first)], "test", capture)
         self.assertEqual(seen, [MODIFIED, LATER])
 
+    def test_recurring_sheet_content_reaches_delivery_with_its_later_source_time(self):
+        items = []
+        for day, status in ((5,"Sourced"),(6,"Dropped"),(7,"Sourced")):
+            packet = sheet_packet()
+            packet["sourceUpdatedAt"] = packet["observedAt"] = f"2026-01-{day:02d}T12:00:00.000Z"
+            packet["row"]["values"][5] = status
+            items.append(packet)
+        inventory = [HEADER]
+        for packet in reversed(items):
+            inventory.extend(parts(packet))
+        sent = []
+        def capture(endpoint, token, payload, key):
+            sent.extend(payload["records"])
+            return {"imported":len(payload["records"]), "unchanged":0, "replayed":False}
+        run(scope(), inventory, "test", capture)
+        self.assertEqual([r["sourceUpdatedAt"] for r in sent], [p["sourceUpdatedAt"] for p in items])
+        self.assertEqual(sent[0]["revision"], sent[2]["revision"])
+        self.assertNotEqual(sent[0]["revision"], sent[1]["revision"])
+
     def test_lost_final_ack_then_replay_does_not_repeat_committed_writes(self):
         rows = [HEADER]
         for i in range(26):

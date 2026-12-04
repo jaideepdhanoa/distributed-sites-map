@@ -57,8 +57,8 @@ type ObservationRunner = "queue" | "gmail";
 async function appendObservation(sql: Sql, actor: string, record: SourceInput, target?: string, runner?: ObservationRunner) {
   const { sourceSystem, sourceKey, revision, identityKey, ...fields } = record;
   const native = [sourceSystem, sourceKey];
-  const existing = (await sql.query<{site_id: string; identity_key: string; current_source_at: Date | null}>(
-    `SELECT s.site_id,p.identity_key,s.current_source_at FROM acq_sources s JOIN acq_sites p ON p.id=s.site_id
+  const existing = (await sql.query<{site_id: string; identity_key: string; current_revision: string | null; current_source_at: Date | null}>(
+    `SELECT s.site_id,p.identity_key,s.current_revision,s.current_source_at FROM acq_sources s JOIN acq_sites p ON p.id=s.site_id
      WHERE s.source_system=$1 AND s.source_key=$2`, native)).rows[0];
   const identity = identityKey ? "verified:" + identityKey : "native:" + JSON.stringify(native);
   if (existing && ((target && target !== existing.site_id) || (identityKey && existing.identity_key !== identity))) {
@@ -78,7 +78,17 @@ async function appendObservation(sql: Sql, actor: string, record: SourceInput, t
     "SELECT content_hash FROM acq_observations WHERE source_system=$1 AND source_key=$2 AND revision=$3", [...native,revision])).rows[0];
   if (prior) {
     if (prior.content_hash !== contentHash) throw new InputError("A source revision was reused for different evidence.", 409);
-    return { siteId, inserted:false };
+    // Sheets revisions identify row content. A later edit can restore content already in history.
+    if (runner === "queue" && sourceSystem === "sheets" && existing && sourceUpdatedAt &&
+        (!existing.current_source_at || Date.parse(sourceUpdatedAt) > new Date(existing.current_source_at).getTime())) {
+      await sql.query("UPDATE acq_sources SET current_revision=$3,current_source_at=$4 WHERE source_system=$1 AND source_key=$2",
+        [...native, revision, sourceUpdatedAt]);
+      if (existing.current_revision !== revision) {
+        await sql.query("UPDATE acq_sites SET version=version+1,updated_at=now() WHERE id=$1", [siteId]);
+        return { siteId, changed:true };
+      }
+    }
+    return { siteId, changed:false };
   }
   const sourceTime = sourceUpdatedAt ?? observedAt;
   const updated = await sql.query<{version:number}>(
@@ -101,7 +111,7 @@ async function appendObservation(sql: Sql, actor: string, record: SourceInput, t
     }
     // Observation-only refreshes leave prior grants and explicit withdrawals intact.
   }
-  return { siteId, inserted:true };
+  return { siteId, changed:true };
 }
 
 export function importAcquisitionRecords(sql: Sql, actor: string, key: string | null, input: unknown, runner?: ObservationRunner) {
@@ -113,7 +123,7 @@ export function importAcquisitionRecords(sql: Sql, actor: string, key: string | 
     for (const row of body.records) {
       const result = await appendObservation(tx, actor, row, undefined, runner);
       sites.add(result.siteId);
-      if (result.inserted) imported++;
+      if (result.changed) imported++;
     }
     return { imported, unchanged:body.records.length-imported, sites:[...sites] };
   });

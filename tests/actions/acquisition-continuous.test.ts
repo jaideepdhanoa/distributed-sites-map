@@ -23,6 +23,10 @@ test("source-only identities accept matching keys and URLs and cannot join or di
   assert.throws(()=>scopedObservations("queue",{action:"summaries",records:[base]},scope));
   assert.throws(()=>scopedObservations("queue",{records:Array(26).fill(base)},scope));
   assert.throws(()=>scopedObservations("gmail",{records:[gmail]},"{"));
+  for (const malformed of [{mailbox:47},{sheets:[true]},{asanaWorkspace:null}]) {
+    assert.throws(()=>scopedObservations("gmail",{records:[gmail]},JSON.stringify({...JSON.parse(scope),...malformed})),
+      (error:unknown)=>!!error && typeof error === "object" && "status" in error && error.status === 403);
+  }
 });
 
 test("a credential must select exactly one scope", t=>{

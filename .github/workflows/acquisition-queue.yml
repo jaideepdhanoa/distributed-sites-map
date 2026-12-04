@@ -26,8 +26,17 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -q 'google-auth[requests]>=2.29,<3'
+      # Only an opaque, authenticated cursor is cached. The packet data never enters these paths.
+      - uses: actions/cache/restore@v4
+        if: github.event_name == 'schedule' || inputs.dry_run == false
+        with:
+          path: ${{ runner.temp }}/private-queue-cursor/checkpoint.json
+          key: acquisition-cursor-v1-${{ vars.ACQUISITION_QUEUE_BASELINE_SHA }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            acquisition-cursor-v1-${{ vars.ACQUISITION_QUEUE_BASELINE_SHA }}-
       - name: Read and verify the approved queue
         env:
+          ACQUISITION_QUEUE_CURSOR: ${{ runner.temp }}/private-queue-cursor/checkpoint.json
           ACQUISITION_QUEUE_CONFIG: ${{ secrets.ACQUISITION_QUEUE_CONFIG }}
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
           ACQUISITION_QUEUE_TOKEN: ${{ (github.event_name == 'schedule' || inputs.dry_run == false) && secrets.ACQUISITION_QUEUE_TOKEN || '' }}
@@ -40,3 +49,9 @@ jobs:
           else
             python scripts/acquisition/cloud_queue.py
           fi
+      - name: Retain signed row position after confirmed receipts
+        if: ${{ always() && (github.event_name == 'schedule' || inputs.dry_run == false) && vars.ACQUISITION_QUEUE_ENABLED == '1' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/private-queue-cursor/checkpoint.json
+          key: acquisition-cursor-v1-${{ vars.ACQUISITION_QUEUE_BASELINE_SHA }}-${{ github.run_id }}-${{ github.run_attempt }}

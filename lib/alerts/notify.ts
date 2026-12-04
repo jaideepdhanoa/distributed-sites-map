@@ -2,7 +2,7 @@ import { ingestFlag, ingestNote, ingestSuggestion } from "@/lib/agent/inbox";
 import type { Sql } from "@/lib/actions/db";
 import { resolveActionRole } from "@/lib/actions/roles";
 import { loadCatalog } from "@/lib/queue/catalog";
-import { getUsers } from "@/lib/users";
+import { getDistributedUsers } from "@/lib/users";
 import { commentHref, discussionHref, proposalHref, reviewHref } from "./links";
 import { batchWindowMs } from "./clock";
 import { enqueueAlert, flushInstant } from "./deliver";
@@ -75,7 +75,7 @@ async function queueFor(
 }
 
 function reviewerIds(): string[] {
-  return getUsers().filter((user) => resolveActionRole(user) === "reviewer").map((user) => user.u);
+  return getDistributedUsers().filter((user) => resolveActionRole(user) === "reviewer").map((user) => user.u);
 }
 
 export function reviewerRecipients(): string[] {
@@ -152,7 +152,7 @@ async function followerIds(sql: Sql, siteId: string): Promise<string[]> {
 /** The owner follows every site without a queue_follows row, including sites created later. */
 async function followAllIds(sql: Sql): Promise<string[]> {
   const ids: string[] = [];
-  for (const user of getUsers()) {
+  for (const user of getDistributedUsers()) {
     if (!isOwnerAccount(user.u)) continue;
     const prefs = await loadPreferences(sql, user.u);
     if (prefs?.followAll) ids.push(user.u);

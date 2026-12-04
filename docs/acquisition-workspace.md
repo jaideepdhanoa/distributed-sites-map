@@ -1,0 +1,30 @@
+# Site acquisition workspace
+
+Open `/acquisition` with an explicitly enrolled account. The intake list distinguishes a new referral, a tracker status, an example and an unidentified submission. Source documents and a reviewer's decision have independent histories. A reviewer can record a reason, owner, next action and date. From a site, a reviewer can also record separate uses, transaction alternatives, dated tour evidence, costs, external review responses and the delivery team's response. Each change is attributable and can be read back.
+
+## Access and release
+
+| Setting | Effect |
+| --- | --- |
+| `ACQUISITION_VIEWERS` | Comma-separated application usernames allowed to read eligible acquisition summaries. |
+| `ACQUISITION_REVIEWERS` | Enrolls a username in acquisition. Decisions and detailed cases also require the account's reviewer action role and private source access. |
+| `ACQUISITION_PRIVATE_VIEWERS` | Allows enrolled users to read the full source corpus in the pilot, including commercial evidence. Only enroll people cleared for every source in that corpus. |
+| `ACQUISITION_SHARED_USERS` | Allows a previously authorized Distributed Sites user to keep their existing workspace when also enrolled in acquisition. A dedicated acquisition-only identity stays acquisition-only. |
+| `ACQUISITION_IMPORT_TOKEN` | Dedicated bearer credential for the private ingest runner. It does not authorize human decisions. |
+| `NEXT_PUBLIC_DISTRIBUTED_OPERATING_REVIEW` | Build-time switch for operating evidence in Distributed Sites. Set to `1` for an authorized shadow review. |
+
+The source detail and summary projections are separate. An import defaults to restricted visibility. Only intentionally summary-published site and task fields can appear for a summary reader. Original provider links still enforce the provider's permissions. Acquisition evidence is outside the Distributed Sites mirror, general search and existing agent feed. Use a single custodian for the first private pilot while file-specific access groups are being agreed.
+
+Use the existing database workflow for approved migrations. Check the pending filenames against the release before applying. Preview environments use synthetic records. Keep private runner configuration, manifests, content, cookies, exports and provider credentials outside the public repository and public build logs.
+
+## Run a pilot
+
+1. Capture a version of each authorized workbook and its tabs into a private directory. Preserve formulas, values, source locations and notes. Stage active, archive and alternate rows separately. Inspect the exception report before treating an address match as a shared property.
+2. Configure the Asana reader with an explicit project and its example IDs. Configure Gmail only after the intake mailbox and label are designated. Use the source-specific runner instructions below. Save import revisions and receipts before moving each cursor. Re-run a batch and reconcile both source counts and dispositions.
+3. Open the site from intake. Check its current facts, source conflicts, original dates and use-specific questions. Review the evidence behind any historical disposition. Save a platform decision only for the appropriate pursuit and record who owns its next step.
+4. Open Market overview to examine the current workload. A dated decision export records each platform decision and revision in the selected UTC period. The export describes historical decisions using the site's current display name and market. Treat historical tracker counts, physical properties and platform decision events as separate denominators.
+5. Compare real cases with the incumbent team's reviews. Record minutes per lead, remaining rekeying, discrepancies, handoff failures and outcomes for two consecutive cycles. Each source owner identifies the fields that can transfer, their fallback and who can authorize a writeback. Keep incumbent intake open throughout the pilot.
+
+A pursuit's costs are recorded in its stated currency and normalized per month and per stall. A tour with incomplete scores shows the assessed weight. A documented external decision records what the authority did. Delivery acceptance requires evidence of execution, submission and a written response. Partner, Finance, Legal, investment and delivery approval continue with their authorized owners. Formal reporting packs and controlled field cutovers require their own reconciliations.
+
+Source runners and staging tools are in [scripts/acquisition](../scripts/acquisition). The [intake runner guide](../scripts/acquisition/intake.md) covers recurring scoped reads, cursor expiry, offline inputs and reviewed survey corrections.

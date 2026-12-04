@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { safeSnapshot } from "@/lib/policy/banned";
-import { getUsers } from "@/lib/users";
+import { getDistributedUsers, getUsers } from "@/lib/users";
 import type { Sql } from "./db";
 import { InputError } from "./text";
 
@@ -9,7 +9,7 @@ export type Mention = { id: string; name: string };
 export function parseMentionIds(value: unknown): string[] {
   if (value == null) return [];
   if (!Array.isArray(value)) throw new InputError("Choose an account from the list.");
-  const known = new Set(getUsers().map((user) => user.u));
+  const known = new Set(getDistributedUsers().map((user) => user.u));
   const ids: string[] = [];
   for (const item of value) {
     if (typeof item !== "string") throw new InputError("Choose an account from the list.");

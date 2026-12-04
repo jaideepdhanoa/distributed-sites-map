@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { getDistributedUsers } from "../../lib/users";
 import { listAudit } from "../../lib/actions/audit";
-import { clearMentionThread } from "../../lib/actions/mentions";
+import { clearMentionThread, parseMentionIds } from "../../lib/actions/mentions";
 import { migrate } from "../../lib/actions/migrate";
 import { createNote, listNotes } from "../../lib/actions/notes";
 import type { RecordLookup } from "../../lib/actions/records";
@@ -142,4 +143,23 @@ test("an assignment shows under Assigned to me, and Done is limited to the owner
   assert.match(csv, /done_at/);
   const line = csv.split("\n").find((item) => item.includes("Schedule a site visit"));
   assert.match(line || "", /T\d{2}:\d{2}:\d{2}\.\d+Z","work_item"/);
+});
+
+test("only accounts with Distributed Sites access appear in its directory and can be mentioned", () => {
+  const before = Object.fromEntries(["AUTH_USERS","ACQUISITION_VIEWERS","ACQUISITION_REVIEWERS","ACQUISITION_SHARED_USERS"].map(k=>[k,process.env[k]]));
+  try {
+    process.env.AUTH_USERS = JSON.stringify(["map-user","acq-only","shared","role-only"].map(u=>({u,h:hash,role:u==="role-only" ? "acquisition" : "user"})));
+    process.env.ACQUISITION_VIEWERS = "acq-only,shared";
+    process.env.ACQUISITION_REVIEWERS = "";
+    process.env.ACQUISITION_SHARED_USERS = "shared";
+    assert.deepEqual(getDistributedUsers().map(u=>u.u),["map-user","shared"]);
+    assert.deepEqual(parseMentionIds(["shared"]),["shared"]);
+    assert.throws(()=>parseMentionIds(["acq-only"]),InputError);
+    assert.throws(()=>parseMentionIds(["role-only"]),InputError);
+  } finally {
+    for (const [key,value] of Object.entries(before)) {
+      if (value===undefined) delete process.env[key];
+      else process.env[key]=value;
+    }
+  }
 });

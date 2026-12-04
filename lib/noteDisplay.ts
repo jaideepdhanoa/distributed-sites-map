@@ -1,5 +1,6 @@
 import { stripGmailIds } from "./displayText";
 import { readGroundObservation } from "./spaces/groundObservationNote";
+import { operatingCriteria, operatingStatuses, readOperatingNote } from "./selection/operatingReviewNote";
 
 export type NoteBlock =
   | { kind: "p"; text: string }
@@ -16,6 +17,16 @@ type Mark = { index: number; length: number; key: string };
  * Stored text is not rewritten. Em dashes stay. Gmail ids are dropped.
  */
 export function formatNoteBlocks(value: string): NoteBlock[] {
+  const review = readOperatingNote(value);
+  if (review) return [
+    { kind: "p", text: operatingCriteria[review.criterion][0] + " · " + operatingStatuses[review.status] + " · " +
+      (review.scope.kind === "site" ? "Whole opportunity" : stripGmailIds(review.scope.kind + " " + review.scope.id)) },
+    { kind: "p", text: stripGmailIds(review.detail) },
+    ...(review.capacityKw !== undefined ? [{kind: "p" as const, text: review.capacityKw + " kW · Available " + review.availableOn}] : []),
+    ...(review.localRule ? [{kind: "p" as const, text: stripGmailIds(review.localRule.appliesTo + " · " + review.localRule.authority) +
+      (review.localRule.expiresOn ? " · Valid through " + review.localRule.expiresOn : "")}] : []),
+    { kind: "p", text: stripGmailIds(review.source) + " · " + review.asOf },
+  ];
   const ground = readGroundObservation(value);
   if (ground) {
     return [

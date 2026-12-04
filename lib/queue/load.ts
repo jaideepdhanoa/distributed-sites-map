@@ -5,7 +5,7 @@ import { clearMentionsForSite, openMentions } from "@/lib/actions/mentions";
 import { permanentSiteId } from "@/lib/actions/suggestions";
 import { InputError, parseDate, stamp } from "@/lib/actions/text";
 import { notifyFlag } from "@/lib/alerts/notify";
-import { getUsers } from "@/lib/users";
+import { getDistributedUsers } from "@/lib/users";
 import { isPipelineStore } from "@/lib/labels";
 import { loadCatalog, readBuildEvents } from "./catalog";
 import { listAppEvents } from "./events";
@@ -68,7 +68,7 @@ export async function snoozeSite(sql: Sql, userId: string, siteId: string, until
 
 export async function flagSite(sql: Sql, input: { fromUser: string; toUser: string; siteId: string; note: string }): Promise<void> {
   const toUser = input.toUser.trim().toLowerCase();
-  if (!getUsers().some((user) => user.u === toUser)) throw new InputError("Choose an account from the list.");
+  if (!getDistributedUsers().some((user) => user.u === toUser)) throw new InputError("Choose an account from the list.");
   const note = input.note.trim() ? safeSnapshot(input.note, 200) : "";
   if (input.note.trim() && !note) throw new InputError("That text is not allowed on the map. Rephrase it and try again.");
   if (note) assertClean(note);

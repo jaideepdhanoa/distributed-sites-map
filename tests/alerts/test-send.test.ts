@@ -3,6 +3,9 @@ import test from "node:test";
 import { migrate } from "../../lib/actions/migrate";
 import { sendTestAlerts } from "../../lib/alerts/testSend";
 import { memorySql } from "../helpers/sql";
+import { installAlertDeliveryAccounts } from "../helpers/alertDeliveryAccounts";
+
+installAlertDeliveryAccounts();
 
 async function ready() {
   const sql = await memorySql();

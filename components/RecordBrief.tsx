@@ -19,6 +19,8 @@ import { financialsCard } from "@/lib/pnl/cue";
 import { cashTile } from "@/lib/keyNumbers";
 import type { PnlStatement } from "@/lib/pnl/statement";
 import RecordFinding from "./actions/RecordFinding";
+import DistributedOperatingReview from "./DistributedOperatingReview";
+import { canAssessDistributedDeal, operatingReviewEnabled } from "@/lib/selection/operatingReview";
 
 type Figure = ReturnType<typeof screeningEvidence>["figures"][number];
 type BriefProps = Parameters<typeof screeningEvidence>[0] & {
@@ -106,6 +108,8 @@ export default function RecordBrief({ target, pnl, power, snapshot, ...input }: 
       {metrics}
       {snapshot}
       <h3 className="record-sources-heading">Evidence and sources</h3>
+      {input.signedIn && operatingReviewEnabled() && input.deal && !input.site?.land_only && !input.site?.quarantine && canAssessDistributedDeal(input.deal) &&
+        <DistributedOperatingReview key={input.deal.deal_id} deal={input.deal} site={input.site}/>}
       {opportunity && <RecommendationSources review={opportunity} active={active} charging={input.deal?.charging}/>}
       {opportunity && opportunity.coverage && <SiteCoverageReview evidence={opportunity.coverage} fitReview={input.deal?.charging?.fitReview}/>}
       <details className="disclosure"><summary className="disclosure">Screening facts and follow-up</summary>{supporting}</details>

@@ -1,0 +1,123 @@
+import type { Sql } from "../actions/db";
+import { InputError, stamp } from "../actions/text";
+import type { AcquisitionDecision, AcquisitionSite, AcquisitionSource } from "./serverTypes";
+import { reportedStatus, sourceLifecycle } from "./serverSummary";
+import { parseReferralScope, referralProgram } from "./referralProgram";
+
+import { projectKey, projectSitePredicate, projectUrlPrefix, type ProjectReview } from "./serverProjectReview";
+
+export type SiteWindow = { after: string | null; limit: number };
+const sourceProjection = `o.payload || jsonb_build_object(
+  'sourceSystem',s.source_system,'sourceKey',s.source_key,'revision',o.revision,'actor',o.actor,'siteVersion',o.site_version,
+  'address',o.payload->'address','sourceUrl',COALESCE(o.payload->>'sourceUrl',''),
+  'sourceUpdatedAt',o.payload->'sourceUpdatedAt','isCurrent',s.current_revision=o.revision)`;
+const decisionProjection = `jsonb_build_object(
+  'decision',d.decision,'reason',d.reason,'owner',d.owner,'nextStep',d.next_step,
+  'dueDate',d.due_date,'actor',d.actor,'at',d.decided_at,'version',d.version)`;
+
+type SiteRow = {
+  id: string; version: number; created_at: Date; updated_at: Date;
+  sources: AcquisitionSource[]; history: AcquisitionDecision[];
+  source_count: number; current_source_count: number; decision_count: number;
+};
+
+function toSite(row: SiteRow, scope: ReturnType<typeof parseReferralScope>): AcquisitionSite {
+  const current = row.sources.filter(source => source.isCurrent);
+  const primary = current.find(source => source.sourceSystem !== "manual") ?? current[0];
+  const latest = row.history[0];
+  const sourceStatus = reportedStatus(current);
+  return {
+    id: row.id, version: row.version, createdAt: stamp(row.created_at), updatedAt: stamp(row.updated_at),
+    name: primary.siteName, market: primary.market,
+    address: primary.address ?? current.find(source => source.address)?.address ?? null,
+    uses: [...new Set(current.flatMap(source => source.uses))], recordKind: primary.recordKind,
+    sourceStatus, sourceLifecycle: sourceLifecycle(sourceStatus),
+    decision: latest?.decision ?? null, reason: latest?.reason ?? null, owner: latest?.owner ?? null,
+    nextStep: latest?.nextStep ?? null, dueDate: latest?.dueDate ?? null,
+    sources: row.sources.map(source => ({ ...source, reviewProgram: referralProgram(source, scope) })), history: row.history,
+    sourceCount: row.source_count, currentSourceCount: row.current_source_count, decisionCount: row.decision_count,
+  };
+}
+
+/** Without a window, authorized internal reconciliation reads all source revisions. */
+export async function listAcquisitionSites(sql: Sql, window?: SiteWindow): Promise<AcquisitionSite[]> {
+  const { rows } = await sql.query<SiteRow>(`
+    WITH page AS (
+      SELECT * FROM acq_sites WHERE ($1::uuid IS NULL OR id>$1) ORDER BY id LIMIT $2
+    )
+    SELECT p.id,p.version,p.created_at,p.updated_at,e.sources,
+      COALESCE(d.history,'[]'::jsonb) AS history,
+      (SELECT count(*)::int FROM acq_sources s JOIN acq_observations o USING(source_system,source_key) WHERE s.site_id=p.id) AS source_count,
+      (SELECT count(*)::int FROM acq_sources s WHERE s.site_id=p.id) AS current_source_count,
+      (SELECT count(*)::int FROM acq_decisions d WHERE d.site_id=p.id) AS decision_count
+    FROM page p
+    CROSS JOIN LATERAL (
+      SELECT jsonb_agg(data ORDER BY current DESC,nonmanual DESC,source_at DESC,site_version DESC) AS sources FROM (
+        SELECT ${sourceProjection} AS data,s.current_revision=o.revision AS current,s.source_system<>'manual' AS nonmanual,
+          s.current_source_at AS source_at,o.site_version
+        FROM acq_sources s JOIN acq_observations o USING(source_system,source_key)
+        WHERE s.site_id=p.id AND ($3::int IS NULL OR s.current_revision=o.revision)
+        ORDER BY current DESC,nonmanual DESC,source_at DESC,o.site_version DESC LIMIT $3
+      ) chosen
+    ) e
+    CROSS JOIN LATERAL (
+      SELECT jsonb_agg(data ORDER BY version DESC) AS history FROM (
+        SELECT ${decisionProjection} AS data,d.version FROM acq_decisions d
+        WHERE d.site_id=p.id ORDER BY d.version DESC LIMIT $4
+      ) chosen
+    ) d
+    WHERE e.sources IS NOT NULL ORDER BY p.id`, [
+    window?.after ?? null, window?.limit ?? null, window ? 4 : null, window ? 1 : null,
+  ]);
+  const scope = parseReferralScope(process.env.ACQUISITION_US_INTERNAL_REFERRALS);
+  return rows.map(row => toSite(row, scope));
+}
+
+export function boundedPage<T>(rows: T[], limit: number) {
+  // Reserve room for the JSON envelope and browser credentials-independent headers.
+  // A single accepted observation fits in one response even if all fact values are full.
+  let bytes = 0;
+  const items: T[] = [];
+  for (const row of rows.slice(0, limit)) {
+    const size = Buffer.byteLength(JSON.stringify(row));
+    if (items.length && bytes + size > 1024 * 1024) break;
+    items.push(row);
+    bytes += size;
+  }
+  return { items, hasMore: rows.length > items.length };
+}
+
+type HistoryEntry = { sortVersion: number; kind: "source" | "decision"; data: AcquisitionSource | AcquisitionDecision };
+
+export async function acquisitionDetail(sql: Sql, siteId: string, before: number | null, limit: number, project?: ProjectReview | null) {
+  const scopeJoin = project ? "CROSS JOIN (SELECT $4::text AS prefix, $5::text AS scope_key) grant_scope" : "";
+  const scopeFilter = project ? " AND " + projectSitePredicate : "";
+  const { rows } = await sql.query<{version:number; entries:HistoryEntry[]}>(`
+    SELECT p.version,COALESCE(events.entries,'[]'::jsonb) AS entries FROM acq_sites p
+    ${scopeJoin}
+    CROSS JOIN LATERAL (
+      SELECT jsonb_agg(jsonb_build_object('sortVersion',v,'kind',kind,'data',data) ORDER BY v DESC) AS entries FROM (
+        SELECT * FROM (
+          SELECT o.site_version AS v, 'source' AS kind, ${sourceProjection} AS data
+          FROM acq_sources s JOIN acq_observations o USING(source_system,source_key)
+          WHERE s.site_id=p.id AND ($2::integer IS NULL OR o.site_version<$2)
+          UNION ALL
+          SELECT d.version, 'decision', ${decisionProjection} FROM acq_decisions d
+          WHERE d.site_id=p.id AND ($2::integer IS NULL OR d.version<$2)
+        ) both_kinds ORDER BY v DESC LIMIT $3
+      ) chosen
+    ) events WHERE p.id=$1${scopeFilter}`, [siteId, before, limit+1, ...(project ? [projectUrlPrefix(project),projectKey(project)] : [])]);
+  if (!rows.length) throw new InputError("Acquisition property was not found.", 404);
+  const { items, hasMore } = boundedPage(rows[0].entries,limit);
+  const sources: AcquisitionSource[] = [];
+  const history: AcquisitionDecision[] = [];
+  const scope = parseReferralScope(process.env.ACQUISITION_US_INTERNAL_REFERRALS);
+  for (const entry of items) {
+    if (entry.kind === "source") {
+      const source = entry.data as AcquisitionSource;
+      sources.push({ ...source, reviewProgram: referralProgram(source, scope) });
+    }
+    else history.push(entry.data as AcquisitionDecision);
+  }
+  return { siteId, version:rows[0].version, sources, history, nextCursor:hasMore ? items[items.length-1].sortVersion : null };
+}

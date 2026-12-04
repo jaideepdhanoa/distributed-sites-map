@@ -14,12 +14,12 @@ function rangeText([low, high]: readonly number[]) {
 
 /** Compare alternative footprints separately. They can occupy the same ground. */
 export function pipelineFit(site: MapSpaceSite | undefined, assessment: Assessment | undefined, current: boolean,
-  recorded: number | null | undefined): PipelineFit {
+  recorded: number | null | undefined, onApproaches?: (layout: string, ids: string[]) => void): PipelineFit {
   const checks = currentPhotoChecks(assessment,site?.zones);
-  return applyPhotoChecks(physicalFit(site,assessment,current,recorded),checks);
+  return applyPhotoChecks(physicalFit(site,assessment,current,recorded,onApproaches),checks);
 }
 function physicalFit(site: MapSpaceSite | undefined, assessment: Assessment | undefined, current: boolean,
-  recorded: number | null | undefined): PipelineFit {
+  recorded: number | null | undefined, onApproaches?: (layout: string, ids: string[]) => void): PipelineFit {
   const initialGround = assessment && reconcileGroundEvidence(assessment,site?.zones);
   const pending = (basis: string): PipelineFit => ({ value: "Needs measurement", basis, count: null,
     ...(initialGround ? {groundFit:initialGround.summary} : {}) });
@@ -34,11 +34,13 @@ function physicalFit(site: MapSpaceSite | undefined, assessment: Assessment | un
       const ground = assessment && reconcileGroundEvidence(assessment,site.zones,cases);
       const assessed = cases.map((c,index) => {
         const parts=areaCounts(c.rows);
-        const approachesByArea=assessment.photoChecks?.some(check=>check.route) ? Object.fromEntries(parts.map(part=>{
+        const needsPhotoRoutes = assessment.photoChecks?.some(check=>check.route);
+        const approachesByArea=(needsPhotoRoutes || onApproaches) ? Object.fromEntries(parts.map(part=>{
           const z=site.zones.find(zone=>zone.label===part.area)!;
           return [part.area,c.rows.filter(r=>r.area===part.area && (r.sharedAisle || z.driveAisle)).flatMap(r=>groundRouteIds(assessment,z,r.edge,site.zones))];
         })) : undefined;
-        return {...(approachesByArea ? {approachesByArea} : {}),...(ground ? {groundFit:ground.cases[index]} : {}),areaKinds:Object.fromEntries(parts.map(p=>[p.area,site.zones.find(z=>z.label===p.area)!.kind])),mixId:c.mixId,componentIds:c.componentIds,operatingScope:c.operatingScope,stalls:parts.reduce((total,p)=>total+p.stalls,0),condition:c.name+". "+c.condition,
+        if (onApproaches && approachesByArea && c.mixId) onApproaches(c.mixId, [...new Set(Object.values(approachesByArea).flat())]);
+        return {...(needsPhotoRoutes && approachesByArea ? {approachesByArea} : {}),...(ground ? {groundFit:ground.cases[index]} : {}),areaKinds:Object.fromEntries(parts.map(p=>[p.area,site.zones.find(z=>z.label===p.area)!.kind])),mixId:c.mixId,componentIds:c.componentIds,operatingScope:c.operatingScope,stalls:parts.reduce((total,p)=>total+p.stalls,0),condition:c.name+". "+c.condition,
           rights:layoutRights(c.rows,site.zones),rightsByArea:Object.fromEntries(parts.map(p=>[p.area,site.zones.find(z=>z.label===p.area)?.useRight?.status==="documented"])),system:!!c.system,parcel:true,parts,operatingConversion:parts.some(p=>site.zones.some(z=>z.label===p.area && ["bay","vacuum","apron","storage"].includes(z.kind))),conversionCost:c.conversionCost,lostAnnualCash:c.lostAnnualCash};
       });
       if (ground) {

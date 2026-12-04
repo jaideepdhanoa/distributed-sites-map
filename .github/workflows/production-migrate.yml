@@ -11,6 +11,11 @@ on:
         required: true
         type: string
 
+      defer_photo_storage:
+        description: Leave the independent 039 photo storage migration pending while applying explicitly named acquisition migrations
+        type: boolean
+        required: false
+        default: false
       only_pending:
         description: "Optional exact migration filenames, separated by commas. Stop if any other file is pending."
         required: false
@@ -34,5 +39,6 @@ jobs:
           NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
           ALLOW_PRODUCTION_MIGRATE: "1"
           CONFIRM: ${{ inputs.confirm }}
+          DEFER_PHOTO_STORAGE: ${{ inputs.defer_photo_storage }}
           ONLY_PENDING: ${{ inputs.only_pending }}
         run: npx tsx scripts/production-migrate.ts

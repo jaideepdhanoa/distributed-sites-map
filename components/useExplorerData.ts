@@ -29,7 +29,7 @@ export function useExplorerData(city: MarketId, needCatalog: boolean) {
   const [data, setData] = useState<AppData | null>(null);
   const [activity, setActivity] = useState<ActivitySummary>({});
   const [unscreened, setUnscreened] = useState<UnscreenedFeature[]>([]);
-  const [me, setMe] = useState<{ u: string; role: string; actionRole?: string; actionsEnabled?: boolean } | null>(null);
+  const [me, setMe] = useState<{ u: string; role: string; actionRole?: string; actionsEnabled?: boolean; canViewAcquisition?: boolean } | null>(null);
   const [error, setError] = useState("");
   const [changesNote, setChangesNote] = useState("");
   const [catalog, setCatalog] = useState<SiteFeature[] | null>(null);

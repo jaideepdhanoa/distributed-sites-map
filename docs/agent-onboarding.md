@@ -368,3 +368,7 @@ Branch from `main`. Describe what changed, which flags or rows it touches, and h
 - `Vercel Preview Comments`
 
 Production deploys from the merge to `main`. Merging a docs or code PR is not approval to migrate production, edit env, or write the live workbook.
+
+## Site acquisition pilot
+
+The [acquisition workspace guide](acquisition-workspace.md) covers enrollment, source access, staging, reviewer actions and cutover evidence. Existing Distributed Sites jobs retain their approved assignments.

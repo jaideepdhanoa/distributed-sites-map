@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE, readSession } from "./lib/session";
+import { acquisitionOnly } from "./lib/acquisition/serverMembership";
 
 const OPEN = new Set([
   "/login",
@@ -14,7 +15,7 @@ const OPEN = new Set([
 ]);
 
 /** Handlers that call actorFromRequest. The bearer is checked there. */
-const AGENT_BEARER_PATHS = new Set(["/api/changes", "/api/data/nda"]);
+const AGENT_BEARER_PATHS = new Set(["/api/changes", "/api/data/nda", "/api/acquisition/import"]);
 
 /** Handlers that check CRON_SECRET. The proxy only requires a Bearer header. */
 const CRON_BEARER_PATHS = new Set([
@@ -40,6 +41,13 @@ export async function proxy(request: NextRequest) {
   if (pathname.startsWith("/api/agent/")) return NextResponse.next();
   const session = await readSession(request.cookies.get(SESSION_COOKIE)?.value);
   if (session) {
+    const workspacePath = pathname === "/acquisition" || pathname.startsWith("/acquisition/") ||
+      pathname === "/api/acquisition" || pathname.startsWith("/api/acquisition/") ||
+      pathname === "/api/me" || pathname === "/api/logout";
+    if (!workspacePath && acquisitionOnly(session)) {
+      if (pathname.startsWith("/api/")) return NextResponse.json({ error:"This account is limited to the acquisition workspace." }, { status:403, headers:privateHeaders() });
+      return NextResponse.redirect(new URL("/acquisition", request.url));
+    }
     const response = NextResponse.next();
     response.headers.set("X-Robots-Tag", "noindex, nofollow");
     return response;

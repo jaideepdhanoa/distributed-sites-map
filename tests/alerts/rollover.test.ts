@@ -5,6 +5,9 @@ import { migrate } from "../../lib/actions/migrate";
 import { INSTANT_DAILY_CAP, losAngelesParts } from "../../lib/alerts/clock";
 import { flushInstant } from "../../lib/alerts/deliver";
 import { memorySql } from "../helpers/sql";
+import { installAlertDeliveryAccounts } from "../helpers/alertDeliveryAccounts";
+
+installAlertDeliveryAccounts();
 
 test("the seventh instant email rolls into the digest and is not dropped", async () => {
   delete process.env.ALERT_BATCH_MS;

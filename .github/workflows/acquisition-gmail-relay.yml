@@ -1,0 +1,44 @@
+name: Private acquisition mail relay
+on:
+  schedule:
+    - cron: '41 * * * *'
+  workflow_dispatch:
+    inputs:
+      verify_only:
+        description: Verify scheduled source encryption without delivering observations
+        type: boolean
+        default: true
+permissions:
+  contents: read
+concurrency:
+  group: private-acquisition-gmail-delivery
+  cancel-in-progress: false
+jobs:
+  private_relay:
+    if: github.repository == 'jaideepdhanoa/distributed-sites-map' && !github.event.repository.fork && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.ACQUISITION_GMAIL_ENABLED == '1')
+    environment: acquisition-gmail-intake
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -q 'google-auth[requests]>=2.29,<3' 'cryptography>=44,<49'
+      - name: Verify private source and return a count-only receipt
+        env:
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          ACQUISITION_GMAIL_RELAY_CONFIG: ${{ secrets.ACQUISITION_GMAIL_RELAY_CONFIG }}
+          ACQUISITION_GMAIL_RELAY_DECRYPTION_KEY: ${{ secrets.ACQUISITION_GMAIL_RELAY_DECRYPTION_KEY }}
+          ACQUISITION_GMAIL_TOKEN: ${{ (github.event_name == 'schedule' || inputs.verify_only == false) && secrets.ACQUISITION_GMAIL_TOKEN || '' }}
+          ACQUISITION_GMAIL_ENABLED: ${{ vars.ACQUISITION_GMAIL_ENABLED }}
+          ACQUISITION_QUEUE_BASELINE_SHA: ${{ vars.ACQUISITION_QUEUE_BASELINE_SHA }}
+          DELIVER: ${{ github.event_name == 'schedule' || inputs.verify_only == false }}
+        run: |
+          if [ "$DELIVER" = true ]; then
+            python scripts/acquisition/gmail_relay.py deliver
+          else
+            python scripts/acquisition/gmail_relay.py verify
+          fi

@@ -2161,6 +2161,7 @@ export default function Explorer() {
             {moreOpen ? (
               <div className="menu" role="menu">
                 <button type="button" onClick={() => void copyLink()} className="menu-item">{copied ? "Link copied" : "Copy link"}</button>
+                {me?.canViewAcquisition && <a href="/acquisition" role="menuitem" className="menu-item">Site acquisition</a>}
                 <ActionsMenuButtons close={() => setMoreOpen(false)} />
                 {loopsAllowed ? <button type="button" data-testid="open-loops-open" onClick={() => { setMoreOpen(false); write(loopsVisible ? { loops: null } : { loops: "1", nda: null, view: null, table: null, review: null, i: null }); }} className="menu-item">Open loops</button> : null}
                 <button type="button" onClick={() => { setGuideOpen(true); setMoreOpen(false); }} className="menu-item">How to read this</button>
@@ -2556,6 +2557,7 @@ export default function Explorer() {
               <button type="button" onClick={() => { setFiltersOpen(true); setLayersOpen(false); setMenuOpen(false); }} className="menu-item">Filters{activeFilters.length ? ` (${activeFilters.length})` : ""}</button>
             </div>
             <div className="menu-group" role="group" aria-label="Tools">
+              {me?.canViewAcquisition && <a href="/acquisition" className="menu-item">Site acquisition</a>}
               <button type="button" onClick={() => void copyLink()} className="menu-item">{copied ? "Link copied" : "Copy link"}</button>
               <ActionsMenuButtons close={() => setMenuOpen(false)} />
               {loopsAllowed ? <button type="button" data-testid="open-loops-open" onClick={() => { setMenuOpen(false); write(loopsVisible ? { loops: null } : { loops: "1", nda: null, view: null, table: null, review: null, i: null }); }} className="menu-item">Open loops</button> : null}
@@ -3141,7 +3143,7 @@ export default function Explorer() {
             signedIn={Boolean(me)}
             spaceCount={recordSpaces.length}
             spaceSlots={recordSpaces.reduce((sum, space) => sum + space.estSlots, 0)}
-            savedLots={<SavedLots key={selected} lots={recordSpaces} remove={me?.actionRole && canWrite(me.actionRole as ActionRole) ? removeSavedLot : undefined} />}
+            savedLots={<SavedLots key={`saved-lots:${selected}`} lots={recordSpaces} remove={me?.actionRole && canWrite(me.actionRole as ActionRole) ? removeSavedLot : undefined} />}
             spaceSqft={spaceSqft}
             onMarkSpace={me ? beginMark : undefined}
             spaceNote={mapNote}
@@ -3191,7 +3193,7 @@ export default function Explorer() {
             signedIn={Boolean(me)}
             spaceCount={recordSpaces.length}
             spaceSlots={recordSpaces.reduce((sum, space) => sum + space.estSlots, 0)}
-            savedLots={<SavedLots key={selected} lots={recordSpaces} remove={me?.actionRole && canWrite(me.actionRole as ActionRole) ? removeSavedLot : undefined} />}
+            savedLots={<SavedLots key={`saved-lots:${selected}`} lots={recordSpaces} remove={me?.actionRole && canWrite(me.actionRole as ActionRole) ? removeSavedLot : undefined} />}
             spaceSqft={spaceSqft}
             onMarkSpace={me ? beginMark : undefined}
             spaceNote={mapNote}

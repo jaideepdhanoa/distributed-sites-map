@@ -6,6 +6,9 @@ import { proposalHref } from "../../lib/alerts/links";
 import { loadCatchUp, CATCHUP_EMAIL, CATCHUP_KEY, CATCHUP_SUBJECT } from "../../lib/alerts/summary";
 import type { Sql } from "../../lib/actions/db";
 import { memorySql } from "../helpers/sql";
+import { installAlertDeliveryAccounts } from "../helpers/alertDeliveryAccounts";
+
+installAlertDeliveryAccounts();
 
 const MARKER_NOTE = "MARKER_NOTE_ALPHA";
 const MARKER_COMMS = "MARKER_COMMS_BETA";

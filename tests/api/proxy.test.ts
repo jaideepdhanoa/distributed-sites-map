@@ -10,6 +10,30 @@ function call(path: string, headers?: HeadersInit) {
   return proxy(new NextRequest(`http://local${path}`, { method: "POST", headers }));
 }
 
+test("a dedicated acquisition account never inherits the distributed portfolio when membership changes", async () => {
+  const keys = ["AUTH_SECRET", "AUTH_USERS", "ACQUISITION_VIEWERS", "ACQUISITION_SHARED_USERS"];
+  const original = keys.map(key => process.env[key]);
+  try {
+    process.env.AUTH_SECRET = "local-auth-fixture";
+    process.env.AUTH_USERS = JSON.stringify([{ u:"acq-fixture", h:"$2b$04$abcdefghijklmnopqrstuu", role:"acquisition", actionRole:"viewer" }]);
+    process.env.ACQUISITION_VIEWERS = "acq-fixture";
+    process.env.ACQUISITION_SHARED_USERS = "";
+    const token = await signSession("acq-fixture");
+    const headers = { cookie:`sites_session=${token}` };
+    assert.equal((await call("/api/acquisition", headers)).headers.get("x-middleware-next"), "1");
+    assert.equal((await call("/api/data/financials/synthetic", headers)).status, 403);
+    assert.equal((await call("/api/search", headers)).status, 403);
+    assert.equal(new URL((await call("/",headers)).headers.get("location")!).pathname, "/acquisition");
+    delete process.env.ACQUISITION_VIEWERS;
+    assert.equal((await call("/api/data/sites",headers)).status, 403);
+  } finally {
+    keys.forEach((key, i) => {
+      if (original[i] === undefined) delete process.env[key];
+      else process.env[key] = original[i];
+    });
+  }
+});
+
 test("a bearer on /api/changes reaches the handler and other routes stay closed", async () => {
   const passed = await call("/api/changes", { authorization: "Bearer present" });
   assert.equal(passed.headers.get("x-middleware-next"), "1");

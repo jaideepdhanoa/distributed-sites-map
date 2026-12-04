@@ -2,6 +2,8 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // The production UI has no Next developer badge over its mobile controls.
+  ...(process.env.E2E_ACTIONS === "1" ? {devIndicators:false as const} : {}),
   serverExternalPackages: ["nodemailer"],
   outputFileTracingIncludes: {
     // Brackets are literal segment names, so the glob escapes them.
@@ -27,6 +29,7 @@ const nextConfig: NextConfig = {
     // directory otherwise traces every image into every route that shares
     // the helper, and Vercel then splits the deployment past the Hobby cap.
     "/api/[[]...route[]]": ["./data/generated/photos/**"],
+    "/acquisition": ["./data/**"],
     "/admin": ["./data/generated/photos/**"],
     "/admin/**": ["./data/generated/photos/**"],
   },

@@ -3,7 +3,7 @@ import type { Sql } from "@/lib/actions/db";
 import { resolveActionRole } from "@/lib/actions/roles";
 import { stageTitle } from "@/lib/labels";
 import { loadCatalog } from "@/lib/queue/catalog";
-import { getUsers } from "@/lib/users";
+import { getDistributedUsers } from "@/lib/users";
 import { digestCadence } from "./cadence";
 import { DAILY_CAP, INSTANT_DAILY_CAP, batchWindowMs, digestWindowStart, isPacificMonday, losAngelesParts, stampOf, weekKey, weekOfLabel, weekWindowStart } from "./clock";
 import { renderBatch, type MailItem } from "./compose";
@@ -104,6 +104,11 @@ export async function deliverRows(
     kind?: "instant" | "digest" | "updates" | "catchup" | "week";
   },
 ): Promise<string> {
+  // Recheck current program access when delivering an old claim or a direct digest.
+  if (!getDistributedUsers().some(user => user.u === input.userId)) {
+    await markRows(sql,input.rows.map(row => row.id),"skipped",input.key);
+    return "skipped";
+  }
   const now = input.now || new Date();
   const day = losAngelesParts(now).day;
   const catalog = await loadCatalog();
@@ -258,7 +263,7 @@ export async function flushInstant(sql: Sql, now = new Date()): Promise<number> 
   for (const [userId, rows] of groupByUser(claimed)) {
     const ids = rows.map((row) => row.id);
     try {
-      const email = rows[0]?.to_email || accountEmail(userId) || "";
+      const email = accountEmail(userId);
       if (!email) {
         await markRows(sql, ids, "skipped", `skip:${userId}`);
         continue;
@@ -448,7 +453,7 @@ export async function sendDigests(sql: Sql, now = new Date()): Promise<number> {
   if (parts.hour !== 7) return 0;
   const monday = isPacificMonday(now);
   let count = 0;
-  for (const user of getUsers()) {
+  for (const user of getDistributedUsers()) {
     if (resolveActionRole(user) == null) continue;
     const email = accountEmail(user.u);
     if (!email) continue;
@@ -475,7 +480,7 @@ export async function enqueueAlert(
     idempotencyKey: string;
   },
 ): Promise<void> {
-  if (isExcludedSite(input.siteId)) return;
+  if (isExcludedSite(input.siteId) || !accountEmail(input.userId)) return;
   await sql.query(
     `INSERT INTO alert_outbox (
       id, idempotency_key, user_id, to_email, category, channel, site_id, site_label, summary, author_id, href, ref_id

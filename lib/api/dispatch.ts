@@ -1,3 +1,11 @@
+import * as acquisition from "./handlers/acquisition/workspace";
+import * as acquisitionCapacity from "./handlers/acquisition/capacity";
+import * as acquisitionCases from "./handlers/acquisition/cases";
+import * as acquisitionIdentity from "./handlers/acquisition/identity";
+import * as acquisitionRagHistory from "./handlers/acquisition/rag-history";
+import * as acquisitionHistory from "./handlers/acquisition/history";
+import * as acquisitionPublication from "./handlers/acquisition/publication";
+import * as acquisitionReport from "./handlers/acquisition/report";
 import * as charging from "./handlers/actions/charging";
 import * as decision from "@/lib/api/handlers/actions/comparison-decision";
 import * as evidence from "@/lib/api/handlers/actions/comparison-evidence";
@@ -95,6 +103,18 @@ function route(path: string, methods: Record<string, Handler>): ApiRoute {
 
 // Static siblings of a :id segment are listed first so they are not captured as ids.
 export const apiRoutes: ApiRoute[] = [
+  route("/api/acquisition", { GET: acquisition.GET }),
+  route("/api/acquisition/detail", { GET: acquisition.detail }),
+  route("/api/acquisition/import", { GET: acquisition.importStatus, POST: acquisition.importRecords }),
+  route("/api/acquisition/evidence", { POST: acquisition.evidence }),
+  route("/api/acquisition/decision", { POST: acquisition.review }),
+  route("/api/acquisition/capacity", { GET: acquisitionCapacity.GET, POST: acquisitionCapacity.POST }),
+  route("/api/acquisition/cases", { GET: acquisitionCases.GET, POST: acquisitionCases.POST }),
+  route("/api/acquisition/identity", { GET: acquisitionIdentity.GET, POST: acquisitionIdentity.POST }),
+  route("/api/acquisition/rag-history", { GET: acquisitionRagHistory.GET }),
+  route("/api/acquisition/history", { GET: acquisitionHistory.GET }),
+  route("/api/acquisition/publication", { GET: acquisitionPublication.GET, POST: acquisitionPublication.POST }),
+  route("/api/acquisition/report", { GET: acquisitionReport.GET }),
   route("/api/actions/accounts", { GET: accounts.GET as Handler }),
   route("/api/actions/audit", { GET: audit.GET as Handler }),
   route("/api/actions/exports", { POST: exportsRoute.POST as Handler }),
@@ -212,7 +232,8 @@ export async function dispatch(method: string, request: NextRequest, parts: stri
   }
   // Refreshing the cache must not read the snapshot it is about to drop.
   // Cron dispatch only talks to GitHub. A snapshot read must not block it.
-  const skipPrime = (parts[0] === "data" && parts[1] === "revalidate") || parts[0] === "cron";
+  const skipPrime = (parts[0] === "data" && parts[1] === "revalidate") ||
+    ["cron", "acquisition", "me", "login", "logout"].includes(parts[0]);
   if (method !== "OPTIONS" && !skipPrime) await primeSnapshot();
   if (method === "OPTIONS") {
     return new Response(null, { status: 204, headers: { Allow: allowHeader(Object.keys(found.route.methods)) } });

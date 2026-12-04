@@ -15,6 +15,10 @@ import { isExcludedSite } from "@/lib/alerts/excluded";
 import { SPACE_ID } from "@/lib/spaces/vocab";
 import { checkObservationId } from "@/lib/spaces/groundObservationStore";
 import { GROUND_NOTE_PREFIX, groundObservationNotification, readGroundObservation, validateGroundObservationNote } from "@/lib/spaces/groundObservationNote";
+import { canAssessDistributedDeal, operatingNotePrefix, operatingReviewEnabled, readOperatingNote } from "@/lib/selection/operatingReviewNote";
+import { readGeneratedOptional } from "@/lib/snapshot/read";
+import type { Inputs } from "@/lib/selection/screen";
+import { opportunityRegister } from "@/lib/selection/opportunityLoad";
 import { suggestBrokerQuestion, type CommentAnchor } from "@/lib/comments/anchor";
 
 export type ThreadKind = TargetKind | "suggestion" | "site_space" | "nda";
@@ -222,6 +226,15 @@ export async function createNote(
   }
   const body = parseBody(input.body, "note", 2000);
   assertClean(body);
+  if (body.startsWith(operatingNotePrefix)) {
+    const record = lookup("deal", targetId);
+    const site = record?.universe_id ? lookup("site", String(record.universe_id)) : null;
+    if (!operatingReviewEnabled() || targetKind !== "deal" || parentId || site?.land_only || site?.quarantine ||
+      !canAssessDistributedDeal(record) || opportunityRegister()?.sites[targetId]?.primary.disposition === "Service diligence") throw new InputError("Operating review unavailable on this record.", 403);
+    const input = (readGeneratedOptional("selection-inputs.json") as Record<string, Inputs> | undefined)?.[targetId];
+    if (input?.land) throw new InputError("Operating review unavailable on this record.", 403);
+    if (!readOperatingNote(body)) throw new InputError("Check the operating review, scope, source and date.");
+  }
   validateGroundObservationNote(body, targetKind, targetId, parentId);
   if (body.startsWith(GROUND_NOTE_PREFIX)) {
     if (isExcludedSite(String(lookup(targetKind === "site" ? "site" : "deal", targetId)?.linked_deal_id || ""))) {
@@ -293,7 +306,7 @@ export async function createNote(
     siteId,
     recordId: targetId,
     siteName: sql.afterCommit ? String(lookup("deal", siteId)?.name || lookup("site", siteId)?.name || "").trim().slice(0, 160) : undefined,
-    body: groundObservationNotification(body),
+    body: body.startsWith(operatingNotePrefix) ? "An operating review was recorded." : groundObservationNotification(body),
     authorId: input.authorId,
     parentId,
     mentionIds,
@@ -311,6 +324,9 @@ export async function editNote(sql: Sql, input: { id: string; body: string; acto
   if (row.author_id !== input.actorId) throw new InputError("You do not have permission for that.", 403);
   const body = parseBody(input.body, "note", 2000);
   assertClean(body);
+  if (row.body.startsWith(operatingNotePrefix) || body.startsWith(operatingNotePrefix)) {
+    throw new InputError("Record a new operating review to retain the evidence history.");
+  }
   validateGroundObservationNote(body, row.target_kind, row.target_id, row.parent_id);
   if (body.startsWith(GROUND_NOTE_PREFIX) || row.body.startsWith(GROUND_NOTE_PREFIX)) {
     const original = readGroundObservation(row.body);

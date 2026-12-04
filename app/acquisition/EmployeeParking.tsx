@@ -14,7 +14,7 @@ function ScheduleInputs({offer}:{offer:boolean}) {
     <label>Last start date, if known <input className="field" type="date" name="ends"/></label>
     <label>Shift begins <input className="field" type="time" name="from"/></label>
     <label>Shift ends <input className="field" name="until" placeholder="HH:MM or 24:00" pattern="([01][0-9]|2[0-3]):[0-5][0-9]|24:00"/></label>
-    <fieldset><legend>Days the shift starts</legend>{weekdays.map((day,n)=><label key={day}><input name="day" type="checkbox" value={n}/> {day}</label>)}</fieldset>
+    <fieldset><legend>Days the shift starts</legend>{weekdays.map((day,n)=><label key={day}><input className="check" name="day" type="checkbox" value={n}/> {day}</label>)}</fieldset>
   </fieldset>;
 }
 function Count({label,name}:{label:string;name:string}) {
@@ -71,7 +71,7 @@ export default function EmployeeParking({siteId,pursuit,cases,policy,ready,onCha
   }
   return <section className="acq-card" aria-label="Employee parking assessment">
     <h3>Employee parking</h3>
-    {policy ? <p><strong>{policy.name}</strong> · effective {policy.effective} · <a className="text-link" href={policy.source} target="_blank" rel="noreferrer">{policy.owner}</a>
+    {policy ? <p><strong>{policy.name}</strong> · source-reported market guidance · effective {policy.effective} · <a className="text-link" href={policy.source} target="_blank" rel="noreferrer">{policy.owner}</a>
       {policy.walkingMetres&&<> · Preferred walk {policy.walkingMetres.preferred??"unknown"} m · maximum {policy.walkingMetres.maximum??"unknown"} m</>}
       {policy.price&&<> · {policy.price.currency} {policy.price.basis.toLowerCase()} · preferred {policy.price.preferred??"unknown"} · maximum {policy.price.maximum??"unknown"}</>}</p>
       : <p>No verified market criteria on file.</p>}
@@ -102,7 +102,7 @@ export default function EmployeeParking({siteId,pursuit,cases,policy,ready,onCha
         {!projection.scheduled?null:projection.partialAccess?<p>Coverage is unknown for shifts without verified availability and access hours.</p>:
           <p>Peak shortfall against confirmed availability {projection.short} · assigned above availability {projection.over} · peak demand without documented covered allocation {projection.open}{projection.partialDemand||projection.partialAllocation?" (from documented figures)":""}</p>}
         {projection.tightest&&<p>Largest uncovered shift · {projection.tightest.date} · {clock(projection.tightest.from)}–{clock(projection.tightest.until)} · {projection.tightest.references.join(", ")}</p>}</>}
-    <details><summary>Record parking evidence</summary>
+    <details className="disclosure"><summary className="disclosure">Record parking evidence</summary>
       <div className="acq-fields"><label>Evidence type <select className="secondary" value={mode} onChange={e=>setMode(e.target.value as typeof mode)}>
         <option value="demand">Demand window and allocation</option><option value="offer">Availability, walk and terms</option><option value="comparison">Market price comparison</option></select></label></div>
       <form key={mode} onSubmit={save}><fieldset className="acq-fields" disabled={saving||!ready}>

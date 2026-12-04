@@ -25,7 +25,7 @@ function migrationFiles(): string[] {
 
 export async function migrate(
   sql: Sql,
-  options?: { connectionString?: string | null; onProduction?: "skip"; onPreview?: "skip"; onlyPending?: string },
+  options?: { connectionString?: string | null; onProduction?: "skip"; onPreview?: "skip"; onlyPending?: string; deferPhotoStorage?: boolean },
 ): Promise<string[]> {
   const url = options && "connectionString" in options ? options.connectionString : databaseUrl();
   let decision = migrationDecision(url);
@@ -49,6 +49,8 @@ export async function migrate(
     }
     return [];
   }
+  const deferPhotos = options?.deferPhotoStorage === true;
+  if (deferPhotos && !options?.onlyPending) throw new Error("Deferring photo storage requires exact acquisition filenames.");
   if (!options?.onlyPending) await sql.exec(`
     CREATE TABLE IF NOT EXISTS schema_migrations (
       id text PRIMARY KEY,
@@ -59,11 +61,15 @@ export async function migrate(
   const applied = new Set(
     (await sql.query<{ id: string }>("SELECT id FROM schema_migrations")).rows.map((row) => row.id),
   );
-  const pending = files.filter((file) => !applied.has(file));
+  const photoFile = "039_private_snapshot_photos.sql";
+  const pending = files.filter(file => !applied.has(file) && !(deferPhotos && file === photoFile));
   if (options?.onlyPending) {
     // A retry may have recorded part of the original authorization. Every
     // remaining file must be in it, and every authorized name must exist.
     const authorized = options.onlyPending.split(",").map((name) => name.trim());
+    if (deferPhotos && (!files.includes(photoFile) || authorized.some(name => !/^\d{3}_acquisition_[a-z0-9_]+\.sql$/.test(name)))) {
+      throw new Error("Only named acquisition migrations can proceed while photo storage is deferred.");
+    }
     if (authorized.some((name) => !files.includes(name)) || pending.some((name) => !authorized.includes(name))) {
       throw new Error("Pending migrations differ from the authorized filenames. No migration was applied.");
     }

@@ -24,7 +24,8 @@ async function main(): Promise<void> {
     process.exit(1);
   }
   const onlyPending = process.env.ONLY_PENDING?.trim() || undefined;
-  const applied = await withConnectionString(url, (sql) => migrate(sql, { connectionString: url, onlyPending }));
+  const deferPhotoStorage = process.env.DEFER_PHOTO_STORAGE === "true";
+  const applied = await withConnectionString(url, (sql) => migrate(sql, { connectionString: url, onlyPending, deferPhotoStorage }));
   console.log(JSON.stringify({ applied }));
 }
 

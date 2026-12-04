@@ -69,8 +69,11 @@ def make_records(cfg, packet):
         market = text_field(item, "market", 120, False) or "Unassigned"
         address = text_field(item, "address", 1000, False)
         reference = text_field(item, "propertyReference", 1000, False)
-        if kind == "lead" and (not (address or reference) or not any(clean(v).casefold() in evidence.casefold() for v in (address,reference) if v)):
-            raise ValueError("A lead needs a property address or reference quoted in its source evidence.")
+        identifiers = [value for value in (address, reference) if value]
+        if kind == "lead" and not identifiers:
+            raise ValueError("A lead needs a property address or reference.")
+        if any(value.casefold() not in evidence.casefold() for value in identifiers):
+            raise ValueError("Property identifiers must be quoted in the source evidence.")
         reason = text_field(item, "reviewReason", 600, kind == "unresolved")
         facts = {"Submission date": date, "Source location": location, "Intake channel": "Forwarded acquisition submission",
                  "Property reference": reference, "Review reason": reason}

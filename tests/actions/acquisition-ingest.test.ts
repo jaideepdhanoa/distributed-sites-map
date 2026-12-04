@@ -11,7 +11,6 @@ const sha=(s:string)=>createHash("sha256").update(s).digest("hex");
 test("import supports enrolled digest and fails closed on malformed digest",t=>{
   const token="synthetic-runner-credential";
   const req=new Request("https://example.org",{headers:{Authorization:"Bearer "+token}});
-  t.mock.method(process,"cwd",process.cwd);
   const previous=[process.env.ACQUISITION_IMPORT_TOKEN,process.env.ACQUISITION_IMPORT_TOKEN_SHA256];
   t.after(()=>{["ACQUISITION_IMPORT_TOKEN","ACQUISITION_IMPORT_TOKEN_SHA256"].forEach((key,i)=>{
     if(previous[i]===undefined)delete process.env[key];else process.env[key]=previous[i];

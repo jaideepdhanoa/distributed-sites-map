@@ -24,6 +24,8 @@ class TestForwardedMail(unittest.TestCase):
     def test_property_evidence_and_multiple_options(self):
         with self.assertRaises(ValueError):
             make_records(self.cfg,{**self.p,"items":[{**self.p["items"][0],"address":"invented address"}]})
+        with self.assertRaises(ValueError):
+            make_records(self.cfg,{**self.p,"items":[{**self.p["items"][0],"propertyReference":"invented parcel ID"}]})
         held={"kind":"unresolved","location":"attachment-2/page-3","siteName":"Review offered parcel", "evidence":"Two sites are offered in the attached floor plan.",
               "reviewReason":"Unclear boundary for the second option."}
         result=make_records(self.cfg,{**self.p,"items":[self.p["items"][0],held]})

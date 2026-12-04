@@ -1,6 +1,6 @@
 # Forwarded acquisition mail
 
-People forward opportunities in their usual format to the owner's existing Moove mailbox. The connected-mail reader accepts submissions from any sender, applies the confirmed label to individual messages and stages only property evidence. Ambiguous mail stays in the owner's review label. The owner can place a genuine submission in the accepted label for the next pass. The platform requires no broad Gmail OAuth grant for this connector path.
+People forward opportunities in their usual format to the owner's existing Moove mailbox. The connected-mail monitor accepts submissions from any sender and applies the confirmed label to individual messages. Ambiguous mail stays in the owner's review label. The owner can move a genuine submission into the accepted label. Confirmed messages stay there until a private operator can stage their property evidence. The platform requires no broad Gmail OAuth grant for this connector path.
 
 Use one private runner, a mode-0700 spool outside the checkout, owner-only config and the dedicated production import credential in a mode-0600 file. Do not configure the labelled raw-mail importer as another writer for this same mailbox. Populate private IDs from the Gmail profile and label readback.
 
@@ -28,7 +28,7 @@ Run commands from the repository root as `python3 scripts/acquisition/forwarded_
 
 A lead may use a quoted `propertyReference` when a street address is unavailable. The unresolved kind applies only to a relevant part of an already confirmed submission. Each packet keeps the first adjudicated evidence projection on retry. The original remains linked; new human corrections are separate evidence.
 
-5. Run `publish` even on a quiet pass to retry the durable backlog. The release owner sets `publishEnabled` only after the production route and its dedicated verifier are ready. The destination is fixed to the production acquisition import HTTPS endpoint. Import failures preserve staged records and must never be reported as successful deliveries.
+5. Keep `publishEnabled` false for mailbox-only or local-staging use. A production transfer requires the mailbox owner's explicit approval of the private evidence fields and destination, a deployed production route, and its dedicated verifier. For an approved delivery run, `publish` retries the backlog at the fixed production acquisition import HTTPS endpoint. Import failures preserve staged records. A Gmail label alone does not confirm a transfer.
 6. After all candidates and pages are adjudicated and all confirmed sources durably staged, send `{"scanStart":<value from step 1>}` to `checkpoint` on stdin. Leave the old cursor intact after failure. Preserve source ownership and report counts only. Quiet successful passes produce no notification.
 
 Run `python3 -m unittest discover -s scripts/acquisition -p 'test_forwarded_mail.py'` to verify mailbox admission, source grounding, multi-option processing and replay.

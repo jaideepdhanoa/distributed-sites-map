@@ -16,6 +16,7 @@ concurrency:
 jobs:
   private_relay:
     if: github.repository == 'jaideepdhanoa/distributed-sites-map' && !github.event.repository.fork && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.ACQUISITION_GMAIL_ENABLED == '1')
+    environment: acquisition-gmail-intake
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:

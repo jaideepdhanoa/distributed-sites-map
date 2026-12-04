@@ -89,6 +89,34 @@ test("acquisition membership is distinct from site-map permissions",async({page}
   expect((await page.request.get("/api/data/sites")).status()).toBe(403);
 });
 
+test("project reviewer decides an enrolled Asana referral within source scope",async({page})=>{
+  const sourceKey = String(Date.now());
+  const label = "Example project referral " + sourceKey;
+  const record = {sourceSystem:"asana",sourceKey,revision:sourceKey,visibility:"workspace",recordKind:"lead",
+    sourceUrl:"https://app.asana.com/1/10001/project/20002/task/"+sourceKey,observedAt:new Date().toISOString(),
+    siteName:label,market:"Example project market",sourceText:"Private-to-project access observation.",uses:["Service center"]};
+  const seed = await page.request.post("/api/acquisition/import",{headers:{Authorization:"Bearer e2e-acquisition-import","Idempotency-Key":randomUUID()},data:{records:[record]}});
+  expect(seed.status()).toBe(200);
+  await signIn(page.request,"projectreviewer");
+  await page.goto("/acquisition");
+  await page.getByRole("link",{name:label,exact:true}).click();
+  await page.getByRole("button",{name:"Source history",exact:true}).click();
+  await expect(page.getByText("Private-to-project access observation.",{exact:true})).toBeVisible();
+  await expect(page.getByRole("button",{name:"View archived rows"})).toHaveCount(0);
+  await expect(page.getByRole("heading",{name:"Related property records"})).toHaveCount(0);
+  await expect(page.getByRole("button",{name:"Add evidence"})).toHaveCount(0);
+  await expect(page.getByRole("button",{name:"Diligence & delivery"})).toHaveCount(0);
+  await page.getByRole("button",{name:"First review",exact:true}).click();
+  await page.getByRole("button",{name:"Record decision",exact:true}).click();
+  await page.getByLabel("Outcome").selectOption("pass");
+  await page.getByLabel("Reason",{exact:true}).fill("Project team recorded an unsuitable access road.");
+  await page.getByRole("button",{name:"Save decision"}).click();
+  await expect(page.getByText("Decision recorded.",{exact:true})).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading",{name:"Decision history"})).toBeVisible();
+  await expect(page.getByText("Project team recorded an unsuitable access road.",{exact:true}).first()).toBeVisible();
+});
+
 test("distributed reviewer saves and reopens an operating finding",async({page})=>{
   await signIn(page.request,"contributor");
   const {useLocalActionMap}=await import("./action-map");

@@ -4,6 +4,8 @@ import type { AcquisitionDecision, AcquisitionSite, AcquisitionSource } from "./
 import { reportedStatus, sourceLifecycle } from "./serverSummary";
 import { parseReferralScope, referralProgram } from "./referralProgram";
 
+import { projectKey, projectSitePredicate, projectUrlPrefix, type ProjectReview } from "./serverProjectReview";
+
 export type SiteWindow = { after: string | null; limit: number };
 const sourceProjection = `o.payload || jsonb_build_object(
   'sourceSystem',s.source_system,'sourceKey',s.source_key,'revision',o.revision,'actor',o.actor,'siteVersion',o.site_version,
@@ -87,9 +89,12 @@ export function boundedPage<T>(rows: T[], limit: number) {
 
 type HistoryEntry = { sortVersion: number; kind: "source" | "decision"; data: AcquisitionSource | AcquisitionDecision };
 
-export async function acquisitionDetail(sql: Sql, siteId: string, before: number | null, limit: number) {
+export async function acquisitionDetail(sql: Sql, siteId: string, before: number | null, limit: number, project?: ProjectReview | null) {
+  const scopeJoin = project ? "CROSS JOIN (SELECT $4::text AS prefix, $5::text AS scope_key) grant_scope" : "";
+  const scopeFilter = project ? " AND " + projectSitePredicate : "";
   const { rows } = await sql.query<{version:number; entries:HistoryEntry[]}>(`
     SELECT p.version,COALESCE(events.entries,'[]'::jsonb) AS entries FROM acq_sites p
+    ${scopeJoin}
     CROSS JOIN LATERAL (
       SELECT jsonb_agg(jsonb_build_object('sortVersion',v,'kind',kind,'data',data) ORDER BY v DESC) AS entries FROM (
         SELECT * FROM (
@@ -101,7 +106,7 @@ export async function acquisitionDetail(sql: Sql, siteId: string, before: number
           WHERE d.site_id=p.id AND ($2::integer IS NULL OR d.version<$2)
         ) both_kinds ORDER BY v DESC LIMIT $3
       ) chosen
-    ) events WHERE p.id=$1`, [siteId, before, limit+1]);
+    ) events WHERE p.id=$1${scopeFilter}`, [siteId, before, limit+1, ...(project ? [projectUrlPrefix(project),projectKey(project)] : [])]);
   if (!rows.length) throw new InputError("Acquisition property was not found.", 404);
   const { items, hasMore } = boundedPage(rows[0].entries,limit);
   const sources: AcquisitionSource[] = [];

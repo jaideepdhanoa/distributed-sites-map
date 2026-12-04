@@ -34,6 +34,7 @@ export type AcquisitionDecision = {
 };
 
 export type AcquisitionSite = {
+  projectReview?: true;
   id: string;
   name: string;
   market: string;

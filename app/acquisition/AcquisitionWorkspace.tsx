@@ -87,7 +87,9 @@ export default function AcquisitionWorkspace({ shared }: { shared:boolean }) {
     router.replace(href({ [key]: value, site: null, page:null }), { scroll: false });
   }
   const pageNumber = Math.max(1, Number.parseInt(params.get("page") || "1",10) || 1);
-  const siteId = params.get("site"), market = params.get("market") || "", state = params.get("state") || (data?.canReadPrivateSources ? "pending" : "leads");
+  const projectReviewer = Boolean(data?.sites.some(s=>s.projectReview));
+  const defaultState = data?.canReadPrivateSources ? "pending" : projectReviewer ? "project" : "leads";
+  const siteId = params.get("site"), market = params.get("market") || "", state = params.get("state") || defaultState;
   const view = params.get("view") || "inbox";
   const query = params.get("q") || "";
   const all = data?.sites ?? [];
@@ -97,7 +99,7 @@ export default function AcquisitionWorkspace({ shared }: { shared:boolean }) {
   })), [data,state]);
   const selected = siteId ? all.find(s => s.id === siteId) : undefined;
   const selectedVersion = selected?.version;
-  const privateDetail = Boolean(siteId && selected && data?.canReadPrivateSources);
+  const privateDetail = Boolean(siteId && selected && (data?.canReadPrivateSources || selected.projectReview));
   const [historyEpoch, setHistoryEpoch] = useState(0);
   useEffect(() => {
     if (!privateDetail || !siteId || selectedVersion === undefined) return;
@@ -114,7 +116,14 @@ export default function AcquisitionWorkspace({ shared }: { shared:boolean }) {
     return ()=>control.abort();
   },[privateDetail,siteId,selectedVersion,historyEpoch,reload]);
   const readyHistory = privateDetail && loadedHistory?.id === siteId && loadedHistory?.version === selectedVersion;
-  const detail = selected && (readyHistory && loadedHistory ? {...selected,sources:loadedHistory.sources,history:loadedHistory.history} : selected);
+  const detail: AcquisitionSite | undefined = selected && readyHistory && loadedHistory ? {
+    ...selected,
+    ...(selected.projectReview && loadedHistory.history[0] && {
+      decision:loadedHistory.history[0].decision, reason:loadedHistory.history[0].reason, owner:loadedHistory.history[0].owner,
+      nextStep:loadedHistory.history[0].nextStep, dueDate:loadedHistory.history[0].dueDate,
+    }),
+    sources:loadedHistory.sources, history:loadedHistory.history,
+  } : selected;
   const leads = all.filter(s => s.recordKind === "lead");
   const markets = Array.from(new Set(all.map(s => s.market).filter(Boolean))).sort();
   const scoped = all.filter(s => {
@@ -123,6 +132,7 @@ export default function AcquisitionWorkspace({ shared }: { shared:boolean }) {
       if (s.recordKind !== state) return false;
     } else {
       if (s.recordKind !== "lead") return false;
+      if (state === "project" && !s.projectReview) return false;
       if (state === "pending" && !isFirstPass(s)) return false;
       if (state === "tracked" && !s.sources.some(source => source.isCurrent && source.sourceSystem === "sheets")) return false;
       if (state === "overdue" && !flagged.get(s.id)?.late) return false;
@@ -153,14 +163,14 @@ export default function AcquisitionWorkspace({ shared }: { shared:boolean }) {
       <Link className="text-link" aria-current={view === "inbox" && !siteId ? "page" : undefined} href={href({view: null,site: null})}>Intake</Link>
       <Link className="text-link" aria-current={view === "reports" ? "page" : undefined} href={href({view: "reports",site: null})}>Market overview</Link>
     </nav>
-    {data && !data.canReadPrivateSources && <p className="acq-meta">Summary access · Source documents, private evidence and decision entry require additional access.</p>}
+    {data && !data.canReadPrivateSources && <p className="acq-meta">{projectReviewer ? "Project review access · Open a project referral to see its source and record a first decision." : "Summary access · Source documents, private evidence and decision entry require additional access."}</p>}
     {error && <div className="acq-alert" role="alert">{error} <button className="text-link" type="button" onClick={reload}>Retry</button></div>}
     {notice && <p className="acq-notice" role="status">{notice}</p>}
     {!data && !error && <p role="status">Loading intake records…</p>}
-    {data && (siteId ? detail ? privateDetail && historyIssue ? <div role="alert" className="acq-alert">{historyIssue} <button type="button" className="text-link" onClick={()=>setHistoryEpoch(n=>n+1)}>Retry history</button></div>
+    {data && (siteId ? detail ? privateDetail && historyIssue ? <div role="alert" className="acq-alert">{historyIssue} <button type="button" className="text-link" onClick={()=>setHistoryEpoch(n=>n+1)}>Retry history</button> · <Link className="text-link" href={href({site:null})}>Return to intake</Link></div>
       : privateDetail && !readyHistory && loadedHistory?.id !== siteId ? <p role="status">Loading this property's evidence…</p>
-      : <SiteDetail key={detail.id} site={detail} sites={all} reload={reload} canDecide={data.canDecide && Boolean(readyHistory)}
-      canReadPrivateSources={data.canReadPrivateSources} canAddEvidence={data.canAddEvidence && Boolean(readyHistory)} mutate={mutate} back={href({site:null})} /> :
+      : <SiteDetail key={detail.id} site={detail} sites={all} reload={reload} canDecide={Boolean((data.canDecide || detail.projectReview) && readyHistory)}
+      canReadSources={Boolean(data.canReadPrivateSources || detail.projectReview)} canReadPrivateSources={data.canReadPrivateSources} canAddEvidence={data.canAddEvidence && Boolean(readyHistory)} mutate={mutate} back={href({site:null})} /> :
       <p>Record unavailable. <Link className="text-link" href={href({site:null})}>Return to intake</Link></p>
       : view === "new" ? data.canAddEvidence ? <EvidenceForm mutate={mutate} onSaved={showAfterEvidence} /> : <p>Only authorized contributors can add referrals.</p>
       : view === "reports" ? <MarketOverview detailed={data.canReadPrivateSources} leads={leads} href={href} />
@@ -174,12 +184,12 @@ export default function AcquisitionWorkspace({ shared }: { shared:boolean }) {
           <label>Market<select className="secondary" value={market} onChange={e=>filter("market",e.target.value)}>
             <option value="">All markets</option>{markets.map(m=><option key={m}>{m}</option>)}</select></label>
           <label>Status<select className="secondary" value={state} onChange={e=>filter("state",e.target.value)}>
-            <option value="leads">All leads</option>{data.canReadPrivateSources && <><option value="pending">New referrals</option><option value="tracked">Tracked opportunities</option><option value="overdue">First decision past due</option><option value="conflicts">Conflicting evidence</option></>}
+            <option value="leads">All leads</option>{projectReviewer && <option value="project">Project referrals</option>}{data.canReadPrivateSources && <><option value="pending">New referrals</option><option value="tracked">Tracked opportunities</option><option value="overdue">First decision past due</option><option value="conflicts">Conflicting evidence</option></>}
             {data.canReadPrivateSources && Object.entries(decisions).map(([k,v])=><option value={k} key={k}>{v}</option>)}
             <option value="unresolved">Needs identification</option><option value="example">Examples</option>
           </select></label>
         </div>
-        {(market || state !== "pending" || query) && <Link className="text-link" href="/acquisition">Clear filters</Link>}
+        {(market || state !== defaultState || query) && <Link className="text-link" href="/acquisition">Clear filters</Link>}
         {scoped.length ? <ul className="acq-rows">{visibleRows.map(s=>
           <li key={s.id}><div><Link className="acq-record-link" href={href({site:s.id})}>{s.name}</Link>
             <p>{[s.market, s.address !== s.name && s.address, s.uses.join(", ")].filter(Boolean).join(" · ")}</p></div>

@@ -9,6 +9,7 @@ import { previewDatabaseWriteResponse } from "@/lib/preview/block";
 import { requireAcquisitionUser, canAddAcquisitionEvidence, canReadPrivateAcquisitionSources, canReviewAcquisition, acquisitionImportAuthorized } from "@/lib/acquisition/serverAccess";
 import { listAcquisitionSites, decideAcquisition, addAcquisitionEvidence, importAcquisitionRecords } from "@/lib/acquisition/serverStore";
 import { listAcquisitionSummaries } from "@/lib/acquisition/serverSummary";
+import { acquisitionProjectReview, qualifyProjectSummaries } from "@/lib/acquisition/serverProjectReview";
 import { acquisitionDetail, boundedPage } from "@/lib/acquisition/serverRead";
 
 import { importSheetHistory, grantSummaries, verifyIngest, ingestCounts } from "@/lib/acquisition/serverIngest";
@@ -71,7 +72,9 @@ export async function GET(request: Request) {
     if (after !== null && !z.uuid().safeParse(after).success) throw new InputError("Invalid workspace cursor.");
     const limit = pageSize(params,25);
     const read = canReadPrivateSources ? listAcquisitionSites : listAcquisitionSummaries;
-    const { items, hasMore } = boundedPage(await read(sql,{ after, limit:limit+1 }),limit);
+    const sites = await read(sql,{ after, limit:limit+1 });
+    const scope = !canReadPrivateSources ? acquisitionProjectReview(session) : null;
+    const { items, hasMore } = boundedPage(scope ? await qualifyProjectSummaries(sql,sites,scope) : sites,limit);
     return {
       canReadPrivateSources, canDecide:canReviewAcquisition(session), canAddEvidence:canAddAcquisitionEvidence(session),
       sites:items, nextCursor:hasMore ? items[items.length-1].id : null,
@@ -82,7 +85,9 @@ export async function GET(request: Request) {
 export async function detail(request: Request) {
   const session = await requireAcquisitionUser();
   if (!isSession(session)) return session;
-  if (!canReadPrivateAcquisitionSources(session)) return jsonError("Source access is required.", 403);
+  const globalAccess = canReadPrivateAcquisitionSources(session);
+  const scope = globalAccess ? null : acquisitionProjectReview(session);
+  if (!globalAccess && !scope) return jsonError("Source access is required.",403);
   return dataResponse(sql => {
     const params = new URL(request.url).searchParams;
     const id = z.uuid().safeParse(params.get("siteId"));
@@ -91,7 +96,7 @@ export async function detail(request: Request) {
     if (cursor !== null && (!/^\d+$/.test(cursor) || Number(cursor)<1 || Number(cursor)>2147483647)) {
       throw new InputError("Invalid source-history cursor.");
     }
-    return acquisitionDetail(sql, id.data, cursor === null ? null : Number(cursor), pageSize(params,10));
+    return acquisitionDetail(sql, id.data, cursor === null ? null : Number(cursor), pageSize(params,10),scope);
   });
 }
 
@@ -126,13 +131,15 @@ async function humanWrite(request: Request, decision: boolean) {
   if (!isSession(session)) return session;
   if (!cookieWriteAllowed(request)) return jsonError("A same-origin request is required.", 403);
   const permitted = decision ? canReviewAcquisition(session) : canAddAcquisitionEvidence(session);
-  if (!permitted) return jsonError("This account cannot make this acquisition change.", 403);
+  const scope = decision && !permitted ? acquisitionProjectReview(session) : null;
+  if (!permitted && !scope) return jsonError("This account cannot make this acquisition change.", 403);
   const blocked = previewDatabaseWriteResponse();
   if (blocked) return blocked;
-  const save = decision ? decideAcquisition : addAcquisitionEvidence;
   return dataResponse(async sql => {
     assertEventsWritable();
-    return save(sql, session.u, request.headers.get("Idempotency-Key"), await readBody(request));
+    const key = request.headers.get("Idempotency-Key");
+    const body = await readBody(request);
+    return decision ? decideAcquisition(sql,session.u,key,body,scope) : addAcquisitionEvidence(sql,session.u,key,body);
   });
 }
 

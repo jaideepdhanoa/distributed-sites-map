@@ -4,6 +4,8 @@ import { InputError } from "../actions/text";
 import { decisionBody, importBody, manualBody, validateInput, type SourceInput } from "./serverInput";
 import { projectSourceSummary } from "./serverSummary";
 
+import { authorizeProjectDecision, projectKey, type ProjectReview } from "./serverProjectReview";
+
 function stableJson(value: unknown): string {
   if (Array.isArray(value)) return "[" + value.map(stableJson).join(",") + "]";
   if (value !== null && typeof value === "object") {
@@ -15,13 +17,14 @@ function stableJson(value: unknown): string {
 const hash = (value: unknown) => createHash("sha256").update(stableJson(value)).digest("hex");
 
 export async function withAcquisitionReceipt<T extends object>(sql: Sql, actor: string, operation: string,
-  key: string | null, payload: unknown, work: (tx: Sql) => Promise<T>): Promise<T & { replayed: boolean }> {
+  key: string | null, payload: unknown, work: (tx: Sql) => Promise<T>, authorize?: (tx: Sql) => Promise<void>): Promise<T & { replayed: boolean }> {
   if (!key || !/^[A-Za-z0-9._:-]{1,200}$/.test(key)) throw new InputError("Provide a valid Idempotency-Key.");
   const requestHash = hash(payload);
   const scope = [actor, operation, key];
   await sql.exec("BEGIN");
   try {
     await sql.query("SELECT pg_advisory_xact_lock(hashtext($1))", ["acq-receipt:" + JSON.stringify(scope)]);
+    if (authorize) await authorize(sql);
     const receipt = (await sql.query<{ request_hash: string; result: T }>(
       "SELECT request_hash,result FROM acq_receipts WHERE actor=$1 AND operation=$2 AND request_key=$3", scope)).rows[0];
     if (receipt && receipt.request_hash !== requestHash) throw new InputError("This save reference belongs to a different request.", 409);
@@ -115,16 +118,18 @@ export function addAcquisitionEvidence(sql: Sql, actor: string, key: string | nu
   });
 }
 
-export function decideAcquisition(sql: Sql, actor: string, key: string | null, input: unknown) {
+export function decideAcquisition(sql: Sql, actor: string, key: string | null, input: unknown, project?: ProjectReview | null) {
   const body = validateInput(decisionBody, input);
   return withAcquisitionReceipt(sql, actor, "decision", key, body, async tx => {
     await requireVersion(tx, body.siteId, body.expectedVersion);
     const version = body.expectedVersion + 1;
-    await tx.query(`INSERT INTO acq_decisions(site_id,version,decision,reason,owner,next_step,due_date,actor)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, [body.siteId,version,body.decision,body.reason,body.owner??null,body.nextStep??null,body.dueDate??null,actor]);
+    const columns = project ? ",project_review_scope" : "";
+    const placeholder = project ? ",$9" : "";
+    await tx.query(`INSERT INTO acq_decisions(site_id,version,decision,reason,owner,next_step,due_date,actor${columns})
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8${placeholder})`, [body.siteId,version,body.decision,body.reason,body.owner??null,body.nextStep??null,body.dueDate??null,actor, ...(project ? [projectKey(project)] : [])]);
     await tx.query("UPDATE acq_sites SET version=$2,updated_at=now() WHERE id=$1", [body.siteId,version]);
     return { siteId:body.siteId, version };
-  });
+  }, project ? tx => authorizeProjectDecision(tx,body.siteId,project) : undefined);
 }
 
 export { listAcquisitionSites } from "./serverRead";

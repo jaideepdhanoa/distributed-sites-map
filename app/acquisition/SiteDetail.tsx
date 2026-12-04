@@ -19,8 +19,8 @@ function SourceLink({url}:{url:string}) {
   return href ? <a className="text-link" href={href} target="_blank" rel="noreferrer">Open source ↗</a> : null;
 }
 
-export default function SiteDetail({site,canDecide,canReadPrivateSources,canAddEvidence,mutate,back,sites,reload}:{
-  site:AcquisitionSite; canDecide:boolean;canReadPrivateSources:boolean;canAddEvidence:boolean;mutate:Mutate;back:string;sites:AcquisitionSite[];reload:()=>void;
+export default function SiteDetail({site,canDecide,canReadSources,canReadPrivateSources,canAddEvidence,mutate,back,sites,reload}:{
+  site:AcquisitionSite; canDecide:boolean;canReadSources:boolean;canReadPrivateSources:boolean;canAddEvidence:boolean;mutate:Mutate;back:string;sites:AcquisitionSite[];reload:()=>void;
 }) {
   const [tab,setTab]=useState<(typeof tabs)[number]>("First review");
   const [form,setForm]=useState<"evidence"|"decision"|null>(null);
@@ -32,15 +32,15 @@ export default function SiteDetail({site,canDecide,canReadPrivateSources,canAddE
     <Link className="text-link" href={back}>← Intake results</Link>
     <div className="acq-heading"><div><p className="acq-kicker">{site.market}</p><h2>{site.name}</h2></div><b className="acq-status">{siteStatus(site)}</b></div>
     <p>{[site.address !== site.name && site.address,...site.uses].filter(Boolean).join(" · ") || "Site use pending"}</p>
-    <div className="acq-tabs" role="group" aria-label="Record sections">{tabs.filter(t=>t==="First review" || (t==="Source history" && canReadPrivateSources) || (t==="Diligence & delivery" && canDecide && actionable)).map(t=><button type="button" className="text-link" key={t} aria-pressed={tab===t}
+    <div className="acq-tabs" role="group" aria-label="Record sections">{tabs.filter(t=>t==="First review" || (t==="Source history" && canReadSources) || (t==="Diligence & delivery" && canReadPrivateSources && canDecide && actionable)).map(t=><button type="button" className="text-link" key={t} aria-pressed={tab===t}
       onClick={()=>{setTab(t);setForm(null);setNotice("");}}>{t}</button>)}</div>
     {notice && <p className="acq-notice" role="status">{notice}</p>}
-    {tab === "Diligence & delivery" ? actionable ? <AcquisitionCaseReview opportunityId={site.id} editable={canDecide}/> : <p>Case review requires an identified lead.</p>
-    : tab === "Source history" ? <>
+    {tab === "Diligence & delivery" && canReadPrivateSources && canDecide ? actionable ? <AcquisitionCaseReview opportunityId={site.id} editable={canDecide}/> : <p>Case review requires an identified lead.</p>
+    : tab === "Source history" && canReadSources ? <>
       <div className="acq-heading"><h3>Source history</h3>{canAddEvidence && <button type="button" className="paper-btn" onClick={()=>setForm(form==="evidence" ? null : "evidence")}>{form==="evidence" ? "Cancel" : "Add evidence"}</button>}</div>
       {form==="evidence" && <EvidenceForm site={site} mutate={mutate} onSaved={()=>{setForm(null);setNotice("Evidence saved.");}}/>}
-      {canDecide && <IdentityReview siteId={site.id} sites={sites} onChange={reload} />}
-      <ArchiveHistory siteId={site.id} />
+      {canReadPrivateSources && canDecide && <IdentityReview siteId={site.id} sites={sites} onChange={reload} />}
+      {canReadPrivateSources && <ArchiveHistory siteId={site.id} />}
       <p className="acq-meta">{currentSources} current source records · {site.sources.length} revisions</p>
       {site.sources.map(source=><section className="acq-source" key={source.sourceSystem+"|"+source.sourceKey+"|"+source.revision}>
         <div className="acq-heading"><h4>{systemNames[source.sourceSystem] || source.sourceSystem} · {source.siteName}</h4><span>{source.isCurrent ? "Current":"Earlier revision"}</span></div>
@@ -49,7 +49,7 @@ export default function SiteDetail({site,canDecide,canReadPrivateSources,canAddE
         {Object.keys(source.facts).length>0 && <dl className="acq-facts">{Object.entries(source.facts).map(([key,val])=><div key={key}><dt>{key}</dt><dd>{val}</dd></div>)}</dl>}
         <SourceLink url={source.sourceUrl}/>
       </section>)}
-    </> : !canReadPrivateSources ? <section className="acq-card"><h3>Source summary</h3><dl className="acq-facts">
+    </> : !canReadSources ? <section className="acq-card"><h3>Source summary</h3><dl className="acq-facts">
       <div><dt>Record type</dt><dd>{site.recordKind}</dd></div>
       <div><dt>Source status</dt><dd>{site.sourceStatus || "Unrecorded"}</dd></div>
       <div><dt>Updated</dt><dd>{displayDate(site.updatedAt)}</dd></div>
@@ -57,7 +57,7 @@ export default function SiteDetail({site,canDecide,canReadPrivateSources,canAddE
       <div className="acq-grid">
         <section className="acq-card"><h3>Screening evidence</h3>
           {review.strongestFact && <div className="acq-finding"><h4>{review.strongestFact.field}</h4><p>{review.strongestFact.value}</p><SourceLink url={review.strongestFact.sourceUrl}/></div>}
-          <p>{review.uncertainty}</p>{canReadPrivateSources && <button className="text-link" type="button" onClick={()=>setTab("Source history")}>View source history ({currentSources})</button>}
+          <p>{review.uncertainty}</p>{canReadSources && <button className="text-link" type="button" onClick={()=>setTab("Source history")}>View source history ({currentSources})</button>}
         </section>
         <section className="acq-card"><div className="acq-heading"><h3>First-pass decision</h3>
           {canDecide && actionable && <button className="paper-btn" type="button" onClick={()=>setForm(form==="decision" ? null : "decision")}>{form==="decision" ? "Cancel" : site.decision ? "Update decision":"Record decision"}</button>}</div>

@@ -1,3 +1,4 @@
+import { approvalHandoffIssue } from "./approvalHandoff";
 import { randomUUID } from "node:crypto";
 import type { z } from "zod";
 import type { Sql } from "@/lib/actions/db";
@@ -27,9 +28,9 @@ export async function applyCaseCommand(sql: Sql, actor: string, command: z.infer
   const current = await sql.query<{version:number}>("SELECT version FROM acq_cases WHERE id=$1 AND site_id=$2 FOR UPDATE", [command.caseId, command.siteId]);
   if (!current.rows.length) throw new InputError("This pursuit could not be found.", 404);
   if (current.rows[0].version !== command.version) throw new InputError("This pursuit changed. Reload its evidence before saving.", 409);
-  if (command.event.kind === "delivery") {
-    const history = await sql.query<{ payload:CaseEvent }>("SELECT payload FROM acq_case_events WHERE case_id=$1 AND kind='delivery' ORDER BY revision", [command.caseId]);
-    const issue = deliveryIssue(history.rows.map(r => r.payload), command.event);
+  if (command.event.kind === "review" || command.event.kind === "delivery") {
+    const history = await sql.query<{revision:number;event:CaseEvent}>("SELECT revision,payload AS event FROM acq_case_events WHERE case_id=$1 ORDER BY revision",[command.caseId]);
+    const issue = approvalHandoffIssue(history.rows,command.event,command.version) || deliveryIssue(history.rows.map(r=>r.event),command.event);
     if (issue) throw new InputError(issue);
   }
   const version = command.version + 1;

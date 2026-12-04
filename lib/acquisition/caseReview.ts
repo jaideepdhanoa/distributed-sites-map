@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { approvalRoutes, versionedReview, reviewedHandoff, handoffReceipt } from "./approvalHandoff";
 
 export const uses = ["Charging pit stop", "Service center", "Off-hail parking", "Defleet parking", "Distributed charging", "Employee parking", "Combined use", "Other"] as const;
 export const routes = ["Purchase", "Lease", "Turnkey service", "Host agreement", "Other"] as const;
@@ -23,8 +24,8 @@ export const reviewEvents = {
   demand: base.extend({ kind: z.literal("demand"), quantity: positive, unit: z.enum(["charging ports", "service bays", "parking spaces", "vehicles"]), needBy: z.iso.date(), marketNeed: line }),
   tour: base.extend({ kind: z.literal("tour"), weights: rubric.nullable().default(null), power: score, price: score, location: score, layout: score, entitlement: score }),
   economics: base.extend({ kind: z.literal("economics"), currency: z.string().regex(/^[A-Z]{3}$/), rent: amount, infrastructure: amount, maintenance: amount, additional: amount, stalls: positive }),
-  review: base.extend({ kind: z.literal("review"), route: z.enum(["Partner initial review", "Partner feasibility", "Internal investment review", "LOI review", "Contract review"]), outcome: z.enum(["Submitted", "Conditions outstanding", "Approved in source", "Declined in source"]), authority: line }),
-  delivery: base.extend({ kind: z.literal("delivery"), status: z.enum(["Agreement executed", "Package submitted", "Returned for evidence", "Accepted in writing"]), receiver: line }),
+  review: base.extend({ kind: z.literal("review"), route: z.enum(["Partner initial review", "Partner feasibility", "Internal investment review", "LOI review", "Contract review", ...approvalRoutes]), outcome: z.enum(["Submitted", "Conditions outstanding", "Approved in source", "Declined in source","Basis revised","Re-review requested"]), authority: line, versioned:versionedReview.optional() }),
+  delivery: base.extend({ kind: z.literal("delivery"), status: z.enum(["Agreement executed", "Package submitted", "Returned for evidence", "Accepted in writing","Package reviewed for handoff"]), receiver: line, reviewedPackage:reviewedHandoff.optional(), receipt:handoffReceipt.optional() }),
 };
 export const caseEvent = z.discriminatedUnion("kind", [reviewEvents.demand, reviewEvents.tour, reviewEvents.economics, reviewEvents.review, reviewEvents.delivery]);
 export type CaseEvent = z.infer<typeof caseEvent>;
@@ -60,10 +61,11 @@ export function monthlyCosts(event: Extract<CaseEvent, { kind: "economics" }>) {
 // These entries attest to linked external evidence. Recording a review never executes a contract or approves spend.
 export function deliveryIssue(events: CaseEvent[], next: CaseEvent): string | null {
   if (next.kind !== "delivery") return null;
-  const last = events.filter(event => event.kind === "delivery").at(-1);
+  const last = events.filter((event):event is Extract<CaseEvent,{kind:"delivery"}> => event.kind === "delivery" && event.status !== "Package reviewed for handoff").at(-1);
   if (last && next.date < last.date) return "The evidence date precedes the prior delivery milestone.";
   if (last?.status === "Accepted in writing") return "This delivery package has already been accepted.";
   switch (next.status) {
+    case "Package reviewed for handoff": return null;
     case "Agreement executed":
       return last ? "An executed agreement has already been recorded for this pursuit." : null;
     case "Package submitted":

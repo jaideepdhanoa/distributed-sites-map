@@ -1,5 +1,6 @@
 "use client";
 
+import ApprovalHandoff from "./ApprovalHandoff";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { monthlyCosts, routes, tourCategories, tourResult, uses, type CaseEvent, type CaseRecord } from "@/lib/acquisition/caseReview";
 
@@ -111,6 +112,7 @@ function ReviewEditor({siteId}:{siteId:string}) {
     {message && <p role="status">{message}</p>}
     {!ready && <button type="button" className="paper-btn" onClick={()=>refresh(x=>x+1)}>Reload pursuits</button>}
     {pursuit && <><p>{pursuit.use} · {pursuit.route}</p>
+      <ApprovalHandoff key={pursuit.id} siteId={siteId} pursuit={pursuit} onChange={()=>refresh(x=>x+1)}/>
       <ol>{pursuit.events.slice().reverse().map(({event,revision,actor})=><li key={revision}><strong>{event.date} · {kinds[event.kind]}</strong>
         <div>{details(event)}</div><div>{event.evidence}</div><div>{event.owner} · {event.nextCheck}</div>
         <a className="text-link" href={event.source} rel="noreferrer" target="_blank">Source</a> · Recorded by {actor}</li>)}</ol></>}

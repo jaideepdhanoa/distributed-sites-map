@@ -11,7 +11,7 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   globalSetup: actionsOnly ? undefined : "./e2e/global-setup.ts",
   reporter: process.env.CI ? [["line"], ["github"]] : "line",
-  testIgnore: actionsOnly ? undefined : /(?:actions|queue|spaces)\.spec\.ts/,
+  testIgnore: actionsOnly ? undefined : /(?:actions|queue|spaces|acquisition)\.spec\.ts/,
   use: actionsOnly
     ? {
         baseURL: "http://127.0.0.1:3456",
@@ -23,7 +23,7 @@ export default defineConfig({
         storageState: "e2e/.auth.json",
       },
   projects: actionsOnly
-    ? [{ name: "actions", testMatch: /(?:actions|queue|spaces)\.spec\.ts/ }]
+    ? [{ name: "actions", testMatch: /(?:actions|queue|spaces|acquisition)\.spec\.ts/ }]
     : [
         { name: "desktop", use: { viewport: { width: 1440, height: 900 } } },
         {

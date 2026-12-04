@@ -3,10 +3,13 @@ import bcrypt from "bcryptjs";
 import { PGlite } from "@electric-sql/pglite";
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
 
-const port = 3456;
+const port = Number(process.env.E2E_SERVER_PORT || 3456);
+const databasePort = Number(process.env.E2E_DATABASE_PORT || 55433);
 const password = process.env.E2E_PASSWORD || "e2e-pass-actions";
 const hash = bcrypt.hashSync(password, 8);
 const users = [
+  { u: "acqreviewer", h: hash, role: "user", actionRole: "reviewer", name: "Acquisition reviewer" },
+  { u: "acqreader", h: hash, role: "user", actionRole: "viewer", name: "Acquisition reader" },
   { u: "viewer", h: hash, role: "user", actionRole: "viewer", name: "Viewer" },
   { u: "contributor", h: hash, role: "user", actionRole: "contributor", name: "Contributor" },
   { u: "reviewer", h: hash, role: "admin", actionRole: "reviewer", name: "Reviewer" },
@@ -14,7 +17,7 @@ const users = [
 
 async function main() {
   const db = new PGlite();
-  const database = new PGLiteSocketServer({ db, host: "127.0.0.1", port: 55433, maxConnections: 10 });
+  const database = new PGLiteSocketServer({ db, host: "127.0.0.1", port: databasePort, maxConnections: 10 });
   await database.start();
 
   const child: ChildProcess = spawn("npx", ["next", "dev", "-H", "127.0.0.1", "-p", String(port)], {
@@ -24,7 +27,13 @@ async function main() {
       AUTH_SECRET: "e2e-auth-secret-not-for-production",
       CRON_SECRET: "e2e-snapshot-secret-not-for-production",
       AUTH_USERS: JSON.stringify(users),
-      DATABASE_URL: "postgres://postgres:postgres@127.0.0.1:55433/postgres",
+      ACQUISITION_REVIEWERS: "acqreviewer",
+      ACQUISITION_PRIVATE_VIEWERS: "acqreviewer",
+      NEXT_PUBLIC_DISTRIBUTED_OPERATING_REVIEW: "1",
+      ACQUISITION_VIEWERS: "acqreader,contributor",
+      ACQUISITION_SHARED_USERS: "contributor",
+      ACQUISITION_IMPORT_TOKEN: "e2e-acquisition-import",
+      DATABASE_URL: "postgres://postgres:postgres@127.0.0.1:" + databasePort + "/postgres",
       DATABASE_SSL: "disable",
       ACTION_ROLE_MAP: JSON.stringify({ admin: "reviewer", user: "contributor" }),
       RESEND_API_KEY: "",

@@ -11,6 +11,7 @@ import { triage } from "@/lib/spaces/triage";
 import { chargingHold,screenSummary, type Inputs } from "@/lib/selection/screen";
 import { readGeneratedOptional } from "@/lib/snapshot/read";
 import { mapCatalog } from "@/lib/spaces/mapCatalogLoad";
+import { canAssessDistributedDeal, operatingReviewEnabled } from "@/lib/selection/operatingReviewNote";
 import { pipelineTrack } from "@/lib/selection/pipelineTrack";
 import { reviewAtStage } from "@/lib/selection/opportunity";
 import { opportunityRegister } from "@/lib/selection/opportunityLoad";
@@ -100,7 +101,10 @@ export async function loadMapDeals(role: ActionRole, includePurchase = true) {
     const track=pipelineTrack(reviews?.[d.deal_id]?.primary.disposition);
     if (!allowed) return {...feature, properties:{...d,screening,pipelineTrack:track}};
     const statementCoverage = !captured ? "unavailable" : captured.has(d.deal_id) || captured.has(d.universe_id || "") ? "present" : "empty";
-    const chargingSpace = pipelineFit(current, row, outlines.reviewsAvailable && resolved.observationsAvailable, inputs?.fit ?? d.bays_that_fit);
+    const operatingApproaches: Record<string, string[]> = {};
+    const showOperating = operatingReviewEnabled() && !selection?.[d.deal_id]?.land && canAssessDistributedDeal({...d, pipelineTrack: track});
+    const chargingSpace = pipelineFit(current, row, outlines.reviewsAvailable && resolved.observationsAvailable, inputs?.fit ?? d.bays_that_fit,
+      showOperating ? (layout, ids) => { if (ids.length) operatingApproaches[layout] = ids; } : undefined);
     chargingSpace.revision = layouts.get(d.deal_id)?.revision ?? row?.revision;
     const pendingDropReason = active && pendingDrops
       ? pendingDrops.get("deal:" + d.deal_id) ?? pendingDrops.get("site:" + d.universe_id) : undefined;
@@ -112,6 +116,7 @@ export async function loadMapDeals(role: ActionRole, includePurchase = true) {
     if (active && !/^dropped/i.test(d.stage || "") && record.opportunityReview?.primary.disposition === "Suggest drop") {
       record.suggested_drop = record.opportunityReview.primary.rationale;
     }
+    if (Object.keys(operatingApproaches).length) record.operatingApproaches = operatingApproaches;
     return {...feature,properties:record};
   });
   // Live decisions can change while the published workbook snapshot stays the same.

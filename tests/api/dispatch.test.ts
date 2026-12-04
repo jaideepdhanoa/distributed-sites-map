@@ -9,6 +9,15 @@ import * as recommendations from "../../lib/api/handlers/actions/recommendations
 import * as recommendationsDismiss from "../../lib/api/handlers/actions/recommendations-dismiss.ts";
 
 const expected = [
+  "GET /api/acquisition",
+  "POST /api/acquisition/import",
+  "POST /api/acquisition/evidence",
+  "POST /api/acquisition/decision",
+  "GET /api/acquisition/cases",
+  "POST /api/acquisition/cases",
+  "GET /api/acquisition/identity",
+  "POST /api/acquisition/identity",
+  "GET /api/acquisition/history",
   "GET /api/actions/accounts",
   "GET /api/actions/audit",
   "POST /api/actions/exports",

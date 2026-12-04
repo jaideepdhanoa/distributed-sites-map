@@ -5,6 +5,7 @@ import { createNote, listNotes, type ThreadKind } from "@/lib/actions/notes";
 import { roleAllows } from "@/lib/actions/roles";
 import { InputError, parseTarget } from "@/lib/actions/text";
 import { isExcludedSite } from "@/lib/alerts/excluded";
+import { operatingNotePrefix } from "@/lib/selection/operatingReviewNote";
 import { loadGroundObservations } from "@/lib/spaces/groundObservationStore";
 import { GROUND_NOTE_PREFIX, groundObservationTarget } from "@/lib/spaces/groundObservationNote";
 import { SPACE_ID } from "@/lib/spaces/vocab";
@@ -75,7 +76,8 @@ export async function POST(request: Request) {
   if (target.targetKind !== "site_space" && !roleAllows(session.actionRole, "contributor")) {
     return jsonError("You do not have permission for that.", 403);
   }
-  if (String(body.body || "").trim().startsWith(GROUND_NOTE_PREFIX) && !request.headers.get("Idempotency-Key")) {
+  const noteBody = String(body.body || "").trim();
+  if ((noteBody.startsWith(GROUND_NOTE_PREFIX) || noteBody.startsWith(operatingNotePrefix)) && !request.headers.get("Idempotency-Key")) {
     return jsonError("A save reference is required for an observation.", 400);
   }
   const note = await runWrite(session, { action: "note", targetKind: target.targetKind, targetId: target.targetId }, async (sql) => {

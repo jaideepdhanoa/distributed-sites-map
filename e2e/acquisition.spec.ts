@@ -1,0 +1,95 @@
+import { randomUUID } from "node:crypto";
+import { expect, test, type APIRequestContext } from "@playwright/test";
+import { withConnectionString } from "../lib/actions/db";
+import { migrate } from "../lib/actions/migrate";
+
+const database = "postgres://postgres:postgres@127.0.0.1:" + Number(process.env.E2E_DATABASE_PORT || 55433) + "/postgres";
+
+test.beforeAll(async () => {
+  await withConnectionString(database, sql => migrate(sql,{connectionString:database}));
+});
+
+async function signIn(request:APIRequestContext,username:string) {
+  const result = await request.post("/api/login", {data:{username,password:process.env.E2E_PASSWORD || "e2e-pass-actions"}});
+  expect(result.status()).toBe(200);
+}
+
+for (const width of [1360,390]) {
+  test("reviewer records an intake, checks the source and decides at " + width + "px",async({page})=>{
+    const label = "Example service lot " + randomUUID().slice(0,8);
+    await page.setViewportSize({width,height:850});
+    await signIn(page.request,"acqreviewer");
+    await page.goto("/acquisition");
+    await expect(page.getByRole("heading",{name:"Site acquisition",exact:true})).toBeVisible();
+    await expect(page.getByRole("link",{name:"Distributed Sites"})).toHaveCount(0);
+    await page.getByRole("link",{name:"Add referral"}).click();
+    await page.getByLabel("Site name or identifying address").fill(label);
+    await page.getByLabel("Market",{exact:true}).fill("Example market");
+    await page.getByLabel("Possible uses").fill("Pit stop");
+    await page.getByLabel("Evidence note").fill("Synthetic utility correspondence is pending.");
+    await page.getByLabel("Fact name").fill("Charging stalls");
+    await page.getByLabel("Observed value").fill("18");
+    await page.getByRole("button",{name:"Save referral"}).click();
+    await expect(page.getByRole("heading",{name:label,exact:true})).toBeVisible();
+    const recordUrl = page.url();
+    await page.getByRole("button",{name:"Source history",exact:true}).click();
+    await expect(page.getByText("Synthetic utility correspondence is pending.",{exact:true})).toBeVisible();
+    await page.getByRole("button",{name:"Add evidence"}).click();
+    await page.getByLabel("Evidence note").fill("A second synthetic source gives a different layout.");
+    await page.getByLabel("Fact name").fill("Charging stalls");
+    await page.getByLabel("Observed value").fill("22");
+    await page.getByRole("button",{name:"Save evidence"}).click();
+    await page.getByRole("button",{name:"First review",exact:true}).click();
+    await expect(page.getByText("Conflicting",{exact:true})).toBeVisible();
+    await page.getByRole("button",{name:"Record decision",exact:true}).click();
+    await page.getByLabel("Outcome").selectOption("hold");
+    await page.getByLabel("Reason",{exact:true}).fill("Reconcile the two capacity estimates.");
+    await page.getByLabel("Owner",{exact:true}).fill("Example reviewer");
+    await page.getByLabel("Next step",{exact:true}).fill("Confirm the controlled spaces.");
+    await page.getByLabel("Due date",{exact:true}).fill("2030-03-04");
+    await page.getByRole("button",{name:"Save decision"}).click();
+    await expect(page.getByText("Decision recorded.",{exact:true})).toBeVisible();
+    await page.goto(recordUrl);
+    await expect(page.getByRole("heading",{name:"Decision history"})).toBeVisible();
+    await page.getByRole("link",{name:"Intake results"}).click();
+    await page.getByLabel("Find a site").fill(label);
+    await page.getByRole("button",{name:"Search",exact:true}).click();
+    await page.getByLabel("Status",{exact:true}).selectOption("conflicts");
+    await expect(page.getByRole("link",{name:label})).toBeVisible();
+    await page.getByRole("link",{name:"Market overview"}).click();
+    await expect(page.getByRole("link",{name:"Example market",exact:true})).toBeVisible();
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+  });
+}
+
+test("acquisition membership is distinct from site-map permissions",async({page})=>{
+  await signIn(page.request,"reviewer");
+  expect((await page.request.get("/api/acquisition")).status()).toBe(403);
+  await page.goto("/acquisition");
+  await expect(page.getByRole("heading",{name:"Site acquisition"})).toHaveCount(0);
+  await signIn(page.request,"acqreader");
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/acquisition(?:\?|$)/);
+  await expect(page.getByRole("heading",{name:"Site acquisition",exact:true})).toBeVisible();
+  await expect(page.getByRole("link",{name:"Add referral"})).toHaveCount(0);
+  expect((await page.request.get("/api/data/sites")).status()).toBe(403);
+});
+
+test("distributed reviewer saves and reopens an operating finding",async({page})=>{
+  await signIn(page.request,"contributor");
+  const {useLocalActionMap}=await import("./action-map");
+  await useLocalActionMap(page);
+  await page.goto("/?city=PHX&funnel=pipeline&sheet=full&site=PIPE-PHX-0008");
+  const details=page.locator("details").filter({has:page.locator("summary",{hasText:"Operating checks · shadow review"})}).last();
+  await details.locator("summary").click();
+  await details.getByRole("button",{name:"Record a shadow finding"}).click();
+  const observation="Synthetic circulation observation " + randomUUID().slice(0,8);
+  await details.getByLabel("Observation, conditions or exception authority").fill(observation);
+  await details.getByLabel("Evidence source").fill("Synthetic desk review");
+  await details.getByLabel("Evidence date").fill("2026-12-01");
+  await details.getByRole("button",{name:"Save shadow review"}).click();
+  await expect(details.getByText("Review saved.",{exact:true})).toBeVisible();
+  await page.reload();
+  await details.locator("summary").click();
+  await expect(details.getByText(observation,{exact:true})).toBeVisible();
+});

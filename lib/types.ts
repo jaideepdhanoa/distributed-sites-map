@@ -178,6 +178,8 @@ export type SiteProps = {
 export type DealProps = {
   pipelineTrack?: import("@/lib/selection/pipelineTrack").PipelineTrack;
   chargingHold?: string;
+  /** Named approaches per layout for advisory operating checks, outside the priced footprint. */
+  operatingApproaches?: Record<string, string[]>;
   chargingSpace?: import("./spaces/pipelineFit").PipelineFit;
   charging?: import("./charging/summary").ChargingSummary;
   statementCoverage?: "present" | "empty" | "unavailable";

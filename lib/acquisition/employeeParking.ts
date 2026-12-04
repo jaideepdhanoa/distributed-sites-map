@@ -121,6 +121,8 @@ export function parkingCoverage(evidence:ParkingEvidence[],from:string,to:string
       const requestedMin=live.reduce((v,d)=>v+(d.entry.minimum??0),0);
       const requestedMax=live.reduce((v,d)=>v+(d.entry.maximum??d.entry.minimum??0),0);
       const allocated=live.reduce((v,d)=>v+(d.entry.allocated??0),0);
+      // An excess assignment for one shift cannot satisfy somebody else's unassigned demand.
+      const matched=live.reduce((v,d)=>v+Math.min(d.entry.maximum??d.entry.minimum??0,d.entry.allocated??0),0);
       partialDemand ||= live.some(d=>d.entry.minimum===null||d.entry.maximum===null);
       partialAllocation ||= live.some(d=>d.entry.allocated===null);
       high=Math.max(high,requestedMax);low=Math.max(low,requestedMin);assigned=Math.max(assigned,allocated);
@@ -129,7 +131,7 @@ export function parkingCoverage(evidence:ParkingEvidence[],from:string,to:string
       short=Math.max(short,requestedMax-available);
       over=Math.max(over,allocated-available);
       // Count coverage once against the whole property's pool, across overlapping shifts and pursuits.
-      const uncovered=Math.max(0,requestedMax-Math.min(available,allocated));
+      const uncovered=Math.max(0,requestedMax-Math.min(available,matched));
       open=Math.max(open,uncovered);
       if(uncovered>0&&(!tightest||uncovered>tightest.uncovered)){
         tightest={date:new Date(date).toISOString().slice(0,10),from:time,until:times[n+1],

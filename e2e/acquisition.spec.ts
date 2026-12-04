@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import "./acquisition-handoff-flow";
+import "./acquisition-parking-flow";
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { withConnectionString } from "../lib/actions/db";
 import { migrate } from "../lib/actions/migrate";

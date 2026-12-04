@@ -74,3 +74,9 @@ test("near and wider price comparisons retain their own scope and never create a
   assert.equal(current.comparables.length,2);assert.equal(current.supply,null);
   assert.equal(parkingCriteria(100,null),"Unknown");
 });
+
+test("excess allocations to one demand do not cover another demand",()=>{
+  const plan=[evidence(offer(20)),evidence(d("First",10,10,20)),evidence(d("Second",10,10,0),2,"b")];
+  const result=parkingCoverage(plan,date,date)!;
+  assert.equal(result.assigned,20);assert.equal(result.short,0);assert.equal(result.open,10);
+});

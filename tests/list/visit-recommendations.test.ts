@@ -244,8 +244,16 @@ test("reviewed-frame geography requires one current annotated parcel-matched ima
     offered:{address?:string;apn?:string}={})=>reviewedVisitFrame(sampleSite,"PHX",coverage,sampleFrame,current,offered);
   assert.deepEqual(read(countyEvidence,sampleFrame,{apn:"A-123",address:"3 Mock Way"}),{
     frameId:image.id,layoutRevision:sampleFrame.row.revision,reviewedOn:sampleFrame.reviewedOn,countyCheckedOn:countyEvidence.reviewedOn,
-    countySource:countyEvidence.countySource,layoutSource:countyEvidence.layoutSource,bounds:image.bounds,
+    countySource:countyEvidence.countySource,layoutSource:countyEvidence.layoutSource,imageDate:image.date,bounds:image.bounds,
   });
+  const cadastral=changed({image:{...image,date:"",source:"Aerial provider; parcel: Example County Assessor"}});
+  const unknownCapture=reviewedVisitFrame(sampleSite,"PHX",countyEvidence,cadastral,cadastral);
+  assert.equal(unknownCapture?.imageDate,null);
+  assert.equal(unknownCapture?.reviewedOn,sampleFrame.reviewedOn);
+  for (const source of ["Aerial provider","Aerial provider; parcel: Different County Assessor"]) {
+    const unlocated=changed({image:{...image,source,date:""}});
+    assert.equal(reviewedVisitFrame(sampleSite,"PHX",countyEvidence,unlocated,unlocated),undefined);
+  }
   assert.equal(reviewedVisitFrame(sampleSite,"LAS",countyEvidence,sampleFrame,sampleFrame),undefined);
   assert.equal(reviewedVisitFrame(sampleSite,"PHX",undefined,sampleFrame,sampleFrame),undefined);
   assert.equal(reviewedVisitFrame(sampleSite,"PHX",countyEvidence,null,sampleFrame),undefined);

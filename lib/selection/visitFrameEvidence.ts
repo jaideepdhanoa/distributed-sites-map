@@ -5,7 +5,7 @@ import type { SiteCoverage } from "./opportunity";
 type Review = {row: Assessment; reviewedOn: string};
 export type VisitFrameProof = {
   frameId: string; layoutRevision: string; reviewedOn: string; countyCheckedOn: string;
-  countySource: string; layoutSource: string; bounds: Bounds;
+  countySource: string; layoutSource: string; imageDate?: string | null; bounds: Bounds;
 };
 
 // These are the counties' published hosted GIS tenants. A generic map or parcel
@@ -55,12 +55,18 @@ export function reviewedVisitFrame(siteId: string, city: string, coverage: SiteC
     !["distributedsites.com","www.distributedsites.com"].includes(layout.hostname) || layout.username || layout.password || layout.port ||
     layout.pathname !== "/space-review" || layout.searchParams.getAll("site").length !== 1 || layout.searchParams.get("site") !== siteId) return;
   const image = filed.row.image, active = current.row.image;
+  const countyName = coverage.county.split(".")[0].trim().toLowerCase();
+  const overlaySource = image?.source.split(/;\s*parcel:\s*/i)[1]?.trim().toLowerCase();
+  // A known cadastral overlay locates the reviewed area even when the imagery
+  // publisher leaves its exposure date unspecified. It dates no operating fact.
+  const datedOrCadastral = image && (image.date ? checkedDate(image.date) && image.date <= filed.reviewedOn :
+    countyName.length > 3 && (overlaySource === countyName || overlaySource === countyName + " assessor"));
   if (filed.row.status !== "reviewed" || current.row.status !== "reviewed" || filed.row.cohort !== "active" || current.row.cohort !== "active" ||
-    !image || !active || image.kind || active.kind || !image.source.trim() || !checkedDate(image.date) || image.date > filed.reviewedOn ||
+    !image || !active || image.kind || active.kind || !image.source.trim() || !datedOrCadastral ||
     !image.bounds || !active.bounds || image.id !== active.id || image.src !== active.src || image.date !== active.date ||
     image.source !== active.source || active.width !== image.width || active.height !== image.height ||
     !image.bounds.every((v,i) => Number.isFinite(v) && v === active.bounds![i])) return;
   if (![filed.row,current.row].every(row => row.zones.some(zone => zone.kind !== "clear" && usableOutline(zone.points)))) return;
   return {frameId:image.id, layoutRevision:current.row.revision, reviewedOn:current.reviewedOn, countyCheckedOn:coverage.reviewedOn,
-    countySource:coverage.countySource, layoutSource:coverage.layoutSource, bounds:image.bounds};
+    countySource:coverage.countySource, layoutSource:coverage.layoutSource, imageDate:image.date || null, bounds:image.bounds};
 }

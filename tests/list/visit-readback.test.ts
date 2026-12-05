@@ -2,7 +2,7 @@ import { recommendVisits, visitAlternatives } from "../../lib/selection/visitRec
 import type { SelectionRow } from "../../lib/selection/screen";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { alternativesMatch, fitProjectionMatches, nativeVisitsMatch } from "../../scripts/verify-visit-projection.mjs";
+import { alternativesMatch, fitProjectionMatches, nativeVisitsMatch, visitReachMatches } from "../../scripts/verify-visit-projection.mjs";
 
 test("release readback resolves exact footprints, terms and independently costed utility scenarios", () => {
   const footprints = [
@@ -61,4 +61,17 @@ test("native readback covers evidence gaps and requires no preferences or worksh
   assert.equal(nativeVisitsMatch({...selection, visitRecommendations:[]}, map, access), false);
   assert.equal(nativeVisitsMatch({...selection, fieldVisitSource:{}}, map, access), false);
   assert.equal(nativeVisitsMatch(selection, new Map([[row.id,{fieldVisit:{}}]]), access), false);
+});
+
+test("live geography verifies the current operating polygon independently of the acquisition label", () => {
+  const areas={features:[{properties:{id:"mia-current",city:"MIA"},geometry:{type:"Polygon",
+    coordinates:[[[-80.3,25.5],[-80.1,25.5],[-80.1,25.7],[-80.3,25.7],[-80.3,25.5]]]}}]};
+  const id="PIPE-MIA-9002";
+  const features=[{properties:{deal_id:id,kind:"pipeline",address:"10 Example Road",coord_status:"listing",service_area_class:"outside"},
+    geometry:{type:"Point",coordinates:[-80.2,25.6]}}];
+  const row={id,city:"MIA",financeVisible:true,visitFacts:{serviceArea:"inside",recordedServiceArea:"outside",
+    serviceAreaDistanceMi:0,serviceAreaPolygon:"Miami service area (current)"}};
+  assert.ok(visitReachMatches([row],features,areas));
+  assert.equal(visitReachMatches([{...row,visitFacts:{...row.visitFacts,serviceArea:"outside"}}],features,areas),false);
+  assert.equal(visitReachMatches([{...row,visitFacts:{...row.visitFacts,serviceAreaPolygon:"MIA Extended ODD"}}],features,areas),false);
 });

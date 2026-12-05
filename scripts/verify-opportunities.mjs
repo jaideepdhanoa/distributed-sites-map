@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import { setTimeout as sleep } from "node:timers/promises";
 import shortlist from "../lib/selection/acquisitionShortlist.ts";
 import opportunity from "../lib/selection/opportunity.ts";
-import { fitProjectionMatches, nativeVisitsMatch } from "./verify-visit-projection.mjs";
+import { fitProjectionMatches, nativeVisitsMatch, visitReachMatches } from "./verify-visit-projection.mjs";
 import { signedInReleaseReader } from "./verify-space-layouts.mjs";
 
 const path = "data/generated/opportunity-reviews.json";
@@ -14,6 +14,9 @@ if (!existsSync(path)) throw Error("The generated opportunity register is missin
   catch { throw Error("The opportunity register failed validation. Check roles, dates, ranks, review fields and site IDs."); }
   const count = Object.keys(expected.sites).length;
   if (process.argv.includes("--live")) {
+    const areas = JSON.parse(readFileSync("data/generated/areas.geojson", "utf8"));
+    const parcelsPath = "data/generated/parcels.geojson";
+    const parcels = existsSync(parcelsPath) ? JSON.parse(readFileSync(parcelsPath, "utf8")) : undefined;
     const read = await signedInReleaseReader("https://distributedsites.com", {
       username: process.env.E2E_USERNAME, password: process.env.E2E_PASSWORD,
     });
@@ -30,7 +33,7 @@ if (!existsSync(path)) throw Error("The generated opportunity register is missin
       const preferences = await visitState.json();
       const {features} = await map.json();
       const mapDeals = new Map(features.filter(f => f.properties?.kind === "pipeline").map(f => [f.properties.deal_id, f.properties]));
-      const visitsMatch = nativeVisitsMatch(selection, mapDeals, preferences);
+      const visitsMatch = nativeVisitsMatch(selection, mapDeals, preferences) && visitReachMatches(rows, features, areas, parcels);
       const projectionsMatch = rows.every(row => {
         const deal = mapDeals.get(row.id);
         if (!deal) return !row.hasRecord;
@@ -64,6 +67,8 @@ if (!existsSync(path)) throw Error("The generated opportunity register is missin
       }))).every(Boolean);
       const acquisitionShortlist = live.filter(row => row.review?.primary.disposition === "Shortlist");
       coverage = {
+        currentVisitAreaMeasured: rows.filter(row=>row.visitFacts?.serviceAreaPolygon).length,
+        currentVisitAreaUnmeasured: rows.filter(row=>row.financeVisible && !row.visitFacts?.serviceAreaPolygon).length,
         nativeVisitSites: visitRecommendations?.length ?? 0,
         nativeVisitAlternatives: visitRecommendations?.reduce((count, visit) => count + visit.alternatives.length, 0) ?? 0,
         drawnChargingSites:live.filter(r=>r.chargingSpace?.layouts?.some(l=>l.system)).length,

@@ -1,9 +1,11 @@
 import { isDeepStrictEqual } from "node:util";
 import * as nativeOffer from "../lib/charging/acquisitionOffer.ts";
 import * as nativeUtility from "../lib/charging/utility.ts";
+import * as nativeReach from "../lib/selection/visitServiceArea.ts";
 import * as nativeRecommendations from "../lib/selection/visitRecommendations.ts";
 
 const offerModel = nativeOffer.default ?? nativeOffer;
+const reach = nativeReach.default ?? nativeReach;
 const utility = nativeUtility.default ?? nativeUtility;
 const recommendations = nativeRecommendations.default ?? nativeRecommendations;
 const asJson = value => JSON.parse(JSON.stringify(value));
@@ -90,4 +92,18 @@ export function nativeVisitsMatch(selection, mapDeals, preferences) {
     seen.add(visit.siteId);
   }
   return seen.size === byId.size;
+}
+
+export function visitReachMatches(rows, mapFeatures, areas, parcels) {
+  if (!areas?.features?.length) return false;
+  const byId = new Map(mapFeatures.filter(f=>f.properties?.kind === "pipeline").map(f=>[f.properties.deal_id,f]));
+  return rows.filter(row => row.financeVisible).every(row => {
+    const map = byId.get(row.id);
+    const measured = reach.measureVisitServiceArea(areas,row.city,map,parcels);
+    const facts = row.visitFacts;
+    if (!facts || (map && (facts.recordedServiceArea ?? null) !== (map.properties.service_area_class ?? null))) return false;
+    if (!measured) return facts.serviceArea == null && facts.serviceAreaDistanceMi == null && facts.serviceAreaPolygon == null;
+    return facts.serviceArea === measured.serviceArea && facts.serviceAreaPolygon === measured.serviceAreaPolygon
+      && Number.isFinite(facts.serviceAreaDistanceMi) && Math.abs(facts.serviceAreaDistanceMi-measured.serviceAreaDistanceMi) < 0.000001;
+  });
 }

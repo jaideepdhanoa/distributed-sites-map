@@ -1,15 +1,28 @@
 import { canReadFinancials } from "@/lib/agent/access";
 import { isResponse, jsonError, jsonOk, openActions, runWrite } from "@/lib/actions/http";
 import { readNativeVisits, saveNativeVisit } from "@/lib/actions/nativeVisits";
-import { nativeVisitAccess, nativeVisitCommand } from "@/lib/selection/nativeVisit";
+import { nativeVisitAccess, nativeVisitCommand, nativeVisitSiteId } from "@/lib/selection/nativeVisit";
 import { loadSelectionReview } from "../data/selection-review";
 
-export async function GET() {
+export async function GET(request:Request) {
   const session = await openActions("viewer");
   if (isResponse(session)) return session;
   if (!canReadFinancials(session.actionRole)) return jsonError("Financial access required.",403);
-  const visits = await runWrite(session,{action:"field.visit.read"},sql => readNativeVisits(sql));
-  return isResponse(visits) ? visits : jsonOk({visits,...nativeVisitAccess(session.actionRole)});
+  const sites = new URL(request.url).searchParams.getAll("site");
+  if (sites.length > 1 || (sites.length === 1 && !nativeVisitSiteId.safeParse(sites[0]).success)) {
+    return jsonError("Choose a valid pipeline site.",400);
+  }
+  const [siteId] = sites;
+  const visits = await runWrite(session,{action:"field.visit.read",targetId:siteId},sql => readNativeVisits(sql,siteId));
+  if (isResponse(visits)) return visits;
+  const register = {visits,...nativeVisitAccess(session.actionRole)};
+  if (!siteId) return jsonOk(register);
+  // Market rank needs the same portfolio comparison as the list. Return only the requested site's record.
+  const portfolio = await loadSelectionReview(session.actionRole);
+  return jsonOk({...register,
+    row:portfolio.rows.find(row => row.id === siteId) ?? null,
+    recommendation:portfolio.visitRecommendations?.find(item => item.siteId === siteId) ?? null,
+  });
 }
 
 export async function POST(request:Request) {

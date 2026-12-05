@@ -3,6 +3,7 @@ import type { DealProps } from "../types";
 import type { ChargingFootprint } from "../spaces/pipelineFit";
 import { layoutGroundBasis } from "../spaces/groundFitDisplay";
 import { offerPointAtUtility, workbookOfferRows, type OfferTier } from "../charging/acquisitionOffer";
+import { screenLedger, type LedgerBasis } from "../charging/screenLedger";
 import { compareUtility, utilityLayouts } from "../charging/utility";
 import type { PriceKind } from "./acquisitionPrice";
 import { isOperatingMarket, type SelectionRow } from "./screen";
@@ -20,7 +21,7 @@ export type VisitAlternative = {
   condition: string; support: "supported" | "conditional" | "drawn"; checks: string[]; areas: string[];
   baseCost: number | null; highCost: number | null; benchmark: number | null; price: number | null;
   baseUtility: number | null; highUtility: number | null; utilityBasis: string | null;
-  priceBasis: string | null; cashBasis: string | null; validation: string | null; retainedCash: number | null;
+  priceBasis: string | null; cashBasis: string | null; validation: string | null; retainedCash: number | null; netCashCredit?: number | null;
   conversionCost: number | null; displacedIncome: number | null; sourceUrl: string | null; priceDate: string | null;
   basePriceCeiling?: number | null; highPriceCeiling?: number | null; offerPrice?: number | null; offerTier?: OfferTier;
   screenIndex?: number; terms: "purchase" | "lease" | null;
@@ -50,6 +51,18 @@ function footprint(layout: ChargingFootprint): VisitAlternative | undefined {
   };
 }
 
+function finiteAmount(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+// Old ledgers did not record whether a zero was quoted. Corroborate it with the corresponding footprint.
+function modeledAllowance(ledger: LedgerBasis, field: "conversion" | "displaced", physical: number | null) {
+  if (ledger.allocationNeeded?.includes(field)) return null;
+  const value = finiteAmount(ledger.inputs[field]);
+  const recorded = field === "conversion" ? ledger.conversionRecorded : ledger.displacedRecorded;
+  return value !== 0 || recorded === true || (recorded == null && physical === 0) ? value : null;
+}
+
 /** Price only intact, independently identified footprints. The native utility model may use different budgets on each mix. */
 export function visitAlternatives(row: SelectionRow): VisitAlternative[] {
   if (!row.financeVisible || row.chargingSpace?.groundFit?.status === "hold") return [];
@@ -71,21 +84,28 @@ export function visitAlternatives(row: SelectionRow): VisitAlternative[] {
       if (!candidate || candidate.stalls !== layout.stalls || ledger.hypothetical || layoutGroundBasis(layout) === "hold") return;
       const point = utility?.[index];
       const priceRow = priceRows[index];
-      const offer = charging?.offerCase?.key === String(index) ? charging.offerCase : undefined;
+      const unallocated = Boolean(ledger.allocationNeeded?.length);
+      const baseCost = unallocated ? null : finiteAmount(utility ? point?.priceCentral : layout.base.perCharge);
+      const highCost = unallocated ? null : finiteAmount(utility ? point?.priceHigh : layout.downside.perCharge);
+      const offer = baseCost != null && highCost != null && charging?.offerCase?.key === String(index) ? charging.offerCase : undefined;
+      const {costs} = screenLedger(ledger);
+      const net = unallocated ? null : finiteAmount(-(costs.cash + costs.displaced));
       // The same footprint at the same price can have different operating, construction or utility assumptions.
       const inputs = Object.keys(ledger.inputs).sort().map(k => ledger.inputs[k as keyof typeof ledger.inputs]);
       const scenario = JSON.stringify([ledger.terms, ledger.priceBasis, ledger.cashBasis, ledger.source, ledger.date,
-        ledger.validation, ledger.creditCash, ledger.proxy, inputs, layout.base.upgrade, layout.downside.upgrade]);
+        ledger.validation, ledger.creditCash, ledger.proxy, ledger.conversionRecorded, ledger.displacedRecorded,
+        [...(ledger.allocationNeeded ?? [])].sort(), inputs, layout.base.upgrade, layout.downside.upgrade]);
       const key = candidate.footprintId + "/" + createHash("sha256").update(scenario).digest("hex").slice(0,24);
       result.set(key, {...candidate, key, terms: ledger.terms, screenIndex: index,
-        price: ledger.inputs.price, baseCost: point?.priceCentral ?? layout.base.perCharge,
-        highCost: point?.priceHigh ?? layout.downside.perCharge, benchmark: ledger.proxy ?? null,
+        price: ledger.inputs.price, baseCost, highCost, benchmark: ledger.proxy ?? null,
         baseUtility: point?.central ?? layout.base.upgrade, highUtility: point?.high ?? layout.downside.upgrade,
         utilityBasis: priceRow.basis, priceBasis: ledger.priceBasis,
-        basePriceCeiling: offerPointAtUtility(priceRow, priceRow.central)?.ceiling ?? null,
-        highPriceCeiling: offerPointAtUtility(priceRow, priceRow.high)?.ceiling ?? null,
+        basePriceCeiling: baseCost == null ? null : offerPointAtUtility(priceRow, priceRow.central)?.ceiling ?? null,
+        highPriceCeiling: highCost == null ? null : offerPointAtUtility(priceRow, priceRow.high)?.ceiling ?? null,
         ...(offer ? {offerPrice:offer.offer, offerTier:offer.tier} : {}),
-        cashBasis: ledger.cashBasis, retainedCash: ledger.inputs.cash, validation: ledger.validation ?? null,
+        cashBasis: ledger.cashBasis, retainedCash: finiteAmount(ledger.inputs.cash), netCashCredit: net === 0 ? 0 : net,
+        conversionCost: modeledAllowance(ledger,"conversion",candidate.conversionCost),
+        displacedIncome: modeledAllowance(ledger,"displaced",candidate.displacedIncome), validation: ledger.validation ?? null,
         sourceUrl: ledger.source ?? null, priceDate: ledger.date ?? null});
       pricedIds.add(candidate.footprintId);
     });

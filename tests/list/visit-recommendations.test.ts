@@ -192,3 +192,31 @@ test("a negotiated offer can justify investigating exactly its own eligible foot
   r.charging!.offerCase={...offer,ask:trialPrice+1};
   assert.equal(recommendation(r).status,"evidence-needed");
 });
+
+test("each priced footprint carries its own modeled construction, displacement and actual net cash credit",()=>{
+  const r=row("Operating alternatives"), model=ledgers(r), first=model.layouts[0];
+  const variant=(values:Partial<typeof first.ledger.inputs>, flags:Partial<typeof first.ledger>={})=>({
+    ...first,ledger:{...first.ledger,...flags,inputs:{...first.ledger.inputs,...values}}});
+  model.layouts=[
+    variant({cash:30,displaced:7,conversion:11},{conversionRecorded:true,displacedRecorded:true}),
+    variant({cash:30,displaced:7,conversion:11},{creditCash:false}),
+    variant({cash:0,displaced:0,conversion:0},{conversionRecorded:false,displacedRecorded:false}),
+    variant({cash:-4,displaced:0,conversion:0},{conversionRecorded:true,displacedRecorded:true}),
+    variant({cash:30,displaced:7,conversion:11},{allocationNeeded:["displaced"]}),
+  ];
+  const cases=visitAlternatives(r).sort((a,b)=>a.screenIndex!-b.screenIndex!);
+  assert.deepEqual(cases.map(c=>[c.retainedCash,c.netCashCredit,c.conversionCost,c.displacedIncome]),[
+    [30,23,11,7],[30,0,11,7],[0,0,null,null],[-4,-4,0,0],[30,null,11,null]]);
+  assert.equal(cases[4].baseCost,null);
+  assert.equal(cases[4].highCost,null);
+  assert.equal(cases[4].basePriceCeiling,null);
+  assert.equal(cases[4].offerPrice,undefined);
+});
+
+test("an unpriced site-specific utility case never borrows a published workbook unit cost",()=>{
+  const r=row("Power evidence"), model=ledgers(r), first=model.layouts[0];
+  model.layouts=[{...first,base:{...first.base,sessions:0,perCharge:11},downside:{...first.downside,perCharge:13}}];
+  r.charging!.grid=utilityEvidence({} as DealProps);
+  const [result]=visitAlternatives(r);
+  assert.deepEqual([result.baseCost,result.highCost,result.basePriceCeiling,result.highPriceCeiling],[null,null,null,null]);
+});

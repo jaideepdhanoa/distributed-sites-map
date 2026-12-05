@@ -7,11 +7,11 @@ import { alternativesMatch, fitProjectionMatches, nativeVisitsMatch, visitReachM
 test("release readback resolves exact footprints, terms and independently costed utility scenarios", () => {
   const footprints = [
     {mixId:"rear", stalls:6, condition:"Rear parking"},
-    {mixId:"side", stalls:6, condition:"Side parking"},
+    {mixId:"side", stalls:6, condition:"Side parking", conversionCost:30, lostAnnualCash:9},
     {mixId:"front", stalls:4, condition:"Front parking"},
   ];
   const modeled = (index:number, purchase:number, central:number, high:number) => ({
-    ...footprints[index], ledger:{terms:"purchase", inputs:{price:purchase, cash:3, rate:5, years:8, tax:0, closing:0},
+    ...footprints[index], ledger:{terms:"purchase", inputs:{price:purchase, cash:3, conversion:11, displaced:2, rate:5, years:8, tax:0, closing:0},
       priceBasis:"Test offer", cashBasis:"Test cash", proxy:12},
     base:{perCharge:central, upgrade:4, sessions:1000, annualCost:central*1000}, downside:{perCharge:high, upgrade:6},
   });
@@ -22,6 +22,23 @@ test("release readback resolves exact footprints, terms and independently costed
   const drawn = alternatives.find(a => a.footprintId === "front")!;
   const match = (...options:unknown[]) => alternativesMatch({alternatives:options, sourceRevision:null, layoutRevision:null}, row);
   assert.equal(match(priced, drawn), true);
+  assert.equal(priced.conversionCost,11);
+  assert.equal(priced.displacedIncome,2);
+  assert.equal(priced.netCashCredit,1);
+  assert.equal(match({...priced,conversionCost:30}),false);
+  assert.equal(match({...priced,displacedIncome:9}),false);
+  assert.equal(match({...priced,netCashCredit:3}),false);
+  const partialModel = row.charging.preliminary.layouts.map(layout => ({...layout,ledger:{...layout.ledger,allocationNeeded:["conversion"]}}));
+  const partial = {...row,charging:{preliminary:{layouts:partialModel}}};
+  const partialAlternatives=visitAlternatives(partial as unknown as SelectionRow);
+  const unresolved=partialAlternatives.find(a=>a.footprintId==="side")!;
+  assert.equal(unresolved.baseCost,null);
+  assert.equal(unresolved.highCost,null);
+  assert.equal(unresolved.netCashCredit,null);
+  assert.equal(unresolved.conversionCost,null);
+  assert.equal(unresolved.displacedIncome,2);
+  assert.ok(alternativesMatch({alternatives:partialAlternatives,sourceRevision:null,layoutRevision:null},partial));
+  assert.equal(alternativesMatch({alternatives:[{...unresolved,baseCost:0}],sourceRevision:null,layoutRevision:null},partial),false);
   assert.equal(match({...priced, footprintId:"rear"}), false);
   assert.equal(match({...priced, baseCost:10}), false);
   assert.equal(match({...priced, screenIndex:0}), false);

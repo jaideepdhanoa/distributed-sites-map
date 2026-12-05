@@ -1,10 +1,13 @@
 import { isDeepStrictEqual } from "node:util";
 import * as nativeOffer from "../lib/charging/acquisitionOffer.ts";
+import * as nativeLedger from "../lib/charging/screenLedger.ts";
 import * as nativeUtility from "../lib/charging/utility.ts";
 import * as nativeReach from "../lib/selection/visitServiceArea.ts";
 import * as nativeRecommendations from "../lib/selection/visitRecommendations.ts";
 
 const offerModel = nativeOffer.default ?? nativeOffer;
+const ledgerModel = nativeLedger.default ?? nativeLedger;
+const finite = n => Number.isFinite(n) ? n : null;
 const reach = nativeReach.default ?? nativeReach;
 const utility = nativeUtility.default ?? nativeUtility;
 const recommendations = nativeRecommendations.default ?? nativeRecommendations;
@@ -28,11 +31,11 @@ export function alternativesMatch(visit, row) {
     if (!footprint || footprint.groundFit?.status === "hold") return false;
     const supported = footprint.groundFit ? Math.min(footprint.stalls, footprint.groundFit.low) : null;
     if (alternative.condition !== footprint.condition || alternative.supportedStalls !== supported
-      || alternative.conditionalStalls !== (supported === null ? null : footprint.stalls - supported)
-      || alternative.conversionCost !== (footprint.conversionCost ?? null)
-      || alternative.displacedIncome !== (footprint.lostAnnualCash ?? null)) return false;
+      || alternative.conditionalStalls !== (supported === null ? null : footprint.stalls - supported)) return false;
     if (alternative.screenIndex === undefined) {
-      return [alternative.baseCost, alternative.highCost, alternative.price, alternative.benchmark,
+      return alternative.conversionCost === (footprint.conversionCost ?? null)
+        && alternative.displacedIncome === (footprint.lostAnnualCash ?? null) && alternative.netCashCredit == null
+        && [alternative.baseCost, alternative.highCost, alternative.price, alternative.benchmark,
         alternative.retainedCash, alternative.baseUtility, alternative.highUtility].every(amount => amount === null)
         && alternative.basePriceCeiling == null && alternative.highPriceCeiling == null && alternative.offerPrice == null && alternative.offerTier == null;
     }
@@ -43,16 +46,30 @@ export function alternativesMatch(visit, row) {
     const {ledger, base, downside} = layout;
     const costs = scoped[index];
     const priceRow = priceRows[index];
-    const offer = row.charging?.offerCase?.key === String(index) ? row.charging.offerCase : undefined;
-    if (!priceRow || alternative.offerPrice !== offer?.offer || alternative.offerTier !== offer?.tier) return false;
-    return alternative.baseCost === (costs?.priceCentral ?? base.perCharge)
-      && alternative.highCost === (costs?.priceHigh ?? downside.perCharge)
+    if (!priceRow) return false;
+    const missing = ledger.allocationNeeded ?? [];
+    const modeledInput = (field, recorded, physical) => {
+      const value = finite(ledger.inputs[field]);
+      return missing.includes(field) || value == null ? null :
+        value !== 0 || recorded === true || (recorded == null && physical === 0) ? value : null;
+    };
+    const accounting = ledgerModel.screenLedger(ledger).costs;
+    const netCash = missing.length ? null : finite(-(accounting.cash + accounting.displaced));
+    const baseCost = missing.length ? null : finite(costs ? costs.priceCentral : base.perCharge);
+    const highCost = missing.length ? null : finite(costs ? costs.priceHigh : downside.perCharge);
+    const offer = baseCost != null && highCost != null && row.charging?.offerCase?.key === String(index)
+      ? row.charging.offerCase : undefined;
+    if (alternative.offerPrice !== offer?.offer || alternative.offerTier !== offer?.tier) return false;
+    return alternative.baseCost === baseCost && alternative.highCost === highCost
+      && alternative.conversionCost === modeledInput("conversion", ledger.conversionRecorded, footprint.conversionCost)
+      && alternative.displacedIncome === modeledInput("displaced", ledger.displacedRecorded, footprint.lostAnnualCash)
+      && (alternative.netCashCredit ?? null) === netCash
       && alternative.price === ledger.inputs.price && alternative.terms === ledger.terms
-      && alternative.priceBasis === (ledger.priceBasis ?? null) && alternative.retainedCash === (ledger.inputs.cash ?? null)
+      && alternative.priceBasis === (ledger.priceBasis ?? null) && alternative.retainedCash === finite(ledger.inputs.cash)
       && alternative.sourceUrl === (ledger.source ?? null) && alternative.priceDate === (ledger.date ?? null)
       && alternative.benchmark === (ledger.proxy ?? null)
-      && alternative.basePriceCeiling === (offerModel.offerPointAtUtility(priceRow, priceRow.central)?.ceiling ?? null)
-      && alternative.highPriceCeiling === (offerModel.offerPointAtUtility(priceRow, priceRow.high)?.ceiling ?? null)
+      && alternative.basePriceCeiling === (baseCost == null ? null : offerModel.offerPointAtUtility(priceRow, priceRow.central)?.ceiling ?? null)
+      && alternative.highPriceCeiling === (highCost == null ? null : offerModel.offerPointAtUtility(priceRow, priceRow.high)?.ceiling ?? null)
       && alternative.baseUtility === (costs?.central ?? base.upgrade)
       && alternative.highUtility === (costs?.high ?? downside.upgrade);
   });

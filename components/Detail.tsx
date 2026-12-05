@@ -23,6 +23,7 @@ import { nearestSheetSnap, stepSheet, type SheetSnap } from "@/lib/sheetSnap";
 import { cardPhotos, isPanoUrl, type PhotoCard } from "@/lib/photos";
 import { aerialTile, streetViewHref } from "@/lib/aerial";
 import KeyStrip, { CapacityFacts, SitePacket } from "./KeyStrip";
+import SiteVisit from "./SiteVisit";
 import PanelSections, { RecordNavigation } from "./PanelSections";
 import PurchaseReview from "./PurchaseReview";
 import Economics from "./Economics";
@@ -399,8 +400,8 @@ function mapsLinks(
   );
 }
 
-function RecordDrawer({ id, name, address, context, status, banner, tools, navigation = true, sheet, onClose, onSwipe, signedIn, children }: {
-  id: string; name: string; address?: string; context?: string; status?: ReactNode; banner?: ReactNode; tools?: ReactNode; navigation?: boolean;
+function RecordDrawer({ id, name, address, context, status, banner, tools, navigation = true, visits = false, sheet, onClose, onSwipe, signedIn, children }: {
+  id: string; name: string; address?: string; context?: string; status?: ReactNode; banner?: ReactNode; tools?: ReactNode; navigation?: boolean; visits?: boolean;
   sheet?: SheetControl; onClose?: () => void; onSwipe?: (direction: "next" | "prev") => void; signedIn: boolean; children: ReactNode;
 }) {
   return <aside aria-label={name || id} data-record={id} className={`drawer site-record ${sheet?.expanded ? "expanded" : ""} snap-${sheet?.snap || (sheet?.expanded ? "full" : "half")}`}
@@ -432,7 +433,7 @@ function RecordDrawer({ id, name, address, context, status, banner, tools, navig
         <button className="close" type="button" aria-label="Close" onClick={onClose}>×</button>
       </header>
       {banner}
-      {navigation && <RecordNavigation financials={signedIn} />}
+      {navigation && <RecordNavigation financials={signedIn} visits={visits} />}
       <div className="drawer-scroll">{tools}{children}</div>
     </aside>;
 }
@@ -850,7 +851,7 @@ export function DealDetail({
     />
   );
   return (
-    <RecordDrawer key={deal.deal_id} id={deal.deal_id} name={deal.name} address={deal.address} context={[cityLabel(deal.city), deal.business_type || (deal.kind === "land" ? "Land" : "Pipeline site")].filter(Boolean).join(" · ")}
+    <RecordDrawer key={deal.deal_id} visits={signedIn && deal.kind==="pipeline"} id={deal.deal_id} name={deal.name} address={deal.address} context={[cityLabel(deal.city), deal.business_type || (deal.kind === "land" ? "Land" : "Pipeline site")].filter(Boolean).join(" · ")}
       status={<DecisionChips deal={deal} waiting={waiting} extras={gap ? [gap] : []} testId="header-chips" />} banner={banner} sheet={sheet} onClose={onClose} onSwipe={onSwipe} signedIn={signedIn}
       tools={<>
         {locationFix ? <LocationFix id={deal.deal_id} mode={locationFix} address={deal.address || ""} lat={lat} lng={lng} /> : null}
@@ -858,6 +859,7 @@ export function DealDetail({
 
       </>}>
       <PanelSections
+        visit={signedIn && deal.kind==="pipeline" && <SiteVisit siteId={deal.deal_id}/>}
         purchase={signedIn && deal.kind==="pipeline" && <PurchaseReview power={power} key={deal.deal_id} deal={deal} pnl={pnl}/>}
         market={<MarketEvidence deal={deal} site={universeSite} inspection={washInspection} expanded />}
         economics={<>{signedIn && deal.kind !== "pipeline" && deal.charging && <MeritCard deal={deal}/>}<Economics pnl={pnl} deal={deal} site={universeSite} signedIn={signedIn} /></>}

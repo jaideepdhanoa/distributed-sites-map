@@ -12,6 +12,7 @@ import type { Opportunity, OpportunitySite } from "@/lib/selection/opportunity";
 import { offeredTransaction } from "@/lib/selection/opportunityDisplay";
 import { previewAtWord } from "@/lib/displayText";
 import { reviewedSpaceHref } from "@/lib/spaces/reviewLink";
+import { visitRecordHref } from "@/lib/selection/visitRecordLink";
 import { reviewLink } from "@/lib/reviewNavigation";
 import { displayedFit, pipelineCost, pricedCaseContext, pricedCaseLabel, screenBasis } from "@/lib/charging/pipelineCost";
 import { amounts } from "@/lib/charging/model";
@@ -95,11 +96,11 @@ export default function ShortlistCard({ row, review, option, origin }:Props) {
     <details className="disclosure shortlist-detail"><summary className="disclosure">Site details</summary>
       <p>{offeredTransaction(option, option.route === review.primary.route ? row.research?.scope : undefined)}
         {recordUrl && <> · <a className="text-link" href={recordUrl}>Open site record →</a></>}</p>
-    {row.financeVisible && <p><a className="text-link" href={"/selection-review?"+new URLSearchParams({view:"visits",cohort:"all",q:row.id})}>Review visit recommendation and booking</a></p>}
+    {row.financeVisible && <p><a className="text-link" href={visitRecordHref(row,origin)}>Open site visit</a></p>}
     {row.financeVisible && <GroundFitPrices fit={fit} charging={charging}/>}
     {row.financeVisible && offer && <OfferComparison offer={offer} href={ledgerUrl}/>}
     <div className="visit-decision shortlist-visit" aria-label="Visit decision">
-      <div className="shortlist-judgment"><div><small>Visit decision</small><h3>{plan?.decision ?? "Review the next check"}</h3>
+      <div className="shortlist-judgment"><div><small>Filed fieldwork guidance</small><h3>{plan?.decision ?? "Review the next check"}</h3>
         <p><b>Why visit?</b> {plan?.reason ?? option.rationale}</p></div>
         <div className="shortlist-owner"><small>Decision owner</small><span>{option.owner ?? "Unassigned"}{option.revisitOn && <> · Review <time dateTime={option.revisitOn}>{option.revisitOn}</time></>}</span>
         </div></div>

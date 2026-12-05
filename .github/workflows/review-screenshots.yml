@@ -22,6 +22,14 @@ on:
       - e2e/visit-shortlist.spec.ts
       - components/VisitShortlist.tsx
       - components/VisitBooking.tsx
+      - components/VisitAssessment.tsx
+      - components/VisitBrokerWork.tsx
+      - components/SiteVisit.tsx
+      - components/Detail.tsx
+      - components/PanelSections.tsx
+      - components/site-visit.css
+      - app/site-review/**
+      - lib/api/handlers/actions/field-visits.ts
       - app/selection-review/**
       - lib/selection/**
       - lib/api/handlers/data/selection-review.ts

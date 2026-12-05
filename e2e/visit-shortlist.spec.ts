@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { mkdir, readFile } from "node:fs/promises";
 import type { NativeVisit, NativeVisitCommand } from "../lib/selection/nativeVisit";
 import type { SelectionRow } from "../lib/selection/screen";
@@ -8,22 +8,35 @@ const option:VisitAlternative={key:"yard@case",footprintId:"yard",stalls:6,suppo
   support:"conditional",checks:["Check exit clearance"],areas:["Rear yard"],baseCost:17,highCost:19,benchmark:20.03,price:750000,baseUtility:100000,
   highUtility:200000,utilityBasis:"Modeled allowance",priceBasis:"Whole-property offer",cashBasis:"Operating records",
   validation:"Confirm operator access",retainedCash:50000,netCashCredit:-2500,conversionCost:null,displacedIncome:null,priceDate:null,sourceUrl:null,terms:"purchase"};
-const row:SelectionRow={id:"PIPE-TST-9931",city:"PHX",name:"Example wash",mapped:true,stage:"Review",mirrorStage:"Review",geometry:"Rear yard",
+const row:SelectionRow={id:"PIPE-PHX-9931",city:"PHX",name:"Example wash",mapped:false,hasRecord:true,stage:"Review",mirrorStage:"Review",geometry:"Rear yard",
   section:"Diligence",amount:null,financeVisible:true,priority:"Test conversion",instruction:"Inspect ingress",readiness:"Review",option:"Conversion",assessed:true,
   visitFacts:{serviceArea:"near_0_5",serviceAreaMethod:"reviewed-frame",serviceAreaDistanceRangeMi:[1.011,1.029],serviceAreaPolygon:"Example polygon",serviceAreaFrame:{frameId:"example-frame",layoutRevision:"example-revision",reviewedOn:"2026-12-01",countyCheckedOn:"2026-11-28",countySource:"https://example.test/county-proof",layoutSource:"https://example.test/layout",bounds:[0,0,1,1]}},
   evidenceDate:"",quickLube:false,asking:"$800,000",visitContact:"Example broker"};
 const rec:VisitRecommendation={siteId:row.id,city:"PHX",rank:1,status:"recommended",reasons:["Operating wash inside the service area"],nextCheck:"Measure rear aisle",
   alternatives:[option],sourceRevision:"current-cost",layoutRevision:"current-layout"};
-const other={...row,id:"PIPE-TST-9932",name:"Example service yard"};
+const other={...row,id:"PIPE-PHX-9932",hasRecord:false,name:"Example service yard"};
 const held:VisitRecommendation={...rec,rank:null,status:"hold",siteId:other.id,reasons:["Withdrawn offering"],nextCheck:"Check availability",alternatives:[]};
-const data={rows:[row,other],visitRecommendations:[rec,held],hasInputs:true,mismatches:0};
+const additional=Array.from({length:5},(_,i)=>({...row,id:"PIPE-PHX-"+(9940+i),name:"Example premises "+(i+1),mapped:true}));
+const data={rows:[row,...additional,other],visitRecommendations:[rec,
+  ...additional.map((site,i)=>({...rec,siteId:site.id,rank:i+2})),held],hasInputs:true,mismatches:0};
 const attribution={actor:"Example coordinator",updatedAt:"2026-12-06T08:00:00Z"};
 
-test("native visit recommendations and coordination survive filtering and reload",async({page},info)=>{
+async function visitFixtures(page:Page,editable:boolean) {
   const visits:Record<string,NativeVisit>={};
   await page.route("**/api/data/selection-review",r=>r.fulfill({json:data}));
-  await page.route("**/api/actions/field-visits",async route=>{
-    if(route.request().method()==="GET")return route.fulfill({json:{visits,canChoose:true,canCoordinate:true}});
+  await page.route("**/api/data/deals",r=>r.fulfill({json:{type:"FeatureCollection",features:
+    data.rows.filter(site=>site.hasRecord).map(site=>({type:"Feature",geometry:site.mapped ? {type:"Point",coordinates:[-112.1,33.5]} : null,
+      properties:{deal_id:site.id,city:site.city,name:site.name,kind:"pipeline",stage:"1 Desk screen",stage_group:"desk",
+        business_type:"Car wash",address:"Example parcel",pipelineTrack:"charging",broker:site.visitContact}}))}}));
+  await page.route("**/api/actions/status",r=>r.fulfill({json:{enabled:true,actionRole:editable?"reviewer":"viewer",username:"fixture-reviewer"}}));
+  await page.route("**/api/actions/field-visits*",async route=>{
+    const rid=new URL(route.request().url()).searchParams.get("site");
+    if(route.request().method()==="GET"){
+      const register={visits:rid ? (visits[rid] ? {[rid]:visits[rid]} : {}) : visits,canChoose:editable,canCoordinate:editable};
+      return route.fulfill({json:rid ? {...register,row:data.rows.find(site=>site.id===rid) ?? null,
+        recommendation:data.visitRecommendations.find(item=>item.siteId===rid) ?? null} : register});
+    }
+    expect(editable).toBe(true);
     const command=route.request().postDataJSON() as NativeVisitCommand;
     const visit=visits[command.siteId] ?? {siteId:command.siteId,version:0,choice:null,booking:null};
     expect(command.expectedVersion).toBe(visit.version);
@@ -31,10 +44,17 @@ test("native visit recommendations and coordination survive filtering and reload
     visits[command.siteId]={...visit,version:visit.version+1,...("choice" in command ? {choice:{...command.choice,...attribution}} : {booking:{...command.booking,...attribution}})};
     await route.fulfill({json:{visit:visits[command.siteId]}});
   });
+}
+
+test("native visit recommendations and coordination survive filtering and reload",async({page},info)=>{
+  await visitFixtures(page,true);
   await page.goto("/selection-review?disposition=Shortlist");
-  await page.getByRole("link",{name:"Visit shortlist",exact:true}).click();
+  await page.getByRole("link",{name:"Visit recommendations",exact:true}).click();
   const card=page.getByRole("article",{name:"Example wash"});
-  await expect(page.getByRole("article")).toHaveCount(1);
+  await expect(page.getByRole("article")).toHaveCount(6);
+  await expect(page.getByRole("article").last()).toContainText("#6");
+  await expect(page.getByRole("button",{name:"Edit visit choice"})).toHaveCount(0);
+  await expect(page.getByRole("button",{name:"Update booking"})).toHaveCount(0);
   await expect(card.getByText("Operating wash inside the service area")).toBeVisible();
   await expect(card.getByText("Reviewed frame · 1.01–1.03 mi across the frame · Example polygon")).toBeVisible();
   await expect(card.getByRole("link",{name:"County evidence"})).toHaveAttribute("href","https://example.test/county-proof");
@@ -42,32 +62,42 @@ test("native visit recommendations and coordination survive filtering and reload
   await expect(card.locator("p").filter({hasText:/Net annual operating cash credited.*-\$2,500/})).toBeVisible();
   await card.getByText("Layouts and cost assumptions (1)").click();
   await expect(card.getByText("Check exit clearance",{exact:false})).toBeVisible();
-  await expect(card.getByRole("link",{name:"Open site cost model"})).toHaveAttribute("href",/site=PIPE-TST-9931/);
-  await expect(card.getByRole("link",{name:"Review site contacts and correspondence"})).toHaveAttribute("href",/site=PIPE-TST-9931/);
+  await expect(card.getByRole("link",{name:"Open site cost model"})).toHaveAttribute("href",/site=PIPE-PHX-9931/);
   expect(await page.locator("main").evaluate(el=>el.scrollWidth<=el.clientWidth)).toBeTruthy();
   await card.getByText("Layouts and cost assumptions (1)").click();
-  await page.getByRole("heading",{name:"Visit shortlist",exact:true}).scrollIntoViewIfNeeded();
+  await page.getByRole("heading",{name:"Visit recommendations",exact:true}).scrollIntoViewIfNeeded();
   await mkdir("review-shots",{recursive:true});
   await page.screenshot({path:"review-shots/"+info.project.name+"-visit-shortlist.png",animations:"disabled"});
-  await card.getByRole("button",{name:"Edit visit choice"}).click();
-  await card.getByLabel("Visit decision").selectOption("Visit");
-  await card.getByLabel("Preferred visit date").fill("2026-12-15");
-  await card.getByRole("button",{name:"Save choice"}).click();
-  await expect(card.getByText("Visit choice saved.")).toBeVisible();
-  await expect(card.getByText("Unconfirmed",{exact:true})).toBeVisible();
-  await expect(card.getByText(/Booking readiness.*Evidence needed first/)).toBeVisible();
-  await card.getByRole("button",{name:"Update booking"}).click();
-  await card.getByLabel("Booking status").selectOption("Ready to arrange");
-  await card.getByLabel("Evidence or booking condition").fill("Broker confirmed access");
-  await card.getByLabel("Evidence URL or internal reference").fill("Run Log 42");
-  await card.getByLabel("Evidence date").fill("2026-12-05");
-  await card.getByLabel("Broker-confirmed visit date").fill("2026-12-16");
-  await card.getByRole("button",{name:"Save booking"}).click();
-  await expect(card.getByText("Booking update saved.")).toBeVisible();
+  const open=card.getByRole("link",{name:"Open site visit",exact:true});
+  const link=new URL((await open.getAttribute("href"))!,page.url());
+  expect(link.searchParams.get("site")).toBe(row.id);
+  expect(link.searchParams.get("panel")).toBe("visit");
+  await open.click();
+  const drawer=page.locator("aside.drawer[data-record="+row.id+"]");
+  await expect(drawer.getByRole("tab",{name:"Visit",exact:true})).toHaveAttribute("aria-selected","true");
+  const booking=drawer.getByRole("region",{name:"Visit coordination",exact:true});
+  await booking.getByRole("button",{name:"Edit visit choice"}).click();
+  await booking.getByLabel("Visit decision").selectOption("Visit");
+  await booking.getByLabel("Preferred visit date").fill("2026-12-15");
+  await booking.getByRole("button",{name:"Save choice"}).click();
+  await expect(booking.getByText("Visit choice saved.")).toBeVisible();
+  await expect(booking.getByText("Unconfirmed",{exact:true})).toBeVisible();
+  await booking.getByRole("button",{name:"Update booking"}).click();
+  await booking.getByLabel("Booking status").selectOption("Ready to arrange");
+  await booking.getByLabel("Evidence or booking condition").fill("Broker confirmed access");
+  await booking.getByLabel("Evidence URL or internal reference").fill("Run Log 42");
+  await booking.getByLabel("Evidence date").fill("2026-12-05");
+  await booking.getByLabel("Broker-confirmed visit date").fill("2026-12-16");
+  await booking.getByRole("button",{name:"Save booking"}).click();
+  await expect(booking.getByText("Booking update saved.")).toBeVisible();
   await page.reload();
-  await expect(card.getByText("2026-12-15",{exact:true})).toBeVisible();
-  await expect(card.getByText("2026-12-16",{exact:true})).toBeVisible();
-  await expect(card.getByText(/Booking evidence.*Run Log 42/)).toBeVisible();
+  await expect(booking.getByText("2026-12-15",{exact:true})).toBeVisible();
+  await expect(booking.getByText("2026-12-16",{exact:true})).toBeVisible();
+  await expect(booking.getByText(/Booking evidence.*Run Log 42/)).toBeVisible();
+  await drawer.getByRole("link",{name:"Review site contacts and correspondence"}).click();
+  await expect(drawer.getByRole("tab",{name:"Activity",exact:true})).toHaveAttribute("aria-selected","true");
+  await page.goto(link.searchParams.get("returnTo")!);
+  await expect(card.getByText("2026-12-16",{exact:false}).first()).toBeVisible();
   const pending=page.waitForEvent("download");
   await page.getByRole("button",{name:"Export these sites (CSV)"}).click();
   const csv=await readFile((await (await pending).path())!,"utf8");
@@ -75,7 +105,7 @@ test("native visit recommendations and coordination survive filtering and reload
   expect(csv).not.toContain(other.id);
   expect(csv).toContain('"-2500","50000","Operating records","Unmodeled","Unmodeled"');
   await page.getByLabel("Visit list").selectOption("all");
-  await expect(page.getByRole("article")).toHaveCount(2);
+  await expect(page.getByRole("article")).toHaveCount(7);
   await page.getByLabel("Booking readiness").selectOption("On hold");
   await expect(page.getByRole("article")).toHaveCount(1);
   await expect(page.getByRole("article").getByText("Withdrawn offering")).toBeVisible();
@@ -86,16 +116,24 @@ test("native visit recommendations and coordination survive filtering and reload
 });
 
 test("view-only and unavailable visit records preserve read access to recommendations",async({page})=>{
-  await page.route("**/api/data/selection-review",r=>r.fulfill({json:data}));
-  await page.route("**/api/actions/field-visits",r=>r.fulfill({json:{visits:{},canChoose:false,canCoordinate:false}}));
-  await page.goto("/selection-review?view=visits");
-  await expect(page.getByRole("article").getByText("To decide",{exact:true})).toBeVisible();
+  await visitFixtures(page,false);
+  const path="/selection-review?view=visits&market=PHX&cohort=all&scope="+other.id;
+  await page.goto(path);
+  const card=page.getByRole("article",{name:other.name});
+  await expect(page.getByRole("article")).toHaveCount(1);
+  const open=card.getByRole("link",{name:"Open site visit",exact:true});
+  const link=new URL((await open.getAttribute("href"))!,page.url());
+  expect(link.pathname).toBe("/site-review/"+other.id);
+  expect(new URL(link.searchParams.get("returnTo")!,page.url()).searchParams.get("scope")).toBe(other.id);
+  await open.click();
+  const booking=page.getByRole("region",{name:"Visit coordination",exact:true});
+  await expect(booking.getByText("To decide",{exact:true})).toBeVisible();
   await expect(page.getByRole("button",{name:"Edit visit choice"})).toHaveCount(0);
   await expect(page.getByRole("button",{name:"Update booking"})).toHaveCount(0);
-  await page.route("**/api/actions/field-visits",r=>r.fulfill({status:503,body:"Unavailable"}));
-  await page.reload();
+  await page.route("**/api/actions/field-visits*",r=>r.fulfill({status:503,body:"Unavailable"}));
+  await page.goto(path);
   await expect(page.getByRole("main").getByRole("alert")).toContainText("Visit choices and booking records are unavailable");
-  await expect(page.getByRole("article")).toHaveCount(1);
+  await expect(card.getByText("Withdrawn offering")).toBeVisible();
   await expect(page.getByRole("button",{name:"Save choice"})).toHaveCount(0);
 });
 
@@ -115,14 +153,24 @@ test("released visit shortlist matches native ranked recommendations and authent
   await page.getByLabel("Visit list").selectOption("all");
   await expect(cards).toHaveCount(recs.length);
   await expect(page.getByLabel("Visitor choice")).toBeEnabled();
+  await expect(page.getByRole("button",{name:"Edit visit choice"})).toHaveCount(0);
+  await expect(page.getByRole("button",{name:"Update booking"})).toHaveCount(0);
   const sample=recs.find(r=>r.alternatives.length) || recs[0];
   const card=page.locator("li[id="+sample.siteId+"]").getByRole("article");
   await expect(card.getByText(sample.nextCheck,{exact:false}).first()).toBeVisible();
-  await expect(card.getByRole("button",{name:"Edit visit choice"})).toHaveCount(canChoose?1:0);
-  await expect(card.getByRole("button",{name:"Update booking"})).toHaveCount(canCoordinate?1:0);
-  await expect(card.getByText(visits[sample.siteId]?.choice?.decision || "To decide",{exact:true}).first()).toBeVisible();
   if(sample.alternatives.length) {
     await card.getByText("Layouts and cost assumptions ("+sample.alternatives.length+")").click();
     await expect(card.getByRole("link",{name:"Open site cost model"})).toHaveAttribute("href",new RegExp("site="+sample.siteId));
   }
+  const site=await page.request.get("/api/actions/field-visits?site="+encodeURIComponent(sample.siteId));
+  expect(site.ok()).toBe(true);
+  const scoped=await site.json();
+  expect(scoped.recommendation).toEqual(sample);
+  expect(scoped.row.id).toBe(sample.siteId);
+  expect(scoped.visits).toEqual(visits[sample.siteId] ? {[sample.siteId]:visits[sample.siteId]} : {});
+  await card.getByRole("link",{name:"Open site visit",exact:true}).click();
+  const booking=page.getByRole("region",{name:"Visit coordination",exact:true});
+  await expect(booking.getByText(visits[sample.siteId]?.choice?.decision || "To decide",{exact:true}).first()).toBeVisible();
+  await expect(booking.getByRole("button",{name:"Edit visit choice"})).toHaveCount(canChoose?1:0);
+  await expect(booking.getByRole("button",{name:"Update booking"})).toHaveCount(canCoordinate?1:0);
 });

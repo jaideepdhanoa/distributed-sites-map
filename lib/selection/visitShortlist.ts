@@ -1,3 +1,4 @@
+import { visitRecordHref } from "./visitRecordLink";
 import { hasAreaEvidence } from "./visitAreaEvidence";
 import { csvCell } from "../acquisition/periodReport";
 import { amounts } from "../charging/model";
@@ -67,8 +68,7 @@ export function visitExport(items:readonly VisitListItem[], visits:Record<string
     "Layout reviewed","County match checked","County evidence","Layout evidence"];
   const lines=items.map(({row,recommendation:r})=>{
     const layout=r.alternatives[0],visit=visits?.[row.id],area=visitAreaEvidence(row.visitFacts);
-    const link=row.mapped || row.hasRecord ? new URL("/?"+new URLSearchParams({funnel:"pipeline",site:row.id,city:row.city,sheet:"full"}),origin).href :
-      new URL("/selection-review?"+new URLSearchParams({view:"visits",cohort:"all",q:row.id}),origin).href;
+    const link=new URL(visitRecordHref(row),origin).href;
     const unavailable="Visit records unavailable";
     return [row.city,row.id,row.name,link,r.status,r.rank,r.reasons.join(" · "),r.nextCheck,row.asking,layout?.condition,layout?.price,
       layout?.stalls,layout?.supportedStalls,layout?.conditionalStalls,layout?.support,layout?.baseUtility,layout?.highUtility,layout?.baseCost,

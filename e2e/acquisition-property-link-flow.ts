@@ -40,7 +40,7 @@ test("a shared reviewer confirms property evidence, opens the same location and 
   }
   try {
     expect((await refreshSnapshot()).status(),"Activate synthetic property evidence").toBe(200);
-    await login(page.request,"sharedreviewer");
+    await login(page.request,"acqreviewer");
     const taskKey=String(Date.now());
     const record={sourceSystem:"asana",sourceKey:taskKey,revision:key,recordKind:"lead",visibility:"workspace",
       sourceUrl:"https://app.asana.com/1/10001/project/20002/task/"+taskKey,observedAt:"2030-01-12T12:00:00Z",
@@ -102,7 +102,7 @@ test("a shared reviewer confirms property evidence, opens the same location and 
     } finally {await phone.close();}
     const restricted = await playwright.request.newContext({baseURL});
     try {
-      await login(restricted,"acqreviewer");
+      await login(restricted,"acqreader");
       for (const path of [lookup,reverse,evidencePath]) expect((await restricted.get(path)).status()).toBe(403);
     } finally { await restricted.dispose(); }
     await panel.getByRole("link",{name:"Open map and dossier"}).click();

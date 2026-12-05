@@ -2,10 +2,10 @@ import { jsonError } from "../actions/http";
 import { isSession } from "../guard";
 import type { SessionUser } from "../session";
 import { requireAcquisitionUser } from "./serverAccess";
-import { acquisitionOnly, canReadPrivateAcquisitionSources, canReviewAcquisition } from "./serverMembership";
+import { canReadPrivateAcquisitionSources, canReviewAcquisition } from "./serverMembership";
 
 export function canAccessPropertyLinks(user: SessionUser, write = false) {
-  return !acquisitionOnly(user) && canReadPrivateAcquisitionSources(user) && (!write || canReviewAcquisition(user));
+  return canReadPrivateAcquisitionSources(user) && (!write || canReviewAcquisition(user));
 }
 
 export async function requirePropertyLinkAccess(write = false) {

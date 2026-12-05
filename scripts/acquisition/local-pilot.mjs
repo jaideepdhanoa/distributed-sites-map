@@ -70,8 +70,8 @@ export async function withSql<T>(fn:(sql:Sql)=>Promise<T>):Promise<T>{
 }
 `);
 Object.assign(process.env, {
-  AUTH_SECRET:randomBytes(48).toString("hex"), AUTH_USERS: JSON.stringify([{u:"pilot-reader",h:bcrypt.hashSync(password,10),role:"user",actionRole:"viewer",acquisitionOnly:true}]),
-  ACQUISITION_VIEWERS:"pilot-reader",ACQUISITION_PRIVATE_VIEWERS:"pilot-reader",
+  AUTH_SECRET:randomBytes(48).toString("hex"), AUTH_USERS: JSON.stringify([{u:"pilot-reader",h:bcrypt.hashSync(password,10),role:"user",actionRole:"viewer"}]),
+  ACQUISITION_PRIVATE_VIEWERS:"pilot-reader",
 });
 let server;
 let stopping=false;

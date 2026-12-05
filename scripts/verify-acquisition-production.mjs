@@ -2,7 +2,7 @@ import { chromium, request } from "@playwright/test";
 
 const origin = "https://distributedsites.com";
 const apiPaths = new Set([
-  "/api/me", "/api/acquisition", "/api/acquisition/detail", "/api/acquisition/property-link",
+  "/api/data/selection-review", "/api/me", "/api/acquisition", "/api/acquisition/detail", "/api/acquisition/property-link",
   "/api/acquisition/location", "/api/acquisition/photos", "/api/acquisition/property-evidence",
   "/api/acquisition/verification", "/api/acquisition/map",
 ]);
@@ -10,7 +10,7 @@ const apiPaths = new Set([
 function allowed(raw, method) {
   const url = new URL(raw);
   if (url.origin !== origin || url.username || url.password || !["GET", "HEAD"].includes(method)) return false;
-  return apiPaths.has(url.pathname) || url.pathname === "/acquisition" ||
+  return apiPaths.has(url.pathname) || url.pathname === "/acquisition" || url.pathname === "/selection-review" ||
     /^\/properties\/[0-9a-f-]{36}$/i.test(url.pathname) || url.pathname.startsWith("/_next/static/") ||
     ["/icon.svg", "/favicon.ico", "/manifest.webmanifest", "/maplibre-gl-worker.js"].includes(url.pathname);
 }
@@ -18,7 +18,7 @@ function allowed(raw, method) {
 function requireResult(value) { if (!value) throw Error("Check failed"); }
 
 // Only fixed capabilities and stage labels may cross into a workflow log.
-const receipt = { signedIn:false, scope:"unchecked", intake:false, dossier:"unchecked", location:"unchecked", propertyMap:false };
+const receipt = { signedIn:false, distributedSites:false, scope:"unchecked", intake:false, dossier:"unchecked", location:"unchecked", propertyMap:false };
 let stage = "release", client, browser;
 try {
   requireResult(/^[a-f0-9]{40}$/.test(process.env.EXPECTED_SHA || ""));
@@ -46,17 +46,6 @@ try {
   requireResult(typeof account.canViewAcquisition === "boolean");
   receipt.signedIn = true;
 
-  stage = "intake";
-  const access = await client.get("/api/acquisition?pageSize=1", {maxRedirects:0});
-  if (!account.canViewAcquisition) {
-    requireResult(access.status() === 403);
-    receipt.scope = "distributed-sites-only";
-    stage = "acquisition-access";
-    throw Error("Acquisition access unavailable");
-  }
-  requireResult(access.ok());
-  const {canReadPrivateSources} = await access.json();
-  requireResult(typeof canReadPrivateSources === "boolean");
   browser = await chromium.launch();
   const context = await browser.newContext({ storageState:await client.storageState(), serviceWorkers:"block" });
   await context.routeWebSocket(/.*/, socket => socket.close());
@@ -74,6 +63,27 @@ try {
 
   const page = await context.newPage();
   page.setDefaultTimeout(120000);
+  stage = "distributed-sites";
+  const [selection] = await Promise.all([
+    page.waitForResponse(r => new URL(r.url()).pathname === "/api/data/selection-review" && r.request().method() === "GET"),
+    page.goto(origin + "/selection-review", {waitUntil:"domcontentloaded"}),
+  ]);
+  requireResult(selection.ok());
+  await page.getByRole("heading", {name:"Selection review", exact:true}).waitFor();
+  await page.locator('main [aria-live="polite"]').filter({hasText:/^\d+ of \d+ active sites$/}).waitFor();
+  receipt.distributedSites = true;
+
+  stage = "intake";
+  const access = await client.get("/api/acquisition?pageSize=1", {maxRedirects:0});
+  if (!account.canViewAcquisition) {
+    requireResult(access.status() === 403);
+    receipt.scope = "distributed-sites-only";
+    stage = "acquisition-access";
+    throw Error("Acquisition access unavailable");
+  }
+  requireResult(access.ok());
+  const {canReadPrivateSources} = await access.json();
+  requireResult(typeof canReadPrivateSources === "boolean");
   await page.goto(origin + "/acquisition", {waitUntil:"domcontentloaded"});
   const intake = page.getByRole("region", {name:"Intake", exact:true});
   const referral = intake.locator(".acq-record-link").first();

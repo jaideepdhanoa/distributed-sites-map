@@ -71,13 +71,19 @@ test("a custodian shares one photo with Distributed Sites and withdrawing it clo
   const anonymous = await playwright.request.newContext({ baseURL });
   try {
     await login(viewer.request, "viewer");
-    await login(limited, "acqreviewer");
+    await login(limited, "projectreviewer");
     const reader = await viewer.newPage();
     await expectUnavailable(reader, "/properties/" + placeId);
-    await expectUnavailable(reader, "/properties/" + siteId);
+    await reader.goto("/properties/" + siteId);
+    await expect(reader.getByRole("heading", { name: "Source summary", exact: true })).toBeVisible();
+    await expect(reader.getByRole("heading", { name, exact: true })).toBeVisible();
+    await expect(reader.getByRole("button", { name: "Property evidence", exact: true })).toHaveCount(0);
+    await expect(reader.getByText(privateCaption, { exact: true })).toHaveCount(0);
     expect((await anonymous.get(listing)).status()).toBe(401);
     expect((await viewer.request.get(control)).status()).toBe(403);
-    expect((await limited.get(listing)).status()).toBe(403);
+    const unpublished = await limited.get(listing);
+    expect(unpublished.status()).toBe(200);
+    expect((await unpublished.json()).photos).toEqual([]);
     expect((await limited.get(control)).status()).toBe(403);
     const denied = await limited.post(endpoint, { headers: { "Sec-Fetch-Site": "same-origin", "Idempotency-Key": randomUUID() },
       data: { siteId, photoId: first, expectedRevision: 0, linkRevision: 1, action: "publish",
@@ -121,7 +127,9 @@ test("a custodian shares one photo with Distributed Sites and withdrawing it clo
     await expect(gallery).toContainText(credit);
     await expect(reader.getByText(privateCaption, { exact: true })).toHaveCount(0);
     await expect(reader.getByRole("heading", { name, exact: true })).toHaveCount(0);
-    await expectUnavailable(reader, "/properties/" + siteId);
+    await reader.goto("/properties/" + siteId);
+    await expect(reader.getByRole("heading", { name: "Source summary", exact: true })).toBeVisible();
+    await expect(gallery).toHaveCount(0);
     await expectUnavailable(reader, "/properties/" + randomUUID());
 
     // Reopen from a fresh read before withdrawing. The Distributed Sites user keeps the same login and original byte URL.
@@ -142,10 +150,10 @@ test("a custodian shares one photo with Distributed Sites and withdrawing it clo
     await login(viewer.request, "acqreviewer");
     await reader.goto("/properties/" + siteId);
     await expect(reader.getByRole("heading", { name, exact: true })).toBeVisible();
-    await expect(reader.getByRole("link", { name: "Ask about this site" })).toHaveCount(0);
-    await reader.goto("/?" + new URLSearchParams({city: "PHX", site: target, askSite: target}));
-    await expect(reader).toHaveURL(url => url.pathname === "/acquisition");
-    expect((await viewer.request.post("/api/ask", {headers: {"Sec-Fetch-Site": "same-origin"}, data: {question: "Synthetic test", siteId: target}})).status()).toBe(403);
+    const ask = reader.getByRole("link", { name: "Ask about this site", exact: true });
+    await expect(ask).toBeVisible();
+    await ask.click();
+    await expect(reader).toHaveURL(url => url.pathname === "/" && url.searchParams.get("site") === target);
   } finally {
     await viewer.close();
     await limited.dispose();

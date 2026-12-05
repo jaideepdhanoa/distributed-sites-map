@@ -1,7 +1,6 @@
 import type { SessionUser } from "../session";
 import type { Sql } from "../actions/db";
 import { InputError } from "../actions/text";
-import { canViewAcquisition } from "./serverMembership";
 import type { AcquisitionSite } from "./serverTypes";
 
 export type ProjectReview = { workspaceId: string; projectId: string };
@@ -20,7 +19,7 @@ export function configuredReviewProject(): (ProjectReview & {reviewers:string[]}
 }
 
 export function acquisitionProjectReview(user: SessionUser): ProjectReview | null {
-  if (!canViewAcquisition(user) || user.actionRole === "viewer") return null;
+  if (user.actionRole === "viewer") return null;
   const config=configuredReviewProject();
   return config?.reviewers.includes(user.u) ? {workspaceId:config.workspaceId,projectId:config.projectId} : null;
 }

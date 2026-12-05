@@ -6,7 +6,6 @@ import { canAccessPropertyLinks, requirePropertyLinkAccess } from "@/lib/acquisi
 import { isDistributedTargetId, loadPropertyLinkCatalog } from "@/lib/acquisition/propertyLinkCatalog";
 import { listReusedPhotos, readPhotoReuseState, readReusedPhoto, savePhotoReuse } from "@/lib/acquisition/photoReuseStore";
 import { photoReuseCommand } from "@/lib/acquisition/photoReuseTypes";
-import { acquisitionOnly } from "@/lib/acquisition/serverMembership";
 import { cookieWriteAllowed } from "@/lib/changes/csrf";
 import { assertEventsWritable, ProductionWriteRefused } from "@/lib/changes/guard";
 import { isSession, privateHeaders, requireUser } from "@/lib/guard";
@@ -41,7 +40,6 @@ export async function GET(request: Request) {
       return jsonOk({ ...state, catalogAvailable: catalog !== null });
     }
 
-    if (acquisitionOnly(user)) return jsonError("Distributed Sites access is required.", 403);
     const parsed = viewerQuery.safeParse(params);
     if (!parsed.success) return jsonError("Choose a Distributed Sites property and valid photo reference.", 400);
     const query = parsed.data;

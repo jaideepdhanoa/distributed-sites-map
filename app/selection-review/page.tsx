@@ -16,6 +16,7 @@ import { GroundFitPrices } from "@/components/GroundFitPrices";
 import ShortlistCard from "@/components/ShortlistCard";
 import VisitShortlist, { ReviewViews, type VisitResult } from "@/components/VisitShortlist";
 import "./shortlist.css";
+import { visitRecordHref } from "@/lib/selection/visitRecordLink";
 import OpportunityReview from "@/components/OpportunityReview";
 import { pipelineTrack } from "@/lib/selection/pipelineTrack";
 import { compareAttention, currentDisposition, dispositions, matchingOption, routes, type OpportunitySite } from "@/lib/selection/opportunity";
@@ -175,7 +176,7 @@ function SelectionList() {
         const cost=pipelineCost(r.charging), fit=displayedFit(r.chargingSpace,r.charging);
         return <li id={r.id} tabIndex={-1} key={r.id} onClick={()=>rememberReviewPosition(pane.current,r.id)}><div>
         <small>{droppedView ? r.city : `${r.city} · ${r.stage} · ${r.section}`}</small><h2>{r.name}</h2>{r.review?.name && r.review.name !== r.name && <small>{r.review.name}</small>}
-        {r.review?.primary.disposition === "Dropped" && r.review.primary.route === "Site lead" && <p><strong>Reconcile stage history before reopening.</strong></p>}{r.review ? <OpportunityReview review={r.review} siteId={r.id} matched={match(r.review)} active charging={r.charging}/> : <><strong>{r.charging?.merit.action ?? r.priority}</strong><p>{r.charging?.merit.next ?? r.instruction}</p></>}{investment && <p>{r.city} #{sequence.get(r.id)!.rank} · {amounts(sequence.get(r.id)!.value)} incremental value · {sequence.get(r.id)!.peak} residual peak charges</p>}<small>{r.id}</small></div><div>{!droppedView && !r.charging?.fitReview && <strong>{r.readiness}</strong>}
+        {r.review?.primary.disposition === "Dropped" && r.review.primary.route === "Site lead" && <p><strong>Reconcile stage history before reopening.</strong></p>}{r.review ? <OpportunityReview review={r.review} visitHref={visitRecordHref(r,origin+"#"+r.id)} matched={match(r.review)} active charging={r.charging}/> : <><strong>{r.charging?.merit.action ?? r.priority}</strong><p>{r.charging?.merit.next ?? r.instruction}</p></>}{investment && <p>{r.city} #{sequence.get(r.id)!.rank} · {amounts(sequence.get(r.id)!.value)} incremental value · {sequence.get(r.id)!.peak} residual peak charges</p>}<small>{r.id}</small></div><div>{!droppedView && !r.charging?.fitReview && <strong>{r.readiness}</strong>}
         {r.mirrorStage && r.stage !== r.mirrorStage && <p>Workbook stage: {r.mirrorStage}</p>}
         {!droppedView && r.financeVisible && !r.charging?.fitReview && <p>Workbook base savings: {r.amount === null ? "Unmodeled" : (r.amount*100).toFixed(1)+"%"}</p>}
         {r.charging && match(r.review)?.disposition !== "Dropped" && <div className="charging-preview"><strong>Charging · {r.charging.merit.action}</strong>{r.review && r.charging.merit.next !== match(r.review)?.next && <p>{r.charging.merit.next}</p>}

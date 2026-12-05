@@ -18,12 +18,10 @@ export function Evidence({option}:{option:Opportunity}) {
   </>;
 }
 
-type RecommendationProps = { review: OpportunitySite; active?: boolean; siteId?: string; charging?: ChargingSummary };
+type RecommendationProps = { review: OpportunitySite; active?: boolean; siteId?: string; visitHref?: string; charging?: ChargingSummary };
 
-function VisitLink({siteId}:{siteId?:string}) {
-  if (!siteId) return null;
-  const href="/selection-review?"+new URLSearchParams({view:"visits",cohort:"all",q:siteId});
-  return <p><a className="text-link" href={href}>Review visit recommendation and booking</a></p>;
+function VisitLink({href}:{href?:string}) {
+  return href && <p><a className="text-link" href={href}>Open site visit</a></p>;
 }
 
 export function RecordRecommendation({review, active, charging, siteId}: RecommendationProps) {
@@ -41,9 +39,9 @@ export function RecordRecommendation({review, active, charging, siteId}: Recomme
       </>}
       {active && review.shortlistConcern && <p><b>Conditional shortlist</b> · {review.shortlistConcern}</p>}
       {visit && <p>{visit.reason}</p>}
-      <VisitLink siteId={active ? siteId : undefined}/>
+      <VisitLink href={active && siteId ? "/?"+new URLSearchParams({site:siteId,funnel:"pipeline",panel:"visit",sheet:"full"}) : undefined}/>
       {primary.dropReason && <p><b>Reason</b> · {primary.dropReason}</p>}
-      <p className="recommended-next"><b>{visit ? "Visit decision" : ["Dropped","Archive listing","Outside mandate","Watch availability","Off-market prospect"].includes(primary.disposition) ? "Reconsider when" : "Next step"}</b> {nextDecision(review, primary)}</p>
+      <p className="recommended-next"><b>{visit ? "Filed fieldwork guidance" : ["Dropped","Archive listing","Outside mandate","Watch availability","Off-market prospect"].includes(primary.disposition) ? "Reconsider when" : "Next step"}</b> {nextDecision(review, primary)}</p>
       <small>{primary.owner ? "Owner · " + primary.owner : "Decision owner unassigned"}{primary.revisitOn && <> · Review <time dateTime={primary.revisitOn}>{primary.revisitOn}</time></>}</small>
     </div>
   </section>;
@@ -63,7 +61,7 @@ export function RecommendationSources({review, active, charging}: Recommendation
     </details>);
 }
 
-export default function OpportunityReview({review, matched, active, charging, siteId}:RecommendationProps & { matched?: Opportunity }) {
+export default function OpportunityReview({review, matched, active, charging, visitHref}:RecommendationProps & { matched?: Opportunity }) {
   const primary = matched ?? review.primary;
   const others = [review.primary, ...review.alternatives].filter(o => o.route !== primary.route);
   const ranked = primary.rank == null ? "" : (primary.disposition === "Shortlist" ? " · Acquisition #" : " · Service #") + primary.rank;
@@ -72,7 +70,7 @@ export default function OpportunityReview({review, matched, active, charging, si
     <h3>{primary.disposition}</h3>
     {active && (primary.disposition === "Shortlist" || hasVisitPlan(review)) && primary.route === review.primary.route &&
       <VisitDecision option={primary} plan={review.visitPlan} charging={charging}/>}
-    {primary.route === review.primary.route && <VisitLink siteId={active ? siteId : undefined}/>}
+    {primary.route === review.primary.route && <VisitLink href={active ? visitHref : undefined}/>}
     {primary.dropReason && <p><b>Drop reason</b> · {primary.dropReason}</p>}
     <p><b>{["Dropped","Archive listing","Outside mandate","Watch availability","Off-market prospect"].includes(primary.disposition) ? "Reopen when" : "Next check"}</b> · {primary.next}</p>
     {review.coverage && <SiteCoverageReview evidence={review.coverage} fitReview={charging?.fitReview}/>}

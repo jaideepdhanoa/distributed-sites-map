@@ -55,11 +55,14 @@ function costCase(d: DealProps, a?: PurchaseAssumptions, selected?: ScreenTenure
   const wholeProperty = research ? research.basis === "Public whole-property ask" ||
     (research.basis === "Workbook asking price" && /real estate included/i.test(research.scope)) : /^yes$/i.test(w?.ownership ?? "");
   // A filed sensitivity can have explicit test terms while the actual offer still needs confirmation.
-  const matchedCases = d.chargingSpace?.layouts?.filter(l=>l.parcel && !l.system).map(l=>
+  const filedDrawings = (d.chargingSpace?.layouts ?? []).filter(l=>l.parcel && !l.system && !l.retainedAreas?.length);
+  // The legacy coverage ledger identifies a filed drawing only by its stall count.
+  const identified = filedDrawings.filter(l=>!filedDrawings.some(other=>other!==l && other.stalls===l.stalls));
+  const matchedCases = identified.map(l=>
     d.opportunityReview?.coverage?.cases.find(c=>c.stalls===l.stalls && c.price!=null && c.base!=null));
-  const sharedTerms = matchedCases?.[0];
+  const sharedTerms = matchedCases[0];
   const parcelTerms = !lease && option?.route?.includes("acquisition") && sharedTerms &&
-    matchedCases?.every(c=>c?.price===sharedTerms.price && c?.cash===sharedTerms.cash) ? sharedTerms : undefined;
+    matchedCases.every(c=>c?.price===sharedTerms.price && c?.cash===sharedTerms.cash) ? sharedTerms : undefined;
   const filed = parcelTerms;
   const price = planning?.value ?? filed?.price ?? (lease ? selected?.terms === "lease" && selected.rights === "controlled" ? selected.values.rent : null
     : wholeProperty ? prices.comparable : null);
@@ -93,9 +96,8 @@ function costCase(d: DealProps, a?: PurchaseAssumptions, selected?: ScreenTenure
   const costed: LayoutCost[] = [];
   for (const layout of layouts) {
     if (layoutGroundBasis(layout) === "hold") continue;
-    // A filed sensitivity found by stall count belongs to the filed cases. A new physical
-    // subset may use independently established whole-property terms or a site-wide planning case.
-    const needsPropertyTerms = !!(layout.retainedAreas?.length && filed && !planning);
+    // A generated layout needs independent property terms, even if it fits the same stall count.
+    const needsPropertyTerms = !!(filed && !planning && !identified.includes(layout));
     if (needsPropertyTerms && (!wholeProperty || prices.comparable == null || prices.comparable <= 0)) continue;
     const layoutPrice = needsPropertyTerms ? prices.comparable! : price;
     const businessCash = needsPropertyTerms ? retained : credited;

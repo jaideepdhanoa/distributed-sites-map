@@ -3,14 +3,15 @@ import { rememberSearch } from "./navSearch";
 export const acquisitionShortlist = "/selection-review?disposition=Shortlist";
 
 const pipeline = "/?funnel=pipeline&view=list";
-type ReviewPath = "/" | "/selection-review" | "/space-review";
+type ReviewPath = "/" | "/selection-review" | "/space-review" | "/site-review";
 
-/** A return link is always one of the three local screening screens. */
+/** Accept only local screening screens and scoped site records. */
 export function reviewReturn(value: string | null, allowed: ReviewPath[], fallback = pipeline) {
   if (!value || !value.startsWith("/") || value.startsWith("//")) return fallback;
   try {
     const url = new URL(value,"https://local.invalid");
-    return url.origin === "https://local.invalid" && allowed.includes(url.pathname as ReviewPath)
+    const path = /^\/site-review\/PIPE-[A-Z]{3}-\d{4,}$/.test(url.pathname) ? "/site-review" : url.pathname;
+    return url.origin === "https://local.invalid" && allowed.includes(path as ReviewPath)
       ? url.pathname + url.search + url.hash : fallback;
   } catch { return fallback; }
 }
@@ -20,6 +21,7 @@ export function reviewLink(path: ReviewPath, values: Record<string,string>, orig
 }
 
 export function reviewLabel(href: string) {
+  if (href.startsWith("/site-review/")) return "Back to site review";
   if (href.startsWith("/selection-review")) return "Back to selection review";
   if (href.startsWith("/space-review")) return "Back to layout reviews";
   return "Back to Pipeline list";

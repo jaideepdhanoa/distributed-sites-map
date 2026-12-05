@@ -987,5 +987,15 @@ test("native visit choices and booking records use separate authenticated writer
   const after = await (await request.get(path)).json();
   expect(after.visits[siteId]).toEqual(coordinated);
   expect([after.canChoose,after.canCoordinate]).toEqual([false,false]);
+  const scoped = await (await request.get(path+"?site="+encodeURIComponent(siteId))).json();
+  expect(Object.keys(scoped.visits)).toEqual([siteId]);
+  expect(scoped.visits[siteId]).toEqual(coordinated);
+  expect(scoped.recommendation).toEqual(candidate);
+  expect(scoped.row.id).toBe(siteId);
+  expect([scoped.canChoose,scoped.canCoordinate]).toEqual([false,false]);
+  const missing = await (await request.get(path+"?site=PIPE-TST-999999")).json();
+  expect([missing.visits,missing.row,missing.recommendation]).toEqual([{},null,null]);
+  expect((await request.get(path+"?site=")).status()).toBe(400);
+  expect((await request.get(path+"?site="+siteId+"&site="+siteId)).status()).toBe(400);
   expect((await request.post(path,{headers:{"Idempotency-Key":randomUUID()},data:choice})).status()).toBe(403);
 });

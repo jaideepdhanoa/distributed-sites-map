@@ -1,27 +1,29 @@
+import type { SelectionRow } from "@/lib/selection/screen";
+import type { VisitRecommendation } from "@/lib/selection/visitRecommendations";
 import { useEffect, useState } from "react";
 import type { NativeVisit, NativeVisitCommand, VisitChoice, VisitBooking as Booking } from "@/lib/selection/nativeVisit";
 import { visitReadiness } from "@/lib/selection/visitShortlist";
 
-export type VisitRegister={visits:Record<string,NativeVisit>;canChoose:boolean;canCoordinate:boolean};
+export type VisitRegister={visits:Record<string,NativeVisit>;canChoose:boolean;canCoordinate:boolean;row?:SelectionRow|null;recommendation?:VisitRecommendation|null};
 const endpoint="/api/actions/field-visits";
-export function useVisitRegister() {
+export function useVisitRegister(siteId?:string) {
   const [register,setRegister]=useState<VisitRegister|null>(null),[failed,setFailed]=useState(false),[attempt,setAttempt]=useState(0);
   useEffect(()=>{
     const controller=new AbortController();
-    fetch(endpoint,{cache:"no-store",signal:controller.signal}).then(async response=>{
+    fetch(siteId ? endpoint+"?"+new URLSearchParams({site:siteId}) : endpoint,{cache:"no-store",signal:controller.signal}).then(async response=>{
       if(!response.ok)throw Error();
       const data=await response.json() as VisitRegister;
       if(!data.visits || typeof data.canChoose!=="boolean" || typeof data.canCoordinate!=="boolean")throw Error();
       if(!controller.signal.aborted)setRegister(data);
     }).catch(()=>{if(!controller.signal.aborted)setFailed(true);});
     return ()=>controller.abort();
-  },[attempt]);
+  },[attempt,siteId]);
   return {register,failed,reload:()=>{setRegister(null);setFailed(false);setAttempt(n=>n+1);},
     updated:(visit:NativeVisit)=>setRegister(current=>current ? {...current,visits:{...current.visits,[visit.siteId]:visit}} : null)};
 }
 
-type Props={siteId:string;visit?:NativeVisit;register:VisitRegister;held:boolean;record?:string;updated:(v:NativeVisit)=>void;reload:()=>void};
-export function VisitBooking({siteId,visit,register,held,record,updated,reload}:Props) {
+type Props={siteId:string;visit?:NativeVisit;register:VisitRegister;held:boolean;readOnly?:boolean;updated:(v:NativeVisit)=>void;reload:()=>void};
+export function VisitBooking({siteId,visit,register,held,readOnly=false,updated,reload}:Props) {
   const [edit,setEdit]=useState<{mode:"choice"|"booking";version:number}|null>(null);
   const [message,setMessage]=useState(""),[saving,setSaving]=useState(false),[conflict,setConflict]=useState(false);
   const [retry,setRetry]=useState<{body:string;key:string}|null>(null);
@@ -54,11 +56,7 @@ export function VisitBooking({siteId,visit,register,held,record,updated,reload}:
   }
   const booking=visit?.booking,choice=visit?.choice;
   return <section className="visit-booking" aria-label="Visit coordination">
-    <dl className="visit-metrics">
-      <div><dt>Visitor choice</dt><dd>{choice?.decision || "To decide"}</dd></div>
-      <div><dt>Preferred date</dt><dd>{choice?.preferredDate || "Not requested"}</dd></div>
-      <div><dt>Broker-confirmed date</dt><dd>{booking?.confirmedDate || "Unconfirmed"}</dd></div>
-    </dl>
+    <VisitDates visit={visit}/>
     {choice?.note && <p><b>Visitor note</b> · {choice.note}</p>}
     {booking && <p><b>Coordinator’s record</b> · {booking.status} · {booking.condition}</p>}
     {booking?.sourceRef && <p><b>Booking evidence</b> · {/^https:\/\//i.test(booking.sourceRef) ?
@@ -66,8 +64,7 @@ export function VisitBooking({siteId,visit,register,held,record,updated,reload}:
     {booking?.sourceDate && <p><b>Evidence as of</b> · {booking.sourceDate}</p>}
     {(choice || booking) && <p className="visit-attribution">{[choice,booking].map((entry,i)=>entry &&
       <small key={i}>{i===0?"Choice":"Booking"} recorded by {entry.actor} · <time dateTime={entry.updatedAt}>{entry.updatedAt.slice(0,10)}</time> </small>)}</p>}
-    {record && <p><a className="text-link" href={record}>Review site contacts and correspondence</a></p>}
-    {!edit && <div className="visit-buttons">
+    {!readOnly && !edit && <div className="visit-buttons">
       {register.canChoose && <button type="button" className="paper-btn" onClick={()=>start("choice")}>Edit visit choice</button>}
       {register.canCoordinate && <button type="button" className="paper-btn" onClick={()=>start("booking")}>Update booking</button>}
     </div>}
@@ -92,4 +89,14 @@ export function VisitBooking({siteId,visit,register,held,record,updated,reload}:
     </form>}
     {message && <p role="status">{message} {conflict && <button type="button" className="text-link" onClick={reload}>Reload visit record</button>}</p>}
   </section>;
+}
+
+export function VisitDates({visit}:{visit?:NativeVisit}) {
+  return (
+    <dl className="visit-metrics">
+      <div><dt>Visitor choice</dt><dd>{visit?.choice?.decision || "To decide"}</dd></div>
+      <div><dt>Preferred date</dt><dd>{visit?.choice?.preferredDate || "Not requested"}</dd></div>
+      <div><dt>Broker-confirmed date</dt><dd>{visit?.booking?.confirmedDate || "Unconfirmed"}</dd></div>
+    </dl>
+  );
 }

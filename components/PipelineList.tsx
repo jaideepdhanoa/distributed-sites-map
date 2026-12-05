@@ -563,8 +563,10 @@ export default function PipelineList({
     <ShortlistSummary noun="pipeline" title={title} count={ordered.length} commonStage={commonStage}>
       <div><span className="only-desktop">Median asking</span><span className="only-mobile">Median asking</span><strong title={summary.medianAsking == null ? "Not on file" : undefined}>{summary.medianAsking == null ? "—" : fullMoney(summary.medianAsking)}</strong><small>{summary.withAsking} of {summary.count} comparable asks</small></div>
       {signedIn && <div><span>Acquisition shortlist</span><strong>{ordered.filter(({deal}) => matchingOption(deal.opportunityReview, "Shortlist", "")).length}</strong>
-        <a className="text-link" onClick={() => rememberReviewPosition(listScroller(), "", picked)} href={reviewLink("/selection-review", {scope, disposition:"Shortlist"}, origin)}>Review shortlisted sites</a>
-        <a className="text-link" onClick={() => rememberReviewPosition(listScroller(), "", picked)} href={reviewLink("/selection-review", {scope, view:"visits"}, origin)}>Open visit shortlist</a></div>}
+        <nav aria-label="Site selection">
+          <a className="text-link" onClick={() => rememberReviewPosition(listScroller(), "", picked)} href={reviewLink("/selection-review", {scope, disposition:"Shortlist"}, origin)}>Review shortlisted sites</a>
+          <a className="text-link" onClick={() => rememberReviewPosition(listScroller(), "", picked)} href={reviewLink("/selection-review", {scope, view:"visits"}, origin)}>Review site visits</a>
+        </nav></div>}
       {signedIn && <><div><span>Cost per charge · utility estimates</span>{coverageLinks(["priced","conditional","pending"])}{ordered.some(row => matches(row,"parity")) && <small>Included in estimates · {coverageLinks(["parity"])}</small>}</div>
         <div><span>Charging layouts</span>{coverageLinks(["positive","zero","unmeasured"])}</div></>}
     </ShortlistSummary>
@@ -642,7 +644,7 @@ export default function PipelineList({
               {signedIn && <button type="button" className="menu-item" role="menuitem" onClick={() => {setMoreOpen(false); setCostPanel("assumptions");}}>Cost assumptions{hasListChanges(assumptions) ? " · edited" : ""}</button>}
               {signedIn && <button type="button" className="menu-item" role="menuitem" aria-expanded={financeOpen} onClick={() => {setMoreOpen(false); setReviewFilter("finFilter",financeOpen ? "" : "1");}}>Filter by financials</button>}
               {signedIn && <a className="menu-item" role="menuitem" onClick={()=>rememberReviewPosition(listScroller(),"",picked)} href={reviewLink("/selection-review",{scope,disposition:"Shortlist"},origin)}>Review shortlisted sites</a>}
-              {signedIn && <a className="menu-item" role="menuitem" onClick={()=>rememberReviewPosition(listScroller(),"",picked)} href={reviewLink("/selection-review",{scope,view:"visits"},origin)}>Open visit shortlist</a>}
+              {signedIn && <a className="menu-item" role="menuitem" onClick={()=>rememberReviewPosition(listScroller(),"",picked)} href={reviewLink("/selection-review",{scope,view:"visits"},origin)}>Review site visits</a>}
               {signedIn && <a className="menu-item" role="menuitem" onClick={()=>rememberReviewPosition(listScroller(),"",picked)} href={reviewLink("/space-review",{scope},origin)}>Review layouts</a>}
               {<button type="button" className="menu-item" role="menuitem" onClick={() => { toggleAll(); setMoreOpen(false); }}>{allOn ? "Clear selection" : "Select all shown"}</button>}
               <button type="button" className="menu-item" role="menuitem" onClick={() => { setMoreOpen(false); download(ordered); }}>Export CSV</button>

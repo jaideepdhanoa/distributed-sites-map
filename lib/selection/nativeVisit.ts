@@ -29,8 +29,9 @@ const booking = z.strictObject({
 }).refine(item => !item.sourceDate || !!item.sourceRef, {
   message:"Include the evidence reference for this source date.",
 });
+export const nativeVisitSiteId = z.string().regex(/^PIPE-[A-Z]{3}-\d{4,}$/).refine(id => !isExcludedSite(id));
 const scope = {
-  siteId: z.string().regex(/^PIPE-[A-Z]{3}-\d{4,}$/).refine(id => !isExcludedSite(id)),
+  siteId: nativeVisitSiteId,
   expectedVersion: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
 };
 export const nativeVisitCommand = z.union([

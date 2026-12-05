@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { verifyPhotoDecisionProjection } from "../../scripts/verify-ground-rollout.mjs";
+import { automaticScreeningMatches, verifyPhotoDecisionProjection } from "../../scripts/verify-ground-rollout.mjs";
 
 function views() {
   const constraint = {area:"South aisle",effect:"constraint",nextCheck:"Measure the bay exit.",
@@ -37,7 +37,35 @@ test("readback catches a dropped field question or a charging case that still pr
   await assert.rejects(verifyPhotoDecisionProjection(get,rows),/stall counts differ/);
 });
 
+test("readback compares every mapped finding and affected count beyond the site-detail sample", async () => {
+  const {get,rows,map,charging} = views();
+  const ground = {...rows[0],id:"C"};
+  map.sites.push({...map.sites[0],id:"C"});
+  const deals = async path => path === "/api/data/deals" ? {features:[
+    {properties:{deal_id:"A",chargingSpace:charging}}, {properties:{deal_id:"C",chargingSpace:charging}},
+  ]} : get(path);
+  assert.equal(await verifyPhotoDecisionProjection(deals,[...rows,ground]),2);
+  const mapRow = map.sites.at(-1);
+  mapRow.photoChecks = [];
+  await assert.rejects(verifyPhotoDecisionProjection(deals,[...rows,ground]),/checks differ/);
+  mapRow.photoChecks = ground.photoChecks;
+  mapRow.assessed = {stalls:3,maximum:3};
+  await assert.rejects(verifyPhotoDecisionProjection(deals,[...rows,ground]),/stall counts differ/);
+  // A retired finding on any previously affected surface must also disappear.
+  await assert.rejects(verifyPhotoDecisionProjection(deals,[...rows,{...ground,photoChecks:[]}]),/checks differ/);
+});
+
 test("a portfolio without a reviewed lead does not invent a projection or request downstream data", async () => {
   const read = () => { throw Error("Unexpected downstream request"); };
   assert.equal(await verifyPhotoDecisionProjection(read,[{id:"B",photoChecks:[]}]),0);
+});
+
+test("provider discovery, unreviewed records and useful image observations have separate denominators", () => {
+  const counts = {records:9, reviewed:3, withFindings:1, noSource:1, waiting:3, unavailable:1, unconfigured:1, sampleReviewedId:"A"};
+  assert.ok(automaticScreeningMatches(counts));
+  assert.equal(automaticScreeningMatches({...counts, withFindings:4}),false);
+  assert.equal(automaticScreeningMatches({...counts, noSource:0}),false);
+  assert.equal(automaticScreeningMatches({...counts, reviewed:4}),false);
+  assert.equal(automaticScreeningMatches({...counts,sampleReviewedId:null}),false);
+  assert.ok(automaticScreeningMatches({...counts,reviewed:0,withFindings:0,waiting:6,sampleReviewedId:null}));
 });

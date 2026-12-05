@@ -74,7 +74,8 @@ export function hasListChanges(a:ListAssumptions) {
 
 export function proxyReading(screen: ReturnType<typeof listScreen>) {
   if (screen.proxy == null || !screen.estimate || !("layouts" in screen.estimate)) return "";
-  const gap = displayedPriceDelta(screen.estimate.layouts[0].base.perCharge,screen.proxy);
-  if (gap === 0) return "Base cost matches the depot benchmark to the cent";
-  return amounts(Math.abs(gap),2) + (gap < 0 ? " below" : " above") + " the depot benchmark at base utility";
+  const gap = displayedPriceDelta(screen.utility?.price ?? screen.estimate.layouts[0].base.perCharge,screen.proxy);
+  const basis = screen.utility ? "central utility" : "base utility";
+  if (gap === 0) return screen.utility ? "Central utility cost matches the depot benchmark to the cent" : "Base cost matches the depot benchmark to the cent";
+  return amounts(Math.abs(gap),2) + (gap < 0 ? " below" : " above") + " the depot benchmark at "+basis;
 }

@@ -2,7 +2,7 @@ import { recommendVisits, visitAlternatives } from "../../lib/selection/visitRec
 import type { SelectionRow } from "../../lib/selection/screen";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { alternativesMatch, fitProjectionMatches, nativeVisitsMatch, readCanonicalVisitFrames, visitReachMatches } from "../../scripts/verify-visit-projection.mjs";
+import { alternativesMatch, fitProjectionMatches, nativeVisitsMatch, readCanonicalVisitFrames, visitRanksMatch, visitReachMatches } from "../../scripts/verify-visit-projection.mjs";
 
 test("release readback resolves exact footprints, terms and independently costed utility scenarios", () => {
   const footprints = [
@@ -78,6 +78,30 @@ test("native readback covers evidence gaps and requires no preferences or worksh
   assert.equal(nativeVisitsMatch({...selection, visitRecommendations:[]}, map, access), false);
   assert.equal(nativeVisitsMatch({...selection, fieldVisitSource:{}}, map, access), false);
   assert.equal(nativeVisitsMatch(selection, new Map([[row.id,{fieldVisit:{}}]]), access), false);
+});
+
+test("release readback accepts every ranked qualifier and rejects a quota or gaps in any market", () => {
+  const visits = ["PHX","MIA"].flatMap(city => Array.from({length:8}, (_, i) => ({city,status:"recommended",rank:i+1})));
+  assert.ok(visitRanksMatch([...visits, {city:"PHX",status:"evidence-needed",rank:null}]));
+  assert.equal(visitRanksMatch(visits.map((v,i) => i===5 ? {...v,status:"reserve"} : v)),false);
+  assert.equal(visitRanksMatch(visits.filter((_,i) => i!==13)),false);
+  assert.equal(visitRanksMatch([{city:"PHX",status:"hold",rank:1}]),false);
+});
+
+test("readback validates persisted coordinator dates independently of untouched site defaults", () => {
+  const row = {id:"PIPE-LAS-9001",city:"LAS",financeVisible:true,visitFacts:{currentOffer:false}} as SelectionRow;
+  const selection = {rows:[row], filed:[], visitRecommendations:recommendVisits([row])};
+  const attr = {actor:"Reviewer",updatedAt:"2026-01-02T15:00:00Z"};
+  const choice = {decision:"Visit",preferredDate:"2026-05-01",note:null,...attr};
+  const booking = {status:"Ready to arrange",confirmedDate:"2026-05-03",condition:"Broker confirmed.",...attr};
+  const record = {siteId:row.id,version:2,choice,booking};
+  const matches = (item:object) => nativeVisitsMatch(selection,new Map(),{canChoose:true,canCoordinate:true,visits:{[row.id]:item}});
+  assert.ok(matches(record));
+  assert.ok(matches({...record,booking:null}));
+  assert.equal(matches({...record,booking:{...booking,status:"On hold"}}),false);
+  assert.equal(matches({...record,choice:{...choice,preferredDate:"2026-02-30"}}),false);
+  assert.equal(matches({...record,choice:{...choice,actor:""}}),false);
+  assert.equal(matches({...record,version:0}),false);
 });
 
 test("live geography verifies the current operating polygon independently of the acquisition label", () => {

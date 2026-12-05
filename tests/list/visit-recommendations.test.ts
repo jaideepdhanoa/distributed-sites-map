@@ -47,9 +47,9 @@ function price(r:SelectionRow, base:number, high:number, target=20) {
 }
 function recommendation(r:SelectionRow) { return recommendVisits([r])[0]; }
 
-test("all current sites are classified; per-market cap, preferences and tie-break stay stable on new intake and input reordering",()=>{
+test("every qualifying site is recommended in each market, with stable ordering under new intake and input reordering",()=>{
   const rows=["G","E","D","B","A","F","C"].map(id=>row(id));
-  rows.push(row("New market A","MIA"),row("New market B","LAS"));
+  rows.push(row("Miami example","MIA"),...Array.from({length:8},(_,i)=>row("Vegas "+(i+1),"LAS")));
   rows.forEach(r=>price(r,15,17));
   rows[0].visitFacts={...typed,businessType:"Auto repair"};
   rows[2].visitFacts={...typed,serviceArea:"near_0_5",serviceAreaDistanceMi:3};
@@ -57,17 +57,24 @@ test("all current sites are classified; per-market cap, preferences and tie-brea
   const ranked=recommendVisits(rows);
   assert.deepEqual(ranked,recommendVisits([...rows].reverse()));
   const market=ranked.filter(c=>c.city==="PHX");
-  assert.equal(ranked.length,9);
-  assert.equal(market.filter(c=>c.status==="recommended").length,5);
+  assert.equal(ranked.length,rows.length);
+  const phoenix = market.filter(c=>c.status==="recommended");
+  assert.deepEqual(phoenix.map(c=>c.rank),[1,2,3,4,5,6]);
+  assert.deepEqual(ranked.filter(c=>c.city==="LAS" && c.status==="recommended").map(c=>c.rank),[1,2,3,4,5,6,7,8]);
   assert.equal(market[0].siteId,"A");
-  assert.equal(market.find(c=>c.siteId==="G")?.status,"reserve");
-  assert.equal(market.find(c=>c.siteId==="E")?.status,"hold");
+  assert.equal(phoenix[5].siteId,"G");
+  const held=market.find(c=>c.siteId==="E");
+  assert.equal(held?.status,"hold");
+  assert.equal(held?.rank,null);
   assert.equal(ranked.find(c=>c.city==="MIA")?.rank,1);
   assert.equal(ranked.find(c=>c.city==="LAS")?.rank,1);
   assert.equal(recommendVisits([{...rows[0],financeVisible:false}]).length,0);
   const newIntake=row("AA");
   price(newIntake,15,17);
-  assert.equal(recommendVisits([...rows,newIntake]).find(c=>c.siteId==="AA")?.rank,2);
+  const expanded=recommendVisits([...rows,newIntake]);
+  assert.equal(expanded.find(c=>c.siteId==="AA")?.rank,2);
+  assert.deepEqual(expanded.filter(c=>c.city==="PHX" && c.status==="recommended").map(c=>c.rank),[1,2,3,4,5,6,7]);
+  assert.deepEqual(expanded.filter(c=>c.city!=="PHX"),ranked.filter(c=>c.city!=="PHX"));
   price(newIntake,12,15);
   assert.equal(recommendVisits([...rows,newIntake]).find(c=>c.siteId==="AA")?.rank,1);
 });
@@ -92,7 +99,7 @@ test("history, previous lists and choices cannot qualify a site, change the rank
   assert.equal(recommendation({...r,review:undefined}).status,"recommended");
 });
 
-test("known holds override economics; an unknown offering, location or economic support cannot fill a visit quota",()=>{
+test("known holds override economics and an unresolved offering, location or economic case defers a visit",()=>{
   const r=row("Checks");
   price(r,12,13);
   for (const blocked of [

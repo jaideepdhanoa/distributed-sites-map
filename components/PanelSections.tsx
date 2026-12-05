@@ -10,6 +10,7 @@ const TABS = [
   ["numbers", "Site fit"],
   ["market-context", "Market"],
   ["purchase", "Financials"],
+  ["visit", "Visit"],
   ["discussion", "Diligence"],
   ["activity", "Activity"],
 ] as const;
@@ -32,6 +33,7 @@ export default function PanelSections({
   activity,
   discussion,
   workflow,
+  visit,
 }: {
   purchase?: ReactNode;
   overview: ReactNode;
@@ -41,6 +43,7 @@ export default function PanelSections({
   activity: ReactNode;
   discussion: ReactNode;
   workflow: ReactNode;
+  visit?: ReactNode;
 }) {
   const params = useSearchParams();
   const site = params.get("site");
@@ -48,7 +51,7 @@ export default function PanelSections({
   const sections = useRef<HTMLDivElement>(null);
   const note = params.get("note");
   const measure = params.get("measure") || "";
-  const tab = recordTab(panel);
+  const tab = panel==="visit" && !visit ? "overview" : recordTab(panel);
   useEffect(() => {
     const node = sections.current;
     const scroller = node?.closest(".drawer-scroll");
@@ -103,7 +106,7 @@ export default function PanelSections({
       events.forEach(event => scroller.removeEventListener(event, stopTracking));
     };
   }, [site, panel, note, measure]);
-  const panels = { purchase:<>{purchase}{economics}</>, "market-context":market, overview, numbers, activity, discussion: <>{workflow}{tab === "discussion" && discussion}</> };
+  const panels = { visit, purchase:<>{purchase}{economics}</>, "market-context":market, overview, numbers, activity, discussion: <>{workflow}{tab === "discussion" && discussion}</> };
   const intel = panel === "intel";
   return (
     <div className="panel-sections" ref={sections}>
@@ -136,11 +139,11 @@ export function chooseRecordTab(id: TabId) {
   window.history.replaceState(null, "", href);
 }
 
-export function RecordNavigation({financials=false}:{financials?:boolean} = {}) {
+export function RecordNavigation({financials=false,visits=false}:{financials?:boolean;visits?:boolean} = {}) {
   const params = useSearchParams();
   const panel = params.get("panel");
-  const tab = recordTab(panel);
-  const tabs=TABS.filter(([id])=>id!=="purchase" || financials);
+  const tab = panel==="visit" && !visits ? "overview" : recordTab(panel);
+  const tabs=TABS.filter(([id])=>(id!=="purchase" || financials) && (id!=="visit" || visits));
   const rail = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const list = rail.current;

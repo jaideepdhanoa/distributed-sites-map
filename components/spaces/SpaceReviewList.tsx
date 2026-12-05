@@ -22,7 +22,7 @@ export default function SpaceReviewList() {
   const selectedId = params.get("site");
   const origin = "/space-review?" + params;
   const pane = useRef<HTMLElement>(null);
-  const back = reviewReturn(params.get("returnTo"), selectedId ? ["/","/selection-review","/space-review"] : ["/"], selectedId ? "/space-review" : undefined);
+  const back = reviewReturn(params.get("returnTo"), selectedId ? ["/","/selection-review","/space-review","/site-review"] : ["/"], selectedId ? "/space-review" : undefined);
   const scope=params.has("scope") ? new Map(params.get("scope")?.split("|").map((id,i)=>[id,i])) : null;
   const [rows, setRows] = useState<PortfolioRow[]>([]);
   const [coverage, setCoverage] = useState<CoverageSummary | null>(null);

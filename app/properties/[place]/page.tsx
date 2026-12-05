@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { siteDossierHref } from "@/lib/siteLink";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { withSql } from "@/lib/actions/db";
@@ -37,7 +38,7 @@ function distributedDossier(catalog:PropertyLinkCatalog,target:PropertyLinkTarge
     <SiteWorkspaceNav current="distributed" both={acquisition}/>
     <article className="acq-detail"><p className="acq-kicker">{target.market}</p><h1>{target.name}</h1>
       {target.address && <p>{target.address}</p>}
-      <p><Link className="text-link" href={"/?"+new URLSearchParams({site:target.siteId,city:target.market})}>Open Distributed Sites map and analysis</Link></p>
+      <p><Link className="text-link" href={siteDossierHref(target.siteId,target.market)}>Open Distributed Sites map and analysis</Link></p>
       <PhysicalEvidence data={evidence} point={point}/>
     </article></div></main>;
 }

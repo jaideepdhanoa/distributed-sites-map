@@ -110,7 +110,7 @@ export function utilityHeadline(estimate:PreliminaryCost,evidence:UtilityEvidenc
   const {central,higher,reference:r}=comparison;
   if(!r) return undefined;
   return {stalls:r.layout.stalls,qualifying:central?.layout.stalls??0,higherQualifying:higher?.layout.stalls??0,
-    key:r.layout.key,terms:r.layout.terms,assumed:r.layout.assumed,drawn:r.layout.drawn,
+    key:r.layout.key,...(r.layout.mix ? {mix:r.layout.mix} : {}),terms:r.layout.terms,assumed:r.layout.assumed,drawn:r.layout.drawn,
     ...(r.layout.groundBasis ? {groundBasis:r.layout.groundBasis} : {}), conditional:!!r.layout.validation || r.layout.groundBasis === "conditional",
     target:r.layout.target,price:r.priceCentral,highPrice:r.priceHigh,central:r.central,high:r.high,peak:r.peak,
     basis:r.basis,condition:r.layout.name};

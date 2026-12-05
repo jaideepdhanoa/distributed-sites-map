@@ -316,7 +316,9 @@ export function NextStepCard({
   const waitingSteps = steps.filter((item) => item.status === "agreed_waiting" && !item.doneAt);
   const workItem = proposal ? params.get("workItem") : null;
   const requested = workItem ? steps.find(step=>step.id===workItem && !step.doneAt) : undefined;
-  const focus = (requested && ["ready","open","agreed_waiting"].includes(requested.status) ? requested : null) || readySteps[0] || pendingSteps[0] || waitingSteps[0] || null;
+  const focus = requested?.status === "accepted" ? null
+    : (requested && ["ready","open","agreed_waiting"].includes(requested.status) ? requested : null)
+      || readySteps[0] || pendingSteps[0] || waitingSteps[0] || null;
 
   useEffect(() => {
     if (!focus) return;

@@ -13,7 +13,7 @@ export default function VisitDecision({ option, plan, charging }: Props) {
   return <div className="visit-decision" aria-label="Visit decision">
     <h4>Why visit?</h4>
     <p>{plan?.reason ?? option.rationale}</p>
-    {plan && <p><b>Travel</b> · {plan.decision}</p>}
+    {plan && <p><b>Filed fieldwork guidance</b> · {plan.decision}</p>}
     <p><b>Charging</b> · {charging?.merit.action ?? "Case pending"}</p>
     <small>{option.owner ?? "Owner unassigned"}{option.revisitOn && " · Review " + option.revisitOn}</small>
     {plan && <VisitActions plan={plan} charging={charging}/>}

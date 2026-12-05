@@ -132,10 +132,11 @@ test("site visit broker follow-up reopens native work before proposing a separat
   const status = {enabled:true, actionRole:"reviewer", username:"reviewer"};
   await page.route("**/api/actions/status", item => item.fulfill({json:status}));
   await page.route("**/api/actions/accounts", item => item.fulfill({json:{accounts:[{id:"reviewer", name:"Example reviewer"}]}}));
-  await page.route("**/api/actions/field-visits*", item => item.fulfill({json:{visits:{},canChoose:true,canCoordinate:true}}));
   const recommendation = {siteId:activeId,city:"PHX",rank:1,status:"recommended",reasons:["Review the side aisle"],nextCheck:"Confirm access",alternatives:[]};
   await page.route("**/api/data/selection-review*", item => item.fulfill({json:{rows:[{id:activeId,city:"PHX",name:"Sample acquisition parcel",mapped:true}],visitRecommendations:[recommendation]}}));
 
+  const row = {id:activeId,city:"PHX",name:"Sample acquisition parcel",mapped:true};
+  await page.route("**/api/actions/field-visits*", item => item.fulfill({json:{visits:{},canChoose:true,canCoordinate:true,row,recommendation}}));
   const base = {targetKind:"deal",targetId:activeId,field:"proposed_next_step",detail:"work_item",title:"Review existing access request",
     proposedValue:"Review existing access request",reason:"",createdAt:"2026-10-01T12:00:00Z",authorId:"reviewer",
     ownerId:"reviewer",ownerName:"Example reviewer",doneAt:null,targetOn:"2026-10-22",blockers:[]};
@@ -156,12 +157,13 @@ test("site visit broker follow-up reopens native work before proposing a separat
       items.unshift(saved);
       return item.fulfill({status:201,json:{suggestion:saved}});
     }
-    return item.fulfill({json:{suggestions:items,needs:[]}});
+    return item.fulfill({json:{suggestions:items,needs:[{kind:"document_request",refId:"document-example",label:"Entrance plan",party:"reviewer",askedOn:"2026-10-10",followUpOn:null}]}});
   });
 
   await page.goto(route);
   const work = page.getByRole("region",{name:"Broker follow-up work"});
   await work.getByRole("button",{name:"Review broker follow-up work"}).click();
+  await expect(work.getByText(/Entrance plan.*Filed 2026-10-10/)).toBeVisible();
   await expect(work.getByText(/Entrance drawing.*Asked 2026-10-06.*Follow up 2026-10-14/)).toBeVisible();
   await work.getByRole("link",{name:"Review existing access request"}).click();
   await expect(page.getByTestId("next-step").getByText("Approved",{exact:true})).toBeVisible();

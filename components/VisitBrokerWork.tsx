@@ -2,15 +2,16 @@
 
 import { useEffect, useState } from "react";
 import type { Suggestion } from "@/lib/actions/suggestions";
+import type { OpenNeed } from "@/lib/actions/blockers";
 import { stripGmailIds } from "@/lib/displayText";
 
 type Props = { kind: "site" | "deal"; recordId: string; canWrite: boolean };
-type Loaded = { recordId: string } & ({ items: Suggestion[] } | { error: true });
+type Loaded = { recordId: string } & ({ items: Suggestion[]; documents: OpenNeed[] } | { error: true });
 
 function openWork(item: Suggestion) {
   return item.field === "proposed_next_step" && !item.doneAt &&
     ["open", "ready", "agreed_waiting", "accepted"].includes(item.status) &&
-    (item.detail === "work_item" || item.blockers?.some(blocker => !blocker.closed));
+    (!item.detail || item.detail === "work_item" || item.blockers?.some(blocker => !blocker.closed));
 }
 
 const stateLabels: Partial<Record<Suggestion["status"], string>> = {
@@ -32,9 +33,12 @@ export function VisitBrokerWork({ kind, recordId, canWrite }: Props) {
       try {
         const response = await fetch("/api/actions/suggestions?" + query, { cache: "no-store", signal: controller.signal });
         if (!response.ok) throw new Error();
-        const body = await response.json() as { suggestions?: Suggestion[] };
+        const body = await response.json() as { suggestions?: Suggestion[]; needs?: OpenNeed[] };
         if (!Array.isArray(body.suggestions)) throw new Error();
-        if (!controller.signal.aborted) setLoaded({ recordId, items: body.suggestions.filter(openWork) });
+        const items = body.suggestions.filter(openWork);
+        const linked = new Set(items.flatMap(item => item.blockers?.filter(blocker => !blocker.closed && blocker.kind === "document_request").map(blocker => blocker.refId) || []));
+        const documents = (body.needs || []).filter(need => need.kind === "document_request" && !linked.has(need.refId));
+        if (!controller.signal.aborted) setLoaded({ recordId, items, documents });
       } catch {
         if (!controller.signal.aborted) setLoaded({ recordId, error: true });
       }
@@ -79,7 +83,15 @@ export function VisitBrokerWork({ kind, recordId, canWrite }: Props) {
               </p>)}
             </li>;
           })}</ul>
-        </> : <p>No open work item or proposal with a recorded blocker is on file.</p>}
+        </> : !loaded.documents.length && <p>No open work item or document request is on file.</p>}
+        {loaded.documents.length > 0 && <>
+          <p>Document requests awaiting approval</p>
+          <ul>{loaded.documents.map(need => <li key={need.refId}>{stripGmailIds(need.label)}
+            {need.party && " · Owner " + need.party}
+            {need.askedOn && <> · Filed <time dateTime={need.askedOn}>{need.askedOn}</time></>}
+            {need.followUpOn && <> · Follow up <time dateTime={need.followUpOn}>{need.followUpOn}</time></>}
+          </li>)}</ul>
+        </>}
         {canWrite && <button type="button" className="paper-btn" onClick={propose}>Plan broker follow-up</button>}
       </>}
     </>}

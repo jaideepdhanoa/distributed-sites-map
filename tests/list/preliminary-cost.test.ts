@@ -319,3 +319,27 @@ test("site pricing distinguishes missing dimensions, a single tested area and a 
   inputs.values.stalls=3; inputs.evidence.stalls.status="assumed";
   assert.equal(pricingFitReview(site,inputs)?.status,"unmeasured");
 });
+
+test("a protected area uses independent property terms and never inherits a different footprint's filed price or cash",()=>{
+  const filed = {mixId:"filed-aggregate",stalls:8,condition:"Both courts",parcel:true,system:false};
+  const subset = {mixId:"mix-one-court",stalls:3,condition:"Keep deliveries operating",parcel:true,system:true,retainedAreas:["Delivery court"],
+    groundFit:{status:"conditional" as const,low:0,high:3,checks:["Measure truck access."]}};
+  const current = {...deal,asking_price:null,purchase:{inputs:{ownership:"No",cash:1200}},
+    opportunityReview:{primary:{route:"Operating acquisition",disposition:"Investigate"},coverage:{cases:[{stalls:8,price:210000,cash:17000,base:14}]}},
+    chargingSpace:{count:8,value:"8 drawn",basis:"Both courts",layouts:[filed]}} as unknown as DealProps;
+  const original = preliminaryCost(current,assumptions);
+  assert.ok("layouts" in original);
+  const both = {...current,chargingSpace:{...current.chargingSpace!,layouts:[filed,subset]}};
+  const withoutProperty = preliminaryCost(both,assumptions);
+  assert.ok("layouts" in withoutProperty);
+  assert.deepEqual(withoutProperty.layouts,original.layouts);
+  const owned = {...both,asking_price:210000,purchase:{inputs:{ownership:"Yes",cash:1200}}} as DealProps;
+  const withProperty = preliminaryCost(owned,assumptions);
+  assert.ok("layouts" in withProperty);
+  const bank = withProperty.layouts.find(l=>l.mixId===subset.mixId)!;
+  assert.equal(bank.ledger.inputs.price,210000);
+  assert.equal(bank.ledger.inputs.cash,1200);
+  assert.equal(bank.ledger.inputs.stalls,3);
+  assert.notEqual(bank.ledger.priceBasis,"Filed test price · confirm the offering");
+  assert.equal(withProperty.layouts.find(l=>l.mixId===filed.mixId)?.ledger.inputs.cash,17000);
+});

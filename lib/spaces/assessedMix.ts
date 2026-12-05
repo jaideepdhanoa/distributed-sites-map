@@ -153,7 +153,7 @@ function independentAreas(cases: ParcelCase[], zones: Zone[], frame: ScaleFrame,
       const retainedAreas = retained.filter(zone => zone.kind !== "clear").map(zone => zone.label).sort();
       if (!retainedAreas.length) continue;
       const proposal: ParcelCase = {name:area+" only", rows, system:true, retainedAreas,
-        condition:"Retain "+retainedAreas.join(", ")+". Confirm the independent entrance, turning path and exit during operations. Price the works and displaced income for this area."};
+        condition:"Retain "+retainedAreas.join(", ")+". Can vehicles enter, turn and exit, including on any shared approach, while the retained areas operate? Check the parcel assessment and measure during operating hours. Price the works and displaced income for this area."};
       const sketch = sketchCase(proposal, zones, frame);
       const keepClear = retained.flatMap(zone => zone.driveAisle ? [zone.points,zone.driveAisle] : [zone.points]);
       // Treat the whole mapped access envelope as operating space, including lane-on-lane overlap.

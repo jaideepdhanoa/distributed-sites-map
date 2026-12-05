@@ -6,4 +6,4 @@ export type PropertyPhoto = {
   recordedAt:string; recordedBy:string; width:number; height:number;
   sourceSystem:string; sourceKey:string; sourceRevision:string;
 };
-export type PropertyPhotoPage = {photos:PropertyPhoto[]; sources:PropertyPhotoSource[]; next:string|null; canUpload:boolean; projectScoped:boolean};
+export type PropertyPhotoPage = {photos:PropertyPhoto[]; sources:PropertyPhotoSource[]; next:string|null; canUpload:boolean; projectScoped:boolean; canManageReuse:boolean};

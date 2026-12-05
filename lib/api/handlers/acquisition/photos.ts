@@ -4,6 +4,7 @@ import { InputError } from "@/lib/actions/text";
 import { canAddAcquisitionEvidence, canReadPrivateAcquisitionSources, requireAcquisitionUser } from "@/lib/acquisition/serverAccess";
 import { acquisitionProjectReview } from "@/lib/acquisition/serverProjectReview";
 import { assertPhotoSiteAccess, listPropertyPhotos, normalizePropertyPhoto, photoId, photoInput, readPropertyPhoto, savePropertyPhoto } from "@/lib/acquisition/propertyPhotos";
+import { canAccessPropertyLinks } from "@/lib/acquisition/propertyLinkAccess";
 import { maxPropertyPhotoBytes } from "@/lib/acquisition/propertyPhotoTypes";
 import { cookieWriteAllowed } from "@/lib/changes/csrf";
 import { assertEventsWritable, ProductionWriteRefused } from "@/lib/changes/guard";
@@ -53,7 +54,8 @@ export async function GET(request:Request) {
         "Content-Disposition":'inline; filename="property-photo.jpg"',"X-Content-Type-Options":"nosniff","Cross-Origin-Resource-Policy":"same-origin"}});
     }
     const page=await withSql(sql=>listPropertyPhotos(sql,site.data,scope,after.data));
-    return jsonOk({...page,canUpload:canAddAcquisitionEvidence(user)||Boolean(scope),projectScoped:Boolean(scope)});
+    return jsonOk({...page,canUpload:canAddAcquisitionEvidence(user)||Boolean(scope),projectScoped:Boolean(scope),
+      canManageReuse:canAccessPropertyLinks(user,true)});
   } catch(error) {return failure(error);}
 }
 

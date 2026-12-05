@@ -1,5 +1,7 @@
 import { acquisitionPrice, askingView } from "@/lib/selection/acquisitionPrice";
 import { acquisitionReview } from "@/lib/selection/acquisitionShortlist";
+import { measureVisitServiceArea, type VisitGeometryLayer } from "@/lib/selection/visitServiceArea";
+import { recommendVisits, type VisitSourceFacts } from "@/lib/selection/visitRecommendations";
 import { NextResponse } from "next/server";
 import { isSession, privateHeaders, requireUser } from "@/lib/guard";
 import { canReadFinancials } from "@/lib/agent/access";
@@ -18,7 +20,7 @@ import { pipelineTrack } from "@/lib/selection/pipelineTrack";
 import { reviewAtStage } from "@/lib/selection/opportunity";
 import { opportunityRegister } from "@/lib/selection/opportunityLoad";
 import { selectionResearch } from "@/lib/selection/researchLoad";
-import { chargingHold, investmentScreen, screenSummary, type ScreenSummary, type Inputs, type SelectionRow } from "@/lib/selection/screen";
+import { chargingHold, investmentScreen, isOperatingMarket, screenSummary, type ScreenSummary, type Inputs, type SelectionRow } from "@/lib/selection/screen";
 import { selectedCases,sourceRevision } from "@/lib/charging/source";
 import { summarize } from "@/lib/charging/summary";
 import { unmappedChargingSite } from "@/lib/charging/unmapped";
@@ -47,6 +49,8 @@ export async function loadSelectionReview(role:ActionRole) {
   const rows: SelectionRow[] = [];
   let mismatches = 0;
   const financeVisible = canReadFinancials(role);
+  const areas = financeVisible ? readGeneratedOptional("areas.geojson") as VisitGeometryLayer | undefined : undefined;
+  const parcels = financeVisible ? readGeneratedOptional("parcels.geojson") as VisitGeometryLayer | undefined : undefined;
   const opportunities = opportunityRegister();
   const register = financeVisible ? opportunities : undefined;
   const stages = new Map<string,string>();
@@ -79,24 +83,37 @@ export async function loadSelectionReview(role:ActionRole) {
     const priced = mapped.has(id) ? deal : extra;
     const asking = financeVisible && priced ? askingView(priced).text : undefined;
     const registered = register?.sites[id];
-    const fieldVisit = registered?.fieldVisit ?? register?.unmatchedFieldVisits?.[id];
-    const hasVisit = fieldVisit || registered?.visitPlan;
-    const visitPrice = hasVisit && priced ? acquisitionPrice(priced) : undefined;
+    const visitPrice = financeVisible && priced ? acquisitionPrice(priced) : undefined;
+    const price = visitPrice?.primary;
+    const measured = financeVisible ? measureVisitServiceArea(areas, city, mapped.get(id), parcels) : undefined;
+    const outside = measured ? measured.serviceArea === "outside" : undefined;
+    const visitFacts: VisitSourceFacts | undefined = financeVisible ? {
+      serviceArea: measured?.serviceArea, recordedServiceArea: deal.service_area_class,
+      serviceAreaDistanceMi: measured?.serviceAreaDistanceMi, serviceAreaPolygon: measured?.serviceAreaPolygon,
+      insideOrNear: measured ? !outside : undefined, businessType: deal.business_type || a?.row.segment || input?.segment,
+      land: input?.land ?? (deal.kind === "land" ? true : undefined), operating: input?.operating, listed: deal.listed,
+      listingRemoved: deal.listing_removed, unavailable: input?.unavailable, controlBlocked: input?.control,
+      outside, priceKind: price?.kind, priceConflict: visitPrice?.conflict, comparableAsk: visitPrice?.comparable,
+      recordedBlocker: summary.origin === "Recorded blocker" ? instruction : undefined, sourceUrl: price?.source ?? undefined,
+      currentOffer: !visitPrice?.conflict && !deal.listing_removed && !input?.unavailable &&
+        (deal.listed === true || Boolean(price?.date && price.source && price.kind === "property")) ? true : undefined,
+    } : undefined;
     const filedDisposition = registered?.primary.disposition;
-    const visitHold = hasVisit ? (
+    const visitHold = financeVisible ? (
       (deal.listing_removed && "Confirm the offering is available before requesting a visit.") ||
       (input?.land && "Land acquisitions are paused.") ||
-      (!["PHX", "LAS", "MIA"].includes(city) && "Confirm a documented market exception.") ||
+      (!isOperatingMarket(city) && "Confirm a documented market exception.") ||
       (deal.pendingDrop && "Resolve the pending drop proposal before booking.") ||
       (filedDisposition === "Suggest drop" && "Resolve the filed drop recommendation before booking.") ||
       (filedDisposition === "Hold" && (registered?.primary.next || "Resolve the filed hold before booking.")) ||
       (visitPrice?.conflict && "Resolve the conflicting seller quotes before booking.") ||
       (["withdrawn", "historical"].includes(visitPrice?.primary?.kind ?? "") && "Verify the active offering with the seller before booking.") ||
-      deal.chargingHold || chargingHold(input)
+      (deal.chargingHold && deal.chargingHold !== chargingHold(input) ? deal.chargingHold : undefined) ||
+      chargingHold(input ? {...input, outside:false} : undefined)
     ) : undefined;
-    const visitContact = hasVisit ? [deal.broker, deal.firm].filter(Boolean).join(" · ") || undefined : undefined;
-    rows.push({id,fieldVisit,visitHold,visitContact,pipelineTrack:pipelineTrack(opportunities?.sites[id]?.primary.disposition),charging,asking,chargingSpace:financeVisible ? priced?.chargingSpace : undefined,
-      pendingDrop:financeVisible ? deal.pendingDrop : undefined,review:deal.opportunityReview ?? acquisitionReview(register?.sites[id], {...extra, stage, charging}),city,name:String(p.name || p.address || register?.sites[id]?.name || fieldVisit?.name || id),mapped:Boolean(mapped.get(id)?.geometry),hasRecord:mapped.has(id),stage,mirrorStage:input?.stage || "",
+    const visitContact = financeVisible ? [deal.broker, deal.firm].filter(Boolean).join(" · ") || undefined : undefined;
+    rows.push({id,visitFacts,visitHold,visitContact,pipelineTrack:pipelineTrack(opportunities?.sites[id]?.primary.disposition),charging,asking,chargingSpace:financeVisible ? priced?.chargingSpace : undefined,
+      pendingDrop:financeVisible ? deal.pendingDrop : undefined,review:deal.opportunityReview ?? acquisitionReview(register?.sites[id], {...extra, stage, charging}),city,name:String(p.name || p.address || register?.sites[id]?.name || id),mapped:Boolean(mapped.get(id)?.geometry),hasRecord:mapped.has(id),stage,mirrorStage:input?.stage || "",
       research:evidence?.get(id),priority,instruction,geometry:!a && typeof input?.recorded === "number" ? input.recorded+" stalls in the workbook" : view.baseline,option:summary.fit || view.finding || view.focus,assessed:Boolean(a),evidenceDate:a?.reviewedOn || "",
       section:input?.section || (input ? "Missing section" : "Workbook input unavailable"),amount:financeVisible && !charging?.fitReview ? input?.screen ?? null : null,
       readiness:charging?.fitReview ? charging.fitReview.status==="insufficient" ? "Too little space" : "Stall count unverified" : investmentScreen(input,financeVisible),financeVisible,quickLube:(input?.segment || a?.row.segment || "").toLowerCase().includes("lube") });
@@ -108,8 +125,6 @@ export async function loadSelectionReview(role:ActionRole) {
       return {id, city:id.split("-")[1], stage, review:reviewAtStage(review, stage, reasons.get(id))!,
         decisionReason:reasons.get(id), hasRecord:mapped.has(id)};
     });
-  const unmatchedFieldVisits = register?.unmatchedFieldVisits
-    ? Object.fromEntries(Object.entries(register.unmatchedFieldVisits).filter(([id]) => !activeIds.has(id)))
-    : undefined;
-  return {rows,filed,fieldVisitSource:register?.fieldVisitSource,unmatchedFieldVisits,registerUrl:register?.register,mismatches,hasInputs:Boolean(raw)};
+  return {rows,filed,visitRecommendations:financeVisible ? recommendVisits(rows) : undefined,
+    registerUrl:register?.register,mismatches,hasInputs:Boolean(raw)};
 }

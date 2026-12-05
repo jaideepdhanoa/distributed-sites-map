@@ -1,0 +1,40 @@
+name: Acquisition production walkthrough
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/acquisition-production-readback.yml
+      - scripts/verify-acquisition-production.mjs
+
+permissions:
+  contents: read
+
+jobs:
+  walkthrough:
+    if: github.repository == 'jaideepdhanoa/distributed-sites-map' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /package.json
+            /package-lock.json
+            /scripts/verify-acquisition-production.mjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps chromium
+      - name: Check the saved account's acquisition access
+        env:
+          E2E_USERNAME: ${{ secrets.E2E_USERNAME }}
+          E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+          EXPECTED_SHA: ${{ github.sha }}
+        run: node scripts/verify-acquisition-production.mjs 2>/dev/null

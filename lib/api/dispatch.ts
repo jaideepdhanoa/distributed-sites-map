@@ -7,6 +7,7 @@ import * as projectReadings from "./handlers/acquisition/project-readings";
 import * as propertyEvidence from "./handlers/acquisition/property-evidence";
 import * as acquisitionLocation from "./handlers/acquisition/location";
 import * as acquisitionPhotos from "./handlers/acquisition/photos";
+import * as propertyPhotos from "./handlers/property-photos";
 import * as acquisitionCapacity from "./handlers/acquisition/capacity";
 import * as acquisitionCases from "./handlers/acquisition/cases";
 import * as acquisitionIdentity from "./handlers/acquisition/identity";
@@ -119,6 +120,7 @@ export const apiRoutes: ApiRoute[] = [
   route("/api/acquisition/project-readings", { GET: projectReadings.GET, POST: projectReadings.POST }),
   route("/api/acquisition/property-evidence", { GET: propertyEvidence.GET }),
   route("/api/acquisition/location", { GET: acquisitionLocation.GET, POST: acquisitionLocation.POST }),
+  route("/api/property-photos", { GET: propertyPhotos.GET, POST: propertyPhotos.POST }),
   route("/api/acquisition/photos", { GET: acquisitionPhotos.GET, POST: acquisitionPhotos.POST }),
   route("/api/cron/acquisition-location", { GET: acquisitionLocation.cron }),
   route("/api/acquisition/detail", { GET: acquisition.detail }),
@@ -250,7 +252,7 @@ export async function dispatch(method: string, request: NextRequest, parts: stri
   // Refreshing the cache must not read the snapshot it is about to drop.
   // Cron dispatch only talks to GitHub. A snapshot read must not block it.
   const skipPrime = (parts[0] === "data" && parts[1] === "revalidate") ||
-    ["cron", "acquisition", "me", "login", "logout"].includes(parts[0]);
+    ["cron", "acquisition", "property-photos", "me", "login", "logout"].includes(parts[0]);
   if (method !== "OPTIONS" && !skipPrime) await primeSnapshot();
   if (method === "OPTIONS") {
     return new Response(null, { status: 204, headers: { Allow: allowHeader(Object.keys(found.route.methods)) } });

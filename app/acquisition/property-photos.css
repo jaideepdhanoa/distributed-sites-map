@@ -8,3 +8,10 @@
 .acq-property-photos a { display:block; }
 .acq-property-photos img { display:block; width:100%; height:auto; max-height:320px; object-fit:contain; object-position:left; }
 .acq-property-photos figcaption { margin-top:8px; overflow-wrap:anywhere; }
+.photo-reuse-controls { margin-block-start:.65rem; overflow-wrap:anywhere; }
+.photo-reuse-controls p { margin-block:.65rem; }
+.photo-reuse-controls fieldset { display:grid; gap:.6rem; padding:.75rem 0; margin:0; border:0; min-width:0; }
+.photo-reuse-controls label { display:grid; gap:.25rem; font-size:.9rem; }
+.photo-reuse-controls input,.photo-reuse-controls select { box-sizing:border-box; width:100%; min-width:0; }
+.photo-reuse-controls button[type="submit"] { justify-self:start; }
+.property-shared-gallery { margin-block:1.2rem; }

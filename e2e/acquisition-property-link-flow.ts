@@ -11,7 +11,7 @@ async function login(request: APIRequestContext, username: string) {
   expect(res.ok()).toBeTruthy();
 }
 
-test("a shared reviewer confirms property evidence, opens the same location and removes the link", async ({page,playwright,browser,baseURL}) => {
+test("a shared reviewer confirms property evidence, opens the same location and removes the link", async ({page,playwright,browser,baseURL,request}) => {
   test.slow();
   const key = randomUUID();
   const name = "Example first-review referral " + key.slice(0,8);
@@ -28,12 +28,12 @@ test("a shared reviewer confirms property evidence, opens the same location and 
     ]});
     return {id:snap.id,previous:previous?.id};
   });
-  async function refresh() {
-    const result = await page.request.post("/api/data/revalidate",{headers:{Authorization:"Bearer e2e-snapshot-secret-not-for-production"}});
-    expect(result.ok()).toBeTruthy();
+  async function refreshSnapshot() {
+    // The cache worker uses its own credentials while browser sessions change roles.
+    return request.post("/api/data/revalidate",{headers:{Authorization:"Bearer e2e-snapshot-secret-not-for-production"}});
   }
   try {
-    await refresh();
+    expect((await refreshSnapshot()).status(),"Activate synthetic property evidence").toBe(200);
     await login(page.request,"sharedreviewer");
     const taskKey=String(Date.now());
     const record={sourceSystem:"asana",sourceKey:taskKey,revision:key,recordKind:"lead",visibility:"workspace",
@@ -102,6 +102,6 @@ test("a shared reviewer confirms property evidence, opens the same location and 
       await sql.query("DELETE FROM snapshots WHERE id=$1",[id]);
       if (previous) await sql.query("UPDATE snapshots SET status='live' WHERE id=$1",[previous]);
     });
-    await refresh();
+    expect.soft((await refreshSnapshot()).status(),"Restore the earlier snapshot").toBe(200);
   }
 });

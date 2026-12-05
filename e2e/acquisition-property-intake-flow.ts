@@ -23,7 +23,7 @@ test("a bare listing can be identified and opened from the property workbench", 
   await page.goto("/acquisition");
   await page.getByLabel("Market",{exact:true}).selectOption(market);
   await page.getByRole("link",{name:"Property evidence for "+address,exact:true}).click();
-  expect(new URL(page.url()).pathname).toBe("/properties/"+id);
+  await expect(page).toHaveURL(url=>url.pathname==="/properties/"+id);
   await expect(page.getByRole("button",{name:"Property evidence",exact:true})).toHaveAttribute("aria-pressed","true");
   const checks=page.getByRole("region",{name:"Verification checklist"});
   await checks.getByLabel("Use to verify").selectOption("employee");

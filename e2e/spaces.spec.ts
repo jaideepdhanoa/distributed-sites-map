@@ -103,7 +103,7 @@ test("desktop summary opens drawing on the main map", async ({ page }) => {
   await expect(page.getByTestId("space-estimate")).toContainText("bay");
   const thread = page.getByTestId("space-thread");
   await thread.getByTestId("space-note-body").fill("Please look at the east row. @Rev");
-  await page.getByRole("option", { name: "Reviewer" }).click();
+  await page.getByRole("option", { name: "Reviewer", exact:true }).click();
   await thread.getByRole("button", { name: "Comment" }).click();
   await expect(thread.getByTestId("space-note")).toContainText("east row");
   await page.screenshot({ path: `${shots}/space-desktop-selected.png`, animations: "disabled" });

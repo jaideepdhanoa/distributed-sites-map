@@ -193,7 +193,7 @@ test("a mention is queued only for the mentioned account", async ({ page, reques
   await body.fill("Please look at the frontage ");
   await body.pressSequentially("@Rev");
   await expect(page.getByTestId("mention-menu")).toBeVisible();
-  await page.getByTestId("mention-menu").getByRole("option", { name: "Reviewer" }).click();
+  await page.getByTestId("mention-menu").getByRole("option", { name: "Reviewer", exact:true }).click();
   await expect(page.getByTestId("note-body")).not.toHaveValue(/@/);
   await page.getByRole("button", { name: "Comment" }).click();
   await expect(page.getByTestId("mention-chip").first()).toContainText("Reviewer");

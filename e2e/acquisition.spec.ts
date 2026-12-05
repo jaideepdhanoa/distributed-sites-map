@@ -77,7 +77,7 @@ for (const width of [1360,390]) {
     await page.getByLabel("Find a site").fill(label);
     await page.getByRole("button",{name:"Search",exact:true}).click();
     await page.getByLabel("Status",{exact:true}).selectOption("conflicts");
-    await expect(page.getByRole("link",{name:label})).toBeVisible();
+    await expect(page.getByRole("link",{name:label,exact:true})).toBeVisible();
     await page.getByRole("link",{name:"Market overview"}).click();
     await expect(page.getByRole("link",{name:"Example market",exact:true})).toBeVisible();
     expect(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();

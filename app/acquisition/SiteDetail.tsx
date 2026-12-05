@@ -56,7 +56,7 @@ export default function SiteDetail({propertyPage=false,site,canDecide,canReadSou
     {tab === "Property evidence" && canReadSources ? <><PropertyResearch key={site.id} site={site}
       crossProgram={canReadPrivateSources && canUseDistributedSites} canUpload={canAddEvidence || Boolean(site.projectReview && canDecide)} onChange={()=>{setResearchEpoch(n=>n+1);reload();}}/>
       {(site.projectReview || (canUseDistributedSites && canReadPrivateSources && canDecide)) &&
-        <ProjectReadings key={site.id} siteId={site.id} siteVersion={site.version} refresh={researchEpoch}/>}</>
+        <ProjectReadings key={"readings:"+site.id} siteId={site.id} siteVersion={site.version} refresh={researchEpoch}/>}</>
     : tab === "Diligence & delivery" && canReadPrivateSources && canDecide ? actionable ? <AcquisitionCaseReview opportunityId={site.id} editable={canDecide}/> : <p>Case review requires an identified lead.</p>
     : tab === "Source history" && canReadSources ? <>
       <div className="acq-heading"><h3>Source history</h3>{canAddEvidence && <button type="button" className="paper-btn" onClick={()=>setForm(form==="evidence" ? null : "evidence")}>{form==="evidence" ? "Cancel" : "Add evidence"}</button>}</div>

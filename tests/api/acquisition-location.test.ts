@@ -83,7 +83,7 @@ test("Census address lookup sends only the normalized civic address without an a
   assert.equal(await censusAddressPoint(query,send([candidate,{...candidate,coordinates:{x:-111,y:34}}])),null);
 });
 
-test("intake queues source changes atomically, excludes historical catch-up, rejects stale results and revokes project access", async t=>{
+test("intake enrolls existing and future current sources atomically, rejects stale results and revokes project access", async t=>{
   const sql = await memorySql(t);
   await sql.exec(migration("040_acquisition_workspace.sql"));
   await sql.exec(migration("044_acquisition_project_review.sql"));
@@ -95,9 +95,16 @@ test("intake queues source changes atomically, excludes historical catch-up, rej
     const result = await importAcquisitionRecords(sql,"test","batch"+sequence,{records:[row]});
     return result.sites[0];
   }
+  const prior=await ingest("10","initial","270 Example Street, Phoenix, AZ");
+  const priorTwo=await ingest("15","initial","275 Example Street, Phoenix, AZ");
+  const existingPin=await ingest("12","initial",address,{facts:{Coordinates:"33.4, -112.1"}});
+  const example=await ingest("13","initial",address,{recordKind:"example"});
+  const foreign=await ingest("14","initial","240 Example Street",{market:"London"});
   const old = await ingest("11","initial",address);
   await sql.exec(migration("048_acquisition_location.sql"));
   assert.equal((await readLocation(sql,old,null,true)).status,"available");
+  assert.equal((await sql.query("SELECT count(*)::int AS n FROM acq_location_jobs")).rows[0].n,6);
+  assert.equal((await runLocationJobs(sql,false,async()=>{throw Error("no manual authorization");})).inspected,0);
   const approved=(await readLocation(sql,old,null,true)).addressHash!;
   assert.equal(approved.length,64);
   await assert.rejects(queueLocation(sql,old,null,"a".repeat(64)),/address changed/);
@@ -105,7 +112,21 @@ test("intake queues source changes atomically, excludes historical catch-up, rej
   assert.equal(first.queued,true);
   await queueLocation(sql,old,null,approved);
   assert.equal((await runLocationJobs(sql,false,async()=>where)).matched,1);
+  const lookedUp:string[]=[];
+  const seeded=await runLocationJobs(sql,true,async q=>{lookedUp.push(q.street);return where;},1);
+  assert.equal(seeded.skipped,3);
+  assert.equal(seeded.matched,1);
+  assert.equal(seeded.deferred,1);
+  assert.equal(lookedUp.length,1);
+  assert.equal((await runLocationJobs(sql,true,async q=>{lookedUp.push(q.street);return where;},1)).matched,1);
+  assert.deepEqual(lookedUp.sort(),["270 Example Street","275 Example Street"]);
+  assert.ok((await readLocation(sql,priorTwo,null,false)).point);
+  assert.ok((await readLocation(sql,prior,null,false)).point);
+  assert.equal((await readLocation(sql,existingPin,null,false)).status,"source-pin");
+  assert.equal((await readLocation(sql,example,null,false)).point,null);
+  assert.equal((await readLocation(sql,foreign,null,false)).point,null);
   const id = await ingest("33","first",address,{identityKey:"location-case"});
+  assert.equal((await sql.query("SELECT count(*)::int AS n FROM acq_location_jobs WHERE site_id=$1",[id])).rows[0].n,1);
   assert.equal((await readLocation(sql,id,{workspaceId:"1",projectId:"2"},false)).status,"available");
   assert.equal((await runLocationJobs(sql,false,async()=>{throw Error("not authorized");})).inspected,0);
   await queueLocation(sql,id,null,(await readLocation(sql,id,null,true)).addressHash!);

@@ -76,6 +76,9 @@ export async function cron(request:Request) {
   if (!bearerMatchesSecret(request.headers.get("authorization")||"",process.env.CRON_SECRET?.trim()||"")) return jsonError("Unauthorized",401);
   const blocked=productionJobResponse();
   if (blocked) return blocked;
+  const release=request.headers.get("X-Acquisition-Release");
+  if (release!==null && (!/^[a-f0-9]{40}$/.test(release) || release!==process.env.VERCEL_GIT_COMMIT_SHA))
+    return jsonError("The deployed acquisition release changed.",409);
   const automatic=automaticCensus();
   try {
     assertEventsWritable();

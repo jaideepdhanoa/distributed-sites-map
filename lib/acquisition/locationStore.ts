@@ -15,8 +15,8 @@ async function currentInputs(sql: Sql, ids:string[], scope?:ProjectReview|null) 
   const join = scope ? "CROSS JOIN (SELECT $2::text AS prefix,$3::text AS scope_key) grant_scope" : "";
   const filter = scope ? " AND "+projectSitePredicate : "";
   const values = scope ? [ids,projectUrlPrefix(scope),projectKey(scope)] : [ids];
-  const result = await sql.query<{id:string;sources:LocationObservation[];queued:boolean;approved_hash:string|null;lookups:Lookup[]}>(`
-    SELECT p.id,j.site_id IS NOT NULL AS queued,j.approved_address_hash AS approved_hash,
+  const result = await sql.query<{id:string;sources:LocationObservation[];queued:boolean;lease_id:string|null;approved_hash:string|null;lookups:Lookup[]}>(`
+    SELECT p.id,j.site_id IS NOT NULL AS queued,j.lease_id,j.approved_address_hash AS approved_hash,
       COALESCE((SELECT jsonb_agg(jsonb_build_object('sourceSystem',s.source_system,'recordKind',o.payload->'recordKind',
         'market',o.payload->'market','siteName',o.payload->'siteName','sourceText',o.payload->'sourceText','address',o.payload->'address','facts',o.payload->'facts','observedAt',o.payload->'observedAt',
         'sourceUrl',o.payload->'sourceUrl','sourceUpdatedAt',o.payload->'sourceUpdatedAt') ORDER BY o.site_version)
@@ -27,7 +27,7 @@ async function currentInputs(sql: Sql, ids:string[], scope?:ProjectReview|null) 
   return result.rows.map(site=>{
     const {dossier,query}=locationInputs(site.sources);
     const hash=query ? fingerprint(query) : null;
-    return {siteId:site.id,dossier,query,hash,queued:site.queued,approvedHash:site.approved_hash,lookup:site.lookups.find(row=>row.address_hash===hash)};
+    return {siteId:site.id,dossier,query,hash,queued:site.queued,leaseId:site.lease_id,approvedHash:site.approved_hash,lookup:site.lookups.find(row=>row.address_hash===hash)};
   });
 }
 
@@ -73,24 +73,45 @@ export async function queueLocation(sql:Sql,siteId:string,scope:ProjectReview|nu
 
 type LookupFn = (address:StreetQuery)=>Promise<LocationPoint|null>;
 export async function runLocationJobs(sql:Sql,automatic:boolean,geocode:LookupFn=censusAddressPoint,limit=4) {
-  const counts = {inspected:0,matched:0,needsReview:0,skipped:0,retry:0,superseded:0};
-  for(let i=0;i<limit;i++) {
-    const lease = randomUUID();
-    const job = await sql.query<{site_id:string;approved_address_hash:string|null}>(`
-      WITH next AS (SELECT site_id FROM acq_location_jobs WHERE due_at<=now() AND ($2::boolean OR approved_address_hash IS NOT NULL)
-        ORDER BY due_at,site_id LIMIT 1 FOR UPDATE SKIP LOCKED)
-      UPDATE acq_location_jobs j SET due_at=now()+interval '2 minutes',lease_id=$1,attempts=attempts+1
-      FROM next WHERE j.site_id=next.site_id RETURNING j.site_id,j.approved_address_hash`,[lease,automatic]);
-    if (!job.rows.length) break;
-    const id = job.rows[0].site_id;
-    counts.inspected++;
+  const counts={inspected:0,matched:0,needsReview:0,skipped:0,retry:0,superseded:0,deferred:0};
+  if (limit<=0) return counts;
+  const lease=randomUUID();
+  // Classify a page locally. Only eligible addresses consume an outbound
+  // slot, so a large backlog of overseas listings or pins does not stall intake.
+  const claimed=await sql.query<{site_id:string}>(`
+    WITH next AS (SELECT site_id,due_at,approved_address_hash IS NOT NULL AS requested
+      FROM acq_location_jobs WHERE due_at<=now() AND ($2::boolean OR approved_address_hash IS NOT NULL)
+      ORDER BY requested DESC,due_at,site_id LIMIT 64 FOR UPDATE SKIP LOCKED),
+    owned AS (UPDATE acq_location_jobs j SET due_at=now()+interval '2 minutes',lease_id=$1,attempts=attempts+1
+      FROM next WHERE next.site_id=j.site_id RETURNING j.site_id)
+    SELECT n.site_id FROM next n JOIN owned USING(site_id) ORDER BY n.requested DESC,n.due_at,n.site_id`,[lease,automatic]);
+  const ids=claimed.rows.map(row=>row.site_id);
+  if (!ids.length) return counts;
+  const inputs=new Map((await currentInputs(sql,ids)).map(input=>[input.siteId,input]));
+  const skip:string[]=[], eligible:string[]=[];
+  for (const id of ids) {
+    const input=inputs.get(id);
+    if (!input || input.leaseId!==lease) { counts.superseded++; continue; }
+    if (!input.query || input.lookup || ((!automatic || input.query.municipalityFromMarket) && input.approvedHash!==input.hash)) skip.push(id);
+    else eligible.push(id);
+  }
+  counts.inspected=ids.length;
+  if (skip.length) {
+    const removed=await sql.query("DELETE FROM acq_location_jobs WHERE site_id=ANY($1::uuid[]) AND lease_id=$2 RETURNING site_id",[skip,lease]);
+    counts.skipped=removed.rows.length;
+  }
+  const deferred=eligible.slice(limit);
+  if (deferred.length) {
+    const released=await sql.query(`UPDATE acq_location_jobs SET due_at=now(),lease_id=NULL,attempts=attempts-1
+      WHERE site_id=ANY($1::uuid[]) AND lease_id=$2 RETURNING site_id`,[deferred,lease]);
+    counts.deferred=released.rows.length;
+  }
+  for (const id of eligible.slice(0,limit)) {
     try {
-      const {hash,query,lookup} = await currentInput(sql,id);
-      if (!query || lookup || ((!automatic || query.municipalityFromMarket) && job.rows[0].approved_address_hash!==hash)) {
-        await sql.query("DELETE FROM acq_location_jobs WHERE site_id=$1 AND lease_id=$2",[id,lease]);
-        counts.skipped++;
-        continue;
-      }
+      // Recheck the lease just before transmission. A correction received
+      // while an earlier address was in flight invalidates this batch's claim.
+      const {hash,query,leaseId}=await currentInput(sql,id);
+      if (leaseId!==lease || !query || hash!==inputs.get(id)?.hash) { counts.superseded++; continue; }
       const point = await geocode(query);
       // Save and acknowledge atomically. A source correction invalidates its
       // lease, so the old worker cannot complete the new address's lookup.

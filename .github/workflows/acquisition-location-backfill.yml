@@ -1,0 +1,56 @@
+name: Acquisition location catch-up
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: acquisition-location-catch-up
+  cancel-in-progress: false
+
+jobs:
+  process:
+    if: github.ref == 'refs/heads/main' && github.repository == 'jaideepdhanoa/distributed-sites-map'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Run bounded batches on the production release
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          RELEASE_SHA: ${{ github.sha }}
+        run: |
+          python3 - <<'PY'
+          import http.client
+          import json
+          import os
+          import time
+
+          keys = ("inspected", "matched", "needsReview", "skipped", "retry", "superseded", "deferred")
+          totals = {"matched": 0, "needsReview": 0, "retry": 0}
+          for batch in range(1, 65):
+              conn = http.client.HTTPSConnection("distributedsites.com", timeout=85)
+              try:
+                  conn.request("GET", "/api/cron/acquisition-location", headers={
+                      "Authorization": "Bearer " + os.environ["CRON_SECRET"],
+                      "X-Acquisition-Release": os.environ["RELEASE_SHA"],
+                      "Accept": "application/json",
+                  })
+                  res = conn.getresponse()
+                  if res.status not in (200, 503):
+                      raise SystemExit(f"Location worker returned HTTP {res.status}.")
+                  data = json.loads(res.read(4097))
+              finally:
+                  conn.close()
+              if data.get("automatic") is not True or any(type(data.get(k)) is not int or data[k] < 0 for k in keys):
+                  raise SystemExit("The active production worker did not return the expected aggregate counters.")
+              for key in totals:
+                  totals[key] += data[key]
+              print(f"Batch {batch}: " + " ".join(f"{key}={data[key]}" for key in keys), flush=True)
+              if data["retry"] >= 3:
+                  raise SystemExit("Provider unavailable. The scheduled worker will resume after backoff.")
+              if data["inspected"] == 0:
+                  break
+              time.sleep(3)
+          print("This run: " + " ".join(f"{key}={totals[key]}" for key in totals))
+          PY

@@ -1,5 +1,4 @@
--- Enqueue only newly received or corrected current observations. Existing
--- addresses can be researched individually without re-importing the corpus.
+-- The worker screens current observations locally before any external lookup.
 CREATE TABLE acq_location_jobs (
   site_id uuid PRIMARY KEY REFERENCES acq_sites(id),
   due_at timestamptz NOT NULL DEFAULT now(),
@@ -29,3 +28,9 @@ END $$;
 CREATE TRIGGER acq_location_changed AFTER UPDATE OF current_revision ON acq_sources
 FOR EACH ROW WHEN (OLD.current_revision IS DISTINCT FROM NEW.current_revision)
 EXECUTE FUNCTION enqueue_acq_location();
+
+-- Screen existing current sites through the same eligibility and provenance
+-- rules as new intake, without touching observations or source revisions.
+INSERT INTO acq_location_jobs(site_id)
+SELECT DISTINCT site_id FROM acq_sources WHERE current_revision IS NOT NULL
+ON CONFLICT(site_id) DO NOTHING;

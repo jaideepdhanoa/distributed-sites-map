@@ -17,6 +17,7 @@ import { importRag, verifyRag } from "@/lib/acquisition/ragIngest";
 import { machineImportRole, scopedObservations } from "@/lib/acquisition/continuousIntake";
 import { importSheetHistory, grantSummaries, verifyIngest, ingestCounts } from "@/lib/acquisition/serverIngest";
 import { acquisitionEnrollmentCounts } from "@/lib/acquisition/serverEnrollment";
+import { acquisitionPropertyStatus } from "@/lib/acquisition/propertyStatus";
 
 const maxBodyBytes = 4 * 1024 * 1024;
 
@@ -108,12 +109,18 @@ export async function detail(request: Request) {
 export async function importStatus(request:Request) {
   const role = machineImportRole(request);
   if (!role) return jsonError("A workspace import credential is required.",403);
+  const propertyStatus = new URL(request.url).searchParams.get("propertyStatus") === "1";
   if (role !== "baseline") {
+    if (propertyStatus) return jsonError("A baseline operator credential is required.",403);
     return dataResponse(async sql => {
       await sql.query("SELECT current_revision FROM acq_sources LIMIT 0");
       return {ready:true, scope:role};
     });
   }
+  if (propertyStatus) return dataResponse(async sql=>({
+    environment:process.env.VERCEL_ENV??"local",release:process.env.VERCEL_GIT_COMMIT_SHA??null,
+    propertyStatus:await acquisitionPropertyStatus(sql),
+  }));
   return dataResponse(async sql=>({environment:process.env.VERCEL_ENV??"local",
     release:process.env.VERCEL_GIT_COMMIT_SHA??null,counts:await ingestCounts(sql),enrollment:acquisitionEnrollmentCounts()}));
 }

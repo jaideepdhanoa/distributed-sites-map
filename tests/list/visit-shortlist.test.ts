@@ -40,7 +40,7 @@ test("site cards and export keep a reviewed-frame interval separate from pin dis
   assert.equal(visitAreaEvidence(facts).point,null);
   assert.equal(visitAreaEvidence(facts).description,"1.01–1.03 mi across the frame");
   assert.equal(visitAreaEvidence({...facts,serviceArea:"inside",serviceAreaDistanceRangeMi:[0,0]}).description,"Whole reviewed frame inside");
-  assert.equal(visitAreaEvidence({serviceAreaMethod:"map-pin",serviceAreaPolygon:"Example polygon",serviceAreaDistanceMi:0}).description,"0 mi from pin");
+  assert.equal(visitAreaEvidence({serviceArea:"inside",serviceAreaMethod:"map-pin",serviceAreaPolygon:"Example polygon",serviceAreaDistanceMi:0}).description,"0 mi from pin");
   assert.equal(visitAreaEvidence({serviceAreaMethod:"reviewed-frame",serviceAreaPolygon:"Example polygon",serviceAreaDistanceMi:1}).method,"Unverified");
   assert.equal(visitAreaEvidence({...facts,serviceAreaDistanceMi:1}).method,"Unverified");
   assert.equal(visitAreaEvidence({...facts,serviceAreaDistanceRangeMi:[4.9,5.1]}).method,"Unverified");

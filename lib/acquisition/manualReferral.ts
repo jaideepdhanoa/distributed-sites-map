@@ -1,5 +1,6 @@
 import { mapPin } from "./location";
 import { matchHint } from "./identityCandidates";
+import { listingStreetAddress } from "./sourceStreetAddresses";
 import type { AcquisitionSite } from "./serverTypes";
 
 type ReferralFields = {
@@ -31,7 +32,9 @@ export function manualReferral(fields: ReferralFields, site?: AcquisitionSite) {
   const source = fields.sourceUrl ? listingUrl(fields.sourceUrl) : nameLink;
   if (nameLink && source?.href !== nameLink.href) throw Error("Enter one listing link per referral, or add the other link as evidence after saving.");
   if (looksLikeLink(fields.address)) throw Error("Enter a street address here and put the URL in the listing link field.");
-  const address = fields.address || site?.address || (!nameLink && numberedStreet.test(fields.name) ? fields.name : "");
+  const reported = fields.address || site?.address || (!nameLink && numberedStreet.test(fields.name) ? fields.name : "");
+  const linkAddress = source && listingStreetAddress(source.href);
+  const address = reported || linkAddress || "";
   const point = source && mapPin(source.href);
   const canIdentify = !nameLink && Boolean(fields.name);
   if (!site && !canIdentify && !address && !source) throw Error("Enter a street address, property name or listing link.");
@@ -43,12 +46,14 @@ export function manualReferral(fields: ReferralFields, site?: AcquisitionSite) {
   const siteUses = site?.uses ?? [...new Set(fields.uses.split(",").map(use=>use.trim()).filter(Boolean))];
   const unresolved = !address && !point && !canIdentify && (!site || site.recordKind === "unresolved");
   const recordKind = site?.recordKind === "example" ? "example" : unresolved ? "unresolved" : "lead";
+  const facts:Record<string,string> = fields.fact ? { [fields.fact]: fields.reading } : {};
+  if (!reported && linkAddress) facts["Address evidence"] = "Street address written in the submitted listing or map link. Verify against the original property source.";
   return {
     sourceSystem: "manual" as const,
     siteName, market: fields.market || site?.market || "Unassigned", ...(address && {address}),
     uses: siteUses, sourceText: fields.notes,
     ...(source && {sourceUrl: fields.sourceUrl || fields.name}),
-    facts: fields.fact ? { [fields.fact]: fields.reading } : {} as Record<string,string>,
+    facts,
     recordKind,
   };
 }
@@ -62,7 +67,7 @@ function sourceIdentity(value: string) {
 export function existingReferralMatches(sites: AcquisitionSite[], name: string, address: string, market: string, sourceUrl: string) {
   const known = (value: string) => value.trim().normalize("NFKC").toLowerCase();
   const link = sourceIdentity(sourceUrl || name);
-  const location = known(address || (numberedStreet.test(name) ? name : ""));
+  const location = known(address || (numberedStreet.test(name) ? name : "") || listingStreetAddress(link) || "");
   const siteName = known(name);
   if (!link && !location && (!market || siteName.length < 5)) return [];
   return sites.flatMap(site => {

@@ -5,9 +5,10 @@ import Link from "next/link";
 
 type AcquisitionLink = {siteId: string; name: string; market: string};
 
-export default function LinkedAcquisitions({ distributedSiteId }: {distributedSiteId: string}) {
+export default function LinkedAcquisitions({ distributedSiteId,shared }: {distributedSiteId: string;shared:boolean}) {
   const [referrals, setReferrals] = useState<AcquisitionLink[]>([]);
   useEffect(() => {
+    if (!shared) return;
     const controller = new AbortController();
     async function load() {
       const params = new URLSearchParams({distributedSiteId});
@@ -18,11 +19,12 @@ export default function LinkedAcquisitions({ distributedSiteId }: {distributedSi
     }
     void load().catch(() => undefined);
     return () => controller.abort();
-  }, [distributedSiteId]);
-  if (!referrals.length) return null;
+  }, [distributedSiteId,shared]);
+
   return <section className="related-records linked-site-programs" aria-label="Acquisition at this property">
-    <h3>Site acquisition at this property</h3>
-    {referrals.map(site => <Link key={site.siteId} className="text-link"
-      href={"/acquisition?" + new URLSearchParams({site:site.siteId})}>{site.name}</Link>)}
+    <h3>Property workspace</h3>
+    <Link className="text-link" href={"/properties/"+encodeURIComponent(distributedSiteId)}>Open property evidence</Link>
+    {shared && referrals.map(site => <Link key={site.siteId} className="text-link"
+      href={"/properties/"+site.siteId}>{site.name}</Link>)}
   </section>;
 }

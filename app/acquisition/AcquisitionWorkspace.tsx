@@ -18,7 +18,9 @@ import { decisions, displayDate, isFirstPass, siteStatus, type Mutate } from "./
 
 interface WorkspaceData { sites: AcquisitionSite[]; canDecide: boolean; canAddEvidence: boolean; canReadPrivateSources: boolean; }
 
-export default function AcquisitionWorkspace({ shared }: { shared:boolean }) {
+type PropertyContext={siteId:string;placeId:string;referrals:{siteId:string;name:string;market:string}[]};
+
+export default function AcquisitionWorkspace({ shared,property }: { shared:boolean;property?:PropertyContext }) {
   const params = useSearchParams();
   const router = useRouter();
   const [data, setData] = useState<WorkspaceData | null>(null);
@@ -28,6 +30,8 @@ export default function AcquisitionWorkspace({ shared }: { shared:boolean }) {
   const [loadedHistory,setLoadedHistory] = useState<{id:string;version:number;sources:AcquisitionSite["sources"];history:AcquisitionSite["history"]}|null>(null);
   const [historyIssue,setHistoryIssue] = useState("");
 
+  // The source-history relationship editor searches all permitted referrals.
+  const singleSite=params.get("section")==="history" ? undefined : property?.siteId;
   const read = useCallback(async () => {
     pendingRead.current?.abort();
     const control = new AbortController();
@@ -38,7 +42,7 @@ export default function AcquisitionWorkspace({ shared }: { shared:boolean }) {
       let cursor: string | null = null;
       let first: WorkspaceData | undefined;
       do {
-        const page = await loadAcquisitionPage(cursor,control.signal);
+        const page = await loadAcquisitionPage(cursor,control.signal,singleSite);
         if (!first) first = page;
         if (first.canReadPrivateSources !== page.canReadPrivateSources || first.canDecide !== page.canDecide || first.canAddEvidence !== page.canAddEvidence) {
           setData(null);
@@ -64,7 +68,7 @@ export default function AcquisitionWorkspace({ shared }: { shared:boolean }) {
       if (err instanceof Error && err.name === "AccessError") {setData(null);setLoadedHistory(null);}
       throw err;
     }
-  }, []);
+  }, [singleSite]);
   const reload = useCallback(() => {
     read().catch((err: Error) => setError(err.message));
   }, [read]);
@@ -86,6 +90,7 @@ export default function AcquisitionWorkspace({ shared }: { shared:boolean }) {
 
   function href(changes: Record<string, string | null>) {
     const next = new URLSearchParams(params.toString());
+    if (property) next.delete("referral");
     for (const [key, value] of Object.entries(changes)) { if (value) next.set(key, value); else next.delete(key); }
     return next.size ? "/acquisition?" + next : "/acquisition";
   }
@@ -95,7 +100,7 @@ export default function AcquisitionWorkspace({ shared }: { shared:boolean }) {
   const pageNumber = Math.max(1, Number.parseInt(params.get("page") || "1",10) || 1);
   const projectReviewer = Boolean(data?.sites.some(s=>s.projectReview));
   const defaultState = data?.canReadPrivateSources ? "active" : projectReviewer ? "project" : "leads";
-  const siteId = params.get("site"), market = params.get("market") || "", state = params.get("state") || defaultState;
+  const siteId = property?.siteId || params.get("site"), market = params.get("market") || "", state = params.get("state") || defaultState;
   const view = params.get("view") || "inbox";
   const query = params.get("q") || "", use = params.get("use") || "", sort = params.get("sort") || "review";
   const all = data?.sites ?? [];
@@ -170,12 +175,12 @@ export default function AcquisitionWorkspace({ shared }: { shared:boolean }) {
   const visibleRows = scoped.slice((currentPage-1)*50,currentPage*50);
   function showAfterEvidence(id?: string) {
     setNotice("Evidence saved.");
-    router.push(href({view: null, site: id || null, state: null, market: null, q: null, use:null, sort:null, page:null, section:null}));
+    router.push(id ? "/properties/"+id+"?section=review" : "/acquisition");
   }
   const canPlanCapacity = Boolean(data?.canDecide && data.canReadPrivateSources);
   return <main className="acq-page"><div className="acq-wrap">
     <SiteWorkspaceNav current="acquisition" both={shared}/>
-    <header className="acq-header"><h1>Site acquisition</h1>
+    <header className="acq-header"><h1>{property ? "Property workspace":"Site acquisition"}</h1>
       <div className="acq-tools acq-workbench-tools">
       <AcquisitionPropertySearch shared={shared}/>
       {data?.canAddEvidence && <Link className="paper-btn" href={href({view: "new", site: null})}>Add referral</Link>}
@@ -192,13 +197,16 @@ export default function AcquisitionWorkspace({ shared }: { shared:boolean }) {
       <Link className="text-link" aria-current={view === "reports" || view === "rag-history" ? "page" : undefined} href={href({view: "reports",site: null,section:null})}>Market overview</Link>
       {canPlanCapacity && <Link className="text-link" aria-current={view === "capacity" ? "page" : undefined} href={href({ view:"capacity", site:null, pursuit:null, section:null })}>Capacity plan</Link>}
     </nav>
+    {property && property.referrals.length>1 && <nav className="acq-tabs" aria-label="Referrals at this property">{property.referrals.map(item=>
+      <Link key={item.siteId} className="text-link" aria-current={item.siteId===siteId ? "page":undefined}
+        href={"/properties/"+property.placeId+"?"+new URLSearchParams({referral:item.siteId})}>{item.name}</Link>)}</nav>}
     {data && !data.canReadPrivateSources && <p className="acq-meta">{projectReviewer ? "Project review access · Open a project referral to see its source and record a first decision." : "Summary access · Source documents, private evidence and decision entry require additional access."}</p>}
     {error && <div className="acq-alert" role="alert">{error} <button className="text-link" type="button" onClick={reload}>Retry</button></div>}
     {notice && <p className="acq-notice" role="status">{notice}</p>}
     {!data && !error && <p role="status">Loading intake records…</p>}
     {data && (siteId ? detail ? privateDetail && historyIssue ? <div role="alert" className="acq-alert">{historyIssue} <button type="button" className="text-link" onClick={()=>setHistoryEpoch(n=>n+1)}>Retry history</button> · <Link className="text-link" href={href({site:null})}>Return to intake</Link></div>
       : privateDetail && !readyHistory && loadedHistory?.id !== siteId ? <p role="status">Loading this property's evidence…</p>
-      : <SiteDetail key={detail.id} canUseDistributedSites={shared} site={detail} sites={all} reload={reload} canDecide={Boolean((data.canDecide || detail.projectReview) && readyHistory)}
+      : <SiteDetail propertyPage={!!property} key={detail.id} canUseDistributedSites={shared} site={detail} sites={all} reload={reload} canDecide={Boolean((data.canDecide || detail.projectReview) && readyHistory)}
       canReadSources={Boolean(data.canReadPrivateSources || detail.projectReview)} canReadPrivateSources={data.canReadPrivateSources} canAddEvidence={data.canAddEvidence && Boolean(readyHistory)} mutate={mutate} back={href({site:null,section:null})} backLabel={view==="map"?"Property map":"Intake results"} /> :
       <p>Record unavailable. <Link className="text-link" href={href({site:null})}>Return to intake</Link></p>
       : view === "new" ? data.canAddEvidence ? <EvidenceForm mutate={mutate} onSaved={showAfterEvidence} existingSites={all}/> : <p>Only authorized contributors can add referrals.</p>
@@ -233,7 +241,7 @@ export default function AcquisitionWorkspace({ shared }: { shared:boolean }) {
         {view==="map" ? <PortfolioMap sites={scoped}/> : <>{scoped.length ? <ul className="acq-rows">{visibleRows.map(s=>
           <li key={s.id}><div><Link className="acq-record-link" href={href({site:s.id,section:null})}>{s.name}</Link>
             <p>{[s.market, s.address !== s.name && s.address, s.uses.join(", ")].filter(Boolean).join(" · ")}</p>
-            {(data.canReadPrivateSources || s.projectReview) && <Link className="text-link" aria-label={"Property evidence for "+s.name} href={href({site:s.id,section:"evidence"})}>Property evidence</Link>}
+            {(data.canReadPrivateSources || s.projectReview) && <Link className="text-link" aria-label={"Property evidence for "+s.name} href={"/properties/"+s.id}>Property evidence</Link>}
           </div>
             <div className="acq-row-state"><b>{siteStatus(s)}</b>{flagged.get(s.id)?.late && <small>First decision past due</small>}{flagged.get(s.id)?.conflict && <small>Conflicting evidence</small>}{data.canReadPrivateSources && <span>{s.owner || "Unassigned"}</span>}</div>
             {data.canReadPrivateSources && <div className="acq-row-next"><span>{s.nextStep || "Next step open"}</span>{s.dueDate && <small>Due {displayDate(s.dueDate)}</small>}</div>}

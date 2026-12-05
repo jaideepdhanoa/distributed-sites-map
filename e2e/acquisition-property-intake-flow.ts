@@ -11,7 +11,7 @@ test("a bare listing can be identified and opened from the property workbench", 
   await page.getByLabel("Site name or identifying address").fill(link);
   await page.getByRole("button",{name:"Save referral"}).click();
   await expect(page.getByRole("heading",{name:"Listing from example.org",exact:true})).toBeVisible();
-  const id=new URL(page.url()).searchParams.get("site");
+  const id=new URL(page.url()).pathname.split("/").at(-1);
   expect(id).toBeTruthy();
   await page.getByRole("button",{name:"Source history",exact:true}).click();
   await expect(page.getByRole("link",{name:"Open source"})).toHaveAttribute("href",link);
@@ -23,7 +23,7 @@ test("a bare listing can be identified and opened from the property workbench", 
   await page.goto("/acquisition");
   await page.getByLabel("Market",{exact:true}).selectOption(market);
   await page.getByRole("link",{name:"Property evidence for "+address,exact:true}).click();
-  expect(new URL(page.url()).searchParams.get("site")).toBe(id);
+  expect(new URL(page.url()).pathname).toBe("/properties/"+id);
   await expect(page.getByRole("button",{name:"Property evidence",exact:true})).toHaveAttribute("aria-pressed","true");
   const checks=page.getByRole("region",{name:"Verification checklist"});
   await checks.getByLabel("Use to verify").selectOption("employee");

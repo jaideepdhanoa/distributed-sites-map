@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import PropertyResearch from "./PropertyResearch";
+import ProjectReadings from "./ProjectReadings";
 import type { AcquisitionSite } from "@/lib/acquisition/serverTypes";
 import { screenAcquisition } from "@/lib/acquisition/screening";
 import AcquisitionCaseReview from "./AcquisitionCaseReview";
@@ -22,8 +23,8 @@ function SourceLink({url}:{url:string}) {
   return href ? <a className="text-link" href={href} target="_blank" rel="noreferrer">Open source ↗</a> : null;
 }
 
-export default function SiteDetail({site,canDecide,canReadSources,canReadPrivateSources,canUseDistributedSites,canAddEvidence,mutate,back,backLabel="Intake results",sites,reload}:{
-  site:AcquisitionSite; canDecide:boolean;canReadSources:boolean;canReadPrivateSources:boolean;canUseDistributedSites:boolean;canAddEvidence:boolean;mutate:Mutate;back:string;backLabel?:string;sites:AcquisitionSite[];reload:()=>void;
+export default function SiteDetail({propertyPage=false,site,canDecide,canReadSources,canReadPrivateSources,canUseDistributedSites,canAddEvidence,mutate,back,backLabel="Intake results",sites,reload}:{
+  propertyPage?:boolean;site:AcquisitionSite; canDecide:boolean;canReadSources:boolean;canReadPrivateSources:boolean;canUseDistributedSites:boolean;canAddEvidence:boolean;mutate:Mutate;back:string;backLabel?:string;sites:AcquisitionSite[];reload:()=>void;
 }) {
   const router=useRouter();
   const pathname=usePathname();
@@ -32,26 +33,30 @@ export default function SiteDetail({site,canDecide,canReadSources,canReadPrivate
   type Tab = (typeof tabs)[number];
   const allowed=tabs.filter(t=>t==="First review" || ((t==="Property evidence" || t==="Source history") && canReadSources)
     || (t==="Diligence & delivery" && canReadPrivateSources && canDecide && site.recordKind==="lead"));
-  const tab=allowed.find(t=>names[t]===params.get("section")) || "First review";
+  const tab=allowed.find(t=>names[t]===params.get("section")) || (propertyPage && canReadSources ? "Property evidence" : "First review");
   function setTab(next:Tab) {
     const query=new URLSearchParams(params.toString());
-    if (next==="First review") query.delete("section"); else query.set("section",names[next]);
+    if (next==="First review" && !propertyPage) query.delete("section"); else query.set("section",names[next]);
     router.replace(pathname+"?"+query,{scroll:false});
   }
   const [form,setForm]=useState<"evidence"|"decision"|null>(null);
   const [notice,setNotice]=useState("");
+  const [researchEpoch,setResearchEpoch]=useState(0);
   const review = screenAcquisition(site);
   const currentSources = site.sources.filter(s=>s.isCurrent).length;
   const actionable = site.recordKind === "lead";
   return <article className="acq-detail">
-    <Link className="text-link" href={back}>← {backLabel}</Link>
+    <div className="acq-heading"><Link className="text-link" href={back}>← {backLabel}</Link>
+      {!propertyPage && <Link className="text-link" href={"/properties/"+site.id}>Open property workspace</Link>}</div>
     <div className="acq-heading"><div><p className="acq-kicker">{site.market}</p><h2>{site.name}</h2></div><b className="acq-status">{siteStatus(site)}</b></div>
     <p>{[site.address !== site.name && site.address,...site.uses].filter(Boolean).join(" · ") || "Site use pending"}</p>
     <div className="acq-tabs" role="group" aria-label="Record sections">{allowed.map(t=><button type="button" className="text-link" key={t} aria-pressed={tab===t}
       onClick={()=>{setTab(t);setForm(null);setNotice("");}}>{t}</button>)}</div>
     {notice && <p className="acq-notice" role="status">{notice}</p>}
-    {tab === "Property evidence" && canReadSources ? <PropertyResearch key={site.id} site={site}
-      crossProgram={canReadPrivateSources && canUseDistributedSites} canUpload={canAddEvidence || Boolean(site.projectReview && canDecide)} onChange={reload}/>
+    {tab === "Property evidence" && canReadSources ? <><PropertyResearch key={site.id} site={site}
+      crossProgram={canReadPrivateSources && canUseDistributedSites} canUpload={canAddEvidence || Boolean(site.projectReview && canDecide)} onChange={()=>{setResearchEpoch(n=>n+1);reload();}}/>
+      {(site.projectReview || (canUseDistributedSites && canReadPrivateSources && canDecide)) &&
+        <ProjectReadings key={site.id} siteId={site.id} siteVersion={site.version} refresh={researchEpoch}/>}</>
     : tab === "Diligence & delivery" && canReadPrivateSources && canDecide ? actionable ? <AcquisitionCaseReview opportunityId={site.id} editable={canDecide}/> : <p>Case review requires an identified lead.</p>
     : tab === "Source history" && canReadSources ? <>
       <div className="acq-heading"><h3>Source history</h3>{canAddEvidence && <button type="button" className="paper-btn" onClick={()=>setForm(form==="evidence" ? null : "evidence")}>{form==="evidence" ? "Cancel" : "Add evidence"}</button>}</div>

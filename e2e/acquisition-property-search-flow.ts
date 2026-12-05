@@ -19,7 +19,7 @@ test("global property search opens an approved referral without sending an acqui
   await dialog.getByRole("textbox").fill(fingerprint);
   await dialog.getByRole("button",{name:new RegExp(name)}).click();
   await expect(page.getByRole("heading",{name,exact:true})).toBeVisible();
-  expect(new URL(page.url()).searchParams.get("site")).toBe(id);
+  expect(new URL(page.url()).pathname).toBe("/properties/"+id);
   expect(distributedQueries).toBe(0);
   await expect(page.getByRole("button",{name:"Property evidence",exact:true})).toHaveCount(0);
 });

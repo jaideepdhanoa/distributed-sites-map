@@ -51,8 +51,13 @@ export default function LinkedPropertyEvidence({siteId,target}:{siteId:string;ta
     </div>
     {!data ? error ? <p role="alert">{error} <button className="text-link" type="button" onClick={()=>setEpoch(n=>n+1)}>Retry</button></p>
       : <p role="status">Loading imagery and physical evidence…</p> :
-      <>
-        <PropertyImagery point={point} photos={data.photos} siteId={target.siteId}/>
+      <PhysicalEvidence data={data} point={point}/>}
+  </>;
+}
+
+export function PhysicalEvidence({data,point}:{data:PropertyEvidence;point:{latitude:number;longitude:number}|null}) {
+  return <>
+        <PropertyImagery point={point} photos={data.photos} siteId={data.distributedSiteId}/>
         {data.photosChecked && <p className="acq-meta">Photos checked {displayDate(data.photosChecked)}</p>}
         <div className="property-research-grid">
           <section><h4>Parcel and land use</h4>
@@ -64,10 +69,8 @@ export default function LinkedPropertyEvidence({siteId,target}:{siteId:string;ta
           <section><h4>Power</h4>{data.powerConflict && <p className="acq-alert">Recorded service readings disagree.</p>}
             <Findings facts={data.power} empty="No sourced electrical reading on the linked record."/><p className="property-next">{data.powerNext}</p></section>
         </div>
-      </>}
   </>;
 }
-
 function Findings({facts,empty}:{facts:PropertyEvidence["power"];empty:string}) {
   return facts.length ? <dl className="property-facts">{facts.map((fact,i)=><div key={i}>
     <dt>{fact.label}</dt><dd>{fact.value}<small>{fact.href?<a className="text-link" href={fact.href} target="_blank" rel="noreferrer">{fact.source==="Source not recorded"?"Open source":fact.source} ↗</a>:fact.source}

@@ -74,9 +74,15 @@ function confirmedTarget(event: Event | undefined, catalog: PropertyLinkCatalog,
   return hit?.identityDigest === event.identityDigest ? hit.target : null;
 }
 
+export async function readConfirmedLink(sql: Sql, siteId: string, catalog: PropertyLinkCatalog) {
+  const site=await referral(sql,siteId);
+  const event=await latest(sql,siteId);
+  const target=confirmedTarget(event,catalog,site);
+  return target && event ? {target,revision:event.revision} : null;
+}
+
 export async function readLinkedProperty(sql: Sql, siteId: string, catalog: PropertyLinkCatalog): Promise<PropertyLinkTarget | null> {
-  const site = await referral(sql,siteId);
-  return confirmedTarget(await latest(sql,siteId),catalog,site);
+  return (await readConfirmedLink(sql,siteId,catalog))?.target ?? null;
 }
 
 /** For a caller with both source grants. Only the page's already-authorized referrals are read. */

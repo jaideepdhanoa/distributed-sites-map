@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { canAccessPropertyLinks } from "../../lib/acquisition/propertyLinkAccess";
+import { currentPlaceForDistributed, currentPlaceForReferral, currentSharedPlace, nativeProperty } from "../../lib/acquisition/propertyWorkspace";
 import { buildPropertyLinkCatalog } from "../../lib/acquisition/propertyLinkCatalog";
 import { propertyLinkCommand,readLinkedProperty,readPropertyLinks,reversePropertyLinks,savePropertyLink,verifiedLinkedPins } from "../../lib/acquisition/propertyLink";
 import { importAcquisitionRecords } from "../../lib/acquisition/serverStore";
@@ -44,6 +45,12 @@ test("new and existing referrals have persistent native places; linking or undoi
   const other = catalog.targets.get(universeId)!.target;
   const peer = await savePropertyLink(sql,"reviewer","review-b",{...cmd,siteId:b,distributedSiteId:universeId,distributedVersion:other.version},catalog);
   assert.equal(peer.placeId,saved.placeId);
+  assert.equal(await nativeProperty(sql,a,true),true);
+  assert.equal(await nativeProperty(sql,a,false),false);
+  assert.equal(await nativeProperty(sql,peer.placeId,false),false);
+  assert.equal((await currentPlaceForReferral(sql,a,catalog))?.id,peer.placeId);
+  assert.equal((await currentPlaceForDistributed(sql,dealId,catalog))?.id,peer.placeId);
+  assert.deepEqual(new Set((await currentSharedPlace(sql,peer.placeId,catalog))?.referrals.map(r=>r.siteId)),new Set([a,b]));
   assert.equal((await readLinkedProperty(sql,a,catalog))?.universeId,universeId);
   assert.deepEqual([...await verifiedLinkedPins(sql,[a,b],catalog)].map(([key])=>key).sort(),[a,b].sort());
   const reverse = await reversePropertyLinks(sql,universeId,catalog);
@@ -71,6 +78,7 @@ test("new and existing referrals have persistent native places; linking or undoi
   const removed = await savePropertyLink(sql,"reviewer","withdraw-unavailable",{
     action:"unlink",siteId:b,siteVersion:2,expectedRevision:1,reason:"Historical parcel confirmation superseded."},buildPropertyLinkCatalog([],[]));
   assert.equal(removed.placeId,b);
+  assert.equal(await currentSharedPlace(sql,peer.placeId,catalog),null);
   await assert.rejects(readPropertyLinks(sql,"00000000-0000-4000-8000-000000000000",catalog,""),/not found/);
 });
 

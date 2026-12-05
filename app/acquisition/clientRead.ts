@@ -19,9 +19,10 @@ async function getPage<T>(url:string, signal:AbortSignal):Promise<T> {
   return response.json() as Promise<T>;
 }
 
-export function loadAcquisitionPage(cursor:string|null,signal:AbortSignal) {
+export function loadAcquisitionPage(cursor:string|null,signal:AbortSignal,siteId?:string) {
   const query = new URLSearchParams({pageSize:"25"});
   if (cursor) query.set("cursor",cursor);
+  if (siteId) query.set("siteId",siteId);
   return getPage<QueuePage>("/api/acquisition?"+query,signal);
 }
 

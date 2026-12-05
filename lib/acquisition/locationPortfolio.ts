@@ -1,6 +1,6 @@
 import type { Sql } from "../actions/db";
 import { milesBetween } from "../geoFilter";
-import type { LocationPoint } from "./location";
+import type { LocationDossier, LocationPoint } from "./location";
 import { readLocations } from "./locationStore";
 import type { ProjectReview } from "./serverProjectReview";
 
@@ -30,4 +30,15 @@ export function applyLinkedPins(locations:MapLocation[],links:Map<string,Locatio
     const separation=milesBetween(row.point.longitude,row.point.latitude,link.longitude,link.latitude);
     return separation>0.06214 ? {...row,point:null,basis:"Location disputed"} : row;
   });
+}
+
+export function applyDossierLink(dossier:LocationDossier,point:LocationPoint):LocationDossier {
+  if (dossier.conflictingSources) return dossier;
+  const [result]=applyLinkedPins([{id:"selected",point:dossier.point,basis:dossier.point ? "Source pin" : "Unlocated"}],new Map([["selected",point]]));
+  if (result.basis==="Location disputed") return {...dossier,status:"needs-review",point:null,canRequest:false,addressHash:undefined,conflictingSources:true,
+    message:"The acquisition location and the reviewed Distributed Sites property differ by over 100 metres. Check the pin and property link."};
+  if (dossier.point) return dossier;
+  return {...dossier,status:"linked-pin",point,canRequest:false,addressHash:undefined,
+    source:{label:"Reviewed Distributed Sites property link",url:"",observedAt:""},
+    message:"The reviewed physical property supplies this pin. See the linked property evidence below for its research and validation."};
 }

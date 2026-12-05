@@ -5,7 +5,11 @@ import { InputError } from "@/lib/actions/text";
 import { requireAcquisitionUser, canAddAcquisitionEvidence, canReadPrivateAcquisitionSources } from "@/lib/acquisition/serverAccess";
 import { acquisitionProjectReview, authorizeProjectDecision } from "@/lib/acquisition/serverProjectReview";
 import { withAcquisitionReceipt } from "@/lib/acquisition/serverStore";
-import { queueLocation, readLocation, runLocationJobs } from "@/lib/acquisition/locationStore";
+import { automaticCensus, queueLocation, readLocation, runLocationJobs } from "@/lib/acquisition/locationStore";
+import { canAccessPropertyLinks } from "@/lib/acquisition/propertyLinkAccess";
+import { loadPropertyLinkCatalog } from "@/lib/acquisition/propertyLinkCatalog";
+import { verifiedLinkedPins } from "@/lib/acquisition/propertyLink";
+import { applyDossierLink } from "@/lib/acquisition/locationPortfolio";
 import { nearbyGrid } from "@/lib/acquisition/locationGrid";
 import { acquisitionOnly } from "@/lib/acquisition/serverMembership";
 import { currentSnapshotMeta, primeSnapshot, readGeneratedOptional } from "@/lib/snapshot/read";
@@ -24,7 +28,21 @@ export async function GET(request:Request) {
   const id = z.uuid().safeParse(new URL(request.url).searchParams.get("siteId"));
   if (!id.success) return jsonError("Choose a property.",400);
   try {
-    const dossier=await withSql(sql=>readLocation(sql,id.data,project,canAddAcquisitionEvidence(user) || Boolean(project)));
+    const result=await withSql(async sql=>{
+      const dossier=await readLocation(sql,id.data,project,canAddAcquisitionEvidence(user) || Boolean(project));
+      const linked=canAccessPropertyLinks(user) && (await sql.query(
+        "SELECT 1 FROM acq_property_links WHERE acquisition_site_id=$1 LIMIT 1",[id.data])).rows.length>0;
+      return {dossier,linked};
+    });
+    let dossier=result.dossier;
+    if (result.linked) {
+      try {
+        const catalog=await loadPropertyLinkCatalog();
+        const pins=await withSql(sql=>verifiedLinkedPins(sql,[id.data],catalog));
+        const linkedPoint=pins.get(id.data);
+        if (linkedPoint) dossier=applyDossierLink(dossier,linkedPoint);
+      } catch { /* Native location evidence remains available if the snapshot is offline. */ }
+    }
     if (dossier.point && !acquisitionOnly(user)) {
       try {
         await primeSnapshot();
@@ -44,12 +62,12 @@ export async function POST(request:Request) {
   if (!cookieWriteAllowed(request) || (!contributor && !project)) return jsonError("This account cannot request location research.",403);
   const blocked=previewDatabaseWriteResponse();
   if (blocked) return blocked;
-  const body=z.strictObject({siteId:z.uuid()}).safeParse(await request.json().catch(()=>null));
+  const body=z.strictObject({siteId:z.uuid(),provider:z.literal("us-census"),addressHash:z.string().regex(/^[a-f0-9]{64}$/)}).safeParse(await request.json().catch(()=>null));
   if (!body.success) return jsonError("Choose a property.",400);
   try {
     assertEventsWritable();
     return jsonOk(await withSql(sql => withAcquisitionReceipt(sql,user.u,"location-request",
-      request.headers.get("Idempotency-Key"),body.data,tx=>queueLocation(tx,body.data.siteId,project),
+      request.headers.get("Idempotency-Key"),body.data,tx=>queueLocation(tx,body.data.siteId,project,body.data.addressHash),
       project ? tx=>authorizeProjectDecision(tx,body.data.siteId,project) : undefined)));
   } catch (err) { return err instanceof InputError ? jsonError(err.message,err.status) : jsonError("Could not queue the location lookup.",503); }
 }
@@ -58,11 +76,10 @@ export async function cron(request:Request) {
   if (!bearerMatchesSecret(request.headers.get("authorization")||"",process.env.CRON_SECRET?.trim()||"")) return jsonError("Unauthorized",401);
   const blocked=productionJobResponse();
   if (blocked) return blocked;
-  const token=process.env.ARCGIS_STORED_GEOCODING_TOKEN?.trim();
-  if (!token) return jsonOk({configured:false,inspected:0});
+  const automatic=automaticCensus();
   try {
     assertEventsWritable();
-    const results = await withSql(sql=>runLocationJobs(sql,token));
-    return jsonOk({configured:true,...results},results.retry ? 503 : 200);
+    const results = await withSql(sql=>runLocationJobs(sql,automatic));
+    return jsonOk({automatic,...results},results.retry ? 503 : 200);
   } catch { return jsonError("Location research could not run.",503); }
 }

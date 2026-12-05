@@ -72,10 +72,12 @@ export async function GET(request: Request) {
   return dataResponse(async sql => {
     const params = new URL(request.url).searchParams;
     const after = params.get("cursor");
+    const siteId=params.get("siteId");
+    if (siteId!==null && !z.uuid().safeParse(siteId).success) throw new InputError("Invalid property reference.");
     if (after !== null && !z.uuid().safeParse(after).success) throw new InputError("Invalid workspace cursor.");
     const limit = pageSize(params,25);
     const read = canReadPrivateSources ? listAcquisitionSites : listAcquisitionSummaries;
-    const sites = await read(sql,{ after, limit:limit+1 });
+    const sites = await read(sql,{ after, limit:limit+1, siteId });
     const scope = !canReadPrivateSources ? acquisitionProjectReview(session) : null;
     const { items, hasMore } = boundedPage(scope ? await qualifyProjectSummaries(sql,sites,scope) : sites,limit);
     return {

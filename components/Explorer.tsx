@@ -3125,7 +3125,7 @@ export default function Explorer() {
           />
         ) : selectedDeal ? (
           <DealDetail
-            acquisitionLinks={me?.canReadLinkedProperties && !isProtectedId(selectedDeal.deal_id) ? <LinkedAcquisitions key={selectedDeal.deal_id} distributedSiteId={selectedDeal.deal_id}/> : null}
+            acquisitionLinks={!isProtectedId(selectedDeal.deal_id) && selectedDeal.kind==="pipeline" ? <LinkedAcquisitions key={selectedDeal.deal_id} distributedSiteId={selectedDeal.deal_id} shared={Boolean(me?.canReadLinkedProperties)}/> : null}
             power={{deal:pinPowerDeal,site:pinPowerSite}}
             deal={selectedDeal}
             peers={dealRows.filter((deal) => deal.city === selectedDeal.city && deal.kind === selectedDeal.kind)}
@@ -3170,7 +3170,7 @@ export default function Explorer() {
           />
         ) : selectedSite ? (
           <Detail
-            acquisitionLinks={me?.canReadLinkedProperties && !isProtectedId(selectedSite.site_id) ? <LinkedAcquisitions key={selectedSite.site_id} distributedSiteId={selectedSite.site_id}/> : null}
+            acquisitionLinks={!selectedSite.quarantine && !selectedSite.duplicate_of && !isProtectedId(selectedSite.site_id) ? <LinkedAcquisitions key={selectedSite.site_id} distributedSiteId={selectedSite.site_id} shared={Boolean(me?.canReadLinkedProperties)}/> : null}
             power={{deal:pinPowerDeal,site:pinPowerSite}}
             site={selectedSite}
             lng={poolById.get(selectedSite.site_id)?.geometry?.coordinates?.[0]}

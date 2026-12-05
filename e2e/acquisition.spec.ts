@@ -6,6 +6,7 @@ import "./acquisition-property-intake-flow";
 import "./acquisition-property-photo-flow";
 import "./acquisition-property-link-flow";
 import "./acquisition-property-search-flow";
+import "./acquisition-portfolio-map-flow";
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { withConnectionString } from "../lib/actions/db";
 import { migrate } from "../lib/actions/migrate";

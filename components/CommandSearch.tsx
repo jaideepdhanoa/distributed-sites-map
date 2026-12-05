@@ -170,7 +170,7 @@ export default function CommandSearch({
         setGroups(useRemote ? filled(available,localGroups) : localGroups);
         const hits:PropertySearchHit[]=acq.status==="fulfilled" ? acq.value?.properties??[] : [];
         setProperties(hits.map(row=>{
-          const path="/acquisition?site="+encodeURIComponent(row.id)+"&section=evidence";
+          const path="/properties/"+encodeURIComponent(row.id);
           return {id:row.id,title:row.name,detail:[row.address!==row.name && row.address,row.market].filter(Boolean).join(" · "),path,url:path};
         }));
         setStatus(ds.status==="rejected" || acq.status==="rejected" ? "partial" : "ready");

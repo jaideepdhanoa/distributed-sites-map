@@ -6,7 +6,7 @@ import { parseReferralScope, referralProgram } from "./referralProgram";
 
 import { projectKey, projectSitePredicate, projectUrlPrefix, type ProjectReview } from "./serverProjectReview";
 
-export type SiteWindow = { after: string | null; limit: number };
+export type SiteWindow = { after: string | null; limit: number; siteId?:string | null };
 const sourceProjection = `o.payload || jsonb_build_object(
   'sourceSystem',s.source_system,'sourceKey',s.source_key,'revision',o.revision,'actor',o.actor,'siteVersion',o.site_version,
   'address',o.payload->'address','sourceUrl',COALESCE(o.payload->>'sourceUrl',''),
@@ -46,7 +46,7 @@ function toSite(row: SiteRow, scope: ReturnType<typeof parseReferralScope>): Acq
 export async function listAcquisitionSites(sql: Sql, window?: SiteWindow): Promise<AcquisitionSite[]> {
   const { rows } = await sql.query<SiteRow>(`
     WITH page AS (
-      SELECT * FROM acq_sites WHERE ($1::uuid IS NULL OR id>$1) ORDER BY id LIMIT $2
+      SELECT * FROM acq_sites WHERE ($1::uuid IS NULL OR id>$1) AND ($5::uuid IS NULL OR id=$5) ORDER BY id LIMIT $2
     )
     SELECT p.id,p.version,p.created_at,p.updated_at,e.sources,
       COALESCE(d.history,'[]'::jsonb) AS history,
@@ -71,7 +71,7 @@ export async function listAcquisitionSites(sql: Sql, window?: SiteWindow): Promi
       ) chosen
     ) d
     WHERE e.sources IS NOT NULL ORDER BY p.id`, [
-    window?.after ?? null, window?.limit ?? null, window ? 4 : null, window ? 1 : null,
+    window?.after ?? null, window?.limit ?? null, window ? 4 : null, window ? 1 : null, window?.siteId ?? null,
   ]);
   const scope = parseReferralScope(process.env.ACQUISITION_US_INTERNAL_REFERRALS);
   return rows.map(row => toSite(row, scope));

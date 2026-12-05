@@ -35,7 +35,7 @@ function LocationResearch({site}:{site:AcquisitionSite}) {
   const [error,setError]=useState("");
   const [busy,setBusy]=useState(false);
   const [refresh,setRefresh]=useState(0);
-  const requestKey=useRef("");
+  const requestKey=useRef({target:"",key:""});
   const sending=useRef(false);
   useEffect(()=>{
     const controller=new AbortController();
@@ -49,14 +49,15 @@ function LocationResearch({site}:{site:AcquisitionSite}) {
     return ()=>controller.abort();
   },[site.id,site.version,refresh]);
   async function request() {
-    if(sending.current || !data?.canRequest) return;
-    if(!requestKey.current) requestKey.current=crypto.randomUUID();
+    if(sending.current || !data?.canRequest || !data.addressHash) return;
+    const target=site.id+"/"+data.addressHash;
+    if(requestKey.current.target!==target) requestKey.current={target,key:crypto.randomUUID()};
     sending.current=true;setBusy(true);setError("");
     try {
-      const res=await fetch("/api/acquisition/location",{method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":requestKey.current},
-        body:JSON.stringify({siteId:site.id})});
+      const res=await fetch("/api/acquisition/location",{method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":requestKey.current.key},
+        body:JSON.stringify({siteId:site.id,addressHash:data.addressHash,provider:"us-census"})});
       if(!res.ok) throw new Error((await res.json()).error || "Could not request the location lookup.");
-      requestKey.current="";setRefresh(v=>v+1);
+      requestKey.current={target:"",key:""};setRefresh(v=>v+1);
     } catch(e) {setError(e instanceof Error?e.message:"Could not request the lookup.");}
     finally {sending.current=false;setBusy(false);}
   }
@@ -83,7 +84,7 @@ function LocationResearch({site}:{site:AcquisitionSite}) {
       {data.parcels.length>0 && <dl className="property-facts">{data.parcels.map((parcel,i)=><div key={i}>
         <dt>Reported parcel ID</dt><dd>{parcel.value}<EvidenceSource source={parcel.source}/></dd></div>)}</dl>}
       {data.grid && <NearbyGrid grid={data.grid}/>}
-      {data.canRequest && <button type="button" className="paper-btn" disabled={busy} onClick={request}>{busy?"Requesting…":"Request address lookup"}</button>}
+      {data.canRequest && <button type="button" className="paper-btn" disabled={busy} onClick={request}>{busy?"Requesting…":data.confirmMunicipality ? "Confirm "+data.confirmMunicipality+" and look up with U.S. Census" : "Look up address with U.S. Census"}</button>}
       {data.status==="pending" && <button className="text-link" type="button" onClick={()=>setRefresh(v=>v+1)}>Refresh lookup status</button>}
     </>}
     {submitted.map(row=><small className="property-source" key={row.href}><a className="text-link" href={row.href} target="_blank" rel="noreferrer">Open submitted source ↗</a>

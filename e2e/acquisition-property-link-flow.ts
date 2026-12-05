@@ -11,7 +11,7 @@ async function login(request: APIRequestContext, username: string) {
   expect(res.ok()).toBeTruthy();
 }
 
-test("a shared reviewer confirms property evidence, opens the same location and removes the link", async ({page,playwright,baseURL}) => {
+test("a shared reviewer confirms property evidence, opens the same location and removes the link", async ({page,playwright,browser,baseURL}) => {
   test.slow();
   const key = randomUUID();
   const name = "Example first-review referral " + key.slice(0,8);
@@ -35,11 +35,13 @@ test("a shared reviewer confirms property evidence, opens the same location and 
   try {
     await refresh();
     await login(page.request,"sharedreviewer");
-    const seed = await page.request.post("/api/acquisition/evidence",{headers:{"Idempotency-Key":key,"Sec-Fetch-Site":"same-origin"},
-      data:{record:{sourceSystem:"manual",sourceKey:key,revision:key,observedAt:"2030-01-12T12:00:00Z",
-        market:"Phoenix",address:deal.address,siteName:name,uses:["Service center"],facts:{}}}});
+    const taskKey=String(Date.now());
+    const record={sourceSystem:"asana",sourceKey:taskKey,revision:key,recordKind:"lead",visibility:"workspace",
+      sourceUrl:"https://app.asana.com/1/10001/project/20002/task/"+taskKey,observedAt:"2030-01-12T12:00:00Z",
+      market:"Phoenix",address:deal.address,siteName:name,uses:["Service center"],facts:{}};
+    const seed=await page.request.post("/api/acquisition/import",{headers:{Authorization:"Bearer e2e-acquisition-import","Idempotency-Key":key},data:{records:[record]}});
     expect(seed.status()).toBe(200);
-    const {siteId} = await seed.json();
+    const [siteId]= (await seed.json()).sites as string[];
     const evidencePath = "/api/acquisition/property-evidence?siteId="+siteId;
     const lookup = "/api/acquisition/property-link?siteId="+siteId;
     const reverse = "/api/acquisition/property-link?distributedSiteId="+deal.deal_id;
@@ -54,6 +56,23 @@ test("a shared reviewer confirms property evidence, opens the same location and 
     await expect(panel).toContainText("800 A");
     await expect(panel).toContainText("Synthetic utility letter");
     await expect(panel).toContainText("2030-01-11");
+    const share=page.getByRole("region",{name:"Shared project readings"});
+    await share.getByRole("button",{name:"Share readings with project reviewers"}).click();
+    await share.getByRole("checkbox",{name:/Electrical service/}).check();
+    await share.getByRole("button",{name:"Share selected readings"}).click();
+    await expect(share.getByRole("status")).toContainText("Readings shared");
+    const phone=await browser.newContext({baseURL,viewport:{width:390,height:850}});
+    try {
+      await login(phone.request,"projectreviewer");
+      const reader=await phone.newPage();
+      await reader.goto("/acquisition?site="+siteId+"&section=evidence");
+      const published=reader.getByRole("region",{name:"Shared project readings"});
+      await expect(published).toContainText("800 A");
+      await expect(published).toContainText("2030-01-11");
+      await expect(published).not.toContainText("Synthetic utility letter");
+      await expect(published.getByRole("button")).toHaveCount(0);
+      expect((await phone.request.get(evidencePath)).status()).toBe(403);
+    } finally {await phone.close();}
     const restricted = await playwright.request.newContext({baseURL});
     try {
       await login(restricted,"acqreviewer");
@@ -73,6 +92,8 @@ test("a shared reviewer confirms property evidence, opens the same location and 
     await expect(panel).not.toContainText("800 A");
     expect((await page.request.get(evidencePath)).status()).toBe(404);
     expect((await (await page.request.get(reverse)).json()).acquisitions).toEqual([]);
+    await login(page.request,"projectreviewer");
+    expect((await (await page.request.get("/api/acquisition/project-readings?siteId="+siteId)).json()).published).toEqual([]);
   } finally {
     await withConnectionString(database,async sql=>{
       await sql.query("DELETE FROM snapshots WHERE id=$1",[id]);

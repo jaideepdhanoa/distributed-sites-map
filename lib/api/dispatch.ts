@@ -3,6 +3,7 @@ import * as acquisitionMap from "./handlers/acquisition/map";
 import * as propertySearch from "./handlers/acquisition/property-search";
 import * as propertyVerification from "./handlers/acquisition/verification";
 import * as propertyLink from "./handlers/acquisition/property-link";
+import * as projectReadings from "./handlers/acquisition/project-readings";
 import * as propertyEvidence from "./handlers/acquisition/property-evidence";
 import * as acquisitionLocation from "./handlers/acquisition/location";
 import * as acquisitionPhotos from "./handlers/acquisition/photos";
@@ -115,6 +116,7 @@ export const apiRoutes: ApiRoute[] = [
   route("/api/acquisition/property-search", { GET: propertySearch.GET }),
   route("/api/acquisition/verification", { GET: propertyVerification.GET, POST: propertyVerification.POST }),
   route("/api/acquisition/property-link", { GET: propertyLink.GET, POST: propertyLink.POST }),
+  route("/api/acquisition/project-readings", { GET: projectReadings.GET, POST: projectReadings.POST }),
   route("/api/acquisition/property-evidence", { GET: propertyEvidence.GET }),
   route("/api/acquisition/location", { GET: acquisitionLocation.GET, POST: acquisitionLocation.POST }),
   route("/api/acquisition/photos", { GET: acquisitionPhotos.GET, POST: acquisitionPhotos.POST }),

@@ -7,7 +7,7 @@ import type { VisitAlternative, VisitRecommendation } from "../lib/selection/vis
 const option:VisitAlternative={key:"yard@case",footprintId:"yard",stalls:6,supportedStalls:4,conditionalStalls:2,condition:"Keep the drive aisle open",
   support:"conditional",checks:["Check exit clearance"],areas:["Rear yard"],baseCost:17,highCost:19,benchmark:20.03,price:750000,baseUtility:100000,
   highUtility:200000,utilityBasis:"Modeled allowance",priceBasis:"Whole-property offer",cashBasis:"Operating records",
-  validation:"Confirm operator access",retainedCash:50000,conversionCost:null,displacedIncome:null,priceDate:null,sourceUrl:null,terms:"purchase"};
+  validation:"Confirm operator access",retainedCash:50000,netCashCredit:-2500,conversionCost:null,displacedIncome:null,priceDate:null,sourceUrl:null,terms:"purchase"};
 const row:SelectionRow={id:"PIPE-TST-9931",city:"PHX",name:"Example wash",mapped:true,stage:"Review",mirrorStage:"Review",geometry:"Rear yard",
   section:"Diligence",amount:null,financeVisible:true,priority:"Test conversion",instruction:"Inspect ingress",readiness:"Review",option:"Conversion",assessed:true,
   evidenceDate:"",quickLube:false,asking:"$800,000",visitContact:"Example broker"};
@@ -36,6 +36,7 @@ test("native visit recommendations and coordination survive filtering and reload
   await expect(page.getByRole("article")).toHaveCount(1);
   await expect(card.getByText("Operating wash inside the service area")).toBeVisible();
   await expect(card.getByText(/6 stalls.*Conditional.*Base \$17.00/)).toBeVisible();
+  await expect(card.getByText(/Net annual operating cash credited.*-\$2,500/)).toBeVisible();
   await card.getByText("Layouts and cost assumptions (1)").click();
   await expect(card.getByText("Check exit clearance",{exact:false})).toBeVisible();
   await expect(card.getByRole("link",{name:"Open site cost model"})).toHaveAttribute("href",/site=PIPE-TST-9931/);
@@ -69,6 +70,7 @@ test("native visit recommendations and coordination survive filtering and reload
   const csv=await readFile((await (await pending).path())!,"utf8");
   expect(csv).toContain('"Visit","2026-12-15","Ready to arrange","2026-12-16"');
   expect(csv).not.toContain(other.id);
+  expect(csv).toContain('"-2500","50000","Operating records","Unmodeled","Unmodeled"');
   await page.getByLabel("Visit list").selectOption("all");
   await expect(page.getByRole("article")).toHaveCount(2);
   await page.getByLabel("Booking readiness").selectOption("On hold");

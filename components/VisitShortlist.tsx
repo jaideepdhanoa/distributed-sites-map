@@ -51,6 +51,7 @@ function NativeLayouts({recommendation:r,origin}:{recommendation:VisitRecommenda
         <div><dt>Depot benchmark per charge</dt><dd>{money(option.benchmark,2)}</dd></div>
         <div><dt>Price ceiling · base / higher utility</dt><dd>{ceiling(option.basePriceCeiling)} / {ceiling(option.highPriceCeiling)}</dd></div>
         {option.offerPrice!=null && <div><dt>Modeled offer</dt><dd>{money(option.offerPrice)}{option.offerTier && " · "+option.offerTier}</dd></div>}
+        <div><dt>Net annual operating cash credited in cost per charge</dt><dd>{money(option.netCashCredit)}</dd></div>
         <div><dt>Annual operating cash before displacement</dt><dd>{money(option.retainedCash)}</dd></div>
         <div><dt>Annual displaced income</dt><dd>{money(option.displacedIncome)}</dd></div>
         <div><dt>Conversion works</dt><dd>{money(option.conversionCost)}</dd></div>
@@ -88,6 +89,7 @@ function VisitCard({row,recommendation:r,origin,coordination}:{row:SelectionRow;
     <section><h3>Charging economics</h3>
       {lead && <p><b>Lead layout</b> · {lead.stalls} {lead.stalls===1?"stall":"stalls"} · {supportLabels[lead.support]}
         {" · Base "+money(lead.baseCost,2)+" / charge · Higher utility "+money(lead.highCost,2)+" / charge"}</p>}
+      {lead && <p><b>Net annual operating cash credited</b> · {money(lead.netCashCredit)}{lead.cashBasis && " · "+lead.cashBasis}</p>}
       <p><b>App estimate</b> · {cost.value}{cost.amount!=null && " / charge"}{cost.basis && " · "+cost.basis}</p>
       <p><b>Saved charging case</b> · {savedVisitCase(row.charging)}{row.charging?.selected && <> · <a className="text-link" href={explanationUrl(row.id,row.charging.selected,origin)}>Open saved revision</a></>}</p>
       <NativeLayouts recommendation={r} origin={origin}/>

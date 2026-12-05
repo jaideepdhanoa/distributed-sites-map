@@ -42,7 +42,7 @@ export function visitExport(items:readonly VisitListItem[], visits:Record<string
   const headers=["Market","Site ID","Site","Site URL","Visit status","Market rank","Why visit","Next check","Asking price","Lead layout","Modeled price",
     "Layout stalls","Supported stalls","Additional conditional stalls","Layout evidence","Base utility allowance","Higher utility allowance",
     "Base cost per charge","Higher-utility cost per charge","Depot benchmark","Base price ceiling","Higher price ceiling","Modeled offer",
-    "Annual operating cash before displacement","Conversion works","Annual displaced income","Conditions","Layout alternatives","Acquisition disposition",
+    "Net annual operating cash credited in cost per charge","Annual operating cash before displacement","Operating cash basis","Conversion works","Annual displaced income","Conditions","Layout alternatives","Acquisition disposition",
     "Visitor choice","Preferred date","Booking readiness","Broker-confirmed date","Broker contact","Decision owner"];
   const lines=items.map(({row,recommendation:r})=>{
     const layout=r.alternatives[0],visit=visits?.[row.id];
@@ -51,8 +51,8 @@ export function visitExport(items:readonly VisitListItem[], visits:Record<string
     const unavailable="Visit records unavailable";
     return [row.city,row.id,row.name,link,r.status,r.rank,r.reasons.join(" · "),r.nextCheck,row.asking,layout?.condition,layout?.price,
       layout?.stalls,layout?.supportedStalls,layout?.conditionalStalls,layout?.support,layout?.baseUtility,layout?.highUtility,layout?.baseCost,
-      layout?.highCost,layout?.benchmark,layout?.basePriceCeiling,layout?.highPriceCeiling,layout?.offerPrice,layout?.retainedCash,
-      layout?.conversionCost,layout?.displacedIncome,layout && [...layout.checks,layout.validation].filter(Boolean).join(" · "),
+      layout?.highCost,layout?.benchmark,layout?.basePriceCeiling,layout?.highPriceCeiling,layout?.offerPrice,layout?.netCashCredit ?? "Unmodeled",layout?.retainedCash ?? "Unmodeled",layout?.cashBasis,
+      layout?.conversionCost ?? "Unmodeled",layout?.displacedIncome ?? "Unmodeled",layout && [...layout.checks,layout.validation].filter(Boolean).join(" · "),
       r.alternatives.length,row.review?.primary.disposition,visits ? visit?.choice?.decision || "To decide" : unavailable,
       visits ? visit?.choice?.preferredDate : unavailable,visits ? visitGate(r,visit).status : unavailable,
       visits ? visit?.booking?.confirmedDate : unavailable,row.visitContact,row.review?.primary.owner];

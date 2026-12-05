@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { siteDossierHref } from "@/lib/siteLink";
 import SitePhotos from "@/components/SitePhotos";
 import { aerialTile, streetViewHref } from "@/lib/aerial";
 import type { PropertyLinkTarget } from "@/lib/acquisition/propertyLinkCatalog";
@@ -43,11 +44,10 @@ export default function LinkedPropertyEvidence({siteId,target}:{siteId:string;ta
     })().catch(e=>{if(!controller.signal.aborted) setError(e.message);});
     return ()=>controller.abort();
   },[siteId,target.siteId,epoch]);
-  const query=new URLSearchParams({site:target.siteId,city:target.market});
   const point=target.latitude!=null && target.longitude!=null ? {latitude:target.latitude,longitude:target.longitude}:null;
   return <>
     <div className="property-link-heading"><div><strong>{target.name}</strong><p className="acq-meta">{target.address || target.siteId} · Confirmed same property</p></div>
-      <Link className="paper-btn" href={"/?"+query}>Open map and dossier</Link>
+      <Link className="paper-btn" href={siteDossierHref(target.siteId,target.market)}>Open map and dossier</Link>
     </div>
     {!data ? error ? <p role="alert">{error} <button className="text-link" type="button" onClick={()=>setEpoch(n=>n+1)}>Retry</button></p>
       : <p role="status">Loading imagery and physical evidence…</p> :

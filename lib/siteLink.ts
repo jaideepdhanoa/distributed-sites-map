@@ -35,3 +35,13 @@ export function siteHref(origin: string, id: string): string {
   const root = origin.replace(/\/$/, "");
   return `${root}/?site=${encodeURIComponent(id)}`;
 }
+
+/** Open the ordinary record from a linked property, including its visit and activity controls. */
+export function siteDossierHref(id: string, city: string): string {
+  const query = new URLSearchParams({site: id, city});
+  if (PIPE_ID.test(id)) {
+    query.set("funnel", "pipeline");
+    query.set("sheet", "full");
+  }
+  return "/?" + query;
+}

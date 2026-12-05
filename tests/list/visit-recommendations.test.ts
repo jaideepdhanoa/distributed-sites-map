@@ -53,7 +53,7 @@ test("all current sites are classified; per-market cap, preferences and tie-brea
   rows.forEach(r=>price(r,15,17));
   rows[0].visitFacts={...typed,businessType:"Auto repair"};
   rows[2].visitFacts={...typed,serviceArea:"near_0_5",serviceAreaDistanceMi:3};
-  rows[1].visitFacts={...typed,serviceArea:"outside"};
+  rows[1].visitFacts={...typed,serviceArea:"outside",serviceAreaDistanceMi:12};
   const ranked=recommendVisits(rows);
   assert.deepEqual(ranked,recommendVisits([...rows].reverse()));
   const market=ranked.filter(c=>c.city==="PHX");

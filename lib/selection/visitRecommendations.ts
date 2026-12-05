@@ -7,6 +7,7 @@ import { screenLedger, type LedgerBasis } from "../charging/screenLedger";
 import { compareUtility, utilityLayouts } from "../charging/utility";
 import type { PriceKind } from "./acquisitionPrice";
 import type { VisitFrameProof } from "./visitFrameEvidence";
+import { hasAreaEvidence } from "./visitAreaEvidence";
 import { isOperatingMarket, type SelectionRow } from "./screen";
 
 export type VisitSourceFacts = {
@@ -140,20 +141,6 @@ const areaLabels = {
   inside:"Inside", near_0_5:"Near (0–5 mi)", near_5_10:"Near (5–10 mi)", outside:"Outside",
   edge_legacy:"Legacy edge", unknown:"Unknown",
 };
-function hasAreaEvidence(facts: VisitSourceFacts) {
-  if (!facts.serviceAreaPolygon?.trim()) return false;
-  if (facts.serviceAreaMethod === "reviewed-frame") {
-    const range = facts.serviceAreaDistanceRangeMi;
-    if (!facts.serviceAreaFrame || !range || range.length !== 2 || !range.every(Number.isFinite) ||
-      range[0] < 0 || range[1] < range[0] || facts.serviceAreaDistanceMi != null) return false;
-    return facts.serviceArea === "inside" ? range[1] === 0 :
-      facts.serviceArea === "near_0_5" ? range[0] > 0 && range[1] <= 5 :
-      facts.serviceArea === "near_5_10" ? range[0] > 5 && range[1] <= 10 :
-      facts.serviceArea === "outside" && range[0] > 10;
-  }
-  const distance = facts.serviceAreaDistanceMi;
-  return distance != null && Number.isFinite(distance) && distance >= 0;
-}
 function distanceDetail(facts: VisitSourceFacts) {
   const range = facts.serviceAreaDistanceRangeMi;
   if (facts.serviceAreaMethod === "reviewed-frame" && range) {

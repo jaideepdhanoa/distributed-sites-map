@@ -2,6 +2,11 @@ name: Acquisition production walkthrough
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/acquisition-production-readback.yml
+      - scripts/verify-acquisition-production.mjs
 
 permissions:
   contents: read

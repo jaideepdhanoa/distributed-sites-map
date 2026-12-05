@@ -23,8 +23,16 @@ let stage = "release", client, browser;
 try {
   requireResult(/^[a-f0-9]{40}$/.test(process.env.EXPECTED_SHA || ""));
   client = await request.newContext({ baseURL:origin, timeout:30000 });
-  const login = await client.get("/login", { maxRedirects:0 });
-  requireResult(login.ok() && /<meta\b[^>]*name="build-sha"[^>]*content="([a-f0-9]{40})"/i.exec(await login.text())?.[1] === process.env.EXPECTED_SHA);
+  let deployed = false;
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const login = await client.get("/login", { maxRedirects:0 });
+    if (login.ok() && /<meta\b[^>]*name="build-sha"[^>]*content="([a-f0-9]{40})"/i.exec(await login.text())?.[1] === process.env.EXPECTED_SHA) {
+      deployed = true;
+      break;
+    }
+    if (attempt < 29) await new Promise(resolve => setTimeout(resolve, 5000));
+  }
+  requireResult(deployed);
 
   stage = "sign-in";
   const {E2E_USERNAME:username, E2E_PASSWORD:password} = process.env;

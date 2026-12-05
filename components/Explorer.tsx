@@ -44,6 +44,7 @@ import { initialSheetSnap, stepSheet, type SheetSnap } from "@/lib/sheetSnap";
 import { CITY_VIEW, CITIES, compareSites, droppedAt, heldOutside, inSelectedMarket, inStage, isLiveContactedDeal, matchesLandTier, matchesOpenLandTier, nearestDepot, presentSite, type PipeId, type StageId } from "@/lib/filter";
 import { areaQuery, inMapArea, savedListArea, parseMapArea, type MapArea } from "@/lib/geoFilter";
 import { isProtectedId } from "@/lib/protectedSite";
+import { resolveSiteAsk } from "@/lib/ask/siteIntent";
 import { relatedRecords } from "@/lib/related";
 import { readSearches, readShortlists, removeSearch, removeShortlist } from "@/lib/savedSets";
 import { marketEvidence, marketLabels, readMarketMetric, type MarketRow } from "@/lib/marketContext";
@@ -1298,6 +1299,20 @@ export default function Explorer() {
     ?? catalog?.find((feature) => feature.properties.site_id === id)?.properties
     ?? null
   );
+  const requestedAsk=params.get("askSite");
+  const linkedAsk=selected===linkedId ? resolveSiteAsk(requestedAsk,linkedId,selectedDeal,selectedSite) : null;
+  const askId=linkedAsk?.id;
+  const askName=linkedAsk?.name;
+  const consumedAsk=useRef<string|null>(null);
+  useEffect(()=>{
+    if (!requestedAsk) { consumedAsk.current=null; return; }
+    if (!me?.u || !askId || !askName || consumedAsk.current===askId) return;
+    consumedAsk.current=askId;
+    setAskList([]);
+    setAskSite({id:askId,name:askName});
+    setAskOpen(true);
+    write({askSite:null});
+  },[requestedAsk,askId,askName,me?.u]);
   const spaceSelectedId = selectedDeal?.deal_id || (selectedSite && dealForSite(selectedSite)?.deal_id) || selected || undefined;
   const showingPreview = Boolean(selected && previewId === selected && !listView && !reviewing && !ndaVisible && !loopsVisible);
   const pinPowerDeal = selectedDeal || (selectedSite ? powerDealForSite(selectedSite) : null);
@@ -2081,6 +2096,7 @@ export default function Explorer() {
 
   const recordSpaces = markedSpaces.filter((space) => space.siteId === selected);
   function openContextAsk(comparison = false) {
+    if (requestedAsk && !linkedAsk && !comparison) return;
     const site = selectedDeal ? { id: selectedDeal.deal_id, name: selectedDeal.name || selectedDeal.deal_id }
       : selectedSite ? { id: selectedSite.site_id, name: selectedSite.name || selectedSite.site_id } : null;
     const comparing = comparison || (!inspecting && compareIds.length >= 2);

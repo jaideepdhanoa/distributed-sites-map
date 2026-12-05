@@ -45,6 +45,12 @@ On a confirmed property linked to an eligible project referral, an authorized re
 
 The scheduled location worker checks new and corrected observations. After migration, the operator can run **Acquisition location catch-up** from main to process the existing backlog against the deployed release. It returns aggregate counts. Source revisions and current decisions stay attributable to their existing owners.
 
+### Reuse a site photo or open the research assistant
+
+Once a custodian confirms that a referral and a Distributed Sites record identify the same property, **Manage photo sharing** appears on eligible photos. The custodian selects one image, confirms Moove owns it or has permission for internal reuse, and enters the caption and credit the receiving reviewers may see. The preview identifies the receiving property. Reviewers with Distributed Sites access can open the shared property link and see that image, its category, capture date, caption and credit. The original upload and private referral details retain their original audience.
+
+**Withdraw shared photo** removes the published image from the property gallery. The platform checks the grant again when a saved image link opens. A replacement source or changed property association requires a new publication. Use **Ask about this site** in the confirmed property's evidence to open the existing research assistant with the Distributed Sites record selected. The reviewer can inspect the selection and enter a question.
+
 ## Review and transfer operational work
 
 In **Market overview**, choose a market and period to compare source statuses, human decisions, capacity and the original dated planning references. Use the same reporting date, market, units and definition of supply as the issued management report. Record discrepancies with the owner of the source. An empty field, unknown amount and measured zero have distinct meanings.

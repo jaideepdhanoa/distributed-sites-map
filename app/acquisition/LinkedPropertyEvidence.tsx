@@ -2,7 +2,9 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import SitePhotos from "@/components/SitePhotos";
+import SharedPropertyPhotos from "./SharedPropertyPhotos";
 import { aerialTile, streetViewHref } from "@/lib/aerial";
+import { siteAskHref } from "@/lib/ask/siteIntent";
 import type { PropertyLinkTarget } from "@/lib/acquisition/propertyLinkCatalog";
 import type { PropertyEvidence } from "@/lib/acquisition/propertyEvidence";
 import type { PhotoCard } from "@/lib/photos";
@@ -56,9 +58,12 @@ export default function LinkedPropertyEvidence({siteId,target}:{siteId:string;ta
 }
 
 export function PhysicalEvidence({data,point}:{data:PropertyEvidence;point:{latitude:number;longitude:number}|null}) {
+  const askHref=siteAskHref(data.distributedSiteId);
   return <>
+        {askHref && <p><Link className="text-link" href={askHref}>Ask about this site</Link></p>}
         <PropertyImagery point={point} photos={data.photos} siteId={data.distributedSiteId}/>
         {data.photosChecked && <p className="acq-meta">Photos checked {displayDate(data.photosChecked)}</p>}
+        <SharedPropertyPhotos key={data.distributedSiteId} distributedSiteId={data.distributedSiteId}/>
         <div className="property-research-grid">
           <section><h4>Parcel and land use</h4>
             {data.outline && <figure className="property-parcel"><svg viewBox="0 0 300 174" role="img" aria-label={"County outline for parcel "+data.outline.apn}>

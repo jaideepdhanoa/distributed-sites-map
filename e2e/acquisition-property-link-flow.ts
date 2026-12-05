@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type APIRequestContext } from "@playwright/test";
+import { useLocalActionMap } from "./action-map";
 import { withConnectionString } from "../lib/actions/db";
 import { publishSnapshot, selectLive } from "../lib/snapshot/store";
 import { snapshotFiles } from "../tests/fixtures/site-fixture.mjs";
@@ -11,13 +12,18 @@ async function login(request: APIRequestContext, username: string) {
   expect(res.ok()).toBeTruthy();
 }
 
-test("a shared reviewer confirms property evidence, opens the same location and removes the link", async ({page,playwright,browser,baseURL,request}) => {
+test("a shared reviewer confirms property evidence, opens the same location and removes the link", async ({page,playwright,browser,baseURL,request}, info) => {
   test.slow();
+  page.setDefaultTimeout(25_000);
+  page.setDefaultNavigationTimeout(40_000);
+  await useLocalActionMap(page);
   const key = randomUUID();
   const name = "Example first-review referral " + key.slice(0,8);
   const fixture = snapshotFiles() as unknown as Record<string,{features:{properties:Record<string,unknown>}[]}>;
   const deals = fixture["generated/deals.geojson"];
-  const deal = deals.features.find(f=>f.properties.deal_id === "PIPE-PHX-0009")!.properties;
+  // A failed attempt can leave an authorized release on its physical property.
+  const target = ["PIPE-PHX-0009", "PIPE-PHX-0004", "PIPE-PHX-0005"][info.retry];
+  const deal = deals.features.find(f=>f.properties.deal_id === target)!.properties;
   Object.assign(deal,{cap_c_amps:800,cap_c_volts:480,cap_c_phase:"3-phase",cap_c_confidence:"Verified",
     cap_c_source:"Synthetic utility letter",cap_c_as_of:"2030-01-11"});
   const {id,previous} = await withConnectionString(database,async sql=>{
@@ -30,7 +36,7 @@ test("a shared reviewer confirms property evidence, opens the same location and 
   });
   async function refreshSnapshot() {
     // The cache worker uses its own credentials while browser sessions change roles.
-    return request.post("/api/data/revalidate",{headers:{Authorization:"Bearer e2e-snapshot-secret-not-for-production"}});
+    return request.post("/api/data/revalidate",{timeout:20_000,headers:{Authorization:"Bearer e2e-snapshot-secret-not-for-production"}});
   }
   try {
     expect((await refreshSnapshot()).status(),"Activate synthetic property evidence").toBe(200);
@@ -66,8 +72,11 @@ test("a shared reviewer confirms property evidence, opens the same location and 
     try {
       await login(phone.request,"projectreviewer");
       const reader=await phone.newPage();
+      reader.setDefaultTimeout(25_000);
+      reader.setDefaultNavigationTimeout(40_000);
       await reader.goto("/properties/"+siteId);
       await expect(reader).toHaveURL(url=>url.pathname==="/properties/"+placeId);
+      await expect(reader.getByRole("region",{name:"Shared project readings"})).toContainText("800 A");
       await reader.goto("/properties/"+placeId);
       await expect(reader.getByRole("heading",{name,exact:true})).toBeVisible();
       const published=reader.getByRole("region",{name:"Shared project readings"});
@@ -97,9 +106,12 @@ test("a shared reviewer confirms property evidence, opens the same location and 
       for (const path of [lookup,reverse,evidencePath]) expect((await restricted.get(path)).status()).toBe(403);
     } finally { await restricted.dispose(); }
     await panel.getByRole("link",{name:"Open map and dossier"}).click();
+    await expect(page).toHaveURL(url=>url.pathname==="/" && url.searchParams.get("site")===String(deal.deal_id));
     const drawer = page.locator("aside.drawer");
     await expect(drawer).toHaveAttribute("data-record",String(deal.deal_id));
-    await drawer.getByText("Property, contacts and sources",{exact:true}).click();
+    const summary=drawer.locator("summary").filter({hasText:"Property, contacts and sources"});
+    await expect(summary).toBeVisible();
+    if (!await summary.evaluate(node=>node.closest("details")?.open)) await summary.click();
     await drawer.getByRole("region",{name:"Acquisition at this property"}).getByRole("link",{name,exact:true}).click();
     await expect(page.getByRole("heading",{name,exact:true})).toBeVisible();
     await expect(page).toHaveURL(url=>url.pathname==="/properties/"+placeId);
@@ -126,6 +138,7 @@ test("a shared reviewer confirms property evidence, opens the same location and 
       await sql.query("DELETE FROM snapshots WHERE id=$1",[id]);
       if (previous) await sql.query("UPDATE snapshots SET status='live' WHERE id=$1",[previous]);
     });
-    expect.soft((await refreshSnapshot()).status(),"Restore the earlier snapshot").toBe(200);
+    const restored=await refreshSnapshot().then(response=>response.status(),()=>null);
+    expect.soft(restored,"Restore the earlier snapshot").toBe(200);
   }
 });

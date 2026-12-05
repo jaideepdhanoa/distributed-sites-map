@@ -6,6 +6,7 @@ import * as nativeFrameEvidence from "../lib/selection/visitFrameEvidence.ts";
 import * as nativeAssessments from "../lib/spaces/assessmentLoad.ts";
 import * as nativeReach from "../lib/selection/visitServiceArea.ts";
 import * as nativeRecommendations from "../lib/selection/visitRecommendations.ts";
+import * as visitDecisions from "../lib/selection/nativeVisit.ts";
 
 const offerModel = nativeOffer.default ?? nativeOffer;
 const ledgerModel = nativeLedger.default ?? nativeLedger;
@@ -15,6 +16,7 @@ const assessment = nativeAssessments.default ?? nativeAssessments;
 const reach = nativeReach.default ?? nativeReach;
 const utility = nativeUtility.default ?? nativeUtility;
 const recommendations = nativeRecommendations.default ?? nativeRecommendations;
+const decisions = visitDecisions.default ?? visitDecisions;
 const asJson = value => JSON.parse(JSON.stringify(value));
 
 // Resolve each displayed scenario to its own physical footprint and ledger.
@@ -91,17 +93,48 @@ export function fitProjectionMatches(row) {
     && row.review?.primary.disposition !== "Shortlist";
 }
 
+// Ranked stops retain their full per-market order. A human choice never creates a rank.
+export function visitRanksMatch(visits) {
+  const nextRank = new Map();
+  for (const visit of visits) {
+    if (visit.status === "recommended") {
+      const expected = (nextRank.get(visit.city) ?? 0) + 1;
+      if (visit.rank !== expected) return false;
+      nextRank.set(visit.city, expected);
+    } else if (!["evidence-needed", "hold"].includes(visit.status) || visit.rank !== null) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function decisionsMatch(preferences) {
+  if (!preferences?.visits || typeof preferences.visits !== "object" || Array.isArray(preferences.visits)
+    || typeof preferences.canChoose !== "boolean" || typeof preferences.canCoordinate !== "boolean"
+    || (preferences.canCoordinate && !preferences.canChoose)) return false;
+  return Object.entries(preferences.visits).every(([siteId, record]) => {
+    if (record?.siteId !== siteId || !Number.isSafeInteger(record.version) || record.version < 1 ||
+        (!record.choice && !record.booking)) return false;
+    // A missing register entry is the untouched, version-zero default. Saved choices
+    // and broker dates must retain their own actor and valid native command shape.
+    return ["choice", "booking"].every(section => {
+      const part = record[section];
+      if (part === null) return true;
+      if (typeof part !== "object" || !part) return false;
+      const {actor, updatedAt, ...fields} = part;
+      return typeof actor === "string" && !!actor.trim() && Number.isFinite(Date.parse(updatedAt)) &&
+        decisions.nativeVisitCommand.safeParse({siteId, expectedVersion:record.version-1, [section]:fields}).success;
+    });
+  });
+}
+
 export function nativeVisitsMatch(selection, mapDeals, preferences) {
   const {rows, filed, visitRecommendations: visits} = selection;
   if (!Array.isArray(visits) || "fieldVisitSource" in selection || "unmatchedFieldVisits" in selection) return false;
   const retired = entry => entry && "fieldVisit" in entry;
   if (rows.some(row => retired(row) || retired(row.review)) || filed?.some(row => retired(row.review))
     || [...mapDeals.values()].some(deal => retired(deal) || retired(deal.opportunityReview))) return false;
-  if (!preferences?.visits || typeof preferences.visits !== "object" || Array.isArray(preferences.visits)
-    || typeof preferences.canChoose !== "boolean" || typeof preferences.canCoordinate !== "boolean") return false;
-  if (!Object.entries(preferences.visits).every(([id, record]) => record?.siteId === id
-    && Number.isInteger(record.version) && record.version > 0 && (record.choice || record.booking)
-    && [record.choice, record.booking].every(part => !part || (part.actor && Number.isFinite(Date.parse(part.updatedAt)))))) return false;
+  if (!decisionsMatch(preferences) || !visitRanksMatch(visits)) return false;
   if (!isDeepStrictEqual(visits, asJson(recommendations.recommendVisits(rows)))) return false;
   const byId = new Map(rows.filter(row => row.financeVisible).map(row => [row.id, row]));
   const seen = new Set();

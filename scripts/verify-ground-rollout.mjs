@@ -22,23 +22,31 @@ export async function verifyPhotoDecisionProjection(get, portfolioRows) {
     rows.find(row => dealsById.get(row.id)?.chargingSpace),
     rows[0],
   ].filter(Boolean));
-  for (const row of selected) {
-    const detail = await get("/api/data/space-options?" + new URLSearchParams({site:row.id}));
-    checkProjection(row.photoChecks, detail.photoChecks);
-    if (detail.assessment) checkProjection(row.photoChecks, detail.assessment.row.photoChecks);
+  // The two portfolio responses already contain every available mapped projection.
+  // Compare all affected rows, including a stale check present on only one surface.
+  for (const row of portfolioRows) {
     const mapped = mapById.get(row.id);
+    const charging = dealsById.get(row.id)?.chargingSpace;
+    const expected = row.photoChecks ?? [];
+    if (!expected.length && !mapped?.photoChecks?.length && !charging?.photoChecks?.length) continue;
     if (mapped) {
-      checkProjection(row.photoChecks, mapped.photoChecks);
+      checkProjection(expected, mapped.photoChecks ?? []);
       if (map.reviewsAvailable && row.groundFit && mapped.assessed &&
           (mapped.assessed.stalls !== row.groundFit.low || mapped.assessed.maximum !== row.groundFit.high))
         throw Error("Ground-supported stall counts differ between map and portfolio.");
     }
-    const charging = dealsById.get(row.id)?.chargingSpace;
     if (charging) {
-      checkProjection(row.photoChecks, charging.photoChecks);
+      checkProjection(expected, charging.photoChecks ?? []);
       if (!isDeepStrictEqual(row.groundFit ?? null, charging.groundFit ?? null))
         throw Error("Ground-supported stall counts differ between portfolio and charging.");
     }
+  }
+  // Limit individual site requests to representative records; the map and cost
+  // comparison above covers the entire returned portfolio with no per-site call.
+  for (const row of selected) {
+    const detail = await get("/api/data/space-options?" + new URLSearchParams({site:row.id}));
+    checkProjection(row.photoChecks, detail.photoChecks);
+    if (detail.assessment) checkProjection(row.photoChecks, detail.assessment.row.photoChecks);
   }
   return selected.size;
 }
@@ -98,13 +106,23 @@ export async function verifyGroundRollout(read) {
     recordsWithPermittedGroundPhotos:portfolio.coverage?.withEligibleGroundImages ?? null};
 }
 
+export function automaticScreeningMatches(summary) {
+  if (!summary) return false;
+  const states = ["reviewed","noSource","waiting","unconfigured","unavailable"];
+  if (![...states,"records","withFindings"].every(key => Number.isSafeInteger(summary[key]) && summary[key]>=0)) return false;
+  return states.reduce((sum,key) => sum + summary[key],0) === summary.records &&
+    summary.withFindings <= summary.reviewed &&
+    (summary.reviewed > 0 ? typeof summary.sampleReviewedId === "string" && !!summary.sampleReviewedId : summary.sampleReviewedId === null);
+}
+
 export async function verifySavedPhotoReview(read) {
   const deadline = Date.now() + 20 * 60_000;
   do {
     const summary = await read("/api/data/space-options?view=photo-screening");
     if (!summary.ok) throw Error("Signed-in automatic coverage request failed.");
     const {automaticScreening} = await summary.json();
-    const id = automaticScreening?.sampleReviewedId;
+    if (!automaticScreeningMatches(automaticScreening)) throw Error("Ground-image review totals do not reconcile to the inventory.");
+    const id = automaticScreening.sampleReviewedId;
     if (id) {
       const response = await read("/api/data/space-options?" + new URLSearchParams({site:id}));
       if (!response.ok) throw Error("Signed-in photo review request failed.");

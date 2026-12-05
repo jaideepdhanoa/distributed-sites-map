@@ -1,7 +1,6 @@
 """Build the private opportunity register for the signed-in selection review."""
 from datetime import date
 import json
-import os
 from pathlib import Path
 from openpyxl import load_workbook
 
@@ -78,7 +77,7 @@ def attach_coverage(book, sites):
         evidence["cases"].append(case)
 
 
-def build(book, register=None, field_visits=None):
+def build(book, register=None):
     rows = iter(book["Opportunities"].values)
     headers = tuple(next(rows, ()))
     if headers not in (HEADERS, HEADERS + ("Drop reason",)):
@@ -121,17 +120,7 @@ def build(book, register=None, field_visits=None):
             if site_id not in sites:
                 raise ValueError("Unknown site in Planning inputs.")
             sites[site_id].setdefault("planningInputs", []).append(item)
-    result = {"version": 1, "register": register, "sites": sites}
-    if field_visits is not None:
-        result["fieldVisitSource"] = field_visits["source"]
-        unmatched = {}
-        for site_id, visit in field_visits["sites"].items():
-            if site_id in sites:
-                sites[site_id]["fieldVisit"] = visit
-            else:
-                unmatched[site_id] = visit
-        result["unmatchedFieldVisits"] = unmatched
-    return result
+    return {"version": 1, "register": register, "sites": sites}
 
 
 if __name__ == "__main__":
@@ -139,14 +128,10 @@ if __name__ == "__main__":
     if not source.is_file():
         raise SystemExit("The private opportunity register is missing. The previous snapshot is retained.")
     location = source.with_suffix(".url")
-    field_source = source.with_name("field-visits.json")
-    if not field_source.is_file() and os.environ.get("REQUIRE_PRIVATE_BUILD_INPUTS") == "1":
-        raise SystemExit("The private visit source is missing. The previous snapshot is retained.")
-    field_visits = json.loads(field_source.read_text()) if field_source.is_file() else None
     with source.open("rb") as f:
         book = load_workbook(f, read_only=True, data_only=True)
         try:
-            result = build(book, location.read_text().strip() if location.exists() else None, field_visits)
+            result = build(book, location.read_text().strip() if location.exists() else None)
         finally:
             book.close()
     Path("data/generated/opportunity-reviews.json").write_text(json.dumps(result, ensure_ascii=False))

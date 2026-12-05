@@ -106,6 +106,38 @@ class SyncFetchTest(unittest.TestCase):
         self.assertNotIn(DECOY, self.stdout.getvalue())
         self.assertIn("Skipped 2 other files", self.stdout.getvalue())
 
+    def test_legacy_visit_pointer_is_ignored_even_when_present_in_the_source_folder(self) -> None:
+        pointer = {"id": "retired-visit-pointer", "name": "visit-shortlist-source.json", "mimeType": "application/json"}
+        listing = Listing(_files([pointer]))
+        with patch.object(sync, "_get", listing.get), tempfile.TemporaryDirectory() as tmp:
+            sync.fetch_source_folder("token", Path(tmp))
+            self.assertFalse(Path(tmp, "reviews", "field-visits.json").exists())
+        self.assertFalse(any(pointer["id"] in url for url in listing))
+        self.assertFalse(any("sheets.googleapis.com" in url for url in listing))
+
+    def test_commercial_register_build_ignores_stale_local_visit_exports(self) -> None:
+        from openpyxl import Workbook
+        from scripts.opportunity_reviews import HEADERS
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "data" / "source" / "reviews"
+            output = root / "data" / "generated"
+            source.mkdir(parents=True)
+            output.mkdir(parents=True)
+            book = Workbook()
+            book.active.title = "Opportunities"
+            book.active.append(HEADERS)
+            book.active.append(["PIPE-LAS-9001", "Example", "Primary", "Operating acquisition",
+                                "Investigate", None, "Check layout", "Check access", "2026-01-01",
+                                None, None, "https://example.org/record", None])
+            book.save(source / "opportunity-reviews.xlsx")
+            (source / "field-visits.json").write_text("not a current input")
+            subprocess.run([sys.executable, str(ROOT / "scripts/opportunity_reviews.py")], cwd=root, check=True,
+                           env={**sync.os.environ, "REQUIRE_PRIVATE_BUILD_INPUTS": "1"})
+            record = json.loads((output / "opportunity-reviews.json").read_text())
+            self.assertEqual(set(record), {"version", "register", "sites"})
+            self.assertEqual(set(record["sites"]["PIPE-LAS-9001"]), {"name", "primary", "alternatives"})
+
     def test_exports_a_sheet_named_reconciliation_final(self) -> None:
         listing = Listing(_files(recon_sheet=True))
         sync._get = listing.get

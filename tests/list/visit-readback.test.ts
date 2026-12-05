@@ -1,0 +1,60 @@
+import { recommendVisits, visitAlternatives } from "../../lib/selection/visitRecommendations";
+import type { SelectionRow } from "../../lib/selection/screen";
+import test from "node:test";
+import assert from "node:assert/strict";
+import { alternativesMatch, fitProjectionMatches, nativeVisitsMatch } from "../../scripts/verify-visit-projection.mjs";
+
+test("release readback resolves exact footprints, terms and independently costed utility scenarios", () => {
+  const footprints = [
+    {mixId:"rear", stalls:6, condition:"Rear parking"},
+    {mixId:"side", stalls:6, condition:"Side parking"},
+    {mixId:"front", stalls:4, condition:"Front parking"},
+  ];
+  const modeled = (index:number, purchase:number, central:number, high:number) => ({
+    ...footprints[index], ledger:{terms:"purchase", inputs:{price:purchase, cash:3, rate:5, years:8, tax:0, closing:0},
+      priceBasis:"Test offer", cashBasis:"Test cash", proxy:12},
+    base:{perCharge:central, upgrade:4, sessions:1000, annualCost:central*1000}, downside:{perCharge:high, upgrade:6},
+  });
+  const row = {financeVisible:true, chargingSpace:{layouts:footprints}, charging:{
+    preliminary:{layouts:[modeled(0,100,10,11), modeled(1,110,9,10)]}}};
+  const alternatives = visitAlternatives(row as unknown as SelectionRow);
+  const priced = alternatives.find(a => a.footprintId === "side")!;
+  const drawn = alternatives.find(a => a.footprintId === "front")!;
+  const match = (...options:unknown[]) => alternativesMatch({alternatives:options, sourceRevision:null, layoutRevision:null}, row);
+  assert.equal(match(priced, drawn), true);
+  assert.equal(match({...priced, footprintId:"rear"}), false);
+  assert.equal(match({...priced, baseCost:10}), false);
+  assert.equal(match({...priced, screenIndex:0}), false);
+  assert.equal(match({...priced, retainedCash:9}), false);
+  assert.equal(match({...priced, highUtility:4}), false);
+  assert.equal(match({...drawn, highCost:10}), false);
+  assert.equal(match(priced, priced), false);
+
+  const scoped = {...row, charging:{...row.charging, grid:{spare:0, frontage:0, nearby:0, conflict:false}}};
+  const scopedAlternatives = visitAlternatives(scoped as unknown as SelectionRow);
+  const side = scopedAlternatives.find(a => a.footprintId === "side")!;
+  assert.ok(side.highUtility! > 6);
+  assert.ok(alternativesMatch({sourceRevision:null, layoutRevision:null, alternatives:scopedAlternatives}, scoped));
+  assert.equal(alternativesMatch({sourceRevision:null, layoutRevision:null, alternatives:[{...side, highUtility:6}]}, scoped), false);
+});
+
+test("conditional utility estimates cannot promote the unverified acquisition or supported site cost", () => {
+  const row = {charging:{fitReview:{status:"unmeasured"}, result:{siteCost:null}, utility:{groundBasis:"conditional",
+    qualifying:0, higherQualifying:0}}, chargingSpace:{groundFit:{status:"conditional"}}};
+  assert.ok(fitProjectionMatches(row));
+  assert.equal(fitProjectionMatches({...row, review:{primary:{disposition:"Shortlist"}}}), false);
+  assert.equal(fitProjectionMatches({...row, charging:{...row.charging, offerCase:{}}}), false);
+  assert.equal(fitProjectionMatches({...row, charging:{...row.charging, result:{siteCost:5}}}), false);
+});
+
+test("native readback covers evidence gaps and requires no preferences or worksheet records", () => {
+  const row = {id:"PIPE-LAS-9001", city:"LAS", name:"Test property", stage:"Desk", financeVisible:true,
+    visitFacts:{currentOffer:false}} as SelectionRow;
+  const selection = {rows:[row], filed:[], visitRecommendations:recommendVisits([row])};
+  const map = new Map([[row.id, {}]]);
+  const access = {visits:{}, canChoose:true, canCoordinate:false};
+  assert.ok(nativeVisitsMatch(selection, map, access));
+  assert.equal(nativeVisitsMatch({...selection, visitRecommendations:[]}, map, access), false);
+  assert.equal(nativeVisitsMatch({...selection, fieldVisitSource:{}}, map, access), false);
+  assert.equal(nativeVisitsMatch(selection, new Map([[row.id,{fieldVisit:{}}]]), access), false);
+});

@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import { setTimeout as sleep } from "node:timers/promises";
 import shortlist from "../lib/selection/acquisitionShortlist.ts";
 import opportunity from "../lib/selection/opportunity.ts";
-import display from "../lib/displayText.ts";
+import { fitProjectionMatches, nativeVisitsMatch } from "./verify-visit-projection.mjs";
 import { signedInReleaseReader } from "./verify-space-layouts.mjs";
 
 const path = "data/generated/opportunity-reviews.json";
@@ -13,21 +13,7 @@ if (!existsSync(path)) throw Error("The generated opportunity register is missin
   try { expected = opportunity.parseOpportunities(JSON.parse(readFileSync(path, "utf8"))); }
   catch { throw Error("The opportunity register failed validation. Check roles, dates, ranks, review fields and site IDs."); }
   const count = Object.keys(expected.sites).length;
-  const expectedVisits = new Map(Object.entries(expected.unmatchedFieldVisits ?? {}));
-  for (const [id, site] of Object.entries(expected.sites)) {
-    if (site.fieldVisit) expectedVisits.set(id, site.fieldVisit);
-  }
-  // Check the published model against the independently normalized worksheet, including its full case rows.
-  const sourcePath = "data/source/reviews/field-visits.json";
-  if (existsSync(sourcePath)) {
-    const source = JSON.parse(readFileSync(sourcePath, "utf8"));
-    if (!isDeepStrictEqual(expected.fieldVisitSource, source.source) ||
-      !isDeepStrictEqual(expectedVisits, new Map(Object.entries(source.sites)))) {
-      throw Error("The generated visit records differ from the private field worksheet.");
-    }
-  }
   if (process.argv.includes("--live")) {
-    const displayVisits = new Map([...expectedVisits].map(([id, visit]) => [id, display.redactGmailPayload(visit)]));
     const read = await signedInReleaseReader("https://distributedsites.com", {
       username: process.env.E2E_USERNAME, password: process.env.E2E_PASSWORD,
     });
@@ -35,22 +21,16 @@ if (!existsSync(path)) throw Error("The generated opportunity register is missin
     let coverage;
     for (let attempt = 0; attempt < 5 && !verified; attempt++) {
       if (attempt) await sleep(15000);
-      const [portfolio, map] = await Promise.all([read("/api/data/selection-review"), read("/api/data/deals")]);
-      if (!portfolio.ok || !map.ok) continue;
-      const {rows, filed, registerUrl, fieldVisitSource, unmatchedFieldVisits} = await portfolio.json();
+      const [portfolio, map, visitState] = await Promise.all([
+        read("/api/data/selection-review"), read("/api/data/deals"), read("/api/actions/field-visits"),
+      ]);
+      if (!portfolio.ok || !map.ok || !visitState.ok) continue;
+      const selection = await portfolio.json();
+      const {rows, filed, registerUrl, visitRecommendations} = selection;
+      const preferences = await visitState.json();
       const {features} = await map.json();
       const mapDeals = new Map(features.filter(f => f.properties?.kind === "pipeline").map(f => [f.properties.deal_id, f.properties]));
-      const publishedVisits = new Map(Object.entries(unmatchedFieldVisits ?? {}));
-      for (const entry of filed ?? []) {
-        if (entry.review?.fieldVisit) publishedVisits.set(entry.id, entry.review.fieldVisit);
-      }
-      for (const row of rows) {
-        if (row.fieldVisit) publishedVisits.set(row.id, row.fieldVisit);
-      }
-      const visitsMatch = isDeepStrictEqual(fieldVisitSource, expected.fieldVisitSource)
-        && isDeepStrictEqual(publishedVisits, displayVisits)
-        && rows.every(row => isDeepStrictEqual(row.fieldVisit, displayVisits.get(row.id)))
-        && [...mapDeals].every(([id, deal]) => isDeepStrictEqual(deal.fieldVisit, displayVisits.get(id)));
+      const visitsMatch = nativeVisitsMatch(selection, mapDeals, preferences);
       const projectionsMatch = rows.every(row => {
         const deal = mapDeals.get(row.id);
         if (!deal) return !row.hasRecord;
@@ -84,8 +64,8 @@ if (!existsSync(path)) throw Error("The generated opportunity register is missin
       }))).every(Boolean);
       const acquisitionShortlist = live.filter(row => row.review?.primary.disposition === "Shortlist");
       coverage = {
-        sharedVisitsChecked: expectedVisits.size,
-        visitCasesChecked: [...expectedVisits.values()].reduce((total, visit) => total + visit.cases.length, 0),
+        nativeVisitSites: visitRecommendations?.length ?? 0,
+        nativeVisitAlternatives: visitRecommendations?.reduce((count, visit) => count + visit.alternatives.length, 0) ?? 0,
         drawnChargingSites:live.filter(r=>r.chargingSpace?.layouts?.some(l=>l.system)).length,
         pricedChargingSites:live.filter(r=>r.charging?.preliminary?.layouts?.length).length,
         conditionalChargingSites:live.filter(r=>r.charging?.preliminary?.layouts?.[0]?.ledger?.validation).length,
@@ -113,17 +93,16 @@ if (!existsSync(path)) throw Error("The generated opportunity register is missin
       const activeRows = new Map(rows.map(r => [r.id,r]));
       function projected(id, review, stage, reason) {
         const raw = opportunity.reviewAtStage(review, stage || "", reason);
-        const visible = raw?.fieldVisit ? {...raw, fieldVisit: displayVisits.get(id)} : raw;
-        return activeRows.has(id) ? shortlist.acquisitionReview(visible, mapDeals.get(id) ?? activeRows.get(id)) : visible;
+        return activeRows.has(id) ? shortlist.acquisitionReview(raw,mapDeals.get(id) ?? activeRows.get(id)) : raw;
       }
       verified = live.every(r => !r.charging?.preliminary?.layouts?.some(l => l.ledger.hypothetical) &&
-        (!r.charging?.fitReview || (!r.charging.utility && !r.charging.offerCase && r.charging.result.siteCost == null))) &&
+        fitProjectionMatches(r)) &&
         visitsMatch && projectionsMatch && editorsMatch && new Set(rows.map(r => r.id)).size === rows.length &&
         actual.size === count && registerUrl === expected.register &&
         Object.entries(expected.sites).every(([id, site]) => isDeepStrictEqual(projected(id, site, actual.get(id)?.stage, actual.get(id)?.decisionReason),actual.get(id)?.review)) &&
         features.every(({properties:p}) => p.kind !== "pipeline" || isDeepStrictEqual(projected(p.deal_id,expected.sites[p.deal_id], p.stage, p.decision_reason || p.chips?.find(c => c.family === "drop_reason")?.label),p.opportunityReview));
     }
-    if (!verified) throw Error("Signed-in opportunity review readback did not match the private register and field worksheet.");
+    if (!verified) throw Error("Signed-in acquisition or visit readback did not match the current register, native layouts and charging cases.");
     console.log(JSON.stringify(coverage));
   }
   console.log("Verified opportunity register sites:", count);

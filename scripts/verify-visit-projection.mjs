@@ -1,0 +1,84 @@
+import { isDeepStrictEqual } from "node:util";
+import * as nativeUtility from "../lib/charging/utility.ts";
+import * as nativeRecommendations from "../lib/selection/visitRecommendations.ts";
+
+const utility = nativeUtility.default ?? nativeUtility;
+const recommendations = nativeRecommendations.default ?? nativeRecommendations;
+const asJson = value => JSON.parse(JSON.stringify(value));
+
+// Resolve each displayed scenario to its own physical footprint and ledger.
+export function alternativesMatch(visit, row) {
+  if (visit.sourceRevision !== (row.charging?.sourceRevision ?? null)
+    || visit.layoutRevision !== (row.chargingSpace?.revision ?? null)) return false;
+  const footprints = row.chargingSpace?.layouts ?? [];
+  const estimate = row.charging?.preliminary;
+  const priced = estimate?.layouts ?? [];
+  const grid = row.charging?.grid;
+  const scoped = grid && priced.length ? utility.compareUtility(utility.utilityLayouts(estimate), grid).rows : [];
+  const keys = new Set();
+  return visit.alternatives.every(alternative => {
+    if (keys.has(alternative.key)) return false;
+    keys.add(alternative.key);
+    const footprint = footprints.find(layout => layout.mixId === alternative.footprintId && layout.stalls === alternative.stalls);
+    if (!footprint || footprint.groundFit?.status === "hold") return false;
+    const supported = footprint.groundFit ? Math.min(footprint.stalls, footprint.groundFit.low) : null;
+    if (alternative.condition !== footprint.condition || alternative.supportedStalls !== supported
+      || alternative.conditionalStalls !== (supported === null ? null : footprint.stalls - supported)
+      || alternative.conversionCost !== (footprint.conversionCost ?? null)
+      || alternative.displacedIncome !== (footprint.lostAnnualCash ?? null)) return false;
+    if (alternative.screenIndex === undefined) {
+      return [alternative.baseCost, alternative.highCost, alternative.price, alternative.benchmark,
+        alternative.retainedCash, alternative.baseUtility, alternative.highUtility].every(amount => amount === null);
+    }
+    const index = alternative.screenIndex;
+    const layout = priced[index];
+    if (!Number.isInteger(index) || index < 0 || !layout || layout.mixId !== alternative.footprintId
+      || layout.stalls !== alternative.stalls || layout.ledger.hypothetical) return false;
+    const {ledger, base, downside} = layout;
+    const costs = scoped[index];
+    return alternative.baseCost === (costs?.priceCentral ?? base.perCharge)
+      && alternative.highCost === (costs?.priceHigh ?? downside.perCharge)
+      && alternative.price === ledger.inputs.price && alternative.terms === ledger.terms
+      && alternative.priceBasis === (ledger.priceBasis ?? null) && alternative.retainedCash === (ledger.inputs.cash ?? null)
+      && alternative.sourceUrl === (ledger.source ?? null) && alternative.priceDate === (ledger.date ?? null)
+      && alternative.benchmark === (ledger.proxy ?? null)
+      && alternative.baseUtility === (costs?.central ?? base.upgrade)
+      && alternative.highUtility === (costs?.high ?? downside.upgrade);
+  });
+}
+
+// A conditional mix may carry a utility estimate while the supported result
+// and acquisition offer remain unpriced.
+export function fitProjectionMatches(row) {
+  const charging = row.charging;
+  if (!charging?.fitReview) return true;
+  if (charging.result.siteCost != null || charging.offerCase) return false;
+  if (!charging.utility) return true;
+  return charging.fitReview.status === "unmeasured" && row.chargingSpace?.groundFit?.status === "conditional"
+    && charging.utility.groundBasis === "conditional" && !charging.utility.qualifying && !charging.utility.higherQualifying
+    && row.review?.primary.disposition !== "Shortlist";
+}
+
+export function nativeVisitsMatch(selection, mapDeals, preferences) {
+  const {rows, filed, visitRecommendations: visits} = selection;
+  if (!Array.isArray(visits) || "fieldVisitSource" in selection || "unmatchedFieldVisits" in selection) return false;
+  const retired = entry => entry && "fieldVisit" in entry;
+  if (rows.some(row => retired(row) || retired(row.review)) || filed?.some(row => retired(row.review))
+    || [...mapDeals.values()].some(deal => retired(deal) || retired(deal.opportunityReview))) return false;
+  if (!preferences?.visits || typeof preferences.visits !== "object" || Array.isArray(preferences.visits)
+    || typeof preferences.canChoose !== "boolean" || typeof preferences.canCoordinate !== "boolean") return false;
+  if (!Object.entries(preferences.visits).every(([id, record]) => record?.siteId === id
+    && Number.isInteger(record.version) && record.version > 0 && (record.choice || record.booking)
+    && [record.choice, record.booking].every(part => !part || (part.actor && Number.isFinite(Date.parse(part.updatedAt)))))) return false;
+  if (!isDeepStrictEqual(visits, asJson(recommendations.recommendVisits(rows)))) return false;
+  const byId = new Map(rows.filter(row => row.financeVisible).map(row => [row.id, row]));
+  const seen = new Set();
+  for (const visit of visits) {
+    const row = byId.get(visit.siteId);
+    if (!row || seen.has(visit.siteId) || visit.city !== row.city || !alternativesMatch(visit, row)) return false;
+    const deal = mapDeals.get(visit.siteId);
+    if (deal && !alternativesMatch(visit, deal)) return false;
+    seen.add(visit.siteId);
+  }
+  return seen.size === byId.size;
+}

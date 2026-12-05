@@ -1,6 +1,7 @@
 """Read the private visit worksheet using native cell links and source values."""
 from __future__ import annotations
 
+from collections import Counter
 from datetime import date, timedelta
 from hashlib import sha256
 import json
@@ -170,15 +171,26 @@ def normalize(grid, modified):
             case = values(cells, set(CASE_COLUMNS.values()) - {"property"})
             if not case["kind"]:
                 raise ValueError("Missing case description.")
-            key = fingerprint([site, case["kind"], case["area"], case["stalls"]])[:20]
-            cases = sites[site]["cases"]
-            if any(other["caseKey"] == key for other in cases):
-                raise ValueError("Two indistinguishable alternatives need distinct descriptions.")
-            case.update(caseKey=key, sourceUrl=f"{case_link}&range=A{number}")
-            cases.append(case)
+            case["sourceUrl"] = f"{case_link}&range=A{number}"
+            sites[site]["cases"].append(case)
         except (TypeError, ValueError, OverflowError) as exc:
             raise ValueError(f"Check field economics row {number}.") from exc
-    for record in sites.values():
+    for site, record in sites.items():
+        # Keep a footprint key stable on normal price edits. When the sheet
+        # compares several sensitivities on that footprint, distinguish their
+        # modeled terms without depending on worksheet order.
+        cases = record["cases"]
+        footprints = [fingerprint([site, c["kind"], c["area"], c["stalls"]]) for c in cases]
+        repetitions = Counter(footprints)
+        seen = set()
+        for case, key in zip(cases, footprints):
+            if repetitions[key] > 1:
+                terms = {k: v for k, v in case.items() if k != "sourceUrl"}
+                key = fingerprint([key, terms])
+            case["caseKey"] = key[:20]
+            if case["caseKey"] in seen:
+                raise ValueError(f"Two identical alternatives on field row {record['sourceRow']} need distinct terms.")
+            seen.add(case["caseKey"])
         primary = [case for case in record["cases"] if case["kind"].lower() == "primary"]
         if len(primary) > 1 or (not primary and any(record[k] is not None for k in ("base", "higher"))):
             raise ValueError(f"Check the primary case for field row {record['sourceRow']}.")

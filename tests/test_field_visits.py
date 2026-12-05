@@ -87,6 +87,19 @@ class FieldVisitTest(unittest.TestCase):
             write_private(path, edited)
             self.assertEqual(edited, json.loads(path.read_text()))
 
+    def test_same_footprint_sensitivities_have_distinct_row_independent_keys(self):
+        grid = fixture()
+        rows = grid["sheets"][1]["data"][0]["rowData"]
+        alternative = deepcopy(rows[-1])
+        alternative["values"][list(CASE_COLUMNS.values()).index("price")] = cell(2)
+        rows.append(alternative)
+        def keys():
+            return {c["price"]: c["caseKey"] for c in normalize(grid, STAMP)["sites"][SITE]["cases"] if c["kind"] == "Alternative"}
+        first = keys()
+        self.assertEqual(2, len(set(first.values())))
+        rows[-2], rows[-1] = rows[-1], rows[-2]
+        self.assertEqual(first, keys())
+
     def test_blank_cells_and_non_unique_site_names_do_not_assign_unknown_cases(self):
         for bad in ("https://example.org/?site=" + SITE, None, "https://distributedsites.com/?site=PIPE-TST-9002"):
             grid = fixture()

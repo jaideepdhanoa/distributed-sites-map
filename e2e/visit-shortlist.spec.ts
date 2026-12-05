@@ -55,7 +55,7 @@ test("native visit recommendations and coordination survive filtering and reload
   await card.getByRole("button",{name:"Update booking"}).click();
   await card.getByLabel("Booking status").selectOption("Ready to arrange");
   await card.getByLabel("Evidence or booking condition").fill("Broker confirmed access");
-  await card.getByLabel("Evidence URL or internal reference").fill("Example activity");
+  await card.getByLabel("Evidence URL or internal reference").fill("Run Log 42");
   await card.getByLabel("Evidence date").fill("2026-12-05");
   await card.getByLabel("Broker-confirmed visit date").fill("2026-12-16");
   await card.getByRole("button",{name:"Save booking"}).click();
@@ -63,7 +63,7 @@ test("native visit recommendations and coordination survive filtering and reload
   await page.reload();
   await expect(card.getByText("2026-12-15",{exact:true})).toBeVisible();
   await expect(card.getByText("2026-12-16",{exact:true})).toBeVisible();
-  await expect(card.getByText(/Booking evidence.*Example activity/)).toBeVisible();
+  await expect(card.getByText(/Booking evidence.*Run Log 42/)).toBeVisible();
   const pending=page.waitForEvent("download");
   await page.getByRole("button",{name:"Export these sites (CSV)"}).click();
   const csv=await readFile((await (await pending).path())!,"utf8");

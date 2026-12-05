@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { assessedCases, areaCounts } from "../../lib/spaces/assessedMix";
 import { pipelineFit } from "../../lib/spaces/pipelineFit";
+import { groundApproachId, reconcileGroundEvidence, type GroundObservation } from "../../lib/spaces/groundEvidence";
 import { measuredLayouts } from "../../lib/charging/fitEvidence";
 import { priceableLayouts } from "../../lib/charging/groundPrices";
 import type { Assessment, Point, Zone } from "../../lib/spaces/options";
@@ -63,4 +64,33 @@ test("preserves existing named cases and does not prorate their recorded costs a
   assert.notEqual(incremental[0].mixId,incremental[1].mixId);
   assert.ok(incremental.every(c=>c.conversionCost==null && c.lostAnnualCash==null));
   assert.equal(cases[0].mixId,bare[0].mixId);
+});
+
+test("one-area support follows a joint surveyed path and a dated operating release covering the retained bank",()=>{
+  const revision = "111111111111";
+  const observed = (area:string,id:string,kind:"field-measurement"|"operator",details:Partial<GroundObservation>):GroundObservation=>({
+    area,id,revision,finding:"supports",detail:"Synthetic independent operating plan.",access:"confirmed",period:"all-hours",
+    source:{kind,date:"2026-03-01",reference:kind==="operator"?"Signed operating layout":"Measured layout",permission:"permitted"},...details,
+  });
+  const long = banks[0].label, short = banks[1].label;
+  const observations = [
+    observed(long,"field","field-measurement",{stalls:[5,5]}),
+    observed(long,"release","operator",{operations:"released",control:"confirmed"}),
+    observed(long,"route","operator",{approach:groundApproachId(banks[0],0)}),
+    observed(short,"survey","field-measurement",{}),
+    observed(short,"retain","operator",{operations:"retained"}),
+  ];
+  const assessment = {...reviewed(banks),revision};
+  const candidate = assessedCases(banks,frame,assessment).find(c=>c.retainedAreas?.includes(short))!;
+  function evaluate(notes:GroundObservation[]) {
+    return reconcileGroundEvidence({...assessment,groundEvidence:{observations:notes}},banks,[candidate])!.cases[0];
+  }
+  assert.equal(evaluate(observations.slice(0,3)).low,0);
+  assert.equal(evaluate(observations.slice(0,4)).low,0);
+  const unrelated = observations.map(n=>n.id==="retain" ? {...n,source:{...n.source,reference:"Unrelated operating plan"}}:n);
+  assert.equal(evaluate(unrelated).low,0);
+  const supported = evaluate(observations);
+  assert.deepEqual([supported.status,supported.low,supported.high],["verified",5,5]);
+  const blocked = observed(long,"blocked","field-measurement",{finding:"obstruction",access:"blocked"});
+  assert.equal(evaluate([...observations,blocked]).status,"hold");
 });

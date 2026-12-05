@@ -151,6 +151,7 @@ function independentAreas(cases: ParcelCase[], zones: Zone[], frame: ScaleFrame,
         groundRouteIds(assessment, zone, edge, zones).some(route => routes.has(route))));
       if (sharedRoute) continue;
       const retainedAreas = retained.filter(zone => zone.kind !== "clear").map(zone => zone.label).sort();
+      if (!retainedAreas.length) continue;
       const proposal: ParcelCase = {name:area+" only", rows, system:true, retainedAreas,
         condition:"Retain "+retainedAreas.join(", ")+". Confirm the independent entrance, turning path and exit during operations. Price the works and displaced income for this area."};
       const sketch = sketchCase(proposal, zones, frame);

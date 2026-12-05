@@ -48,6 +48,7 @@ on:
       - scripts/opportunity_reviews.py
       - scripts/verify-opportunities.mjs
       - scripts/verify-visit-projection.mjs
+      - lib/displayText.ts
       - lib/selection/visitRecommendations.ts
       - lib/selection/visitServiceArea.ts
   # Backup. Vercel Cron dispatches this workflow every 15 minutes.

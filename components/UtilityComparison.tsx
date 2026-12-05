@@ -9,7 +9,7 @@ import { compareUtility, currentUtilityRates, defaultUtilityTrial, legacyUtility
 import type { SavedUtility, UtilitySnapshot } from "@/lib/charging/utilityStore";
 
 type Props={snapshot:UtilitySnapshot; site:string; title:string; source:string; canWrite:boolean; saved?:SavedUtility;
-  selectedCase?:SavedCase; history:Omit<SavedUtility,"inputs">[]; asking?:number|null; initialOfferKey?:string|null; initialLayout?:string|null; lowerUtilityOffer?:boolean; reason?:string; next?:string};
+  selectedCase?:SavedCase; history:Omit<SavedUtility,"inputs">[]; asking?:number|null; initialOfferKey?:string|null;initialLayoutKey?:string|null; initialLayout?:string|null; lowerUtilityOffer?:boolean; reason?:string; next?:string};
 const mw=(kw:number)=>(kw/1000).toLocaleString("en-US",{maximumFractionDigits:3})+" MW";
 const num=(n:number)=>n.toLocaleString("en-US",{maximumFractionDigits:0});
 const money=(n:number)=>amounts(n,2);
@@ -64,12 +64,12 @@ function viewUrl(site:string,basis:string,extra:Record<string,string>={}) {
   return "/charging?"+params;
 }
 
-export function UtilityComparison({snapshot,site,title,source,canWrite,saved,history,selectedCase,reason,next,asking=null,initialOfferKey=null,initialLayout=null,lowerUtilityOffer=false}:Props) {
+export function UtilityComparison({snapshot,site,title,source,canWrite,saved,history,selectedCase,reason,next,asking=null,initialOfferKey=null,initialLayoutKey=null,initialLayout=null,lowerUtilityOffer=false}:Props) {
   const {layouts,evidence}=saved?.inputs??snapshot;
   const rates=saved ? saved.inputs.rates??legacyUtilityRates : snapshot.rates??currentUtilityRates;
   const initial=saved?.inputs.trial??defaultUtilityTrial;
   const requestedLayout = initialLayout ? layouts.find(layout => layout.mix === initialLayout || layout.condition === initialLayout) : undefined;
-  const [trial,setTrial]=useState<UtilityTrial>(initial),[selected,setSelected]=useState<string|null>(initialOfferKey ?? requestedLayout?.key ?? null);
+  const [trial,setTrial]=useState<UtilityTrial>(initial),[selected,setSelected]=useState<string|null>(initialOfferKey ?? initialLayoutKey ?? requestedLayout?.key ?? null);
   const [status,setStatus]=useState(""),[saving,setSaving]=useState(false),[name,setName]=useState("");
   const retry=useRef<{key:string;id:string}|null>(null);
   const original=compareUtility(layouts,evidence,initial,rates), current=compareUtility(layouts,evidence,trial,rates);

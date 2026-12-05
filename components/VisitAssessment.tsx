@@ -1,5 +1,6 @@
 import { explanationUrl } from "@/lib/charging/evidence";
 import { amounts } from "@/lib/charging/model";
+import { currentUtilityRates } from "@/lib/charging/utility";
 import { pipelineCost, pricedCaseContext, pricedCaseLabel } from "@/lib/charging/pipelineCost";
 import { reviewLink } from "@/lib/reviewNavigation";
 import type { SelectionRow } from "@/lib/selection/screen";
@@ -12,7 +13,7 @@ const supportLabels={supported:"Supported",conditional:"Conditional",drawn:"Aeri
 const money=(value:number|null|undefined, digits=0)=>value==null ? "Unmodeled" : amounts(value,digits);
 const ceiling=(value:number|null|undefined)=>value==null ? "Unmodeled" : value<0 ? "No feasible purchase price" : money(value);
 
-function NativeLayouts({recommendation:r,origin}:{recommendation:VisitRecommendation;origin:string}) {
+function NativeLayouts({recommendation:r,origin,utility}:{recommendation:VisitRecommendation;origin:string;utility:boolean}) {
   return <details className="disclosure visit-cases"><summary className="disclosure">Layouts and cost assumptions ({r.alternatives.length})</summary>
     {!r.alternatives.length && <p>No eligible drawn layout has a current case.</p>}
     {r.alternatives.map(option=><section key={option.key}>
@@ -40,6 +41,10 @@ function NativeLayouts({recommendation:r,origin}:{recommendation:VisitRecommenda
       {option.cashBasis && <p><b>Operating cash basis</b> · {option.cashBasis}</p>}
       {option.utilityBasis && <p><b>Utility basis</b> · {option.utilityBasis}</p>}
       {option.validation && <p><b>To validate</b> · {option.validation}</p>}
+      {option.screenIndex!=null && r.sourceRevision && <p><a className="text-link" href={explanationUrl(r.siteId,undefined,origin)+"&"+new URLSearchParams({
+        basis:utility ? "utility" : "screen",layout:option.footprintId,visitRow:String(option.screenIndex),visitSource:r.sourceRevision,
+        ...(utility ? {utilityRates:currentUtilityRates.version} : {}),
+      })}>Inspect this layout in the cost model</a></p>}
     </section>)}
     <a className="text-link" href={explanationUrl(r.siteId,undefined,origin)}>Open site cost model</a>
     <small className="visit-revisions">{r.layoutRevision && <span>Layout revision · {r.layoutRevision}</span>}
@@ -69,7 +74,7 @@ export function VisitAssessment({row,recommendation:r,origin,showNextCheck=true}
       {lead && <p><b>Net annual operating cash credited</b> · {money(lead.netCashCredit)}{lead.cashBasis && " · "+lead.cashBasis}</p>}
       <p><b>Site-wide charging estimate</b> · {cost.value}{cost.amount!=null && " / charge"}{cost.basis && " · "+cost.basis}{siteCase && " · "+pricedCaseLabel(siteCase)}</p>
       <p><b>Saved charging case</b> · {savedVisitCase(row.charging)}{row.charging?.selected && <> · <a className="text-link" href={explanationUrl(row.id,row.charging.selected,origin)}>Open saved revision</a></>}</p>
-      <NativeLayouts recommendation={r} origin={origin}/>
+      <NativeLayouts recommendation={r} origin={origin} utility={Boolean(row.charging?.grid)}/>
     </section>
     <div className="visit-evidence"><a className="text-link" href={reviewLink("/space-review",{site:row.id,panel:"space-options"},origin)}>Inspect site layout and ground evidence{row.evidenceDate && " · "+row.evidenceDate}</a></div>
   </>;

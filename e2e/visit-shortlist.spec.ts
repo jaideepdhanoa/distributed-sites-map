@@ -4,7 +4,7 @@ import type { NativeVisit, NativeVisitCommand } from "../lib/selection/nativeVis
 import type { SelectionRow } from "../lib/selection/screen";
 import type { VisitAlternative, VisitRecommendation } from "../lib/selection/visitRecommendations";
 
-const option:VisitAlternative={key:"yard@case",footprintId:"yard",stalls:6,supportedStalls:4,conditionalStalls:2,condition:"Keep the drive aisle open",
+const option:VisitAlternative={key:"yard@case",footprintId:"yard",screenIndex:0,stalls:6,supportedStalls:4,conditionalStalls:2,condition:"Keep the drive aisle open",
   support:"conditional",checks:["Check exit clearance"],areas:["Rear yard"],baseCost:17,highCost:19,benchmark:20.03,price:750000,baseUtility:100000,
   highUtility:200000,utilityBasis:"Modeled allowance",priceBasis:"Whole-property offer",cashBasis:"Operating records",
   validation:"Confirm operator access",retainedCash:50000,netCashCredit:-2500,conversionCost:null,displacedIncome:null,priceDate:null,sourceUrl:null,terms:"purchase"};
@@ -63,6 +63,8 @@ test("native visit recommendations and coordination survive filtering and reload
   await card.getByText("Layouts and cost assumptions (1)").click();
   await expect(card.getByText("Check exit clearance",{exact:false})).toBeVisible();
   await expect(card.getByRole("link",{name:"Open site cost model"})).toHaveAttribute("href",/site=PIPE-PHX-9931/);
+  const model=new URL((await card.getByRole("link",{name:"Inspect this layout in the cost model"}).getAttribute("href"))!,page.url());
+  expect(Object.fromEntries(model.searchParams)).toMatchObject({site:row.id,basis:"screen",layout:option.footprintId,visitRow:"0",visitSource:rec.sourceRevision});
   expect(await page.locator("main").evaluate(el=>el.scrollWidth<=el.clientWidth)).toBeTruthy();
   await card.getByText("Layouts and cost assumptions (1)").click();
   await page.getByRole("heading",{name:"Visit recommendations",exact:true}).scrollIntoViewIfNeeded();
@@ -76,6 +78,8 @@ test("native visit recommendations and coordination survive filtering and reload
   const drawer=page.locator("aside.drawer[data-record="+row.id+"]");
   await expect(drawer.getByRole("tab",{name:"Visit",exact:true})).toHaveAttribute("aria-selected","true");
   const booking=drawer.getByRole("region",{name:"Visit coordination",exact:true});
+  await booking.scrollIntoViewIfNeeded();
+  await page.screenshot({path:"review-shots/"+info.project.name+"-site-visit.png",animations:"disabled"});
   await booking.getByRole("button",{name:"Edit visit choice"}).click();
   await booking.getByLabel("Visit decision").selectOption("Visit");
   await booking.getByLabel("Preferred visit date").fill("2026-12-15");
@@ -152,6 +156,19 @@ test("released visit shortlist matches native ranked recommendations and authent
   await expect(cards).toHaveCount(recs.filter(r=>r.status==="recommended").length);
   await page.getByLabel("Visit list").selectOption("all");
   await expect(cards).toHaveCount(recs.length);
+  const targets=await page.locator(".shortlist-results > li").evaluateAll(items=>items.map(item=>{
+    const link=[...item.querySelectorAll("a")].find(a=>a.textContent?.trim()==="Open site visit");
+    return {id:item.id,href:link?.href};
+  }));
+  const byId=new Map(rows.map(row=>[row.id,row]));
+  expect(targets.every(({id,href})=>{
+    const row=byId.get(id);
+    if (!row || !href) return false;
+    const target=new URL(href);
+    return row.hasRecord || row.mapped ? target.pathname==="/" && target.searchParams.get("site")===id
+      && target.searchParams.get("city")===row.city && target.searchParams.get("panel")==="visit" && target.searchParams.get("sheet")==="full"
+      : target.pathname==="/site-review/"+encodeURIComponent(id);
+  })).toBe(true);
   await expect(page.getByLabel("Visitor choice")).toBeEnabled();
   await expect(page.getByRole("button",{name:"Edit visit choice"})).toHaveCount(0);
   await expect(page.getByRole("button",{name:"Update booking"})).toHaveCount(0);

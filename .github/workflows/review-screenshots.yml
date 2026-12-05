@@ -72,6 +72,8 @@ jobs:
           bash scripts/run-local-browser.sh e2e/ground-observations.spec.ts
           test -s review-shots/desktop-visit-shortlist.png
           test -s review-shots/mobile-visit-shortlist.png
+          test -s review-shots/desktop-site-visit.png
+          test -s review-shots/mobile-site-visit.png
           test -s review-shots/desktop-asking-and-offers.png
           test -s review-shots/mobile-asking-and-offers.png
       - uses: actions/upload-artifact@v4
@@ -80,6 +82,8 @@ jobs:
           path: |
             review-shots/desktop-visit-shortlist.png
             review-shots/mobile-visit-shortlist.png
+            review-shots/desktop-site-visit.png
+            review-shots/mobile-site-visit.png
             review-shots/desktop-asking-and-offers.png
             review-shots/mobile-asking-and-offers.png
             review-shots/desktop-ground-review.png

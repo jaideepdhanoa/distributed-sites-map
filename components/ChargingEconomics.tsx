@@ -35,7 +35,7 @@ export function ChargingSiteSection({deal}:{deal:DealProps}) {
     <p>{cost.value}{cost.amount!=null && " per charge"} · {amounts(depot.amount,2)} {depot.label}</p>
     {priced && <small>{pricedCaseLabel(priced)}</small>}<small>{cost.basis}</small><p>{c.merit.next}</p>{!c.selected && <p className="layer-meta">{filedScreenLabel(c.screen)}</p>}<ChargingLink site={deal.deal_id} basis={screenBasis(c)} revision={c.selected}/></section>;
 }
-export function ChargingEditor({site,revision,explain=false,screenId,basis:requestedBasis,layoutName,omitted,utilityCase,offerLayoutKey:pinnedLayout,offerSource,offerRates}:{site:string;offerRates?:string|null;offerLayoutKey?:string|null;offerSource?:string|null;utilityCase?:string|null;revision?:string|null;explain?:boolean;screenId?:string|null;basis?:string|null;layoutName?:string|null;omitted?:string[]}) {
+export function ChargingEditor({site,revision,explain=false,screenId,basis:requestedBasis,layoutName,omitted,utilityCase,offerLayoutKey:pinnedLayout,offerSource,offerRates,visitRow,visitSource}:{site:string;visitRow?:string|null;visitSource?:string|null;offerRates?:string|null;offerLayoutKey?:string|null;offerSource?:string|null;utilityCase?:string|null;revision?:string|null;explain?:boolean;screenId?:string|null;basis?:string|null;layoutName?:string|null;omitted?:string[]}) {
   const [payload,setPayload]=useState<Payload|null>(null),[failed,setFailed]=useState(false),[attempt,retry]=useState(0);
   useEffect(()=>{
     const ac=new AbortController();
@@ -60,8 +60,18 @@ export function ChargingEditor({site,revision,explain=false,screenId,basis:reque
   if ((basis==="utility" || basis==="screen") && offerLayoutKey != null && (!c?.offerCase || c.offerCase.key!==offerLayoutKey || ratesChanged || (offerSource && offerSource!==c.sourceRevision))) {
     return <p role="status">The shortlist terms for this layout have changed. {inspectLink}</p>;
   }
+  // One footprint can have several terms, utility and operating cases. Pin its exact row within the current revision.
+  const visitKey=(basis==="utility" || basis==="screen") && !screenId && !revision ? visitRow : null;
+  if (visitKey!=null) {
+    const estimate=c?.preliminary;
+    const layout=estimate && "layouts" in estimate && /^(0|[1-9]\d*)$/.test(visitKey) ? estimate.layouts[Number(visitKey)] : undefined;
+    if (!visitSource || c?.sourceRevision!==visitSource || !layoutName || layout?.mixId!==layoutName || ratesChanged) {
+      return <p role="status">The inputs for this visit layout have changed. <ChargingLink site={site}>Review the current site cost model</ChargingLink></p>;
+    }
+  }
   if(utilityCase || basis==="utility" || (explain && !basis && !screenId && !revision && screenBasis(c)==="utility"))return <UtilityComparison
-    key={[site,utilityCase,offerLayoutKey,layoutName].join(":")} site={site}
+    key={[site,utilityCase,offerLayoutKey,layoutName,visitKey].join(":")} site={site}
+    initialLayoutKey={visitKey}
     initialLayout={!utilityCase && offerLayoutKey == null ? layoutName : undefined}
     asking={utilityCase ? null : acquisitionPrice(payload.site).comparable} initialOfferKey={offerLayoutKey}
     lowerUtilityOffer={offerLayoutKey!=null && c?.offerCase?.tier==="lower-utility"} title={payload.site.opportunityReview?.name||payload.site.name||site}
@@ -83,8 +93,8 @@ export function ChargingEditor({site,revision,explain=false,screenId,basis:reque
   if(showScreen){
     const query=new URLSearchParams(window.location.search);
     const fromOffer=basis==="screen" && offerLayoutKey!=null;
-    const index=fromOffer ? Number(offerLayoutKey) : query.has("ledgerRow") ? Number(query.get("ledgerRow")) : undefined;
-    if(index!=null && ((!fromOffer && query.get("utilitySource")!==payload.utilitySource) || !Number.isInteger(index) || index<0 ||
+    const index=fromOffer ? Number(offerLayoutKey) : visitKey!=null ? Number(visitKey) : query.has("ledgerRow") ? Number(query.get("ledgerRow")) : undefined;
+    if(index!=null && ((!fromOffer && visitKey==null && query.get("utilitySource")!==payload.utilitySource) || !Number.isInteger(index) || index<0 ||
       !estimate || !("layouts" in estimate) || !estimate.layouts[index]))return <p role="status">The layout inputs changed. {inspectLink}</p>;
     const href=new URLSearchParams(window.location.search);href.delete("screen");href.set("basis","detail");if(!href.has("case") && c?.selected)href.set("case",c.selected);
     return <section className="charging-editor" aria-label="Charging economics editor"><p className="eyebrow">Charging economics</p><h2 className="charging-title">{payload.site.name??site}</h2>

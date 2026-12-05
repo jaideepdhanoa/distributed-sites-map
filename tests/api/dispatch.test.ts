@@ -46,6 +46,8 @@ const expected = [
   "GET /api/actions/recommendations",
   "DELETE /api/actions/views/:id",
   "GET /api/actions/views",
+  "GET /api/actions/field-visits",
+  "POST /api/actions/field-visits",
   "GET /api/actions/charging",
   "POST /api/actions/charging",
   "GET /api/actions/comparison-decision",

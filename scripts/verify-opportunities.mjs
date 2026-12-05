@@ -17,15 +17,6 @@ if (!existsSync(path)) throw Error("The generated opportunity register is missin
   for (const [id, site] of Object.entries(expected.sites)) {
     if (site.fieldVisit) expectedVisits.set(id, site.fieldVisit);
   }
-  // Check the published model against the independently normalized worksheet, including its full case rows.
-  const sourcePath = "data/source/reviews/field-visits.json";
-  if (existsSync(sourcePath)) {
-    const source = JSON.parse(readFileSync(sourcePath, "utf8"));
-    if (!isDeepStrictEqual(expected.fieldVisitSource, source.source) ||
-      !isDeepStrictEqual(expectedVisits, new Map(Object.entries(source.sites)))) {
-      throw Error("The generated visit records differ from the private field worksheet.");
-    }
-  }
   if (process.argv.includes("--live")) {
     const displayVisits = new Map([...expectedVisits].map(([id, visit]) => [id, display.redactGmailPayload(visit)]));
     const read = await signedInReleaseReader("https://distributedsites.com", {

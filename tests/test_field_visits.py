@@ -2,6 +2,7 @@
 from copy import deepcopy
 import json
 from pathlib import Path
+import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
@@ -11,7 +12,7 @@ from openpyxl import Workbook
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scripts.field_visits import CASE_COLUMNS, CASE_TAB, FIELD_COLUMNS, FIELD_TAB, SHEET_MIME, fetch_from_pointer, normalize, write_private
-from scripts.opportunity_reviews import HEADERS, build
+from scripts.opportunity_reviews import HEADERS
 from scripts import sync_workbook as sync
 
 STAMP = "2026-01-01T00:00:00Z"
@@ -142,46 +143,40 @@ class FieldVisitTest(unittest.TestCase):
         self.assertEqual([], visit["cases"])
         self.assertIsNone(visit["base"])
 
-    def test_join_preserves_acquisition_decision_and_unbound_visits(self):
-        source = normalize(fixture(), STAMP)
-        doc = build(register(SITE), field_visits=source)
-        self.assertEqual("Investigate", doc["sites"][SITE]["primary"]["disposition"])
-        self.assertEqual(source["source"], doc["fieldVisitSource"])
-        self.assertEqual(source["sites"][SITE], doc["sites"][SITE]["fieldVisit"])
-        unbound = build(register("PIPE-TST-9002"), field_visits=source)
-        self.assertEqual(source["sites"], unbound["unmatchedFieldVisits"])
-        self.assertNotIn("fieldVisit", unbound["sites"]["PIPE-TST-9002"])
-        self.assertNotIn("fieldVisitSource", build(register(SITE)))
-
-    def test_folder_ingests_the_native_pointer_and_does_not_overwrite_with_a_failed_read(self):
-        files = [{"id": "fixture-id", "name": name, "mimeType": "application/octet-stream"}
-                 for name in [*sync.REQUIRED_SOURCE, "fixture.kmz"]]
-        pointer = {"id": "pointer", "name": sync.POINTER, "mimeType": "application/json"}
-        metadata = dict(id="fixture", mimeType=SHEET_MIME, version="1", modifiedTime=STAMP)
-        data = fixture()
-        def get(url, token):
-            if "pointer?alt=media" in url:
-                return b'{"spreadsheetId":"fixture"}'
-            if "fixture?fields=" in url:
-                return json.dumps(metadata).encode()
-            if "sheets.googleapis.com/" in url:
-                return json.dumps(data).encode()
-            return b"synthetic"
-        with TemporaryDirectory() as temp, patch.dict(sync.os.environ, {"MAP_SYNC_INPUTS_FOLDER_ID": "fixture", "REQUIRE_PRIVATE_BUILD_INPUTS": "0"}), patch.object(sync, "_get", get):
+    def test_register_ignores_stale_field_sidecar_in_production(self):
+        script = Path(__file__).resolve().parents[1] / "scripts" / "opportunity_reviews.py"
+        with TemporaryDirectory() as temp:
             root = Path(temp)
-            with patch.object(sync, "_list_children", return_value=[*files, pointer]):
-                sync.fetch_source_folder("fixture", root)
-                saved = root / "reviews" / sync.NORMALIZED
-                previous = saved.read_bytes()
-                self.assertIn(SITE, json.loads(previous)["sites"])
-                data["sheets"].pop()
-                with self.assertRaises(ValueError):
-                    sync.fetch_source_folder("fixture", root)
-                self.assertEqual(previous, saved.read_bytes())
-            with patch.object(sync, "_list_children", return_value=files), patch.dict(sync.os.environ, {"REQUIRE_PRIVATE_BUILD_INPUTS": "1"}):
-                with self.assertRaisesRegex(SystemExit, sync.POINTER):
-                    sync.fetch_source_folder("fixture", root)
-                self.assertEqual(previous, saved.read_bytes())
+            source = root / "data/source/reviews"
+            source.mkdir(parents=True)
+            output = root / "data/generated"
+            output.mkdir()
+            book = register(SITE)
+            book.save(source / "opportunity-reviews.xlsx")
+            book.close()
+            (source / "field-visits.json").write_text("stale contents")
+            subprocess.run([sys.executable, str(script)], cwd=root, check=True,
+                           env={**sync.os.environ, "REQUIRE_PRIVATE_BUILD_INPUTS": "1"})
+            result = json.loads((output / "opportunity-reviews.json").read_text())
+            self.assertNotIn("fieldVisitSource", result)
+            self.assertNotIn("unmatchedFieldVisits", result)
+            self.assertNotIn("fieldVisit", result["sites"][SITE])
+            self.assertEqual(result["sites"][SITE]["primary"]["disposition"], "Investigate")
+
+    def test_normal_sync_neither_requires_nor_downloads_the_field_pointer(self):
+        files = [{"id": name, "name": name, "mimeType": "application/octet-stream"}
+                 for name in [*sync.REQUIRED_SOURCE, sync.BUNDLE, "fixture.kmz"]]
+        pointer = {"id": "retired-input", "name": "visit-shortlist-source.json", "mimeType": "application/json"}
+        for listing in (files, [*files, pointer]):
+            with self.subTest(has_pointer=pointer in listing), TemporaryDirectory() as temp:
+                with patch.dict(sync.os.environ, {"MAP_SYNC_INPUTS_FOLDER_ID": "fixture", "REQUIRE_PRIVATE_BUILD_INPUTS": "1"}), \
+                        patch.object(sync, "_list_children", return_value=listing), \
+                        patch.object(sync, "_download", return_value=b"fixture") as download, \
+                        patch.object(sync, "restore_build_inputs") as restore:
+                    sync.fetch_source_folder("fixture", Path(temp))
+                self.assertEqual({call.args[2] for call in download.call_args_list}, {f["name"] for f in files})
+                restore.assert_called_once()
+                self.assertFalse((Path(temp) / "reviews" / "field-visits.json").exists())
 
     def test_read_consistency_and_validation_of_source_pointer(self):
         meta = dict(id="fixture", mimeType=SHEET_MIME, version="1", modifiedTime=STAMP)

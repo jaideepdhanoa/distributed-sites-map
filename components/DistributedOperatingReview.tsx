@@ -121,7 +121,7 @@ function OperatingReviewBody({deal, site}: Props) {
     }}>{Object.entries(operatingCriteria).map(([key, [title]]) => <option key={key} value={key}>{title}</option>)}</select></label>
     <h4>Recorded evidence</h4>
     {facts.length ? <ul>{facts.map((f, i) => <li key={i}>{f.value}{f.source && <> · <Source value={f.source}/></>}{f.date && <> · {f.date}</>}
-      {f.checks?.length ? <details><summary>Outstanding layout checks ({f.checks.length})</summary>
+      {f.checks?.length ? <details className="disclosure"><summary className="disclosure">Outstanding layout checks ({f.checks.length})</summary>
         <ul>{f.checks.map(check=><li key={check}>{check}</li>)}</ul></details> : null}</li>)}</ul>
       : <p>No {label.toLowerCase()} evidence in the current site fields.</p>}
     <p><b>Check</b> · {check}</p>

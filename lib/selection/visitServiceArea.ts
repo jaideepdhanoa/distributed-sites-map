@@ -6,7 +6,7 @@ type Coordinate = [number, number];
 type Polygon = Coordinate[][];
 export type VisitGeometryLayer = { features: readonly GeoFeature[] };
 type Pin = {geometry?: {type?: string; coordinates?: unknown} | null; properties?: {
-  deal_id?: unknown; site_id?: unknown; coord_status?: unknown; address?: unknown; name?: unknown;
+  deal_id?: unknown; site_id?: unknown; coord_status?: unknown; address?: unknown; name?: unknown; apn?: unknown; parcel_match?: unknown;
 } | null};
 export type VisitAreaMeasurement = {
   serviceArea: "inside" | "near_0_5" | "near_5_10" | "outside";
@@ -92,6 +92,12 @@ function distanceToArea(point: Coordinate, shapes: Polygon[]) {
   return best;
 }
 
+function normalizedApn(value: unknown) {
+  if (typeof value !== "string" || !/^[\da-z]+(?:[.\s-]+[\da-z]+)*$/i.test(value.trim())) return "";
+  const key=value.replace(/[^a-z0-9]/gi,"").toUpperCase();
+  return /\d/.test(key) ? key : "";
+}
+
 function reliablePoint(feature: Pin | undefined, city:string, parcels?: VisitGeometryLayer): Coordinate | undefined {
   const coordinates = feature?.geometry?.coordinates;
   if (feature?.geometry?.type !== "Point" || !coordinate(coordinates) || (!coordinates[0] && !coordinates[1])) return;
@@ -105,18 +111,16 @@ function reliablePoint(feature: Pin | undefined, city:string, parcels?: VisitGeo
   if (!listing && !["geocoded", "linked site", "known"].includes(status)) return;
   // A generic geocoder status carries no precision. A county parcel obtained
   // by querying this very pin is circular evidence; require the APN match.
-  const id=props?.deal_id || props?.site_id;
-  if (id && parcels?.features.some(f=>f.properties?.site_id === id && f.properties.city === city &&
+  const id=props?.deal_id || props?.site_id, apn=normalizedApn(props?.apn);
+  if (id && apn && props?.parcel_match === "parcel number" && parcels?.features.some(f=>f.properties?.site_id === id && f.properties.city === city &&
+      normalizedApn(f.properties.county_apn) === apn &&
       f.properties.role === "parcel" && f.properties.match === "parcel number" &&
       polygons(f.geometry)?.some(shape=>covers(coordinates,shape)))) return coordinates;
 }
 
-export function measureVisitServiceArea(areas: VisitGeometryLayer | undefined, city: string, feature: Pin | undefined,
-  parcels?: VisitGeometryLayer): VisitAreaMeasurement | undefined {
+function operatingShapes(areas: VisitGeometryLayer | undefined, city: string) {
   const id = currentLayer[city];
   if (!id || !areas) return;
-  const point = reliablePoint(feature,city,parcels);
-  if (!point) return;
   const shapes: Polygon[] = [];
   let hasArea = false;
   for (const f of areas.features) {
@@ -131,12 +135,91 @@ export function measureVisitServiceArea(areas: VisitGeometryLayer | undefined, c
     shapes.push(...components);
     if (main) hasArea = true;
   }
-  if (!hasArea) return;
+  return hasArea ? shapes : undefined;
+}
+
+export function measureVisitServiceArea(areas: VisitGeometryLayer | undefined, city: string, feature: Pin | undefined,
+  parcels?: VisitGeometryLayer): VisitAreaMeasurement | undefined {
+  const point = reliablePoint(feature,city,parcels);
+  if (!point) return;
+  const shapes = operatingShapes(areas,city);
+  if (!shapes) return;
   const inside = shapes.some(shape => covers(point,shape));
   const miles = inside ? 0 : distanceToArea(point,shapes);
   if (!Number.isFinite(miles)) return;
   // Apply the five- and ten-mile gates before display rounding. The tolerance
   // is less than two micrometers and only absorbs floating point equality noise.
   const serviceArea = inside ? "inside" : miles <= 5 + 1e-9 ? "near_0_5" : miles <= 10 + 1e-9 ? "near_5_10" : "outside";
-  return {serviceArea, serviceAreaDistanceMi:miles, serviceAreaPolygon:areaLabel(id)};
+  return {serviceArea, serviceAreaDistanceMi:miles, serviceAreaPolygon:areaLabel(currentLayer[city])};
+}
+
+export type VisitFrameAreaMeasurement = Omit<VisitAreaMeasurement, "serviceAreaDistanceMi"> & {
+  serviceAreaDistanceRangeMi: [number, number];
+};
+
+// An upper bound on the spherical length of *any* linear lon/lat segment
+// with these deltas: integrate the spherical metric using its greatest
+// parallel radius over the latitude interval.
+function segmentLimit(a:Coordinate,b:Coordinate) {
+  const nearestEquator=a[1]*b[1]<=0 ? 0 : Math.min(Math.abs(a[1]),Math.abs(b[1]));
+  return degreesToMiles*Math.hypot(b[1]-a[1],(b[0]-a[0])*Math.cos(nearestEquator*Math.PI/180));
+}
+
+function boundaryBounds(center:Coordinate, shapes:Polygon[]) {
+  let upper = distanceToArea(center,shapes);
+  let lower = upper;
+  const to = ([x,y]:Coordinate) => milesBetween(center[0],center[1],x,y);
+  function bound(a:Coordinate,b:Coordinate,da:number,db:number,depth:number) {
+    const length = segmentLimit(a,b);
+    // For any point on the segment the sum of its two along-edge distances
+    // is at most length. The triangle inequality then gives this lower bound.
+    const lo = Math.max(0,(da+db-length)/2);
+    if (lo >= upper-0.0001 || depth >= 22) {
+      lower = Math.min(lower,lo);
+      return;
+    }
+    const mid:Coordinate=[(a[0]+b[0])/2,(a[1]+b[1])/2], dm=to(mid);
+    upper=Math.min(upper,dm);
+    bound(a,mid,da,dm,depth+1);
+    bound(mid,b,dm,db,depth+1);
+  }
+  for(const shape of shapes) for(const boundary of shape) {
+    let da=to(boundary[0]);
+    for(let i=1;i<boundary.length;i++) {
+      const db=to(boundary[i]);
+      bound(boundary[i-1],boundary[i],da,db,0);
+      da=db;
+    }
+  }
+  return {lower:Math.min(lower,upper),upper};
+}
+
+/** W/N/E/S is the native georeferenced image convention. A frame identifies
+ * a range of locations, not a pin. Accept a band only if the whole frame fits.
+ */
+export function measureVisitFrameArea(areas:VisitGeometryLayer|undefined, city:string,
+  bounds:readonly number[]):VisitFrameAreaMeasurement|undefined {
+  if (bounds.length !== 4) return;
+  const [west,north,east,south]=bounds;
+  if (!coordinate([west,north]) || !coordinate([east,south]) || west>=east || south>=north) return;
+  // A rectangular site frame of more than one mile diagonal is too broad
+  // to serve as evidence locating an offered property.
+  const diagonal=segmentLimit([west,north],[east,south]);
+  if (diagonal>1) return;
+  const shapes=operatingShapes(areas,city);
+  if (!shapes) return;
+  const center:Coordinate=[(west+east)/2,(south+north)/2];
+  const boundary=boundaryBounds(center,shapes);
+  // Every point in the rectangle is within this rigorous upper distance of
+  // the center. One-dimensional boundary samples alone would miss small holes
+  // or isolated service islands contained entirely by the frame.
+  const radius=diagonal/2+1e-8;
+  if (boundary.lower<=radius || !Number.isFinite(boundary.upper)) return;
+  const polygon=areaLabel(currentLayer[city]);
+  if (shapes.some(shape=>covers(center,shape))) {
+    return {serviceArea:"inside",serviceAreaPolygon:polygon,serviceAreaDistanceRangeMi:[0,0]};
+  }
+  const lo=boundary.lower-radius, hi=boundary.upper+radius;
+  const serviceArea = hi<=5 ? "near_0_5" : lo>5 && hi<=10 ? "near_5_10" : lo>10 ? "outside" : undefined;
+  return serviceArea ? {serviceArea,serviceAreaPolygon:polygon,serviceAreaDistanceRangeMi:[lo,hi]} : undefined;
 }

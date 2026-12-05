@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { measureVisitServiceArea, type VisitGeometryLayer } from "../../lib/selection/visitServiceArea";
+import { measureVisitFrameArea, measureVisitServiceArea, type VisitGeometryLayer } from "../../lib/selection/visitServiceArea";
 import type { GeoFeature } from "../../lib/types";
 
 const ring = (west:number, south:number, east:number, north:number) => [[west,south],[east,south],[east,north],[west,north],[west,south]];
@@ -8,7 +8,7 @@ function area(city: string, id: string, geometry: GeoFeature["geometry"]): GeoFe
   return {type:"Feature",geometry,properties:{city,id}};
 }
 function pin(x:number,y:number,status="listing") {
-  return {geometry:{type:"Point",coordinates:[x,y]},properties:{deal_id:"PIPE-TST-9001",coord_status:status,address:"10 Example Road"}};
+  return {geometry:{type:"Point",coordinates:[x,y]},properties:{deal_id:"PIPE-TST-9001",coord_status:status,address:"10 Example Road",apn:"001-AB-002",parcel_match:"parcel number"}};
 }
 const shape = (exterior:number[][], ...holes:number[][][]) => ({type:"Polygon",coordinates:[exterior,...holes]});
 const milesToDegrees = (miles:number) => miles/3958.8*180/Math.PI;
@@ -69,11 +69,11 @@ test("unresolved pins stay unmeasured; geocodes need independent exact-site parc
   const layer={features:[area("PHX","phx-service",shape(ring(-113,33,-111,34)))]};
   const feature=pin(-112,33.45,"geocoded");
   const parcel={type:"Feature",geometry:shape(ring(-112.01,33.44,-111.99,33.46)),properties:{
-    role:"parcel",match:"parcel number",city:"PHX",site_id:feature.properties.deal_id}} as GeoFeature;
+    role:"parcel",match:"parcel number",apn:"001AB002",county_apn:"001ab002",city:"PHX",site_id:feature.properties.deal_id}} as GeoFeature;
   const calculate=(p:typeof feature,parcels?:VisitGeometryLayer)=>measureVisitServiceArea(layer,"PHX",p,parcels);
   assert.equal(calculate(feature),undefined);
   assert.equal(calculate(feature,{features:[parcel]})?.serviceArea,"inside");
-  for(const update of [{role:"adjoining"},{match:"pin location"},{city:"MIA"},{site_id:"PIPE-TST-9002"}]){
+  for(const update of [{role:"adjoining"},{match:"pin location"},{county_apn:"002AB002"},{county_apn:""},{county_apn:undefined},{city:"MIA"},{site_id:"PIPE-TST-9002"}]){
     assert.equal(calculate(feature,{features:[{...parcel,properties:{...parcel.properties,...update}}]}),undefined);
   }
   assert.equal(calculate(pin(-110,33.45,"geocoded"),{features:[parcel]}),undefined);
@@ -84,4 +84,31 @@ test("unresolved pins stay unmeasured; geocodes need independent exact-site parc
   assert.equal(calculate(pin(0,0)),undefined);
   assert.equal(calculate(pin(Number.NaN,33.4)),undefined);
   assert.equal(measureVisitServiceArea(layer,"OTHER",feature),undefined);
+});
+
+test("reviewed site frames report an enclosing range only when the whole frame fits one current band",()=>{
+  const layer={features:[area("PHX","phx-service",shape(ring(-112.7,32.8,-112.1,33.2)))]};
+  const rect=(mi:number)=>{const lat=33.2+milesToDegrees(mi);return [-112.4,lat+0.001,-112.398,lat-0.001];};
+  for(const [m,band] of [[-1,"inside"],[2,"near_0_5"],[7,"near_5_10"],[11,"outside"]] as const){
+    const result=measureVisitFrameArea(layer,"PHX",rect(m))!;
+    assert.equal(result.serviceArea,band);
+    if(m<0) assert.deepEqual(result.serviceAreaDistanceRangeMi,[0,0]);
+    else { const [lo,hi]=result.serviceAreaDistanceRangeMi; assert.ok(lo<m-0.06 && hi>m+0.06); }
+    assert.equal("serviceAreaDistanceMi" in result,false);
+  }
+  for(const m of [0,5,10]) assert.equal(measureVisitFrameArea(layer,"PHX",rect(m)),undefined);
+  for(const bad of [[-112,35,-110,33],[-112,33,-112,32],[-112,32,-111,33],[NaN,33,-111,32],[]]) {
+    assert.equal(measureVisitFrameArea(layer,"PHX",bad),undefined);
+  }
+});
+
+test("a hole or separate service island wholly inside the reviewed frame prevents classification",()=>{
+  const frame=[-80.202,25.702,-80.198,25.698];
+  const island=ring(-80.2015,25.7008,-80.2010,25.7012);
+  const shell=ring(-80.4,25.5,-80.1,25.8);
+  const remote=ring(-81.4,25.5,-81.1,25.8);
+  for(const geometry of [shape(shell,island),{type:"MultiPolygon",coordinates:[[remote],[island]]}]){
+    assert.equal(measureVisitFrameArea({features:[area("MIA","mia-current",geometry)]},"MIA",frame),undefined);
+  }
+  assert.equal(measureVisitFrameArea({features:[area("MIA","mia-extended",shape(shell))]},"MIA",frame),undefined);
 });

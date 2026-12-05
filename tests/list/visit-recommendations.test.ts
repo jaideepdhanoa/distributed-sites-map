@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { reviewedVisitFrame } from "../../lib/selection/visitFrameEvidence";
+import type { SiteCoverage } from "../../lib/selection/opportunity";
+import type { SpaceAssessment } from "../../lib/spaces/spacePortfolio";
 import test from "node:test";
 import type { OpportunitySite } from "../../lib/selection/opportunity";
 import type { SelectionRow } from "../../lib/selection/screen";
@@ -219,4 +222,59 @@ test("an unpriced site-specific utility case never borrows a published workbook 
   r.charging!.grid=utilityEvidence({} as DealProps);
   const [result]=visitAlternatives(r);
   assert.deepEqual([result.baseCost,result.highCost,result.basePriceCeiling,result.highPriceCeiling],[null,null,null,null]);
+});
+
+const sampleSite = ["PIPE","PHX","999999"].join("-");
+const countyEvidence:SiteCoverage = {
+  reviewedOn:"2024-03-05",countyStatus:"Address matched",county:"Example County. A-123 · 3 Mock Way · cadastral record",
+  countySource:"https://parcel.example.gov/rest/services/MapServer/0/query?where=APN%3D%27A123%27",
+  spaceStatus:"Reviewed",space:"Marked parcel",layoutSource:"https://distributedsites.com/space-review?site="+sampleSite,
+  financeStatus:"Pending",finance:"Awaiting review",next:"Review",source:"https://example.com",cases:[],
+};
+const sampleFrame:SpaceAssessment = {reviewedOn:"2024-03-05",row:{
+  status:"reviewed",cohort:"active",baseline:"unconfirmed",recorded:null,segment:"Test",summary:"Reviewed marked parcel.",
+  revision:"aaaaaaaaaaaa",zones:[{kind:"pad",label:"Marked area",points:[[5,5],[25,5],[25,24],[5,24]]}],
+  image:{id:"aaaaaaaaaaaaaaaa",src:"/api/data/photos/aaaaaaaaaaaaaaaaaaaa.jpg",source:"County aerial",date:"2023-09-16",
+    width:512,height:512,bounds:[1,2,1.001,1.999]},
+}};
+test("reviewed-frame geography requires one current annotated parcel-matched image and a parcel-specific dated assessor record",()=>{
+  const image=sampleFrame.row.image!;
+  const changed=(fields:Partial<SpaceAssessment["row"]>):SpaceAssessment=>({...sampleFrame,row:{...sampleFrame.row,...fields}});
+  const read=(coverage:SiteCoverage|undefined=countyEvidence,current:SpaceAssessment|null=sampleFrame,
+    offered:{address?:string;apn?:string}={})=>reviewedVisitFrame(sampleSite,"PHX",coverage,sampleFrame,current,offered);
+  assert.deepEqual(read(countyEvidence,sampleFrame,{apn:"A-123",address:"3 Mock Way"}),{
+    frameId:image.id,layoutRevision:sampleFrame.row.revision,reviewedOn:sampleFrame.reviewedOn,countyCheckedOn:countyEvidence.reviewedOn,
+    countySource:countyEvidence.countySource,layoutSource:countyEvidence.layoutSource,bounds:image.bounds,
+  });
+  assert.equal(reviewedVisitFrame(sampleSite,"LAS",countyEvidence,sampleFrame,sampleFrame),undefined);
+  assert.equal(reviewedVisitFrame(sampleSite,"PHX",undefined,sampleFrame,sampleFrame),undefined);
+  assert.equal(reviewedVisitFrame(sampleSite,"PHX",countyEvidence,null,sampleFrame),undefined);
+  for (const delta of [{countyStatus:"Pin only"},{countySource:null},{countySource:"https://parcel.example.gov/viewer"},
+    {countySource:"https://example.com/rest/services/MapServer/0/query?where=APN%3D%27A123%27"},
+    {countySource:countyEvidence.countySource!.replace("A123","B999")},{layoutSource:countyEvidence.layoutSource+"-unrelated"},
+    {reviewedOn:"2024-02-31"},{space:"The offer also names the yard across the highway."}]) {
+    assert.equal(read({...countyEvidence,...delta}),undefined);
+  }
+  for (const current of [null,changed({zones:[]}),changed({cohort:"off-market"}),changed({status:"hold"}),
+    changed({image:{...image,kind:"site-photo"}}),changed({image:{...image,bounds:[2,3,2.001,2.999]}}),
+    changed({image:{...image,date:""}}),changed({image:{...image,id:"bbbbbbbbbbbbbbbb"}})]) {
+    assert.equal(read(countyEvidence,current),undefined);
+  }
+  for (const offered of [{apn:"another parcel"},{address:"21 Mock Way"},{address:"Street address withheld"}]) {
+    assert.equal(read(countyEvidence,sampleFrame,offered),undefined);
+  }
+});
+test("the georeferenced frame can rank only within one proven operating-distance band",()=>{
+  const r=row("Whole frame"); price(r,12,13);
+  const proof=reviewedVisitFrame(sampleSite,"PHX",countyEvidence,sampleFrame,sampleFrame)!;
+  const facts:VisitSourceFacts={...typed,serviceAreaMethod:"reviewed-frame",serviceAreaFrame:proof,
+    serviceArea:"near_0_5",serviceAreaDistanceMi:undefined,serviceAreaDistanceRangeMi:[0.124,0.462]};
+  const rec=(overrides:Partial<VisitSourceFacts>)=>recommendation({...r,visitFacts:{...facts,...overrides}});
+  assert.equal(rec({}).status,"recommended");
+  assert.match(rec({}).reasons.join(" "),/0.12–0.47 mi across the reviewed aerial/);
+  assert.match(rec({serviceArea:"inside",serviceAreaDistanceRangeMi:[0,0]}).reasons.join(" "),/entire reviewed aerial inside/);
+  for (const overrides of [{serviceAreaDistanceRangeMi:[4.5,5.5] as [number,number]},
+    {serviceAreaDistanceRangeMi:[0,0.1] as [number,number]}, {serviceAreaDistanceRangeMi:undefined},
+    {serviceAreaFrame:undefined},{serviceAreaDistanceMi:0.25}]) assert.equal(rec(overrides).status,"evidence-needed");
+  assert.equal(rec({serviceArea:"outside",serviceAreaDistanceRangeMi:[11,12]}).status,"hold");
 });

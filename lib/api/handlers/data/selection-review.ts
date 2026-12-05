@@ -1,6 +1,8 @@
 import { acquisitionPrice, askingView } from "@/lib/selection/acquisitionPrice";
 import { acquisitionReview } from "@/lib/selection/acquisitionShortlist";
-import { measureVisitServiceArea, type VisitGeometryLayer } from "@/lib/selection/visitServiceArea";
+import { measureVisitFrameArea, measureVisitServiceArea, type VisitGeometryLayer } from "@/lib/selection/visitServiceArea";
+import { reviewedVisitFrame } from "@/lib/selection/visitFrameEvidence";
+import type { SpaceAssessment } from "@/lib/spaces/spacePortfolio";
 import { recommendVisits, type VisitSourceFacts } from "@/lib/selection/visitRecommendations";
 import { NextResponse } from "next/server";
 import { isSession, privateHeaders, requireUser } from "@/lib/guard";
@@ -36,7 +38,9 @@ export async function GET() {
 }
 export async function loadSelectionReview(role:ActionRole) {
   const raw = readGeneratedOptional("selection-inputs.json") as Record<string,Inputs> | undefined;
-  const current = await loadMapDeals(role);
+  const financeVisible = canReadFinancials(role);
+  const mappedReviews = financeVisible ? new Map<string,SpaceAssessment>() : undefined;
+  const current = await loadMapDeals(role,true,mappedReviews);
   const mapped = new Map(current.features.filter(f => f.properties?.kind === "pipeline").map(f => [String(f.properties?.deal_id), f]));
   const missing = (raw ? Object.keys(raw) : assessedSiteIds()).filter(id => !mapped.has(id) && spaceIdentity(id)?.kind === "pipeline");
   const features = missing.map(id => {
@@ -48,7 +52,6 @@ export async function loadSelectionReview(role:ActionRole) {
   const all = [...mapped.values(), ...offMap.features];
   const rows: SelectionRow[] = [];
   let mismatches = 0;
-  const financeVisible = canReadFinancials(role);
   const areas = financeVisible ? readGeneratedOptional("areas.geojson") as VisitGeometryLayer | undefined : undefined;
   const parcels = financeVisible ? readGeneratedOptional("parcels.geojson") as VisitGeometryLayer | undefined : undefined;
   const opportunities = opportunityRegister();
@@ -85,11 +88,17 @@ export async function loadSelectionReview(role:ActionRole) {
     const registered = register?.sites[id];
     const visitPrice = financeVisible && priced ? acquisitionPrice(priced) : undefined;
     const price = visitPrice?.primary;
-    const measured = financeVisible ? measureVisitServiceArea(areas, city, mapped.get(id), parcels) : undefined;
+    const point = financeVisible ? measureVisitServiceArea(areas,city,mapped.get(id),parcels) : undefined;
+    const frame = financeVisible && !point ? reviewedVisitFrame(id,city,registered?.coverage,layoutAssessment(id),
+      mapped.has(id) ? mappedReviews?.get(id) : offMapRows.get(id),deal) : undefined;
+    const envelope = frame ? measureVisitFrameArea(areas,city,frame.bounds) : undefined;
+    const measured = point ?? envelope;
     const outside = measured ? measured.serviceArea === "outside" : undefined;
     const visitFacts: VisitSourceFacts | undefined = financeVisible ? {
       serviceArea: measured?.serviceArea, recordedServiceArea: deal.service_area_class,
-      serviceAreaDistanceMi: measured?.serviceAreaDistanceMi, serviceAreaPolygon: measured?.serviceAreaPolygon,
+      serviceAreaMethod: point ? "map-pin" : envelope ? "reviewed-frame" : undefined,
+      serviceAreaDistanceMi: point?.serviceAreaDistanceMi, serviceAreaDistanceRangeMi: envelope?.serviceAreaDistanceRangeMi,
+      serviceAreaFrame: envelope ? frame : undefined, serviceAreaPolygon: measured?.serviceAreaPolygon,
       insideOrNear: measured ? !outside : undefined, businessType: deal.business_type || a?.row.segment || input?.segment,
       land: input?.land ?? (deal.kind === "land" ? true : undefined), operating: input?.operating, listed: deal.listed,
       listingRemoved: deal.listing_removed, unavailable: input?.unavailable, controlBlocked: input?.control,

@@ -6,10 +6,12 @@ import { offerPointAtUtility, workbookOfferRows, type OfferTier } from "../charg
 import { screenLedger, type LedgerBasis } from "../charging/screenLedger";
 import { compareUtility, utilityLayouts } from "../charging/utility";
 import type { PriceKind } from "./acquisitionPrice";
+import type { VisitFrameProof } from "./visitFrameEvidence";
 import { isOperatingMarket, type SelectionRow } from "./screen";
 
 export type VisitSourceFacts = {
   serviceArea?: DealProps["service_area_class"]; recordedServiceArea?: DealProps["service_area_class"]; serviceAreaDistanceMi?: number | null; serviceAreaPolygon?: string;
+  serviceAreaMethod?: "map-pin" | "reviewed-frame"; serviceAreaDistanceRangeMi?: [number,number]; serviceAreaFrame?: VisitFrameProof;
   insideOrNear?: boolean | null; businessType?: string;
   land?: boolean; operating?: boolean; listed?: boolean; currentOffer?: boolean; listingRemoved?: boolean;
   unavailable?: boolean; controlBlocked?: boolean; outside?: boolean; priceKind?: PriceKind;
@@ -139,21 +141,40 @@ const areaLabels = {
   edge_legacy:"Legacy edge", unknown:"Unknown",
 };
 function hasAreaEvidence(facts: VisitSourceFacts) {
+  if (!facts.serviceAreaPolygon?.trim()) return false;
+  if (facts.serviceAreaMethod === "reviewed-frame") {
+    const range = facts.serviceAreaDistanceRangeMi;
+    if (!facts.serviceAreaFrame || !range || range.length !== 2 || !range.every(Number.isFinite) ||
+      range[0] < 0 || range[1] < range[0] || facts.serviceAreaDistanceMi != null) return false;
+    return facts.serviceArea === "inside" ? range[1] === 0 :
+      facts.serviceArea === "near_0_5" ? range[0] > 0 && range[1] <= 5 :
+      facts.serviceArea === "near_5_10" ? range[0] > 5 && range[1] <= 10 :
+      facts.serviceArea === "outside" && range[0] > 10;
+  }
   const distance = facts.serviceAreaDistanceMi;
-  return !!facts.serviceAreaPolygon?.trim() && distance != null && Number.isFinite(distance) && distance >= 0;
+  return distance != null && Number.isFinite(distance) && distance >= 0;
+}
+function distanceDetail(facts: VisitSourceFacts) {
+  const range = facts.serviceAreaDistanceRangeMi;
+  if (facts.serviceAreaMethod === "reviewed-frame" && range) {
+    const lower = (Math.floor(range[0] * 100) / 100).toFixed(2);
+    const upper = (Math.ceil(range[1] * 100) / 100).toFixed(2);
+    return (range[1] === 0 ? "entire reviewed aerial inside" : lower + "–" + upper + " mi across the reviewed aerial") + ", " + facts.serviceAreaPolygon;
+  }
+  return facts.serviceAreaDistanceMi!.toFixed(1) + " mi, " + facts.serviceAreaPolygon;
 }
 function geography(facts: VisitSourceFacts) {
   if (!hasAreaEvidence(facts)) return;
   const label = facts.serviceArea && areaLabels[facts.serviceArea];
   const order = ["inside","near_0_5","near_5_10"].indexOf(facts.serviceArea ?? "");
   if (!label || order < 0) return;
-  return {order, label:"Current operating area · " + label + " (" + facts.serviceAreaDistanceMi!.toFixed(1) + " mi, " + facts.serviceAreaPolygon + ")"};
+  return {order, label:"Current operating area · " + label + " (" + distanceDetail(facts) + ")"};
 }
 function acquisitionAreaComparison(facts: VisitSourceFacts) {
   const recorded = facts.recordedServiceArea, current = facts.serviceArea;
   if (!hasAreaEvidence(facts) || !recorded || recorded === "unknown" || !current || recorded === current) return;
   return "Recorded acquisition area · " + areaLabels[recorded] + ". Current fleet operating area · " + areaLabels[current] +
-    " (" + facts.serviceAreaDistanceMi!.toFixed(1) + " mi, " + facts.serviceAreaPolygon + ").";
+    " (" + distanceDetail(facts) + ").";
 }
 
 type Priority = {decision: VisitRecommendation; order: number[]};

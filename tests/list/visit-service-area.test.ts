@@ -96,8 +96,10 @@ test("reviewed site frames report an enclosing range only when the whole frame f
     else { const [lo,hi]=result.serviceAreaDistanceRangeMi; assert.ok(lo<m-0.06 && hi>m+0.06); }
     assert.equal("serviceAreaDistanceMi" in result,false);
   }
+  const large=[-112.45,33.0,-112.35,32.95];
+  assert.equal(measureVisitFrameArea(layer,"PHX",large)?.serviceArea,"inside");
   for(const m of [0,5,10]) assert.equal(measureVisitFrameArea(layer,"PHX",rect(m)),undefined);
-  for(const bad of [[-112,35,-110,33],[-112,33,-112,32],[-112,32,-111,33],[NaN,33,-111,32],[]]) {
+  for(const bad of [[-112,33,-112,32],[-112,32,-111,33],[NaN,33,-111,32],[]]) {
     assert.equal(measureVisitFrameArea(layer,"PHX",bad),undefined);
   }
 });

@@ -202,10 +202,7 @@ export function measureVisitFrameArea(areas:VisitGeometryLayer|undefined, city:s
   if (bounds.length !== 4) return;
   const [west,north,east,south]=bounds;
   if (!coordinate([west,north]) || !coordinate([east,south]) || west>=east || south>=north) return;
-  // A rectangular site frame of more than one mile diagonal is too broad
-  // to serve as evidence locating an offered property.
   const diagonal=segmentLimit([west,north],[east,south]);
-  if (diagonal>1) return;
   const shapes=operatingShapes(areas,city);
   if (!shapes) return;
   const center:Coordinate=[(west+east)/2,(south+north)/2];

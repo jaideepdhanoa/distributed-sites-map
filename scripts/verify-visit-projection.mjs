@@ -2,12 +2,16 @@ import { isDeepStrictEqual } from "node:util";
 import * as nativeOffer from "../lib/charging/acquisitionOffer.ts";
 import * as nativeLedger from "../lib/charging/screenLedger.ts";
 import * as nativeUtility from "../lib/charging/utility.ts";
+import * as nativeFrameEvidence from "../lib/selection/visitFrameEvidence.ts";
+import * as nativeAssessments from "../lib/spaces/assessmentLoad.ts";
 import * as nativeReach from "../lib/selection/visitServiceArea.ts";
 import * as nativeRecommendations from "../lib/selection/visitRecommendations.ts";
 
 const offerModel = nativeOffer.default ?? nativeOffer;
 const ledgerModel = nativeLedger.default ?? nativeLedger;
 const finite = n => Number.isFinite(n) ? n : null;
+const evidence = nativeFrameEvidence.default ?? nativeFrameEvidence;
+const assessment = nativeAssessments.default ?? nativeAssessments;
 const reach = nativeReach.default ?? nativeReach;
 const utility = nativeUtility.default ?? nativeUtility;
 const recommendations = nativeRecommendations.default ?? nativeRecommendations;
@@ -111,16 +115,54 @@ export function nativeVisitsMatch(selection, mapDeals, preferences) {
   return seen.size === byId.size;
 }
 
-export function visitReachMatches(rows, mapFeatures, areas, parcels) {
-  if (!areas?.features?.length) return false;
+// The expected frame is derived from the private generated register and
+// spatial snapshot, then bound to the independent current space-review API.
+export async function readCanonicalVisitFrames(rows, features, areas, parcels, register, layouts, read) {
+  const frames = new Map();
+  if (layouts?.version !== 1 || !/^\d{4}-\d\d-\d\d$/.test(layouts.reviewedOn ?? "")) return frames;
+  const byId = new Map(features.map(f=>[f.properties?.deal_id,f]));
+  const candidates = rows.flatMap(row => {
+    const coverage = register.sites[row.id]?.coverage;
+    const site = byId.get(row.id);
+    if (!row.financeVisible || coverage?.countyStatus !== "Address matched" || !coverage.countySource ||
+      reach.measureVisitServiceArea(areas,row.city,site,parcels)) return [];
+    const parsed = assessment.assessmentSchema.safeParse(layouts.sites?.[row.id]);
+    if (!parsed.success || parsed.data.status !== "reviewed" || !parsed.data.image?.bounds) return [];
+    return [{row, site, coverage, filed:{row:parsed.data, reviewedOn:parsed.data.reviewedOn ?? layouts.reviewedOn}}];
+  });
+  for (let offset=0; offset<candidates.length; offset+=4) {
+    const checked = await Promise.all(candidates.slice(offset,offset+4).map(async ({row,site,coverage,filed}) => {
+      const result = await read("/api/data/space-options?site="+encodeURIComponent(row.id));
+      if (!result.ok) return false;
+      const {assessment: current} = await result.json();
+      const proof = evidence.reviewedVisitFrame(row.id,row.city,coverage,filed,current,site?.properties ?? {});
+      if (proof) frames.set(row.id,proof);
+      return true;
+    }));
+    if (checked.some(ok=>!ok)) return null;
+  }
+  return frames;
+}
+
+export function visitReachMatches(rows, mapFeatures, areas, parcels, frames=new Map()) {
+  if (!areas?.features?.length || !frames) return false;
   const byId = new Map(mapFeatures.filter(f=>f.properties?.kind === "pipeline").map(f=>[f.properties.deal_id,f]));
+  const near = (a,b) => Number.isFinite(a) && Number.isFinite(b) && Math.abs(a-b)<0.000001;
   return rows.filter(row => row.financeVisible).every(row => {
     const map = byId.get(row.id);
-    const measured = reach.measureVisitServiceArea(areas,row.city,map,parcels);
+    const point = reach.measureVisitServiceArea(areas,row.city,map,parcels);
     const facts = row.visitFacts;
     if (!facts || (map && (facts.recordedServiceArea ?? null) !== (map.properties.service_area_class ?? null))) return false;
-    if (!measured) return facts.serviceArea == null && facts.serviceAreaDistanceMi == null && facts.serviceAreaPolygon == null;
-    return facts.serviceArea === measured.serviceArea && facts.serviceAreaPolygon === measured.serviceAreaPolygon
-      && Number.isFinite(facts.serviceAreaDistanceMi) && Math.abs(facts.serviceAreaDistanceMi-measured.serviceAreaDistanceMi) < 0.000001;
+    if (point) return facts.serviceAreaMethod === "map-pin" && facts.serviceArea === point.serviceArea
+      && facts.serviceAreaPolygon === point.serviceAreaPolygon && near(facts.serviceAreaDistanceMi,point.serviceAreaDistanceMi)
+      && facts.serviceAreaDistanceRangeMi == null && facts.serviceAreaFrame == null;
+    const proof = frames.get(row.id);
+    const envelope = proof && reach.measureVisitFrameArea(areas,row.city,proof.bounds);
+    if (!envelope) return facts.serviceArea == null && facts.serviceAreaDistanceMi == null && facts.serviceAreaPolygon == null
+      && facts.serviceAreaMethod == null && facts.serviceAreaDistanceRangeMi == null && facts.serviceAreaFrame == null;
+    const range = facts.serviceAreaDistanceRangeMi;
+    return facts.serviceAreaMethod === "reviewed-frame" && facts.serviceAreaDistanceMi == null && Array.isArray(range) && range.length === 2
+      && isDeepStrictEqual(facts.serviceAreaFrame,asJson(proof)) && facts.serviceArea === envelope.serviceArea
+      && facts.serviceAreaPolygon === envelope.serviceAreaPolygon && range.every((v,i)=>near(v,envelope.serviceAreaDistanceRangeMi[i]));
   });
 }

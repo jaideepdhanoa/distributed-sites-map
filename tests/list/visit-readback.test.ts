@@ -2,7 +2,7 @@ import { recommendVisits, visitAlternatives } from "../../lib/selection/visitRec
 import type { SelectionRow } from "../../lib/selection/screen";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { alternativesMatch, fitProjectionMatches, nativeVisitsMatch, visitReachMatches } from "../../scripts/verify-visit-projection.mjs";
+import { alternativesMatch, fitProjectionMatches, nativeVisitsMatch, readCanonicalVisitFrames, visitReachMatches } from "../../scripts/verify-visit-projection.mjs";
 
 test("release readback resolves exact footprints, terms and independently costed utility scenarios", () => {
   const footprints = [
@@ -86,9 +86,43 @@ test("live geography verifies the current operating polygon independently of the
   const id="PIPE-MIA-9002";
   const features=[{properties:{deal_id:id,kind:"pipeline",address:"10 Example Road",coord_status:"listing",service_area_class:"outside"},
     geometry:{type:"Point",coordinates:[-80.2,25.6]}}];
-  const row={id,city:"MIA",financeVisible:true,visitFacts:{serviceArea:"inside",recordedServiceArea:"outside",
+  const row={id,city:"MIA",financeVisible:true,visitFacts:{serviceAreaMethod:"map-pin",serviceArea:"inside",recordedServiceArea:"outside",
     serviceAreaDistanceMi:0,serviceAreaPolygon:"Miami service area (current)"}};
   assert.ok(visitReachMatches([row],features,areas));
   assert.equal(visitReachMatches([{...row,visitFacts:{...row.visitFacts,serviceArea:"outside"}}],features,areas),false);
   assert.equal(visitReachMatches([{...row,visitFacts:{...row.visitFacts,serviceAreaPolygon:"MIA Extended ODD"}}],features,areas),false);
+});
+
+test("readback binds frame reach to the filed parcel evidence and independent current frame",async()=>{
+  const id="PIPE-MIA-9002", city="MIA";
+  const areas={features:[{properties:{id:"mia-current",city},geometry:{type:"Polygon",
+    coordinates:[[[-80.3,25.5],[-80.1,25.5],[-80.1,25.7],[-80.3,25.7],[-80.3,25.5]]]}}]};
+  const coverage={reviewedOn:"2026-01-15",countyStatus:"Address matched",county:"T-90 · 10 Example Road",space:"Site layout",
+    countySource:"https://example.gov/arcgis/rest/services/Parcels/MapServer/0/query?where=APN%3D%27T-90%27",
+    layoutSource:"https://distributedsites.com/space-review?site="+id};
+  const register={sites:{[id]:{coverage}}};
+  const bounds=[-80.205,25.605,-80.204,25.604];
+  const sourceRow={summary:"Example property",status:"reviewed",cohort:"active",segment:"Test",revision:"eeeeeeeeeeee",
+    recorded:null,baseline:"unconfirmed", zones:[{kind:"parking",label:"Side parking",points:[[10,10],[90,10],[90,90],[10,90]]}],
+    image:{id:"aaaaaaaaaaaaaaaa",width:512,height:512,src:"/api/data/photos/aaaaaaaaaaaaaaaaaaaa.jpg",source:"Filed aerial",date:"2026-01-01",bounds}};
+  const layouts={version:1,reviewedOn:"2026-01-09",sites:{[id]:sourceRow}};
+  const current={reviewedOn:"2026-01-19",row:{...sourceRow,revision:"ffffffffffff"}};
+  const row={id,city,financeVisible:true};
+  const read=async(url:string)=>{assert.ok(url.endsWith(id));return {ok:true,json:async()=>({assessment:current})};};
+  const frames=await readCanonicalVisitFrames([row],[],areas,undefined,register,layouts,read);
+  const proof=frames!.get(id)!;
+  assert.equal(proof.layoutRevision,current.row.revision);
+  const facts={serviceAreaMethod:"reviewed-frame",serviceArea:"inside",serviceAreaPolygon:"Miami service area (current)",
+    serviceAreaDistanceRangeMi:[0,0],serviceAreaFrame:proof};
+  const match=(extra:object={},expected=frames)=>visitReachMatches([{...row,visitFacts:{...facts,...extra}}],[],areas,undefined,expected);
+  assert.ok(match());
+  assert.equal(match({serviceAreaDistanceMi:0}),false);
+  assert.equal(match({serviceAreaDistanceRangeMi:[0.1,0.2]}),false);
+  assert.equal(match({serviceAreaFrame:{...proof,bounds:[-80.29,25.61,-80.28,25.60]}}),false);
+  assert.equal(match({serviceAreaFrame:{...proof,countySource:"https://example.org"}}),false);
+  assert.equal(match({},new Map()),false);
+  const moved={...current,row:{...current.row,image:{...current.row.image,id:"bbbbbbbbbbbbbbbb"}}};
+  const absent=await readCanonicalVisitFrames([row],[],areas,undefined,register,layouts,
+    async()=>({ok:true,json:async()=>({assessment:moved})}));
+  assert.equal(absent!.size,0);
 });

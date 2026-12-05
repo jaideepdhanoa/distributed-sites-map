@@ -101,3 +101,14 @@
 .visit-cases { margin:.65rem 0; }
 .visit-cases > section { border-top:1px solid var(--line); padding:.75rem 0; }
 .visit-cases .visit-metrics { font-size:.9rem; }
+
+.visit-buttons,.visit-results-heading,.visit-evidence { display:flex; align-items:center; flex-wrap:wrap; gap:.5rem 1rem; }
+.visit-results-heading { justify-content:space-between; margin:.65rem 0; }
+.visit-rationale ul { margin:.25em 0 .5em; padding-left:1.3em; }
+.visit-evidence { margin:.65rem 0; }
+.visit-edit fieldset { border:1px solid #d9d4c7; border-radius:8px; display:grid; gap:.6rem; padding:.8rem; }
+.visit-edit label { display:grid; gap:.25rem; max-width:32rem; }
+.visit-edit textarea { min-height:4rem; }
+.visit-edit select,.visit-edit input,.visit-edit textarea { width:100%; max-width:100%; box-sizing:border-box; }
+.visit-state.state-2 { color:#695015; } .visit-state.state-3 { color:#843f30; }
+.visit-revisions { display:grid; margin-top:.45rem; color:var(--ink-3); overflow-wrap:anywhere; }

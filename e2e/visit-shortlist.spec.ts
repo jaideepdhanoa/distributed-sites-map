@@ -1,87 +1,123 @@
 import { expect, test } from "@playwright/test";
-import { mkdir } from "node:fs/promises";
-import type { FieldVisit, FieldVisitCase } from "../lib/selection/fieldVisit";
-import type { OpportunitySite } from "../lib/selection/opportunity";
+import { mkdir, readFile } from "node:fs/promises";
+import type { NativeVisit, NativeVisitCommand } from "../lib/selection/nativeVisit";
 import type { SelectionRow } from "../lib/selection/screen";
+import type { VisitAlternative, VisitRecommendation } from "../lib/selection/visitRecommendations";
 
-const sheet = "https://docs.google.com/spreadsheets/d/example/edit#gid=9";
-const sampleAsk = 800_000;
-const scenario:FieldVisitCase = {
-  sourceUrl:sheet+"&range=A12", caseKey:"e".repeat(20), kind:"Rear parking", stalls:6, area:"Rear apron", base:17, higher:19,
-  askingPrice:sampleAsk, price:750000, priceScope:"Whole property", baseUtility:100000, higherUtility:200000, power:250,
-  retainedCash:50000, displacedIncome:"Unquoted", conversionWorks:"Unquoted", baseCeiling:810000, higherCeiling:null,
-  utilityCeiling:null, baseGap:0, higherGap:11000, worksHeadroom:null, chargesPerYear:18000, condition:"Secure access rights",
-  question:"Measure the drive aisle",trigger:"Obtain a utility quote",sourceLabels:{higherCeiling:"None"}};
-const field:FieldVisit={sourceUrl:sheet+"&range=A3",sourceRow:3,name:"Example wash", market:"Phoenix",priority:"Inside service area",decision:"Visit",
-  preferredDate:"2026-12-10",confirmedDate:null,bookingStatus:"Ready to arrange",bookingCondition:"Operator has offered access",note:null,
-  askingPrice:sampleAsk,stalls:6,base:17,higher:19,economics:null,layout:"Six planned stalls",question:"Measure the drive aisle",
-  askingBasis:null,assumptions:null,area:null,cases:[scenario]};
-const review:OpportunitySite={name:"Example wash",primary:{route:"Offered acquisition",disposition:"Investigate",rank:null,rationale:"Fit unresolved",
-  next:"Request a usable plan", reviewedOn:"2026-12-01",owner:"Field coordinator",revisitOn:null,evidence:sheet,offering:null},alternatives:[],
-  visitPlan:{decision:"Request input before travel",reason:"Check the access path",commercial:"Confirm operating income",power:"Request the utility quote",
-    beforeVisit:"Confirm ingress",fieldwork:"Walk the parcel",scenario:"Rear parking remains available",beforeLoi:"Document site control",basis:"Site register"}};
-const row:SelectionRow={id:"PIPE-TST-9931",city:"PHX",name:review.name,mapped:true,stage:"Review",mirrorStage:"Review",geometry:"Unmeasured",
-  section:"Diligence",amount:null,financeVisible:true,priority:"Test conversion",instruction:"Assess ingress",readiness:"Review",option:"Conversion",assessed:true,
-  evidenceDate:"",quickLube:false,review,fieldVisit:field,visitHold:"The offering was withdrawn",visitContact:"Example broker"};
+const option:VisitAlternative={key:"yard@case",footprintId:"yard",stalls:6,supportedStalls:4,conditionalStalls:2,condition:"Keep the drive aisle open",
+  support:"conditional",checks:["Check exit clearance"],areas:["Rear yard"],baseCost:17,highCost:19,benchmark:20.03,price:750000,baseUtility:100000,
+  highUtility:200000,utilityBasis:"Modeled allowance",priceBasis:"Whole-property offer",cashBasis:"Operating records",
+  validation:"Confirm operator access",retainedCash:50000,conversionCost:null,displacedIncome:null,priceDate:null,sourceUrl:null,terms:"purchase"};
+const row:SelectionRow={id:"PIPE-TST-9931",city:"PHX",name:"Example wash",mapped:true,stage:"Review",mirrorStage:"Review",geometry:"Rear yard",
+  section:"Diligence",amount:null,financeVisible:true,priority:"Test conversion",instruction:"Inspect ingress",readiness:"Review",option:"Conversion",assessed:true,
+  evidenceDate:"",quickLube:false,asking:"$800,000",visitContact:"Example broker"};
+const rec:VisitRecommendation={siteId:row.id,city:"PHX",rank:1,status:"recommended",reasons:["Operating wash inside the service area"],nextCheck:"Measure rear aisle",
+  alternatives:[option],sourceRevision:"current-cost",layoutRevision:"current-layout"};
+const other={...row,id:"PIPE-TST-9932",name:"Example service yard"};
+const held:VisitRecommendation={...rec,rank:null,status:"hold",siteId:other.id,reasons:["Withdrawn offering"],nextCheck:"Check availability",alternatives:[]};
+const data={rows:[row,other],visitRecommendations:[rec,held],hasInputs:true,mismatches:0};
+const attribution={actor:"Example coordinator",updatedAt:"2026-12-06T08:00:00Z"};
 
-test("separate visit decisions and worksheet cases survive filtering and site navigation",async({page},info)=>{
-  await page.route("**/api/data/selection-review",r=>r.fulfill({json:{
-    rows:[row,{...row,id:"PIPE-TWO-9932",city:"LAS",name:"Example yard",review:{...review,name:"Example yard"},fieldVisit:undefined,visitHold:undefined}],
-    mismatches:0,hasInputs:true,fieldVisitSource:{url:sheet,revision:"a".repeat(64),modifiedAt:"2026-12-04T21:00:00Z"},
-  }}));
+test("native visit recommendations and coordination survive filtering and reload",async({page},info)=>{
+  const visits:Record<string,NativeVisit>={};
+  await page.route("**/api/data/selection-review",r=>r.fulfill({json:data}));
+  await page.route("**/api/actions/field-visits",async route=>{
+    if(route.request().method()==="GET")return route.fulfill({json:{visits,canChoose:true,canCoordinate:true}});
+    const command=route.request().postDataJSON() as NativeVisitCommand;
+    const visit=visits[command.siteId] ?? {siteId:command.siteId,version:0,choice:null,booking:null};
+    expect(command.expectedVersion).toBe(visit.version);
+    expect(route.request().headers()["idempotency-key"]).toBeTruthy();
+    visits[command.siteId]={...visit,version:visit.version+1,...("choice" in command ? {choice:{...command.choice,...attribution}} : {booking:{...command.booking,...attribution}})};
+    await route.fulfill({json:{visit:visits[command.siteId]}});
+  });
   await page.goto("/selection-review?disposition=Shortlist");
-  await expect(page.getByRole("heading",{name:"Acquisition shortlist"})).toBeVisible();
   await page.getByRole("link",{name:"Visit shortlist",exact:true}).click();
-  await expect(page.getByRole("heading",{name:"Visit shortlist"})).toBeVisible();
-  await expect(page.getByRole("article")).toHaveCount(1);
   const card=page.getByRole("article",{name:"Example wash"});
-  await expect(card.getByText("On hold",{exact:true})).toBeVisible();
-  await expect(card.getByText(/The offering was withdrawn/)).toBeVisible();
-  await expect(card.getByText(/The app applies the booking check above/)).toBeVisible();
-  await expect(card.getByText("2026-12-10",{exact:true})).toBeVisible();
-  await expect(card.getByText("Unconfirmed",{exact:true})).toBeVisible();
-  await expect(card.getByRole("link",{name:"Site record and contacts"})).toHaveAttribute("href",/site=PIPE-TST-9931/);
-  await card.getByText("Worksheet assumptions and layouts (1)").click();
-  await expect(card.getByText("$810,000 / None",{exact:true})).toBeVisible();
-  await expect(card.getByText("$0 / $11,000",{exact:true})).toBeVisible();
-  await expect(card.getByRole("link",{name:"Open worksheet case"})).toHaveAttribute("href",scenario.sourceUrl);
+  await expect(page.getByRole("article")).toHaveCount(1);
+  await expect(card.getByText("Operating wash inside the service area")).toBeVisible();
+  await expect(card.getByText(/6 stalls.*Conditional.*Base \$17.00/)).toBeVisible();
+  await card.getByText("Layouts and cost assumptions (1)").click();
+  await expect(card.getByText("Check exit clearance",{exact:false})).toBeVisible();
+  await expect(card.getByRole("link",{name:"Open site cost model"})).toHaveAttribute("href",/site=PIPE-TST-9931/);
+  await expect(card.getByRole("link",{name:"Review site contacts and correspondence"})).toHaveAttribute("href",/site=PIPE-TST-9931/);
   expect(await page.locator("main").evaluate(el=>el.scrollWidth<=el.clientWidth)).toBeTruthy();
+  await card.getByText("Layouts and cost assumptions (1)").click();
+  await page.getByRole("heading",{name:"Visit shortlist",exact:true}).scrollIntoViewIfNeeded();
   await mkdir("review-shots",{recursive:true});
   await page.screenshot({path:"review-shots/"+info.project.name+"-visit-shortlist.png",animations:"disabled"});
-  await page.getByLabel("Visit list").selectOption("plans");
-  await page.getByLabel("Booking readiness").selectOption("Evidence needed first");
-  await expect(page.getByRole("article")).toHaveCount(1);
-  await expect(page.getByRole("heading",{name:"Example yard"})).toBeVisible();
+  await card.getByRole("button",{name:"Edit visit choice"}).click();
+  await card.getByLabel("Visit decision").selectOption("Visit");
+  await card.getByLabel("Preferred visit date").fill("2026-12-15");
+  await card.getByRole("button",{name:"Save choice"}).click();
+  await expect(card.getByText("Visit choice saved.")).toBeVisible();
+  await expect(card.getByText("Unconfirmed",{exact:true})).toBeVisible();
+  await expect(card.getByText(/Booking readiness.*Evidence needed first/)).toBeVisible();
+  await card.getByRole("button",{name:"Update booking"}).click();
+  await card.getByLabel("Booking status").selectOption("Ready to arrange");
+  await card.getByLabel("Evidence or booking condition").fill("Broker confirmed access");
+  await card.getByLabel("Evidence URL or internal reference").fill("Example activity");
+  await card.getByLabel("Evidence date").fill("2026-12-05");
+  await card.getByLabel("Broker-confirmed visit date").fill("2026-12-16");
+  await card.getByRole("button",{name:"Save booking"}).click();
+  await expect(card.getByText("Booking update saved.")).toBeVisible();
   await page.reload();
-  await expect(page.getByLabel("Booking readiness")).toHaveValue("Evidence needed first");
+  await expect(card.getByText("2026-12-15",{exact:true})).toBeVisible();
+  await expect(card.getByText("2026-12-16",{exact:true})).toBeVisible();
+  await expect(card.getByText(/Booking evidence.*Example activity/)).toBeVisible();
+  const pending=page.waitForEvent("download");
+  await page.getByRole("button",{name:"Export these sites (CSV)"}).click();
+  const csv=await readFile((await (await pending).path())!,"utf8");
+  expect(csv).toContain('"Visit","2026-12-15","Ready to arrange","2026-12-16"');
+  expect(csv).not.toContain(other.id);
+  await page.getByLabel("Visit list").selectOption("all");
+  await expect(page.getByRole("article")).toHaveCount(2);
+  await page.getByLabel("Booking readiness").selectOption("On hold");
+  await expect(page.getByRole("article")).toHaveCount(1);
+  await expect(page.getByRole("article").getByText("Withdrawn offering")).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Booking readiness")).toHaveValue("On hold");
   await page.getByRole("link",{name:"Acquisition shortlist",exact:true}).click();
   await expect(page.getByRole("heading",{name:"Acquisition shortlist"})).toBeVisible();
-  await expect(page.getByRole("heading",{name:"Example wash"})).toHaveCount(0);
 });
 
-test("released shared visit cards show the published source and matching case links", async ({page}) => {
-  test.skip(process.env.MAP_PRODUCTION_CHECK !== "1", "Requires the released application.");
-  test.setTimeout(27 * 60_000);
-  await expect.poll(async () => {
-    const response = await page.request.get("/api/data/selection-review");
-    return response.ok() && Boolean((await response.json()).fieldVisitSource?.revision);
-  }, {timeout:25 * 60_000, intervals:[15_000, 30_000, 60_000]}).toBe(true);
-  const pending = page.waitForResponse(response => new URL(response.url()).pathname === "/api/data/selection-review");
+test("view-only and unavailable visit records preserve read access to recommendations",async({page})=>{
+  await page.route("**/api/data/selection-review",r=>r.fulfill({json:data}));
+  await page.route("**/api/actions/field-visits",r=>r.fulfill({json:{visits:{},canChoose:false,canCoordinate:false}}));
   await page.goto("/selection-review?view=visits");
-  const result = await (await pending).json();
-  const visits = new Map<string, FieldVisit>(Object.entries(result.unmatchedFieldVisits ?? {}));
-  for (const row of [...result.rows, ...(result.filed ?? [])]) {
-    const visit = row.fieldVisit ?? row.review?.fieldVisit;
-    if (visit) visits.set(row.id, visit);
-  }
-  await expect(page.getByRole("heading", {name:"Visit shortlist",exact:true})).toBeVisible();
-  await expect(page.getByRole("link", {name:"Open shared field sheet"})).toHaveAttribute("href", result.fieldVisitSource.url);
-  await expect(page.getByRole("article")).toHaveCount(visits.size);
-  for (const [id, visit] of visits) {
-    const card = page.locator("li").filter({has:page.locator('[id="name-'+id+'"]')});
-    await expect(card.getByRole("link", {name:"Open worksheet row"})).toHaveAttribute("href", visit.sourceUrl);
-    await card.getByText("Worksheet assumptions and layouts ("+visit.cases.length+")", {exact:true}).click();
-    const links = card.getByRole("link", {name:"Open worksheet case"});
-    expect(await links.evaluateAll(items => items.map(item => item.getAttribute("href")))).toEqual(visit.cases.map(item => item.sourceUrl));
+  await expect(page.getByRole("article").getByText("To decide",{exact:true})).toBeVisible();
+  await expect(page.getByRole("button",{name:"Edit visit choice"})).toHaveCount(0);
+  await expect(page.getByRole("button",{name:"Update booking"})).toHaveCount(0);
+  await page.route("**/api/actions/field-visits",r=>r.fulfill({status:503,body:"Unavailable"}));
+  await page.reload();
+  await expect(page.getByRole("alert")).toContainText("Visit choices and booking records are unavailable");
+  await expect(page.getByRole("article")).toHaveCount(1);
+  await expect(page.getByRole("button",{name:"Save choice"})).toHaveCount(0);
+});
+
+test("released visit shortlist matches native ranked recommendations and authenticated visit records",async({page})=>{
+  test.skip(process.env.MAP_PRODUCTION_CHECK!=="1","Requires the released application.");
+  const result=await page.request.get("/api/data/selection-review");
+  expect(result.ok()).toBe(true);
+  const {rows,visitRecommendations:recs}=await result.json() as {rows:SelectionRow[];visitRecommendations:VisitRecommendation[]};
+  expect(recs.length).toBeGreaterThan(0);
+  expect(new Set(recs.map(r=>r.siteId))).toEqual(new Set(rows.filter(r=>r.financeVisible).map(r=>r.id)));
+  const live=await page.request.get("/api/actions/field-visits");
+  expect(live.ok()).toBe(true);
+  const {canChoose,canCoordinate,visits}=await live.json() as {canChoose:boolean;canCoordinate:boolean;visits:Record<string,NativeVisit>};
+  await page.goto("/selection-review?view=visits");
+  const cards=page.getByRole("article");
+  await expect(cards).toHaveCount(recs.filter(r=>r.status==="recommended").length);
+  await page.getByLabel("Visit list").selectOption("all");
+  await expect(cards).toHaveCount(recs.length);
+  await expect(page.getByLabel("Visitor choice")).toBeEnabled();
+  const sample=recs.find(r=>r.alternatives.length) || recs[0];
+  const card=page.locator("li[id="+sample.siteId+"]").getByRole("article");
+  await expect(card.getByText(sample.nextCheck,{exact:false}).first()).toBeVisible();
+  await expect(card.getByRole("button",{name:"Edit visit choice"})).toHaveCount(canChoose?1:0);
+  await expect(card.getByRole("button",{name:"Update booking"})).toHaveCount(canCoordinate?1:0);
+  await expect(card.getByText(visits[sample.siteId]?.choice?.decision || "To decide",{exact:true}).first()).toBeVisible();
+  if(sample.alternatives.length) {
+    await card.getByText("Layouts and cost assumptions ("+sample.alternatives.length+")").click();
+    await expect(card.getByRole("link",{name:"Open site cost model"})).toHaveAttribute("href",new RegExp("site="+sample.siteId));
   }
 });

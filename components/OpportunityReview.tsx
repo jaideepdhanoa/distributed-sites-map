@@ -18,19 +18,15 @@ export function Evidence({option}:{option:Opportunity}) {
   </>;
 }
 
-type RecommendationProps = { review: OpportunitySite; active?: boolean; charging?: ChargingSummary };
+type RecommendationProps = { review: OpportunitySite; active?: boolean; siteId?: string; charging?: ChargingSummary };
 
-function SharedVisit({review}:{review:OpportunitySite}) {
-  const field = review.fieldVisit;
-  if (!field) return null;
-  const url = "/selection-review?" + new URLSearchParams({view:"visits", q:review.name});
-  return <div className="shared-visit-summary">
-    <p><b>Shared visit list</b> · Reviewer choice: {field.decision} · Preferred date: {field.preferredDate || "Not requested"} · Broker-confirmed date: {field.confirmedDate || "Unconfirmed"}</p>
-    <a className="text-link" href={url}>Review booking checks and field scenarios</a>
-  </div>;
+function VisitLink({siteId}:{siteId?:string}) {
+  if (!siteId) return null;
+  const href="/selection-review?"+new URLSearchParams({view:"visits",cohort:"all",q:siteId});
+  return <p><a className="text-link" href={href}>Review visit recommendation and booking</a></p>;
 }
 
-export function RecordRecommendation({review, active, charging}: RecommendationProps) {
+export function RecordRecommendation({review, active, charging, siteId}: RecommendationProps) {
   const primary = review.primary;
   const visit = active && hasVisitPlan(review) ? review.visitPlan : undefined;
   const offer = active && primary.disposition === "Shortlist" ? charging?.offerCase : undefined;
@@ -45,7 +41,7 @@ export function RecordRecommendation({review, active, charging}: RecommendationP
       </>}
       {active && review.shortlistConcern && <p><b>Conditional shortlist</b> · {review.shortlistConcern}</p>}
       {visit && <p>{visit.reason}</p>}
-      <SharedVisit review={review}/>
+      <VisitLink siteId={active ? siteId : undefined}/>
       {primary.dropReason && <p><b>Reason</b> · {primary.dropReason}</p>}
       <p className="recommended-next"><b>{visit ? "Visit decision" : ["Dropped","Archive listing","Outside mandate","Watch availability","Off-market prospect"].includes(primary.disposition) ? "Reconsider when" : "Next step"}</b> {nextDecision(review, primary)}</p>
       <small>{primary.owner ? "Owner · " + primary.owner : "Decision owner unassigned"}{primary.revisitOn && <> · Review <time dateTime={primary.revisitOn}>{primary.revisitOn}</time></>}</small>
@@ -67,7 +63,7 @@ export function RecommendationSources({review, active, charging}: Recommendation
     </details>);
 }
 
-export default function OpportunityReview({review, matched, active, charging}:RecommendationProps & { matched?: Opportunity }) {
+export default function OpportunityReview({review, matched, active, charging, siteId}:RecommendationProps & { matched?: Opportunity }) {
   const primary = matched ?? review.primary;
   const others = [review.primary, ...review.alternatives].filter(o => o.route !== primary.route);
   const ranked = primary.rank == null ? "" : (primary.disposition === "Shortlist" ? " · Acquisition #" : " · Service #") + primary.rank;
@@ -76,7 +72,7 @@ export default function OpportunityReview({review, matched, active, charging}:Re
     <h3>{primary.disposition}</h3>
     {active && (primary.disposition === "Shortlist" || hasVisitPlan(review)) && primary.route === review.primary.route &&
       <VisitDecision option={primary} plan={review.visitPlan} charging={charging}/>}
-    {primary.route === review.primary.route && <SharedVisit review={review}/>}
+    {primary.route === review.primary.route && <VisitLink siteId={active ? siteId : undefined}/>}
     {primary.dropReason && <p><b>Drop reason</b> · {primary.dropReason}</p>}
     <p><b>{["Dropped","Archive listing","Outside mandate","Watch availability","Off-market prospect"].includes(primary.disposition) ? "Reopen when" : "Next check"}</b> · {primary.next}</p>
     {review.coverage && <SiteCoverageReview evidence={review.coverage} fitReview={charging?.fitReview}/>}

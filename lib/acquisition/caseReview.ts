@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { approvalRoutes, versionedReview, reviewedHandoff, handoffReceipt } from "./approvalHandoff";
+import { obligationTerms } from "./contractObligations";
 import { parkingRecord } from "./employeeParking";
 
 export const uses = ["Charging pit stop", "Service center", "Off-hail parking", "Defleet parking", "Distributed charging", "Employee parking", "Combined use", "Other"] as const;
@@ -22,6 +23,7 @@ const base = z.object({
   date: z.iso.date(), owner: line, nextCheck: line, evidence: note, source: evidenceUrl,
 });
 export const reviewEvents = {
+  obligation: base.extend({kind:z.literal("obligation"),terms:obligationTerms}),
   parking: base.extend({ kind: z.literal("parking"), record: parkingRecord }),
   demand: base.extend({ kind: z.literal("demand"), quantity: positive, unit: z.enum(["charging ports", "service bays", "parking spaces", "vehicles"]), needBy: z.iso.date(), marketNeed: line }),
   tour: base.extend({ kind: z.literal("tour"), weights: rubric.nullable().default(null), power: score, price: score, location: score, layout: score, entitlement: score }),
@@ -29,7 +31,7 @@ export const reviewEvents = {
   review: base.extend({ kind: z.literal("review"), route: z.enum(["Partner initial review", "Partner feasibility", "Internal investment review", "LOI review", "Contract review", ...approvalRoutes]), outcome: z.enum(["Submitted", "Conditions outstanding", "Approved in source", "Declined in source","Basis revised","Re-review requested"]), authority: line, versioned:versionedReview.optional() }),
   delivery: base.extend({ kind: z.literal("delivery"), status: z.enum(["Agreement executed", "Package submitted", "Returned for evidence", "Accepted in writing","Package reviewed for handoff"]), receiver: line, reviewedPackage:reviewedHandoff.optional(), receipt:handoffReceipt.optional() }),
 };
-export const caseEvent = z.discriminatedUnion("kind", [reviewEvents.parking, reviewEvents.demand, reviewEvents.tour, reviewEvents.economics, reviewEvents.review, reviewEvents.delivery]);
+export const caseEvent = z.discriminatedUnion("kind", [reviewEvents.obligation, reviewEvents.parking, reviewEvents.demand, reviewEvents.tour, reviewEvents.economics, reviewEvents.review, reviewEvents.delivery]);
 export type CaseEvent = z.infer<typeof caseEvent>;
 export const caseCommand = z.discriminatedUnion("action", [
   z.object({ action: z.literal("create"), siteId: caseSiteId, name: line, use: z.enum(uses), route: z.enum(routes) }),

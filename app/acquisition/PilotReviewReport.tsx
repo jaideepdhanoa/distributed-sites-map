@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { AcquisitionSite } from "@/lib/acquisition/serverTypes";
 import { decisionReportCsv, periodDecisions } from "@/lib/acquisition/periodReport";
 import type { ReportEvent } from "@/lib/acquisition/decisionReportStore";
+import MarketReviewPack from "./MarketReviewPack";
 import { decisions, displayDate } from "./presentation";
 
 function utcDate(daysAgo: number) {
@@ -13,7 +14,7 @@ function utcDate(daysAgo: number) {
   return date.toISOString().slice(0,10);
 }
 
-export default function PilotReviewReport({ sites }: { sites: AcquisitionSite[] }) {
+export default function PilotReviewReport({ sites, canReviewMarketPack = false }: { sites: AcquisitionSite[]; canReviewMarketPack?:boolean }) {
   const [start, setStart] = useState(() => utcDate(6));
   const [end, setEnd] = useState(() => utcDate(0));
   const [market, setMarket] = useState("");
@@ -64,7 +65,7 @@ export default function PilotReviewReport({ sites }: { sites: AcquisitionSite[] 
   }
   return <section aria-label="Decisions for review period">
     <h3>Decisions for review period</h3>
-    <p>Workspace decisions recorded during the period. Each change retains its reviewer, reason and next action.</p>
+    <p>Decision dates, reviewers and next actions come from the recorded history. This list uses each lead’s current name and market.</p>
     <div className="acq-filters">
       <label>From (UTC)<input className="field" type="date" value={start} max={end} onChange={e=>setStart(e.target.value)} /></label>
       <label>Through (UTC)<input className="field" type="date" value={end} min={start} onChange={e=>setEnd(e.target.value)} /></label>
@@ -82,5 +83,6 @@ export default function PilotReviewReport({ sites }: { sites: AcquisitionSite[] 
           <td>{decisions[e.decision]}</td><td>{e.reason}</td><td>{[e.owner,e.nextStep,e.dueDate && displayDate(e.dueDate)].filter(Boolean).join(" · ") || "—"}</td>
         </tr>)}</tbody></table></div>
       </> : <p>No workspace decisions were recorded in this period.</p>}
+    {canReviewMarketPack && <MarketReviewPack market={market} start={start} end={end}/>}
   </section>;
 }

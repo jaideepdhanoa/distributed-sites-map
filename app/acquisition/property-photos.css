@@ -1,0 +1,10 @@
+.acq-photo-upload fieldset { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr)); gap:14px; margin:14px 0; padding:12px 0; border:0; }
+.acq-photo-upload label { display:flex; flex-direction:column; gap:5px; font-size:.9rem; }
+.acq-photo-upload input,.acq-photo-upload select { width:100%; min-width:0; min-height:42px; padding:6px 9px; color:inherit; background:var(--paper-card); border:1px solid var(--line); border-radius:6px; }
+.acq-photo-upload legend,.acq-photo-upload p { grid-column:1/-1; }
+.acq-photo-upload button { justify-self:start; }
+.acq-property-photos { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr)); gap:1rem; margin:12px 0; }
+.acq-property-photos figure { min-width:0; margin:0; }
+.acq-property-photos a { display:block; }
+.acq-property-photos img { display:block; width:100%; height:auto; max-height:320px; object-fit:contain; object-position:left; }
+.acq-property-photos figcaption { margin-top:8px; overflow-wrap:anywhere; }

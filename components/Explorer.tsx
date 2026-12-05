@@ -26,6 +26,8 @@ import Detail, { DealDetail, UnscreenedDetail } from "./Detail";
 import { PanelBoundary } from "./PanelBoundary";
 import AppLoading from "./AppLoading";
 import Wordmark from "./Wordmark";
+import SiteWorkspaceNav from "./SiteWorkspaceNav";
+import LinkedAcquisitions from "./LinkedAcquisitions";
 import WorkspaceJobs from "./WorkspaceJobs";
 import {  } from "@/lib/charging/fitEvidence";
 import { dealListRow, siteListRow, unscreenedListRow } from "@/lib/listRows";
@@ -2111,7 +2113,7 @@ export default function Explorer() {
         <AskPanel open canPropose={me.actionRole === "contributor" || me.actionRole === "reviewer"} onSource={inspectAskSource} shortlist={askList} site={askSite} onClearSite={() => setAskSite(null)} onClose={() => setAskOpen(false)} />
       ) : null}
       <CommandSearch
-        open={commandOpen} signedIn={Boolean(me?.u)}
+        open={commandOpen} signedIn={Boolean(me?.u)} acquisition={Boolean(me?.canViewAcquisition)}
         onClose={() => setCommandOpen(false)}
         fallback={(needle) => paletteGroups(needle, dealRows, (catalog ?? features).map((feature) => feature.properties), {
           cStores: categories.store,
@@ -2127,7 +2129,7 @@ export default function Explorer() {
         </div>}
         <ActionsQuietNotice />
         <div className="top">
-          <Wordmark view={listView || tableOpen ? "list" : "map"} />
+          <SiteWorkspaceNav current="distributed" both={Boolean(me?.canViewAcquisition)} view={listView || tableOpen ? "list" : "map"}/>
           <button className="paper-btn workspace-scope only-desktop" type="button" data-testid="map-scope" aria-controls="workspace-scope" aria-expanded={stepsOpen} onClick={toggleScope}>
             {scopeLabel}
           </button>
@@ -3123,6 +3125,7 @@ export default function Explorer() {
           />
         ) : selectedDeal ? (
           <DealDetail
+            acquisitionLinks={me?.canReadLinkedProperties && !isProtectedId(selectedDeal.deal_id) ? <LinkedAcquisitions key={selectedDeal.deal_id} distributedSiteId={selectedDeal.deal_id}/> : null}
             power={{deal:pinPowerDeal,site:pinPowerSite}}
             deal={selectedDeal}
             peers={dealRows.filter((deal) => deal.city === selectedDeal.city && deal.kind === selectedDeal.kind)}
@@ -3167,6 +3170,7 @@ export default function Explorer() {
           />
         ) : selectedSite ? (
           <Detail
+            acquisitionLinks={me?.canReadLinkedProperties && !isProtectedId(selectedSite.site_id) ? <LinkedAcquisitions key={selectedSite.site_id} distributedSiteId={selectedSite.site_id}/> : null}
             power={{deal:pinPowerDeal,site:pinPowerSite}}
             site={selectedSite}
             lng={poolById.get(selectedSite.site_id)?.geometry?.coordinates?.[0]}

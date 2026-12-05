@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
 import "./acquisition-handoff-flow";
+import "./acquisition-property-evidence-flow";
 import "./acquisition-parking-flow";
+import "./acquisition-property-intake-flow";
+import "./acquisition-property-photo-flow";
+import "./acquisition-property-link-flow";
+import "./acquisition-property-search-flow";
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { withConnectionString } from "../lib/actions/db";
 import { migrate } from "../lib/actions/migrate";
@@ -83,7 +88,7 @@ test("acquisition membership is distinct from site-map permissions",async({page}
   const directory = await page.request.get("/api/actions/accounts");
   expect(directory.status()).toBe(200);
   const {accounts} = await directory.json() as {accounts:{id:string}[]};
-  expect(accounts.map(user=>user.id).sort()).toEqual(["contributor","reviewer","viewer"]);
+  expect(accounts.map(user=>user.id).sort()).toEqual(["contributor","reviewer","sharedreviewer","viewer"]);
   expect((await page.request.get("/api/acquisition")).status()).toBe(403);
   await page.goto("/acquisition");
   await expect(page.getByRole("heading",{name:"Site acquisition"})).toHaveCount(0);

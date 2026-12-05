@@ -1,0 +1,40 @@
+import {randomUUID} from "node:crypto";
+import {expect,test} from "@playwright/test";
+
+for(const width of [390,1280]) {
+  test("a project reviewer inspects native property evidence with its provenance at "+width+"px",async({page})=>{
+    const key=String(Date.now())+width;
+    const record={sourceSystem:"asana",sourceKey:key,revision:key,visibility:"workspace",recordKind:"lead",
+      sourceUrl:"https://app.asana.com/1/10001/project/20002/task/"+key,observedAt:"2030-05-02T12:00:00Z",
+      siteName:"Example research lot "+key,market:"Example market",sourceText:"Synthetic site research.",uses:["Employee parking"],
+      facts:{"Coordinates":"35.123456,-114.123456","Power availability":"200 A from panel observation","Parcel ID":"T-200"}};
+    const seed=await page.request.post("/api/acquisition/import",{headers:{Authorization:"Bearer e2e-acquisition-import","Idempotency-Key":randomUUID()},data:{records:[record]}});
+    expect(seed.status()).toBe(200);
+    const [siteId]=(await seed.json()).sites as string[];
+    const login=async(username:string)=>{
+      const response=await page.request.post("/api/login",{data:{username,password:process.env.E2E_PASSWORD || "e2e-pass-actions"}});
+      expect(response.status()).toBe(200);
+    };
+    await login("projectreviewer");
+    const external:string[]=[];
+    page.on("request",request=>{
+      if (/google\.com\/maps|arcgisonline\.com|example\.org/.test(request.url())) external.push(request.url());
+    });
+    await page.setViewportSize({width,height:900});
+    await page.goto("/acquisition?section=evidence&site="+siteId);
+    await expect(page.getByRole("heading",{name:"Location and imagery"})).toBeVisible();
+    await expect(page.getByText("35.123456, -114.123456",{exact:true})).toBeVisible();
+    await expect(page.getByText(/T-200/)).toBeVisible();
+    await expect(page.getByText(/200 A from panel observation/)).toBeVisible();
+    await expect(page.getByRole("link",{name:"Asana referral"}).first()).toHaveAttribute("href",record.sourceUrl);
+    await expect(page.getByRole("button",{name:"Load aerial and available imagery"})).toBeVisible();
+    expect(external).toEqual([]);
+    await expect(page.getByRole("heading",{name:"Distributed Sites research"})).toHaveCount(0);
+    expect((await page.request.get("/api/acquisition/property-evidence?siteId="+siteId)).status()).toBe(403);
+    await login("acqreader");
+    await page.reload();
+    await expect(page.getByRole("heading",{name:"Source summary"})).toBeVisible();
+    await expect(page.getByRole("button",{name:"Property evidence",exact:true})).toHaveCount(0);
+    expect((await page.request.get("/api/acquisition/location?siteId="+siteId)).status()).toBe(403);
+  });
+}

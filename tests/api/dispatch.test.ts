@@ -11,6 +11,18 @@ import * as recommendationsDismiss from "../../lib/api/handlers/actions/recommen
 const expected = [
   "GET /api/acquisition",
   "GET /api/acquisition/detail",
+  "GET /api/acquisition/property-link",
+  "POST /api/acquisition/property-link",
+  "GET /api/acquisition/property-evidence",
+  "GET /api/acquisition/location",
+  "POST /api/acquisition/location",
+  "GET /api/acquisition/map",
+  "GET /api/acquisition/property-search",
+  "GET /api/acquisition/verification",
+  "POST /api/acquisition/verification",
+  "GET /api/acquisition/photos",
+  "POST /api/acquisition/photos",
+  "GET /api/cron/acquisition-location",
   "GET /api/acquisition/publication",
   "POST /api/acquisition/publication",
   "GET /api/acquisition/import",
@@ -113,9 +125,9 @@ function listed() {
   return apiRoutes.flatMap((route) => Object.keys(route.methods).map((method) => `${method} ${route.path}`));
 }
 
-test("the dispatcher keeps every API url except photos", () => {
+test("the dispatcher preserves the API routes and leaves original snapshot photo bytes on their dedicated route", () => {
   assert.deepEqual(listed().sort(), [...expected].sort());
-  assert.equal(apiRoutes.some((route) => route.path.includes("photos")), false);
+  assert.equal(apiRoutes.some((route) => route.path.startsWith("/api/data/photos")), false);
 });
 
 test("allow headers match a route file that exports only those methods", () => {

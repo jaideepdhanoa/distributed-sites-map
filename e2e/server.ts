@@ -8,6 +8,7 @@ const databasePort = Number(process.env.E2E_DATABASE_PORT || 55433);
 const password = process.env.E2E_PASSWORD || "e2e-pass-actions";
 const hash = bcrypt.hashSync(password, 8);
 const users = [
+  { u: "sharedreviewer", h: hash, role: "user", actionRole: "reviewer", name: "Shared property reviewer" },
   { u: "acqreviewer", h: hash, role: "user", actionRole: "reviewer", name: "Acquisition reviewer" },
   { u: "projectreviewer", h: hash, role: "user", actionRole: "contributor", name: "Project reviewer" },
   { u: "acqreader", h: hash, role: "user", actionRole: "viewer", name: "Acquisition reader" },
@@ -28,12 +29,12 @@ async function main() {
       AUTH_SECRET: "e2e-auth-secret-not-for-production",
       CRON_SECRET: "e2e-snapshot-secret-not-for-production",
       AUTH_USERS: JSON.stringify(users),
-      ACQUISITION_REVIEWERS: "acqreviewer",
-      ACQUISITION_PRIVATE_VIEWERS: "acqreviewer",
+      ACQUISITION_REVIEWERS: "acqreviewer,sharedreviewer",
+      ACQUISITION_PRIVATE_VIEWERS: "acqreviewer,sharedreviewer",
       NEXT_PUBLIC_DISTRIBUTED_OPERATING_REVIEW: "1",
       ACQUISITION_VIEWERS: "acqreader,contributor,projectreviewer",
       ACQUISITION_ASANA_PROJECT_REVIEW: JSON.stringify({workspaceId:"10001",projectId:"20002",reviewers:["projectreviewer"]}),
-      ACQUISITION_SHARED_USERS: "contributor",
+      ACQUISITION_SHARED_USERS: "contributor,sharedreviewer",
       ACQUISITION_IMPORT_TOKEN: "e2e-acquisition-import",
       DATABASE_URL: "postgres://postgres:postgres@127.0.0.1:" + databasePort + "/postgres",
       DATABASE_SSL: "disable",

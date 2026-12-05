@@ -452,6 +452,7 @@ export default function Detail({
   onClose,
   sheet,
   extras,
+  acquisitionLinks,
   banner,
   onSwipe,
   figuresReady = true,
@@ -488,6 +489,7 @@ export default function Detail({
   onClose?: () => void;
   sheet?: SheetControl;
   extras?: ReactNode;
+  acquisitionLinks?: ReactNode;
   banner?: ReactNode;
   onSwipe?: (direction: "next" | "prev") => void;
   figuresReady?: boolean;
@@ -551,6 +553,7 @@ export default function Detail({
         overview={
           <>
             <SitePhotos layout="frame" card={withPano(card, lat, lng, site.street_view_url)} siteKey={site.site_id} />
+            {acquisitionLinks}
             <RecordBrief power={power} target={{ kind: "site", id: site.site_id }} pnl={pnl} site={site} deal={linkedDeal} signedIn={signedIn}
               snapshot={figuresReady ? <SiteSnapshot site={site} deal={linkedDeal} signedIn={signedIn} tiles={pnl.tiles} pending={figuresPending} /> : <FigureSkeleton />} />
             <details className="disclosure record-disclosure">
@@ -763,6 +766,7 @@ export function DealDetail({
   compared,
   sheet,
   extras,
+  acquisitionLinks,
   banner,
   onSwipe,
   signedIn = false,
@@ -800,6 +804,7 @@ export function DealDetail({
   compared?: boolean;
   sheet?: SheetControl;
   extras?: ReactNode;
+  acquisitionLinks?: ReactNode;
   banner?: ReactNode;
   onSwipe?: (direction: "next" | "prev") => void;
   signedIn?: boolean;
@@ -859,6 +864,7 @@ export function DealDetail({
         overview={
           <>
             <SitePhotos layout="frame" card={withPano(photos, lat, lng, deal.street_view_url)} siteKey={deal.deal_id} />
+            {acquisitionLinks}
             <RecordBrief power={power} target={{ kind: "deal", id: deal.deal_id }} pnl={pnl} deal={deal} site={universeSite} signedIn={signedIn}
               snapshot={figuresReady ? <SiteSnapshot site={universeSite} deal={deal} signedIn={signedIn} tiles={pnl.tiles} pending={figuresPending} /> : <FigureSkeleton />} />
             <details className="disclosure record-disclosure">

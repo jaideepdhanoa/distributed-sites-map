@@ -36,7 +36,8 @@ export async function GET(request: Request) {
   try {
     const body = await withSql(async (sql) => {
       if (!(await searchReady(sql))) return { mode: "records" as const, groups: recorded, ids: recorded.sites.map((item) => item.id) };
-      const embedding = scope === "grid" ? null : await embedText(q);
+      // Shared property search also accepts private acquisition terms. Resolve it locally.
+      const embedding = scope === "grid" || scope === "property" ? null : await embedText(q);
       const hits = await searchDocs(sql, {
         query: q,
         visibility: visibilityFor({ id: session.u, kind: "human" }),

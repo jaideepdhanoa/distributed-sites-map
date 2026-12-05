@@ -10,8 +10,10 @@ const MONOGRAM =
 export default function Wordmark({
   level = "h1",
   view,
+  platform = false,
 }: {
   level?: "h1" | "p";
+  platform?: boolean;
   view?: "map" | "list";
 }) {
   useEffect(() => {
@@ -29,7 +31,7 @@ export default function Wordmark({
         </svg>
       </span>
       <span className="name">
-        Distributed <br className="compact-break" />Sites
+        {platform ? "Moove Sites" : <>Distributed <br className="compact-break" />Sites</>}
       </span>
     </Tag>
   );

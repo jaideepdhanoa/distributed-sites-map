@@ -23,7 +23,10 @@ type SiteRow = {
 
 function toSite(row: SiteRow, scope: ReturnType<typeof parseReferralScope>): AcquisitionSite {
   const current = row.sources.filter(source => source.isCurrent);
-  const primary = current.find(source => source.sourceSystem !== "manual") ?? current[0];
+  // A dated correction may identify an earlier listing even when its observation
+  // predates the original forward. Retain the original as a separate source.
+  const primary = current.find(source => source.sourceSystem !== "manual")
+    ?? current.find(source => source.recordKind === "lead") ?? current[0];
   const latest = row.history[0];
   const sourceStatus = reportedStatus(current);
   return {
@@ -52,12 +55,13 @@ export async function listAcquisitionSites(sql: Sql, window?: SiteWindow): Promi
       (SELECT count(*)::int FROM acq_decisions d WHERE d.site_id=p.id) AS decision_count
     FROM page p
     CROSS JOIN LATERAL (
-      SELECT jsonb_agg(data ORDER BY current DESC,nonmanual DESC,source_at DESC,site_version DESC) AS sources FROM (
+      SELECT jsonb_agg(data ORDER BY current DESC,nonmanual DESC,identified_manual DESC,source_at DESC,site_version DESC) AS sources FROM (
         SELECT ${sourceProjection} AS data,s.current_revision=o.revision AS current,s.source_system<>'manual' AS nonmanual,
+          (s.source_system='manual' AND o.payload->>'recordKind'='lead') AS identified_manual,
           s.current_source_at AS source_at,o.site_version
         FROM acq_sources s JOIN acq_observations o USING(source_system,source_key)
         WHERE s.site_id=p.id AND ($3::int IS NULL OR s.current_revision=o.revision)
-        ORDER BY current DESC,nonmanual DESC,source_at DESC,o.site_version DESC LIMIT $3
+        ORDER BY current DESC,nonmanual DESC,identified_manual DESC,source_at DESC,o.site_version DESC LIMIT $3
       ) chosen
     ) e
     CROSS JOIN LATERAL (

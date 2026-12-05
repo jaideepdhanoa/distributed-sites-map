@@ -1,0 +1,83 @@
+import { randomUUID } from "node:crypto";
+import { expect, test, type APIRequestContext } from "@playwright/test";
+import { withConnectionString } from "../lib/actions/db";
+import { publishSnapshot, selectLive } from "../lib/snapshot/store";
+import { snapshotFiles } from "../tests/fixtures/site-fixture.mjs";
+
+const database = "postgres://postgres:postgres@127.0.0.1:" + Number(process.env.E2E_DATABASE_PORT || 55433) + "/postgres";
+
+async function login(request: APIRequestContext, username: string) {
+  const res = await request.post("/api/login",{data:{username,password:process.env.E2E_PASSWORD || "e2e-pass-actions"}});
+  expect(res.ok()).toBeTruthy();
+}
+
+test("a shared reviewer confirms property evidence, opens the same location and removes the link", async ({page,playwright,baseURL}) => {
+  test.slow();
+  const key = randomUUID();
+  const name = "Example first-review referral " + key.slice(0,8);
+  const fixture = snapshotFiles() as unknown as Record<string,{features:{properties:Record<string,unknown>}[]}>;
+  const deals = fixture["generated/deals.geojson"];
+  const deal = deals.features.find(f=>f.properties.deal_id === "PIPE-PHX-0009")!.properties;
+  Object.assign(deal,{cap_c_amps:800,cap_c_volts:480,cap_c_phase:"3-phase",cap_c_confidence:"Verified",
+    cap_c_source:"Synthetic utility letter",cap_c_as_of:"2030-01-11"});
+  const {id,previous} = await withConnectionString(database,async sql=>{
+    const previous = await selectLive(sql);
+    const snap = await publishSnapshot(sql,{sourceRunId:key,gitSha:"test",workbookModifiedAt:null,files:[
+      {name:"deals.geojson",body:JSON.stringify(deals)},
+      {name:"sites.geojson",body:JSON.stringify(fixture["generated/sites.geojson"])},
+    ]});
+    return {id:snap.id,previous:previous?.id};
+  });
+  async function refresh() {
+    const result = await page.request.post("/api/data/revalidate",{headers:{Authorization:"Bearer e2e-snapshot-secret-not-for-production"}});
+    expect(result.ok()).toBeTruthy();
+  }
+  try {
+    await refresh();
+    await login(page.request,"sharedreviewer");
+    const seed = await page.request.post("/api/acquisition/evidence",{headers:{"Idempotency-Key":key,"Sec-Fetch-Site":"same-origin"},
+      data:{record:{sourceSystem:"manual",sourceKey:key,revision:key,observedAt:"2030-01-12T12:00:00Z",
+        market:"Phoenix",address:deal.address,siteName:name,uses:["Service center"],facts:{}}}});
+    expect(seed.status()).toBe(200);
+    const {siteId} = await seed.json();
+    const evidencePath = "/api/acquisition/property-evidence?siteId="+siteId;
+    const lookup = "/api/acquisition/property-link?siteId="+siteId;
+    const reverse = "/api/acquisition/property-link?distributedSiteId="+deal.deal_id;
+    expect((await page.request.get(evidencePath)).status()).toBe(404);
+    await page.goto("/acquisition?site="+siteId);
+    await page.getByRole("button",{name:"Property evidence",exact:true}).click();
+    const panel = page.getByRole("region",{name:"Distributed Sites research"});
+    await panel.getByText("Match a Distributed Sites property",{exact:true}).click();
+    await panel.getByLabel("Compare with").selectOption(String(deal.deal_id));
+    await panel.getByLabel("What identifies this as the same property?").fill("The fixture survey confirms the same site and offered footprint.");
+    await panel.getByRole("button",{name:"Confirm same property"}).click();
+    await expect(panel).toContainText("800 A");
+    await expect(panel).toContainText("Synthetic utility letter");
+    await expect(panel).toContainText("2030-01-11");
+    const restricted = await playwright.request.newContext({baseURL});
+    try {
+      await login(restricted,"acqreviewer");
+      for (const path of [lookup,reverse,evidencePath]) expect((await restricted.get(path)).status()).toBe(403);
+    } finally { await restricted.dispose(); }
+    await panel.getByRole("link",{name:"Open map and dossier"}).click();
+    const drawer = page.locator("aside.drawer");
+    await expect(drawer).toHaveAttribute("data-record",String(deal.deal_id));
+    await drawer.getByText("Property, contacts and sources",{exact:true}).click();
+    await drawer.getByRole("region",{name:"Acquisition at this property"}).getByRole("link",{name,exact:true}).click();
+    await expect(page.getByRole("heading",{name,exact:true})).toBeVisible();
+    await page.getByRole("button",{name:"Property evidence",exact:true}).click();
+    await panel.getByText("Review property link",{exact:true}).click();
+    await panel.getByLabel("Why should this link be removed?").fill("The replacement offer is for a different suite.");
+    await panel.getByRole("button",{name:"Remove link"}).click();
+    await expect(panel.getByRole("link",{name:"Open map and dossier"})).toHaveCount(0);
+    await expect(panel).not.toContainText("800 A");
+    expect((await page.request.get(evidencePath)).status()).toBe(404);
+    expect((await (await page.request.get(reverse)).json()).acquisitions).toEqual([]);
+  } finally {
+    await withConnectionString(database,async sql=>{
+      await sql.query("DELETE FROM snapshots WHERE id=$1",[id]);
+      if (previous) await sql.query("UPDATE snapshots SET status='live' WHERE id=$1",[previous]);
+    });
+    await refresh();
+  }
+});

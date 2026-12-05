@@ -1,0 +1,4 @@
+.acq-workbench-tools { flex-wrap:wrap; justify-content:flex-end; }
+@media (max-width:660px) {
+  .acq-workbench-tools { width:100%; justify-content:flex-start; gap:8px 14px; }
+}

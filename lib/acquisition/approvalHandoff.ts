@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { obligationSnapshot } from "./contractObligations";
 import type { CaseEvent, CaseRecord } from "./caseReview";
 
 export const approvalRoutes=["Finance review","Partner review","Legal review"] as const;
@@ -101,6 +102,9 @@ export function packageText(pursuit:CaseRecord,revision:number) {
   for(const row of pursuit.events.filter(x=>x.revision<=pkg.throughRevision)) {
     const ev=row.event;
     parts.push("",`r${row.revision} · ${ev.date} · ${ev.kind} · recorded by ${row.actor}`);
+    if(ev.kind==="obligation") parts.push(ev.terms.title+" · "+ev.terms.category+" · "+ev.terms.state,
+      "Deadline: "+(ev.terms.dueOn??"Condition-based"),"Trigger: "+(ev.terms.trigger??"—"),
+      ev.terms.contractVersion+" · "+ev.terms.clause+" · "+ev.terms.contractSource);
     if(ev.kind==="demand") parts.push(`${ev.marketNeed} · ${ev.quantity} ${ev.unit} required by ${ev.needBy}`);
     if(ev.kind==="tour") parts.push(["power","price","location","layout","entitlement"].map(k=>k+": "+(ev[k as keyof typeof ev]??"Unrecorded")).join(" · "));
     if(ev.kind==="economics") parts.push(`${ev.currency} ${ev.rent+ev.infrastructure+ev.maintenance+ev.additional}/month for ${ev.stalls} stalls`);
@@ -119,4 +123,21 @@ export function packageText(pursuit:CaseRecord,revision:number) {
   if(!receipts.length) parts.push("No receiving-team receipt recorded.");
   for(const {revision:r,event:v,actor} of receipts) parts.push(`r${r} · ${v.status} · ${v.date} · ${v.receiver} · ${v.receipt?.reference} · recorded by ${actor}`,v.evidence,"Owner: "+v.owner,"Next action: "+v.nextCheck,"Source: "+v.source);
   return parts.join("\n")+"\n";
+}
+
+// A portable record of the evidence actually reviewed. Package receipts remain
+// separate events and can arrive later without changing this export.
+export function deliveryPackage(siteId:string,pursuit:CaseRecord,revision:number) {
+  const prepared=pursuit.events.find(row=>row.revision===revision);
+  if(!prepared || prepared.event.kind!=="delivery" || !prepared.event.reviewedPackage) return null;
+  const review=prepared.event;
+  const through=prepared.event.reviewedPackage.throughRevision;
+  return {
+    schema:"moove.acquisition.delivery-package",schemaVersion:1,siteId,pursuitId:pursuit.id,packageRevision:revision,
+    pursuit:{name:pursuit.name,use:pursuit.use,transaction:pursuit.route},
+    reviewed:{throughRevision:through,date:review.date,recordedBy:prepared.actor,recordedAt:prepared.at,owner:review.owner,receiver:review.receiver,
+      conditions:prepared.event.reviewedPackage.conditions,evidence:review.evidence,source:review.source},
+    obligations:obligationSnapshot(pursuit.events,through),
+    evidence:pursuit.events.filter(row=>row.revision<=through).map(row=>({revision:row.revision,recordedBy:row.actor,recordedAt:row.at,event:row.event})),
+  };
 }

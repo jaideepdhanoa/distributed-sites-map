@@ -53,6 +53,16 @@ const usePatterns: [Use, RegExp][] = [
   ["service", /\b(service center|service centre|service depot|maintenance|fd r|fdr)\b|^service$/]
 ];
 
+export const screeningUseLabels: Record<Use,string> = {
+  charging: "Charging pit stop", service: "Service center", offhail: "Daily off-hail parking",
+  defleet: "Emergency defleet parking", distributed: "Distributed charging", employee: "Employee parking",
+};
+
+export function screeningUses(labels: string[]) {
+  const useText = normalize(labels.join(" "));
+  return usePatterns.filter(([,pattern]) => pattern.test(useText)).map(([use]) => use);
+}
+
 function normalize(value: string) {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 }
@@ -170,16 +180,29 @@ function reviewSla(site: AcquisitionSite, sources: AcquisitionSource[], asOf: st
 
 export type ScreeningCriterion = { id: string; label: string; question: string; state: "missing" | "reported" | "flagged" | "conflicting"; evidence: ScreeningFact[] };
 
+function assessRule(rule:Requirement,sources:AcquisitionSource[]):ScreeningCriterion {
+  const evidence = evidenceFor(rule, sources);
+  const state = differs(evidence) ? "conflicting" : evidence.some(f => issue(rule.id, f)) ? "flagged" : evidence.length ? "reported" : "missing";
+  return { id: rule.id, label: rule.label, question: rule.question, state, evidence };
+}
+
+// Physical observations can be useful before a reviewer chooses an operating use.
+export function propertyResearchCriteria(site:AcquisitionSite):ScreeningCriterion[] {
+  const sources=site.sources.filter(s=>s.isCurrent && s.recordKind!=="example");
+  const uses=new Set(screeningUses([...site.uses,...sources.flatMap(s=>s.uses)]));
+  const physical=new Set(["charging","power","service","entitlement","access","environment","parking","walk","staff-hours","emergency","daily"]);
+  return requirements.filter(rule=>physical.has(rule.id)).flatMap(rule=>{
+    const criterion=assessRule(rule,sources);
+    const applicable=!rule.uses || rule.uses.some(use=>uses.has(use));
+    return applicable || criterion.evidence.length ? [criterion] : [];
+  });
+}
+
 export function screenAcquisition(site: AcquisitionSite, asOf: string | Date = new Date()) {
   const sources = site.sources.filter(s => s.isCurrent && s.recordKind !== "example");
-  const useText = normalize([...site.uses, ...sources.flatMap(s => s.uses)].join(" "));
-  const uses = new Set(usePatterns.filter(([, pattern]) => pattern.test(useText)).map(([use]) => use));
+  const uses = new Set(screeningUses([...site.uses, ...sources.flatMap(s => s.uses)]));
   const rules = requirements.filter(rule => !rule.uses || rule.uses.some(use => uses.has(use)));
-  const criteria: ScreeningCriterion[] = rules.map(rule => {
-    const evidence = evidenceFor(rule, sources);
-    const state = differs(evidence) ? "conflicting" : evidence.some(f => issue(rule.id, f)) ? "flagged" : evidence.length ? "reported" : "missing";
-    return { id: rule.id, label: rule.label, question: rule.question, state, evidence };
-  });
+  const criteria = rules.map(rule => assessRule(rule,sources));
   const conflict = criteria.find(c => c.state === "conflicting");
   const flag = criteria.find(c => c.state === "flagged");
   const optional = new Set(["risk", "context", "followup"]);
@@ -197,4 +220,31 @@ export function screenAcquisition(site: AcquisitionSite, asOf: string | Date = n
   // An optional risk note isn't required evidence. A conflict still has sources to inspect.
   const applicable = criteria.filter(c => !optional.has(c.id));
   return { criteria, strongestFact, uncertainty, coverage: { reported: applicable.filter(c => c.evidence.length > 0).length, total: applicable.length }, sla: reviewSla(site, sources, asOf) };
+}
+
+export type ScreeningUse = Use;
+
+// These sources guide the next research step. They do not change suitability or
+// imply that the property meets a criterion.
+const verificationSources: Record<string,string> = {
+  location:"Assessor parcel record or a dated site survey",
+  availability:"Written confirmation from the owner or authorized representative",
+  walk:"A measured pedestrian route or a documented shuttle timetable",
+  "staff-hours":"Operator access agreement and the applicable shift schedule",
+  emergency:"Operator agreement showing activation notice and blackout dates",
+  daily:"Access agreement and operating-area map for the relevant hours",
+  parking:"Measured parking plan and written rights for the required spaces and hours",
+  charging:"Measured layout with circulation paths and the rights to use each area",
+  power:"Utility service letter stating capacity, scope and delivery date",
+  service:"Dated floor plan or tour measurements of service bays, lifts and clearances",
+  entitlement:"Planning authority record for the proposed operating use",
+  cashflow:"Dated operating statements and the effect of the proposed conversion",
+  access:"Recorded access rights and a site walk covering entrances and alternate routes",
+  environment:"Flood mapping and a survey of exposed access routes and equipment",
+  terms:"Dated offer or term sheet from the owner or authorized representative",
+};
+
+export function verificationChecklist(use: Use) {
+  return requirements.filter(rule=>verificationSources[rule.id] && (!rule.uses || rule.uses.includes(use)))
+    .map(rule=>({id:rule.id,label:rule.label,question:rule.question,nextSource:verificationSources[rule.id]}));
 }

@@ -58,3 +58,45 @@ test("a custodian reviews a revised basis, prepares a dated package and reopens 
   await drawer.getByRole("button",{name:"Record reviewed evidence"}).click();
   await expect(area.getByText("Package transmission documented by receiving team.",{exact:true})).toBeVisible();
 });
+
+test("a reviewer records an obligation and reconciles the market's source and decision counts",async({page})=>{
+  const auth=await page.request.post("/api/login",{data:{username:"acqreviewer",password:process.env.E2E_PASSWORD||"e2e-pass-actions"}});
+  expect(auth.status()).toBe(200);
+  const id=randomUUID(),market="Fixture market "+id.slice(0,8);
+  const headers=()=>({"Idempotency-Key":randomUUID(),"Sec-Fetch-Site":"same-origin"});
+  const ref=await page.request.post("/api/acquisition/evidence",{headers:headers(),data:{record:{
+    sourceSystem:"manual",sourceKey:id,revision:id,observedAt:new Date().toISOString(),market,siteName:"Synthetic option "+id.slice(0,6),sourceText:"Synthetic source for a lease review."
+  }}});
+  expect(ref.status()).toBe(200);
+  const {siteId}=await ref.json();
+  const made=await page.request.post("/api/acquisition/cases",{headers:headers(),data:{action:"create",siteId,name:"Lease option",use:"Service center",route:"Lease"}});
+  expect(made.status()).toBe(200);
+  const pursuit=await made.json();
+  await page.goto("/acquisition?site="+siteId);
+  await page.getByRole("button",{name:"Diligence & delivery"}).click();
+  await page.getByRole("combobox",{name:/^Pursuit/}).selectOption(pursuit.id);
+  const panel=page.getByRole("region",{name:"Contract obligations"});
+  await panel.getByRole("button",{name:"Add obligation"}).click();
+  await panel.getByLabel("Obligation name").fill("Deliver written renewal notice");
+  await panel.getByLabel("Accountable owner").fill("Example legal operations");
+  await panel.getByLabel("Trigger or notice condition").fill("Upon written receipt");
+  await panel.getByLabel("Agreement or amendment version").fill("Example executed schedule");
+  await panel.getByLabel("Clause or schedule").fill("Clause 6");
+  await panel.getByLabel("Agreement link").fill("https://example.org/lease");
+  await panel.getByLabel("Evidence link for this status").fill("https://example.org/source");
+  await panel.getByLabel("What the evidence establishes").fill("The cited clause names the duty.");
+  await panel.getByLabel("Next action").fill("Monitor notice");
+  await panel.getByRole("button",{name:"Record obligation"}).click();
+  const table=panel.getByRole("table",{name:"Latest clause and accountable owner"});
+  await expect(table).toContainText("Deliver written renewal notice");
+  await expect(table).toContainText("Condition-based");
+  await page.goto("/acquisition?view=reports");
+  await page.getByLabel("Report market").selectOption(market);
+  const report=page.getByRole("region",{name:"Market review pack"});
+  await report.getByRole("button",{name:"Build market pack"}).click();
+  await expect(report.getByRole("table",{name:"Reported status by original source at cutoff"})).toContainText("Team entry");
+  await expect(report.getByText("No platform requirement had been recorded for this market by the cutoff.")).toBeVisible();
+  const pending=page.waitForEvent("download");
+  await report.getByRole("button",{name:"Download market pack"}).click();
+  expect((await pending).suggestedFilename()).toMatch(/market-review-.*\.csv$/);
+});

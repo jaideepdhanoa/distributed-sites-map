@@ -10,6 +10,7 @@ const option:VisitAlternative={key:"yard@case",footprintId:"yard",stalls:6,suppo
   validation:"Confirm operator access",retainedCash:50000,netCashCredit:-2500,conversionCost:null,displacedIncome:null,priceDate:null,sourceUrl:null,terms:"purchase"};
 const row:SelectionRow={id:"PIPE-TST-9931",city:"PHX",name:"Example wash",mapped:true,stage:"Review",mirrorStage:"Review",geometry:"Rear yard",
   section:"Diligence",amount:null,financeVisible:true,priority:"Test conversion",instruction:"Inspect ingress",readiness:"Review",option:"Conversion",assessed:true,
+  visitFacts:{serviceArea:"near_0_5",serviceAreaMethod:"reviewed-frame",serviceAreaDistanceRangeMi:[1.011,1.029],serviceAreaPolygon:"Example polygon",serviceAreaFrame:{frameId:"example-frame",layoutRevision:"example-revision",reviewedOn:"2026-12-01",countyCheckedOn:"2026-11-28",countySource:"https://example.test/county-proof",layoutSource:"https://example.test/layout",bounds:[0,0,1,1]}},
   evidenceDate:"",quickLube:false,asking:"$800,000",visitContact:"Example broker"};
 const rec:VisitRecommendation={siteId:row.id,city:"PHX",rank:1,status:"recommended",reasons:["Operating wash inside the service area"],nextCheck:"Measure rear aisle",
   alternatives:[option],sourceRevision:"current-cost",layoutRevision:"current-layout"};
@@ -35,6 +36,8 @@ test("native visit recommendations and coordination survive filtering and reload
   const card=page.getByRole("article",{name:"Example wash"});
   await expect(page.getByRole("article")).toHaveCount(1);
   await expect(card.getByText("Operating wash inside the service area")).toBeVisible();
+  await expect(card.getByText("Reviewed frame · 1.01–1.03 mi across the frame · Example polygon")).toBeVisible();
+  await expect(card.getByRole("link",{name:"County evidence"})).toHaveAttribute("href","https://example.test/county-proof");
   await expect(card.getByText(/6 stalls.*Conditional.*Base \$17.00/)).toBeVisible();
   await expect(card.locator("p").filter({hasText:/Net annual operating cash credited.*-\$2,500/})).toBeVisible();
   await card.getByText("Layouts and cost assumptions (1)").click();

@@ -7,7 +7,7 @@ import { rememberReviewPosition, restoreReviewPosition, reviewLink, setReviewFil
 import type { FiledReview } from "@/lib/selection/opportunity";
 import type { SelectionRow } from "@/lib/selection/screen";
 import type { VisitRecommendation } from "@/lib/selection/visitRecommendations";
-import { savedVisitCase, visitExport, visitGate, visitReadiness } from "@/lib/selection/visitShortlist";
+import { savedVisitCase, visitAreaEvidence, visitExport, visitGate, visitReadiness } from "@/lib/selection/visitShortlist";
 import { VisitBooking, useVisitRegister } from "./VisitBooking";
 
 export type VisitResult={rows:SelectionRow[];filed?:FiledReview[];visitRecommendations?:VisitRecommendation[]};
@@ -73,7 +73,7 @@ function VisitCard({row,recommendation:r,origin,coordination}:{row:SelectionRow;
   const record=row.hasRecord || row.mapped ? reviewLink("/",{site:row.id,city:row.city,funnel:"pipeline",sheet:"full"},origin) : undefined;
   const visit=coordination.register?.visits[row.id],gate=visitGate(r,visit);
   const canDisplay=Boolean(coordination.register) || r.status==="hold";
-  const cost=pipelineCost(row.charging),lead=r.alternatives[0];
+  const cost=pipelineCost(row.charging),lead=r.alternatives[0],area=visitAreaEvidence(row.visitFacts);
   return <article className="visit-card" aria-labelledby={"name-"+row.id}>
     <header><div><small>{marketNames[row.city] || row.city} · {row.id}</small>
       <h2 id={"name-"+row.id}>{record ? <a className="text-link" href={record}>{row.name}</a> : row.name}</h2></div>
@@ -82,6 +82,10 @@ function VisitCard({row,recommendation:r,origin,coordination}:{row:SelectionRow;
     <p><b>Next check</b> · {r.nextCheck}</p>
     {row.review?.visitPlan?.fieldwork && row.review.visitPlan.fieldwork!==r.nextCheck && <p><b>On site</b> · {row.review.visitPlan.fieldwork}</p>}
     <dl className="visit-metrics">
+      <div><dt>Service-area measurement</dt><dd>{area.method} · {area.description}{area.polygon && " · "+area.polygon}</dd>
+        {area.frame && <small>Layout reviewed {area.frame.reviewedOn} · County match {area.frame.countyCheckedOn}
+          {area.frame.countySource && /^https:\/\//i.test(area.frame.countySource) && <> · <a className="text-link" target="_blank" rel="noreferrer" href={area.frame.countySource}>County evidence ↗</a></>}
+          {area.frame.layoutSource && /^https:\/\//i.test(area.frame.layoutSource) && <> · <a className="text-link" target="_blank" rel="noreferrer" href={area.frame.layoutSource}>Reviewed layout ↗</a></>}</small>}</div>
       <div><dt>Acquisition disposition</dt><dd>{row.review?.primary.disposition || "Unreviewed"}</dd></div>
       <div><dt>Ask on file</dt><dd>{row.asking || "Unverified"}</dd></div>
       <div><dt>Decision owner</dt><dd>{row.review?.primary.owner || "Unassigned"}</dd></div>

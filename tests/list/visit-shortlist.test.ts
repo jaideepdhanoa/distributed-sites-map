@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { savedVisitCase, visitExport, visitGate } from "../../lib/selection/visitShortlist";
+import { savedVisitCase, visitAreaEvidence, visitExport, visitGate } from "../../lib/selection/visitShortlist";
 import type { NativeVisit } from "../../lib/selection/nativeVisit";
 import type { SelectionRow } from "../../lib/selection/screen";
 import type { VisitRecommendation } from "../../lib/selection/visitRecommendations";
@@ -31,4 +31,20 @@ test("visit CSV escapes untrusted values and includes current record dates",()=>
   assert.ok(csv.includes("https://example.test/?funnel=pipeline&site=PIPE-TST-9800"));
   assert.ok(csv.includes('"Visit","2026-12-18","Ready to arrange","2026-12-19"'));
   assert.ok(visitExport([{row,recommendation}],undefined,"https://example.test").includes("Visit records unavailable"));
+});
+
+test("site cards and export keep a reviewed-frame interval separate from pin distance",()=>{
+  const facts:NonNullable<SelectionRow["visitFacts"]>={serviceArea:"near_0_5",serviceAreaMethod:"reviewed-frame",serviceAreaPolygon:"Example polygon",
+    serviceAreaDistanceRangeMi:[1.011,1.029],serviceAreaFrame:{frameId:"example-frame",layoutRevision:"example-revision",reviewedOn:"2026-12-01",countyCheckedOn:"2026-11-28",countySource:"https://example.test/county-proof",layoutSource:"https://example.test/layout",bounds:[0,0,1,1]}};
+  assert.deepEqual(visitAreaEvidence(facts).range,[1.011,1.029]);
+  assert.equal(visitAreaEvidence(facts).point,null);
+  assert.equal(visitAreaEvidence(facts).description,"1.01–1.03 mi across the frame");
+  assert.equal(visitAreaEvidence({...facts,serviceArea:"inside",serviceAreaDistanceRangeMi:[0,0]}).description,"Whole reviewed frame inside");
+  assert.equal(visitAreaEvidence({serviceAreaMethod:"map-pin",serviceAreaPolygon:"Example polygon",serviceAreaDistanceMi:0}).description,"0 mi from pin");
+  assert.equal(visitAreaEvidence({serviceAreaMethod:"reviewed-frame",serviceAreaPolygon:"Example polygon",serviceAreaDistanceMi:1}).method,"Unverified");
+  assert.equal(visitAreaEvidence({...facts,serviceAreaDistanceMi:1}).method,"Unverified");
+  assert.equal(visitAreaEvidence({...facts,serviceAreaDistanceRangeMi:[4.9,5.1]}).method,"Unverified");
+  const row={id:recommendation.siteId,name:"Example site",mapped:true,city:"PHX",visitFacts:facts} as SelectionRow;
+  const csv=visitExport([{row,recommendation}],{},"https://example.test");
+  assert.ok(csv.includes('"Reviewed frame","Example polygon","","1.011","1.029","2026-12-01","2026-11-28"'));
 });

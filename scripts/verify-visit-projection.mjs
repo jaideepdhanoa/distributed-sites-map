@@ -1,7 +1,9 @@
 import { isDeepStrictEqual } from "node:util";
+import * as nativeOffer from "../lib/charging/acquisitionOffer.ts";
 import * as nativeUtility from "../lib/charging/utility.ts";
 import * as nativeRecommendations from "../lib/selection/visitRecommendations.ts";
 
+const offerModel = nativeOffer.default ?? nativeOffer;
 const utility = nativeUtility.default ?? nativeUtility;
 const recommendations = nativeRecommendations.default ?? nativeRecommendations;
 const asJson = value => JSON.parse(JSON.stringify(value));
@@ -15,6 +17,7 @@ export function alternativesMatch(visit, row) {
   const priced = estimate?.layouts ?? [];
   const grid = row.charging?.grid;
   const scoped = grid && priced.length ? utility.compareUtility(utility.utilityLayouts(estimate), grid).rows : [];
+  const priceRows = scoped.length ? scoped : offerModel.workbookOfferRows(estimate);
   const keys = new Set();
   return visit.alternatives.every(alternative => {
     if (keys.has(alternative.key)) return false;
@@ -28,7 +31,8 @@ export function alternativesMatch(visit, row) {
       || alternative.displacedIncome !== (footprint.lostAnnualCash ?? null)) return false;
     if (alternative.screenIndex === undefined) {
       return [alternative.baseCost, alternative.highCost, alternative.price, alternative.benchmark,
-        alternative.retainedCash, alternative.baseUtility, alternative.highUtility].every(amount => amount === null);
+        alternative.retainedCash, alternative.baseUtility, alternative.highUtility].every(amount => amount === null)
+        && alternative.basePriceCeiling == null && alternative.highPriceCeiling == null && alternative.offerPrice == null && alternative.offerTier == null;
     }
     const index = alternative.screenIndex;
     const layout = priced[index];
@@ -36,12 +40,17 @@ export function alternativesMatch(visit, row) {
       || layout.stalls !== alternative.stalls || layout.ledger.hypothetical) return false;
     const {ledger, base, downside} = layout;
     const costs = scoped[index];
+    const priceRow = priceRows[index];
+    const offer = row.charging?.offerCase?.key === String(index) ? row.charging.offerCase : undefined;
+    if (!priceRow || alternative.offerPrice !== offer?.offer || alternative.offerTier !== offer?.tier) return false;
     return alternative.baseCost === (costs?.priceCentral ?? base.perCharge)
       && alternative.highCost === (costs?.priceHigh ?? downside.perCharge)
       && alternative.price === ledger.inputs.price && alternative.terms === ledger.terms
       && alternative.priceBasis === (ledger.priceBasis ?? null) && alternative.retainedCash === (ledger.inputs.cash ?? null)
       && alternative.sourceUrl === (ledger.source ?? null) && alternative.priceDate === (ledger.date ?? null)
       && alternative.benchmark === (ledger.proxy ?? null)
+      && alternative.basePriceCeiling === (offerModel.offerPointAtUtility(priceRow, priceRow.central)?.ceiling ?? null)
+      && alternative.highPriceCeiling === (offerModel.offerPointAtUtility(priceRow, priceRow.high)?.ceiling ?? null)
       && alternative.baseUtility === (costs?.central ?? base.upgrade)
       && alternative.highUtility === (costs?.high ?? downside.upgrade);
   });

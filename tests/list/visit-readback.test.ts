@@ -26,6 +26,10 @@ test("release readback resolves exact footprints, terms and independently costed
   assert.equal(match({...priced, baseCost:10}), false);
   assert.equal(match({...priced, screenIndex:0}), false);
   assert.equal(match({...priced, retainedCash:9}), false);
+  assert.equal(match({...priced, basePriceCeiling:(priced.basePriceCeiling ?? 0)+1}), false);
+  assert.equal(match({...priced, highPriceCeiling:(priced.highPriceCeiling ?? 0)+1}), false);
+  assert.equal(match({...priced, offerPrice:90, offerTier:"negotiated"}), false);
+  assert.equal(match({...drawn, highPriceCeiling:100}), false);
   assert.equal(match({...priced, highUtility:4}), false);
   assert.equal(match({...drawn, highCost:10}), false);
   assert.equal(match(priced, priced), false);

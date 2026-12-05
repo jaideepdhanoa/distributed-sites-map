@@ -238,6 +238,13 @@ function evaluate(assessment: Assessment, zones: Zone[], proposal: ParcelCase, e
   return fit(low, high, checks);
 }
 
+/** A geometrically separate bank still needs an independently documented operating layout. */
+export function independentAreaFit(proposal: ParcelCase, evaluated?: GroundFit): GroundFit | undefined {
+  if (!proposal.retainedAreas?.length || evaluated?.status === "hold") return evaluated;
+  return fit(0, evaluated?.high ?? proposal.rows.reduce((sum,row)=>sum+row.count,0),
+    [proposal.condition, ...(evaluated?.checks ?? [])]);
+}
+
 /** Each case comes from the polygon/aisle solver. Alternative cases compete; their counts never add. */
 export function reconcileGroundEvidence(assessment: Assessment, zones: Zone[] = assessment.zones, cases: ParcelCase[] = []) {
   const notes = activeEvidence(assessment).filter(n => n.source.permission === "permitted" && !navigationSource(n.source));
@@ -253,7 +260,10 @@ export function reconcileGroundEvidence(assessment: Assessment, zones: Zone[] = 
   for (const view of visuals) {
     if (view.effect !== "candidate" || !zones.some(z => z.label === view.area)) checks.push(view.area + ": " + view.observation);
   }
-  const evaluated = cases.map(proposal => evaluate(assessment, zones, proposal, notes));
+  const evaluated = cases.map(proposal => {
+    const evaluated = evaluate(assessment, zones, proposal, notes);
+    return independentAreaFit(proposal, evaluated) ?? evaluated;
+  });
   const summary = fit(Math.max(0, ...evaluated.map(r => r.low)), Math.max(0, ...evaluated.map(r => r.high)),
     [...checks, ...evaluated.flatMap(r => r.checks)]);
   const conflicts = zones.some(z => {

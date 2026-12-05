@@ -91,7 +91,7 @@ test("view-only and unavailable visit records preserve read access to recommenda
   await expect(page.getByRole("button",{name:"Update booking"})).toHaveCount(0);
   await page.route("**/api/actions/field-visits",r=>r.fulfill({status:503,body:"Unavailable"}));
   await page.reload();
-  await expect(page.getByRole("alert")).toContainText("Visit choices and booking records are unavailable");
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("Visit choices and booking records are unavailable");
   await expect(page.getByRole("article")).toHaveCount(1);
   await expect(page.getByRole("button",{name:"Save choice"})).toHaveCount(0);
 });

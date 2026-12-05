@@ -1,5 +1,6 @@
 "use client";
 import "./property-photos.css";
+import PhotoReuseControl from "./PhotoReuseControl";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { maxPropertyPhotoBytes, photoCategories, type PropertyPhotoPage } from "@/lib/acquisition/propertyPhotoTypes";
 
@@ -71,7 +72,9 @@ export default function PropertyPhotos({siteId,siteVersion,canUpload,onChanged}:
       return <figure key={photo.id}><a href={href} target="_blank" rel="noreferrer">
         <img src={href} alt={photo.caption} width={photo.width} height={photo.height} loading="lazy"/>
       </a><figcaption><strong>{photo.category}</strong> · {photo.caption}<br/>{photo.attribution} · {photo.observedOn??"Capture date unknown"}<br/>
-        <small>Added {new Date(photo.recordedAt).toLocaleDateString()} by {photo.recordedBy}</small></figcaption></figure>;
+        <small>Added {new Date(photo.recordedAt).toLocaleDateString()} by {photo.recordedBy}</small></figcaption>
+        {page?.canManageReuse && <PhotoReuseControl key={siteId+":"+photo.id} siteId={siteId} photoId={photo.id}/>}
+      </figure>;
     })}</div>
     {page?.next && <button type="button" className="text-link" disabled={busy} onClick={more}>More photos</button>}
   </section>;

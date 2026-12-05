@@ -7,6 +7,7 @@ import { actionsEnabled, withSql } from "@/lib/actions/db";
 import { createHash } from "node:crypto";
 import { resolveSpaceAssessments } from "@/lib/spaces/portfolioLoad";
 import type { Assessment } from "@/lib/spaces/options";
+import type { SpaceAssessment } from "@/lib/spaces/spacePortfolio";
 import { triage } from "@/lib/spaces/triage";
 import { chargingHold,screenSummary, type Inputs } from "@/lib/selection/screen";
 import { readGeneratedOptional } from "@/lib/snapshot/read";
@@ -52,7 +53,7 @@ async function readMapFeatures(role: ActionRole) {
   return { features, dropped };
 }
 
-export async function loadMapDeals(role: ActionRole, includePurchase = true) {
+export async function loadMapDeals(role: ActionRole, includePurchase = true, reviewedForVisits?: Map<string,SpaceAssessment>) {
   const purchase = includePurchase && canReadFinancials(role) ? purchaseFile() : null;
   const allowed = includePurchase && canReadFinancials(role);
   const [{ features, dropped }, saved, pendingDrops, captured] = await Promise.all([
@@ -71,13 +72,17 @@ export async function loadMapDeals(role: ActionRole, includePurchase = true) {
       return new Set(result.rows.map(row => row.site_id));
     }).catch(() => null) : null,
   ]);
-  const register = opportunityRegister();
-  const reviews = register?.sites;
+  const reviews = opportunityRegister()?.sites;
   const research = allowed ? selectionResearch() : null;
   // Use the reviewed outlines, including edits made on the main map. A changed
   // shape invalidates the scenario that referred to the previous footprint.
   const resolved = await resolveSpaceAssessments(features);
   const assessments = new Map<string,Assessment>(resolved.entries.flatMap(site => site.assessment && site.kind === "pipeline" ? [[site.id,site.assessment.row]] : []));
+  if (allowed && reviewedForVisits) {
+    for (const site of resolved.entries) {
+      if (site.kind === "pipeline" && site.assessment) reviewedForVisits.set(site.id,site.assessment);
+    }
+  }
   const outlines = await mapCatalog(features, [...assessments]);
   const bySite = new Map(outlines.sites.map(site => [site.id,site]));
   const selection = readGeneratedOptional("selection-inputs.json") as Record<string,Inputs> | undefined;
@@ -113,7 +118,6 @@ export async function loadMapDeals(role: ActionRole, includePurchase = true) {
     const pendingDrop = active && pendingDrops ? pendingDropReason !== undefined : undefined;
     const record:DealProps={...d,...pausedOperating,pipelineTrack:track,pendingDrop,pendingDropReason,chargingSpace,chargingHold:chargingHold(selection?.[d.deal_id]),screening,statementCoverage,opportunityReview:reviewAtStage(reviews?.[d.deal_id], d.stage, d.decision_reason || d.chips?.find(c => c.family === "drop_reason")?.label),selectionResearch:research?.get(d.deal_id),...(inputs && purchase ? {purchase:{inputs,assumptions:purchase.assumptions,
       layout:layouts.get(d.deal_id)}} : {})};
-    record.fieldVisit = reviews?.[d.deal_id]?.fieldVisit ?? register?.unmatchedFieldVisits?.[d.deal_id];
     if(active && ["MIA","PHX","LAS"].includes(d.city) && !selection?.[d.deal_id]?.land) record.charging=summarize(record,sourceRevision(record,purchase?.assumptions),saved?.get(d.deal_id),purchase?.assumptions,powerLinks?.siteFor(record));
     if (active) record.opportunityReview = acquisitionReview(record.opportunityReview, record);
     if (active && !/^dropped/i.test(d.stage || "") && record.opportunityReview?.primary.disposition === "Suggest drop") {

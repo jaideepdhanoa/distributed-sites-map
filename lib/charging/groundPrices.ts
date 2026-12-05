@@ -11,7 +11,11 @@ export type GroundPrices = {supported?:Price; conditional?:Price};
 /** Models may price an explicitly conditional complete mix. Decisions still use measuredLayouts. */
 export function priceableLayouts(site: DealProps) {
   if (!site.chargingSpace?.groundFit) {
-    if (!site.chargingSpace?.photoChecks?.length) return measuredLayouts(site);
+    if (!site.chargingSpace?.photoChecks?.length) {
+      const independent = (site.chargingSpace?.layouts ?? []).filter(layout =>
+        layout.retainedAreas?.length && layoutGroundBasis(layout) === "conditional");
+      return [...measuredLayouts(site), ...independent];
+    }
     return (site.chargingSpace.layouts ?? []).filter(l=>l.stalls>0 && (!l.groundFit || layoutGroundBasis(l)!=="hold"));
   }
   return (site.chargingSpace.layouts ?? []).filter(layout=>Number.isInteger(layout.stalls) && layout.stalls > 0 &&

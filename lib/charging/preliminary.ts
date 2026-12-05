@@ -93,17 +93,24 @@ function costCase(d: DealProps, a?: PurchaseAssumptions, selected?: ScreenTenure
   const costed: LayoutCost[] = [];
   for (const layout of layouts) {
     if (layoutGroundBasis(layout) === "hold") continue;
-    const incomeUnverified=layout.operatingConversion && layout.lostAnnualCash==null && (credited??0)>0;
-    const layoutIncome=incomeUnverified ? 0 : credited??0;
+    // A filed sensitivity found by stall count belongs to the filed cases. A new physical
+    // subset may use independently established whole-property terms or a site-wide planning case.
+    const needsPropertyTerms = !!(layout.retainedAreas?.length && filed && !planning);
+    if (needsPropertyTerms && (!wholeProperty || prices.comparable == null || prices.comparable <= 0)) continue;
+    const layoutPrice = needsPropertyTerms ? prices.comparable! : price;
+    const businessCash = needsPropertyTerms ? retained : credited;
+    const layoutCashBasis = needsPropertyTerms ? (retained == null ? "No business income credited" : "Workbook retained annual cash") : cashBasis;
+    const incomeUnverified=layout.operatingConversion && layout.lostAnnualCash==null && (businessCash??0)>0;
+    const layoutIncome=incomeUnverified ? 0 : businessCash??0;
     const ledger:LedgerBasis = {
-      mixId:layout.mixId, componentIds:layout.componentIds, areaKinds:layout.areaKinds, terms, siteDrivers:true, withheldOperatingCash:incomeUnverified?credited??undefined:undefined, parts:layout.parts, rightsByArea:layout.rightsByArea, businessType:d.business_type, creditCash:trial?.assumptions.creditCash, condition:layout.condition, space:layout.system ? layout.stalls+" assessed stalls" : space, priceBasis, cashBasis:incomeUnverified ? "Positive business income excluded until conversion losses are quantified" : cashBasis, hypothetical:false,
+      mixId:layout.mixId, componentIds:layout.componentIds, areaKinds:layout.areaKinds, terms, siteDrivers:true, withheldOperatingCash:incomeUnverified?businessCash??undefined:undefined, parts:layout.parts, rightsByArea:layout.rightsByArea, businessType:d.business_type, creditCash:trial?.assumptions.creditCash, condition:layout.condition, space:layout.system ? layout.stalls+" assessed stalls" : space, priceBasis:needsPropertyTerms ? offer?.label || "Workbook property ask" : priceBasis, cashBasis:incomeUnverified ? "Positive business income excluded until conversion losses are quantified" : layoutCashBasis, hypothetical:false,
       ...(planning ? {validation:planning.validation} : {}),
       parcel:layout.parcel, conversionRecorded:layout.conversionCost!=null, displacedRecorded:layout.lostAnnualCash!=null,
-      workbookDefaults:trial ? {volume:100,unitBuild:c.unitBuild,postCost:c.attendant,upgrade:c.upgrade,cash:credited??0} : undefined,
-      source:planning ? planning.source : lease || filed ? null : offer?.source, date:planning ? planning.date : lease || filed ? null : offer?.date,
+      workbookDefaults:trial ? {volume:100,unitBuild:c.unitBuild,postCost:c.attendant,upgrade:c.upgrade,cash:businessCash??0} : undefined,
+      source:planning ? planning.source : lease || (filed && !needsPropertyTerms) ? null : offer?.source, date:planning ? planning.date : lease || (filed && !needsPropertyTerms) ? null : offer?.date,
       proxy:a.hub!=null ? costPerCompletedCharge(a.hub, c.charges) : null,
       inputs:{stalls:layout.stalls, volume:100, benchmark:c.charges, referenceYears:a.horizon, referenceStalls:a.demand,
-        price, years:a.horizon, rate:a.capital*100, closing:a.closing*100, unitBuild:trial?.assumptions.unitBuild??c.unitBuild, upgrade,
+        price:layoutPrice, years:a.horizon, rate:a.capital*100, closing:a.closing*100, unitBuild:trial?.assumptions.unitBuild??c.unitBuild, upgrade,
         tax:c.tax*100, postCost:trial?.assumptions.attendant??c.attendant, perPost:c.perPost, fixed:c.fixed, insurance:c.insurance,
         ports:c.ports, perCharger:c.perCharger, cash:layoutIncome, conversion:layout.conversionCost??0, displaced:lease?0:layout.lostAnnualCash??0},
     };

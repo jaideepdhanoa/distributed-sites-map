@@ -16,6 +16,7 @@ import * as acquisitionHistory from "./handlers/acquisition/history";
 import * as acquisitionPublication from "./handlers/acquisition/publication";
 import * as acquisitionReport from "./handlers/acquisition/report";
 import * as charging from "./handlers/actions/charging";
+import * as fieldVisits from "./handlers/actions/field-visits";
 import * as decision from "@/lib/api/handlers/actions/comparison-decision";
 import * as evidence from "@/lib/api/handlers/actions/comparison-evidence";
 import * as work from "@/lib/api/handlers/actions/work";
@@ -140,6 +141,7 @@ export const apiRoutes: ApiRoute[] = [
   route("/api/actions/notes/:id/reopen", { POST: notesReopen.POST as Handler }),
   route("/api/actions/notes/:id/resolve", { POST: notesResolve.POST as Handler }),
   route("/api/actions/notes/:id", { PATCH: notesId.PATCH as Handler, DELETE: notesId.DELETE as Handler }),
+  route("/api/actions/field-visits", { GET: fieldVisits.GET, POST: fieldVisits.POST }),
   route("/api/actions/charging", { GET: charging.GET as Handler, POST: charging.POST as Handler }),
   route("/api/actions/comparison-decision", { GET: decision.GET as Handler, POST: decision.POST as Handler }),
   route("/api/actions/comparison-evidence", { GET: evidence.GET as Handler, POST: evidence.POST as Handler }),

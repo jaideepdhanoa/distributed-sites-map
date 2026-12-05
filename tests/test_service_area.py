@@ -9,6 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from scripts.build_data import parcel_feature
 from scripts.key_numbers import key_figures
 from scripts.sync_workbook import service_area_comment_lines, service_area_distance_comment_lines
 from scripts.service_area import (
@@ -31,6 +32,19 @@ def _site(city: str, **row):
         **fields,
         "_warning": warning,
     }
+
+
+class ParcelProvenanceTest(unittest.TestCase):
+    def test_display_apn_does_not_create_county_identity_evidence(self) -> None:
+        target = {"record": {"deal_id": "PIPE-PHX-9000", "city": "PHX", "apn": "000-12"}}
+        cached = {"geometry": {"type": "Polygon", "coordinates": []}}
+        properties = parcel_feature(target, cached)["properties"]
+        self.assertEqual(properties["apn"], "000-12")
+        self.assertEqual(properties["county_apn"], "")
+        self.assertEqual(properties["match"], "none")
+        matched = parcel_feature(target, {**cached, "apn": "00012", "match": "parcel number"})
+        self.assertEqual(matched["properties"]["county_apn"], "00012")
+        self.assertEqual(matched["properties"]["match"], "parcel number")
 
 
 class ClassifyTest(unittest.TestCase):

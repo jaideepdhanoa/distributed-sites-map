@@ -72,7 +72,7 @@ export default function ShortlistCard({ row, review, option, origin }:Props) {
   return <article aria-labelledby={"title-"+row.id} className="shortlist-card">
     <header className={"shortlist-summary"+(offer ? " shortlist-with-offer" : "")}>
       <div className="shortlist-identity"><h2 id={"title-"+row.id}>{recordUrl ? <a href={recordUrl}>{row.name}</a> : row.name}</h2>
-        <small>{marketNames[row.city] ?? row.city}{offer && <> · {offer.stalls} stalls{fit?.groundFit && " in priced layout"}</>}{layout?.ledger.validation ? " · Confirm terms" : ""}</small>
+        <small>{marketNames[row.city] ?? row.city}{row.financeVisible && priced?.stalls!=null && <> · {priced.stalls} stalls in priced layout</>}{layout?.ledger.validation ? " · Confirm terms" : ""}</small>
         {offer && row.financeVisible && <strong className={"shortlist-terms-status "+offer.tier}>{offerStatus(offer)}</strong>}
       </div>
       {offer && point && row.financeVisible ? <dl className="shortlist-metrics shortlist-offer-metrics">
@@ -80,20 +80,19 @@ export default function ShortlistCard({ row, review, option, origin }:Props) {
         <div><dt>{offer.ask == null ? "Modeled" : "At ask"} / charge</dt>
           <dd>{amounts(point.atAsk,2)}</dd>
           <small>{utilityLabel} · {compact(point.upgrade)} upgrade</small></div>
-      </dl> : row.financeVisible && <dl className="shortlist-metrics">
-        <div><dt>Stalls in priced layout</dt><dd>{priced?.stalls ?? "—"}</dd></div>
+      </dl> : row.financeVisible && <dl className="shortlist-metrics shortlist-cost-pair">
         <div><dt>{u?"Central":"Base"}{u ? " · "+compact(u.central)+" utility" : layout && <> · {compact(layout.base.upgrade)} utility</>}</dt><dd>
           {u ? <a className="text-link" href={ledgerUrl}>{amounts(u.price,2)}</a> : layout ? <a className="text-link" href={ledgerUrl}>{amounts(layout.base.perCharge,2)}</a> : cost.value}</dd></div>
         <div><dt>Higher utility{u ? " · "+compact(u.high) : layout && <> · {compact(layout.downside.upgrade)}</>}</dt><dd>{u ? amounts(u.highPrice,2) : layout ? amounts(layout.downside.perCharge,2) : "—"}</dd></div>
       </dl>}
     </header>
-    {row.financeVisible && priced && <p className="shortlist-open-review">{pricedCaseLabel(priced)}</p>}
     {fit?.groundFit && <p className="shortlist-open-review">Site-wide stall evidence · <a className="text-link" href={reviewedSpaceHref(row.id, origin)}>{fit.value}</a> · {fit.basis}</p>}
     <PhotoFitChecks checks={row.chargingSpace?.photoChecks}/>
     {review.shortlistConcern && <p className="shortlist-open-review"><b>Conditional shortlist</b> · {previewAtWord(review.shortlistConcern,150).preview}
       {recordUrl && <> · <a className="text-link" href={reviewLink("/",{site:row.id,city:row.city,funnel:"pipeline",panel:"discussion",sheet:"full"},origin)}>Review concern</a></>}
     </p>}
     <details className="disclosure shortlist-detail"><summary className="disclosure">Site details</summary>
+    {row.financeVisible && priced && <p className="shortlist-open-review">{pricedCaseLabel(priced)}</p>}
       <p>{offeredTransaction(option, option.route === review.primary.route ? row.research?.scope : undefined)}
         {recordUrl && <> · <a className="text-link" href={recordUrl}>Open site record →</a></>}</p>
     {row.financeVisible && <p><a className="text-link" href={visitRecordHref(row,origin)}>Open site visit</a></p>}

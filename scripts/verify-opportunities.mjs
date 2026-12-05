@@ -113,7 +113,8 @@ if (!existsSync(path)) throw Error("The generated opportunity register is missin
       const activeRows = new Map(rows.map(r => [r.id,r]));
       function projected(id, review, stage, reason) {
         const raw = opportunity.reviewAtStage(review, stage || "", reason);
-        return display.redactGmailPayload(activeRows.has(id) ? shortlist.acquisitionReview(raw,mapDeals.get(id) ?? activeRows.get(id)) : raw);
+        const visible = raw?.fieldVisit ? {...raw, fieldVisit: displayVisits.get(id)} : raw;
+        return activeRows.has(id) ? shortlist.acquisitionReview(visible, mapDeals.get(id) ?? activeRows.get(id)) : visible;
       }
       verified = live.every(r => !r.charging?.preliminary?.layouts?.some(l => l.ledger.hypothetical) &&
         (!r.charging?.fitReview || (!r.charging.utility && !r.charging.offerCase && r.charging.result.siteCost == null))) &&

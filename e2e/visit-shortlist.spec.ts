@@ -36,7 +36,7 @@ test("native visit recommendations and coordination survive filtering and reload
   await expect(page.getByRole("article")).toHaveCount(1);
   await expect(card.getByText("Operating wash inside the service area")).toBeVisible();
   await expect(card.getByText(/6 stalls.*Conditional.*Base \$17.00/)).toBeVisible();
-  await expect(card.getByText(/Net annual operating cash credited.*-\$2,500/)).toBeVisible();
+  await expect(card.locator("p").filter({hasText:/Net annual operating cash credited.*-\$2,500/})).toBeVisible();
   await card.getByText("Layouts and cost assumptions (1)").click();
   await expect(card.getByText("Check exit clearance",{exact:false})).toBeVisible();
   await expect(card.getByRole("link",{name:"Open site cost model"})).toHaveAttribute("href",/site=PIPE-TST-9931/);

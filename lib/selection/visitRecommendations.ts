@@ -31,7 +31,7 @@ export type VisitAlternative = {
 };
 
 export type VisitRecommendation = {
-  siteId: string; city: string; rank: number | null; status: "recommended" | "reserve" | "evidence-needed" | "hold";
+  siteId: string; city: string; rank: number | null; status: "recommended" | "evidence-needed" | "hold";
   reasons: string[]; nextCheck: string; alternatives: VisitAlternative[];
   sourceRevision: string | null; layoutRevision: string | null;
 };
@@ -226,7 +226,7 @@ function evaluate(row: SelectionRow): Priority {
       (eligible.length ? "Confirm current transaction terms and an identifiable operational check for the proposed footprint." : "Identify a compatible four-stall footprint on the offered parcel and the access or operating condition a visit would settle."));
   }
   const {option,tier} = best;
-  decision.status = "reserve";
+  decision.status = "recommended";
   decision.reasons = [area.label, wash ? (facts.operating === true ? "Operating car wash" : "Car wash · verify operating status") : facts.businessType || "Business type unconfirmed", viability[tier]];
   const comparison = acquisitionAreaComparison(facts);
   if (comparison) decision.reasons.push(comparison);
@@ -238,7 +238,7 @@ function evaluate(row: SelectionRow): Priority {
     -(option.supportedStalls ?? 0), -option.stalls]};
 }
 
-/** Rank all active inputs afresh per market. Human coordination never enters eligibility, ordering or prices. */
+/** Every qualifying site receives a rank in its market. Coordination is independent of eligibility and ordering. */
 export function recommendVisits(rows: readonly SelectionRow[]): VisitRecommendation[] {
   const scored = rows.filter(row => row.financeVisible).map(evaluate);
   scored.sort((a,b) => {
@@ -249,11 +249,10 @@ export function recommendVisits(rows: readonly SelectionRow[]): VisitRecommendat
   });
   const ranks = new Map<string, number>();
   for (const item of scored) {
-    if (!item.order.length) continue;
+    if (item.decision.status !== "recommended") continue;
     const n = (ranks.get(item.decision.city) ?? 0) + 1;
     ranks.set(item.decision.city,n);
     item.decision.rank = n;
-    if (n <= 5) item.decision.status = "recommended";
   }
   return scored.map(item => item.decision);
 }

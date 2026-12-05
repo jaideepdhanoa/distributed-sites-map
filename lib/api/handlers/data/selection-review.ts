@@ -1,4 +1,4 @@
-import { askingView } from "@/lib/selection/acquisitionPrice";
+import { acquisitionPrice, askingView } from "@/lib/selection/acquisitionPrice";
 import { acquisitionReview } from "@/lib/selection/acquisitionShortlist";
 import { NextResponse } from "next/server";
 import { isSession, privateHeaders, requireUser } from "@/lib/guard";
@@ -18,7 +18,7 @@ import { pipelineTrack } from "@/lib/selection/pipelineTrack";
 import { reviewAtStage } from "@/lib/selection/opportunity";
 import { opportunityRegister } from "@/lib/selection/opportunityLoad";
 import { selectionResearch } from "@/lib/selection/researchLoad";
-import { investmentScreen, screenSummary, type ScreenSummary, type Inputs, type SelectionRow } from "@/lib/selection/screen";
+import { chargingHold, investmentScreen, screenSummary, type ScreenSummary, type Inputs, type SelectionRow } from "@/lib/selection/screen";
 import { selectedCases,sourceRevision } from "@/lib/charging/source";
 import { summarize } from "@/lib/charging/summary";
 import { unmappedChargingSite } from "@/lib/charging/unmapped";
@@ -78,8 +78,25 @@ export async function loadSelectionReview(role:ActionRole) {
     const charging=financeVisible ? (p as unknown as DealProps).charging ?? (extra?summarize(extra,sourceRevision(extra,assumptions),active?.get(id),assumptions):undefined) : undefined;
     const priced = mapped.has(id) ? deal : extra;
     const asking = financeVisible && priced ? askingView(priced).text : undefined;
-    rows.push({id,pipelineTrack:pipelineTrack(opportunities?.sites[id]?.primary.disposition),charging,asking,chargingSpace:financeVisible ? priced?.chargingSpace : undefined,
-      pendingDrop:financeVisible ? deal.pendingDrop : undefined,review:deal.opportunityReview ?? acquisitionReview(register?.sites[id], {...extra, stage, charging}),city,name:String(p.name || p.address || register?.sites[id]?.name || id),mapped:Boolean(mapped.get(id)?.geometry),hasRecord:mapped.has(id),stage,mirrorStage:input?.stage || "",
+    const registered = register?.sites[id];
+    const fieldVisit = registered?.fieldVisit ?? register?.unmatchedFieldVisits?.[id];
+    const hasVisit = fieldVisit || registered?.visitPlan;
+    const visitPrice = hasVisit && priced ? acquisitionPrice(priced) : undefined;
+    const filedDisposition = registered?.primary.disposition;
+    const visitHold = hasVisit ? (
+      (deal.listing_removed && "Confirm the offering is available before requesting a visit.") ||
+      (input?.land && "Land acquisitions are paused.") ||
+      (!["PHX", "LAS", "MIA"].includes(city) && "Confirm a documented market exception.") ||
+      (deal.pendingDrop && "Resolve the pending drop proposal before booking.") ||
+      (filedDisposition === "Suggest drop" && "Resolve the filed drop recommendation before booking.") ||
+      (filedDisposition === "Hold" && (registered?.primary.next || "Resolve the filed hold before booking.")) ||
+      (visitPrice?.conflict && "Resolve the conflicting seller quotes before booking.") ||
+      (["withdrawn", "historical"].includes(visitPrice?.primary?.kind ?? "") && "Verify the active offering with the seller before booking.") ||
+      deal.chargingHold || chargingHold(input)
+    ) : undefined;
+    const visitContact = hasVisit ? [deal.broker, deal.firm].filter(Boolean).join(" · ") || undefined : undefined;
+    rows.push({id,fieldVisit,visitHold,visitContact,pipelineTrack:pipelineTrack(opportunities?.sites[id]?.primary.disposition),charging,asking,chargingSpace:financeVisible ? priced?.chargingSpace : undefined,
+      pendingDrop:financeVisible ? deal.pendingDrop : undefined,review:deal.opportunityReview ?? acquisitionReview(register?.sites[id], {...extra, stage, charging}),city,name:String(p.name || p.address || register?.sites[id]?.name || fieldVisit?.name || id),mapped:Boolean(mapped.get(id)?.geometry),hasRecord:mapped.has(id),stage,mirrorStage:input?.stage || "",
       research:evidence?.get(id),priority,instruction,geometry:!a && typeof input?.recorded === "number" ? input.recorded+" stalls in the workbook" : view.baseline,option:summary.fit || view.finding || view.focus,assessed:Boolean(a),evidenceDate:a?.reviewedOn || "",
       section:input?.section || (input ? "Missing section" : "Workbook input unavailable"),amount:financeVisible && !charging?.fitReview ? input?.screen ?? null : null,
       readiness:charging?.fitReview ? charging.fitReview.status==="insufficient" ? "Too little space" : "Stall count unverified" : investmentScreen(input,financeVisible),financeVisible,quickLube:(input?.segment || a?.row.segment || "").toLowerCase().includes("lube") });
@@ -91,5 +108,8 @@ export async function loadSelectionReview(role:ActionRole) {
       return {id, city:id.split("-")[1], stage, review:reviewAtStage(review, stage, reasons.get(id))!,
         decisionReason:reasons.get(id), hasRecord:mapped.has(id)};
     });
-  return {rows,filed,registerUrl:register?.register,mismatches,hasInputs:Boolean(raw)};
+  const unmatchedFieldVisits = register?.unmatchedFieldVisits
+    ? Object.fromEntries(Object.entries(register.unmatchedFieldVisits).filter(([id]) => !activeIds.has(id)))
+    : undefined;
+  return {rows,filed,fieldVisitSource:register?.fieldVisitSource,unmatchedFieldVisits,registerUrl:register?.register,mismatches,hasInputs:Boolean(raw)};
 }

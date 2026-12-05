@@ -61,3 +61,17 @@ test("a preview cuts on a word and can keep the full sentence", () => {
   assert.equal(long.full[body.length], " ");
   assert.equal(long.full.includes("layout"), true);
 });
+
+test("public Mapillary citations survive deal projection while message references stay redacted", () => {
+  const capture = "1234".repeat(4);
+  const sourceUrl = "https://www.mapillary.com/app/?pKey=" + capture;
+  const projected = redactGmailPayload({
+    chargingSpace: { photoChecks: [{ sourceUrl, observation: "Check aisle (Gmail " + capture + ")." }] },
+    messageId: sourceUrl,
+    extra: { sourceUrl: "https://example.org/?pKey=" + capture },
+  });
+  assert.equal(projected.chargingSpace.photoChecks[0].sourceUrl, sourceUrl);
+  assert.equal(projected.chargingSpace.photoChecks[0].observation, "Check aisle.");
+  assert.equal(projected.messageId, "");
+  assert.equal(projected.extra.sourceUrl, "https://example.org/?pKey=");
+});

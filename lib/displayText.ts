@@ -38,6 +38,8 @@ function walkGmail(value: unknown, key = ""): unknown {
   if (typeof value === "string") {
     if (ID_KEYS.has(key.toLowerCase())) return "";
     if (!/[0-9a-f]{16}/i.test(value)) return value;
+    // A numeric Mapillary capture key can look exactly like a Gmail ID.
+    if (key === "sourceUrl" && /^https:\/\/www\.mapillary\.com\/app\/\?pKey=\d{1,24}$/.test(value)) return value;
     return stripGmailIds(value);
   }
   if (Array.isArray(value)) return value.map((item) => walkGmail(item));

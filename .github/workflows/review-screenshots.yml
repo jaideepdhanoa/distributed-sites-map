@@ -34,6 +34,8 @@ on:
       - lib/selection/**
       - lib/api/handlers/data/selection-review.ts
       - scripts/selection_inputs.py
+      - lib/displayText.ts
+      - scripts/verify-ground-rollout.mjs
       - components/spaces/**
   workflow_dispatch:
     inputs:

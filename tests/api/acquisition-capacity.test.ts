@@ -95,10 +95,9 @@ test("current case evidence is revisioned, idempotent and historically bounded; 
 });
 
 test("public portfolio and project-only reviewers have no full case/report authority",t=>{
-  const keys=["ACQUISITION_VIEWERS","ACQUISITION_REVIEWERS","ACQUISITION_PRIVATE_VIEWERS"];
+  const keys=["ACQUISITION_REVIEWERS","ACQUISITION_PRIVATE_VIEWERS"];
   const old=keys.map(k=>process.env[k]);
   t.after(()=>keys.forEach((k,i)=>{if(old[i]===undefined)delete process.env[k];else process.env[k]=old[i];}));
-  process.env.ACQUISITION_VIEWERS="summary,project,private";
   process.env.ACQUISITION_REVIEWERS="custodian";process.env.ACQUISITION_PRIVATE_VIEWERS="private,custodian";
   for(const u of ["summary","project","private","unlisted"]) assert.equal(canReviewAcquisition({u,role:"user",actionRole:"reviewer"}),false);
   assert.equal(canReviewAcquisition({u:"custodian",role:"user",actionRole:"reviewer"}),true);

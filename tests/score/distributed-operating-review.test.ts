@@ -52,6 +52,23 @@ test("enabling a named access overlay leaves the priced footprint and selected-c
   assert.equal(sourceRevision(deal), sourceRevision({...deal, chargingSpace: shadow, operatingApproaches: routes}));
 });
 
+test("parking rights, a restricted operating window and all-hours evidence stay separate in the shadow viewer", () => {
+  const checks=["Confirm a separate gate after closing."];
+  const restricted:ChargingFootprint = {stalls:4,condition:"Evening rows",rights:{documented:3,pending:1,checks},
+    groundFit:{status:"conditional",low:0,high:4,period:"after closing",windowLow:3,checks}};
+  const allHours:ChargingFootprint = {stalls:2,condition:"Gate open",groundFit:{status:"verified",low:2,high:2,checks:[]}};
+  const opaque:ChargingFootprint = {stalls:9,condition:"Drawn spaces"};
+  const deal = {chargingSpace:{layouts:[restricted,allHours,opaque]}} as DealProps;
+  const [first,second,...other] = operatingFacts(deal).separation;
+  assert.match(first.value,/3 with documented use rights · 1 pending rights/);
+  assert.match(first.value,/0 supported for all-hours operation/);
+  assert.match(first.value,/3 supported for the recorded window \(after closing\)/);
+  assert.deepEqual(first.checks,checks);
+  assert.match(second.value,/2 supported for all-hours operation/);
+  assert.equal(second.checks,undefined);
+  assert.deepEqual(other,[]);
+});
+
 test("written utility evidence supports only a covered load and opening within its recorded scope", () => {
   const letter: OperatingFinding = {...review, criterion: "power", status: "supported", scope: {kind: "layout", id: "rear"},
     capacityKw: 1000, availableOn: "2028-01-01", source: "Illustrative will-serve letter"};

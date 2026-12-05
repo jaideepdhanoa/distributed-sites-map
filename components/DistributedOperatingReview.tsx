@@ -120,7 +120,9 @@ function OperatingReviewBody({deal, site}: Props) {
       setCriterion(event.target.value as OperatingCriterion); setEditing(false); setMessage(""); setOutcome("missing"); setLocalRule(false);
     }}>{Object.entries(operatingCriteria).map(([key, [title]]) => <option key={key} value={key}>{title}</option>)}</select></label>
     <h4>Recorded evidence</h4>
-    {facts.length ? <ul>{facts.map((f, i) => <li key={i}>{f.value}{f.source && <> · <Source value={f.source}/></>}{f.date && <> · {f.date}</>}</li>)}</ul>
+    {facts.length ? <ul>{facts.map((f, i) => <li key={i}>{f.value}{f.source && <> · <Source value={f.source}/></>}{f.date && <> · {f.date}</>}
+      {f.checks?.length ? <details><summary>Outstanding layout checks ({f.checks.length})</summary>
+        <ul>{f.checks.map(check=><li key={check}>{check}</li>)}</ul></details> : null}</li>)}</ul>
       : <p>No {label.toLowerCase()} evidence in the current site fields.</p>}
     <p><b>Check</b> · {check}</p>
     {loadError && <p role="alert">{loadError} <button type="button" className="text-link" onClick={() => setAttempt(n => n + 1)}>Retry</button></p>}

@@ -53,6 +53,11 @@ export default function PropertyMatch({siteId,siteVersion,onChange}:{siteId:stri
         if(res.status===409) {setSelected("");setEpoch(n=>n+1);onChange();}
         throw new Error((await res.json()).error || "Could not save the match.");
       }
+      if (window.location.pathname.startsWith("/properties/")) {
+        // Resolve the fresh identity from the durable referral after either operation.
+        window.location.replace("/properties/"+siteId+"?section=evidence");
+        return;
+      }
       receipt.current={body:"",key:""};setSelected("");setReason("");setQuery("");setSearch("");setEpoch(n=>n+1);
       setNotice(linked || clearStale?"Property link removed.":"Property link confirmed.");onChange();
     } catch(e) { setNotice(e instanceof Error?e.message:"Could not save the match."); }

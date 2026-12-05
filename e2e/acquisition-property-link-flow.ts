@@ -65,7 +65,7 @@ test("a shared reviewer confirms property evidence, opens the same location and 
     try {
       await login(phone.request,"projectreviewer");
       const reader=await phone.newPage();
-      await reader.goto("/acquisition?site="+siteId+"&section=evidence");
+      await reader.goto("/properties/"+siteId);
       const published=reader.getByRole("region",{name:"Shared project readings"});
       await expect(published).toContainText("800 A");
       await expect(published).toContainText("2030-01-11");
@@ -78,16 +78,19 @@ test("a shared reviewer confirms property evidence, opens the same location and 
       await login(restricted,"acqreviewer");
       for (const path of [lookup,reverse,evidencePath]) expect((await restricted.get(path)).status()).toBe(403);
     } finally { await restricted.dispose(); }
+    const {placeId}=await (await page.request.get(lookup)).json();
     await panel.getByRole("link",{name:"Open map and dossier"}).click();
     const drawer = page.locator("aside.drawer");
     await expect(drawer).toHaveAttribute("data-record",String(deal.deal_id));
     await drawer.getByText("Property, contacts and sources",{exact:true}).click();
     await drawer.getByRole("region",{name:"Acquisition at this property"}).getByRole("link",{name,exact:true}).click();
     await expect(page.getByRole("heading",{name,exact:true})).toBeVisible();
+    await expect(page).toHaveURL(url=>url.pathname==="/properties/"+placeId);
     await page.getByRole("button",{name:"Property evidence",exact:true}).click();
     await panel.getByText("Review property link",{exact:true}).click();
     await panel.getByLabel("Why should this link be removed?").fill("The replacement offer is for a different suite.");
     await panel.getByRole("button",{name:"Remove link"}).click();
+    await expect(page).toHaveURL(url=>url.pathname==="/properties/"+siteId);
     await expect(panel.getByRole("link",{name:"Open map and dossier"})).toHaveCount(0);
     await expect(panel).not.toContainText("800 A");
     expect((await page.request.get(evidencePath)).status()).toBe(404);

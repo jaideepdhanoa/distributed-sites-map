@@ -15,7 +15,6 @@ async function expectUnavailable(page: Page, path: string) {
 
 test("a custodian shares one photo with Distributed Sites and withdrawing it closes the saved URLs", async ({ page, browser, playwright, baseURL }, info) => {
   test.slow();
-  const origin = new URL("/api/acquisition", baseURL).origin;
   const number = [67, 68, 69][info.retry] ?? 81;
   const target = "PIPE-PHX-" + String(number).padStart(4, "0");
   const name = "Example photo referral " + randomUUID().slice(0, 8);
@@ -35,7 +34,7 @@ test("a custodian shares one photo with Distributed Sites and withdrawing it clo
   const match = await before.json();
   const selected = match.candidates.find((c: {siteId: string}) => c.siteId === target);
   expect(selected).toBeTruthy();
-  const linked = await page.request.post(linkPath, { headers: { Origin: origin, "Idempotency-Key": randomUUID() },
+  const linked = await page.request.post(linkPath, { headers: { "Sec-Fetch-Site": "same-origin", "Idempotency-Key": randomUUID() },
     data: { siteId, siteVersion: match.siteVersion, expectedRevision: match.revision, action: "link",
       distributedSiteId: target, distributedVersion: selected.version, reason: "Synthetic survey confirms the same property." } });
   expect(linked.status()).toBe(200);
@@ -46,7 +45,7 @@ test("a custodian shares one photo with Distributed Sites and withdrawing it clo
   const buffer = await sharp({ create: { width: 13, height: 17, channels: 3, background: "#284d65" } }).png().toBuffer();
   async function upload(caption: string) {
     const res = await page.request.post(sourcePhotos, {
-      headers: { Origin: origin, "Idempotency-Key": randomUUID() },
+      headers: { "Sec-Fetch-Site": "same-origin", "Idempotency-Key": randomUUID() },
       multipart: {
         metadata: JSON.stringify({ siteId, siteVersion: match.siteVersion, sourceKey, sourceSystem: "asana", sourceRevision: "sample",
           category: "Approach", caption, attribution: "Original private intake credit", observedOn: "2026-01-10" }),
@@ -80,7 +79,7 @@ test("a custodian shares one photo with Distributed Sites and withdrawing it clo
     expect((await viewer.request.get(control)).status()).toBe(403);
     expect((await limited.get(listing)).status()).toBe(403);
     expect((await limited.get(control)).status()).toBe(403);
-    const denied = await limited.post(endpoint, { headers: { Origin: origin, "Idempotency-Key": randomUUID() },
+    const denied = await limited.post(endpoint, { headers: { "Sec-Fetch-Site": "same-origin", "Idempotency-Key": randomUUID() },
       data: { siteId, photoId: first, expectedRevision: 0, linkRevision: 1, action: "publish",
         rightsBasis: "owned", displayCaption: publicCaption, displayCredit: credit } });
     expect(denied.status()).toBe(403);
@@ -146,7 +145,7 @@ test("a custodian shares one photo with Distributed Sites and withdrawing it clo
     await expect(reader.getByRole("link", { name: "Ask about this site" })).toHaveCount(0);
     await reader.goto("/?" + new URLSearchParams({city: "PHX", site: target, askSite: target}));
     await expect(reader).toHaveURL(url => url.pathname === "/acquisition");
-    expect((await viewer.request.post("/api/ask", {headers: {Origin: origin}, data: {question: "Synthetic test", siteId: target}})).status()).toBe(403);
+    expect((await viewer.request.post("/api/ask", {headers: {"Sec-Fetch-Site": "same-origin"}, data: {question: "Synthetic test", siteId: target}})).status()).toBe(403);
   } finally {
     await viewer.close();
     await limited.dispose();

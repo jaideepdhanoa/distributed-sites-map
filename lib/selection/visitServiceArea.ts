@@ -5,9 +5,9 @@ import type { GeoFeature } from "../types";
 type Coordinate = [number, number];
 type Polygon = Coordinate[][];
 export type VisitGeometryLayer = { features: readonly GeoFeature[] };
-type Pin = {geometry?: GeoFeature["geometry"]; properties?: {
+type Pin = {geometry?: {type?: string; coordinates?: unknown} | null; properties?: {
   deal_id?: unknown; site_id?: unknown; coord_status?: unknown; address?: unknown; name?: unknown;
-}};
+} | null};
 export type VisitAreaMeasurement = {
   serviceArea: "inside" | "near_0_5" | "near_5_10" | "outside";
   serviceAreaDistanceMi: number;

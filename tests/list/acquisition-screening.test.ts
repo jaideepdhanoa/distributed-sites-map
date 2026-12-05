@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { screenAcquisition } from "../../lib/acquisition/screening.ts";
+import { propertyResearchCriteria, screenAcquisition } from "../../lib/acquisition/screening.ts";
 import { parseReferralScope, referralProgram } from "../../lib/acquisition/referralProgram.ts";
 import type { AcquisitionSite, AcquisitionSource } from "../../lib/acquisition/serverTypes";
 
@@ -156,4 +156,12 @@ test("an earlier broker receipt or review cannot start or satisfy another source
   assert.equal(sla.reviewedAt, null);
   assert.equal(sla.status, "due-today");
   assert.equal(screenAcquisition(site([broker, internal({})]), "2026-01-16").sla.dueDate, null);
+});
+
+test("retains a current electrical observation on a parking referral without making power a parking criterion", () => {
+  const referral=site([source({"Power availability":"200 A"},{"sourceUpdatedAt":"2030-01-01"}),
+    source({"Power availability":"300 A"},{isCurrent:false})]);
+  const observed=propertyResearchCriteria(referral).find(row=>row.id==="power");
+  assert.deepEqual(observed?.evidence.map(f=>[f.value,f.sourceUpdatedAt]),[["200 A","2030-01-01"]]);
+  assert.equal(screenAcquisition(referral).criteria.some(row=>row.id==="power"),false);
 });

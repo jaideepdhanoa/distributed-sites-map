@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 
+import ContractObligations from "./ContractObligations";
 import ApprovalHandoff from "./ApprovalHandoff";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { monthlyCosts, routes, tourCategories, tourResult, uses, type CaseEvent, type CaseRecord } from "@/lib/acquisition/caseReview";
@@ -36,6 +37,7 @@ function FieldInput({ field }: { field: Field }) {
 
 function details(event: CaseEvent) {
   switch (event.kind) {
+    case "obligation": return [event.terms.title,event.terms.state,event.terms.dueOn,event.terms.trigger].filter(Boolean).join(" · ");
     case "parking": return event.record.type === "comparison" ? "Market comparable · "+event.record.catchment+" · "+event.record.depot : event.record.type === "offer" ? "Parking offer · "+event.record.depot : "Demand window · "+event.record.reference+" · "+event.record.depot;
     case "demand": return event.marketNeed + " · " + event.quantity + " " + event.unit + " by " + event.needBy;
     case "review": return event.route + " · " + event.outcome + " · " + event.authority;
@@ -120,8 +122,9 @@ function ReviewEditor({siteId}:{siteId:string}) {
     {message && <p role="status">{message}</p>}
     {!ready && <button type="button" className="paper-btn" onClick={()=>refresh(x=>x+1)}>Reload pursuits</button>}
     {pursuit && <><p>{pursuit.use} · {pursuit.route}</p>
+      <ContractObligations key={"obligations-"+pursuit.id} siteId={siteId} pursuit={pursuit} ready={ready && !busy} onChange={()=>refresh(x=>x+1)}/>
       <ApprovalHandoff key={pursuit.id} siteId={siteId} pursuit={pursuit} onChange={()=>refresh(x=>x+1)}/>
-      <ol>{pursuit.events.slice().reverse().map(({event,revision,actor})=><li key={revision}><strong>{event.date} · {event.kind==="parking" ? "Employee parking" : kinds[event.kind]}</strong>
+      <ol>{pursuit.events.slice().reverse().map(({event,revision,actor})=><li key={revision}><strong>{event.date} · {event.kind==="parking" ? "Employee parking" : event.kind==="obligation" ? "Contract obligation" : kinds[event.kind]}</strong>
         <div>{details(event)}</div><div>{event.evidence}</div><div>{event.owner} · {event.nextCheck}</div>
         <a className="text-link" href={event.source} rel="noreferrer" target="_blank">Source</a> · Recorded by {actor}</li>)}</ol></>}
     {pursuit?.use==="Employee parking" && <EmployeeParking key={pursuit.id} siteId={siteId} pursuit={pursuit}

@@ -373,4 +373,4 @@ Production deploys from the merge to `main`. Merging a docs or code PR is not ap
 
 ## Site acquisition pilot
 
-The [acquisition workspace guide](acquisition-workspace.md) covers enrollment, source access, staging, reviewer actions and cutover evidence. Existing Distributed Sites jobs retain their approved assignments.
+The [acquisition workspace guide](acquisition-workspace.md) covers enrollment, source access, staging, reviewer actions and cutover evidence. Existing Distributed Sites jobs retain their approved assignments. A source referral can now point to a shared physical property. Use the current dossier and source-scoped verification history for photos, access, parcel, power and identity evidence. Changing a property match requires a dated human explanation. An infrastructure pursuit and a distributed charging decision retain separate uses, economics, terms and decision histories. Check the source and its access rights before carrying an observation between programs.

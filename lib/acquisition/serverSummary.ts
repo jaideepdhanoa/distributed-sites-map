@@ -66,12 +66,12 @@ export async function storeApprovedSummary(sql:Sql, siteId:string, sourceSystem:
 export async function listAcquisitionSummaries(sql: Sql, window?: SiteWindow): Promise<AcquisitionSite[]> {
   const records = await sql.query<{id:string;version:number;created_at:Date;updated_at:Date;payload:SummaryPayload}>(
     `WITH page AS (
-       SELECT p.* FROM acq_sites p WHERE ($1::uuid IS NULL OR p.id>$1) AND
+       SELECT p.* FROM acq_sites p WHERE ($1::uuid IS NULL OR p.id>$1) AND ($3::uuid IS NULL OR p.id=$3) AND
          EXISTS (SELECT 1 FROM acq_source_summaries s WHERE s.site_id=p.id) ORDER BY p.id LIMIT $2
      )
      SELECT p.id,p.summary_version AS version,p.summary_created_at AS created_at,p.summary_updated_at AS updated_at,s.payload
      FROM page p JOIN acq_source_summaries s ON s.site_id=p.id
-     ORDER BY p.id,s.published_at DESC,s.public_id`, [window?.after ?? null,window?.limit ?? null]);
+     ORDER BY p.id,s.published_at DESC,s.public_id`, [window?.after ?? null,window?.limit ?? null,window?.siteId ?? null]);
   const byId = new Map<string,AcquisitionSite>();
   for (const row of records.rows) {
     const existing = byId.get(row.id);

@@ -6,18 +6,23 @@ import type { AcquisitionSite } from "./serverTypes";
 
 export type ProjectReview = { workspaceId: string; projectId: string };
 
-export function acquisitionProjectReview(user: SessionUser): ProjectReview | null {
-  if (!canViewAcquisition(user) || user.actionRole === "viewer") return null;
+export function configuredReviewProject(): (ProjectReview & {reviewers:string[]}) | null {
   const raw = process.env.ACQUISITION_ASANA_PROJECT_REVIEW;
   if (!raw) return null;
   try {
     const config = JSON.parse(raw);
     if (typeof config.workspaceId === "string" && /^[0-9]{1,32}$/.test(config.workspaceId) &&
         typeof config.projectId === "string" && /^[0-9]{1,32}$/.test(config.projectId) &&
-        Array.isArray(config.reviewers) && config.reviewers.every((id:unknown) => typeof id === "string") &&
-        config.reviewers.includes(user.u)) return { workspaceId:config.workspaceId, projectId:config.projectId };
+        Array.isArray(config.reviewers) && config.reviewers.every((id:unknown) => typeof id === "string"))
+      return { workspaceId:config.workspaceId, projectId:config.projectId, reviewers:config.reviewers };
   } catch { /* Invalid configuration carries no authority. */ }
   return null;
+}
+
+export function acquisitionProjectReview(user: SessionUser): ProjectReview | null {
+  if (!canViewAcquisition(user) || user.actionRole === "viewer") return null;
+  const config=configuredReviewProject();
+  return config?.reviewers.includes(user.u) ? {workspaceId:config.workspaceId,projectId:config.projectId} : null;
 }
 
 export const projectKey = (scope: ProjectReview) => scope.workspaceId + "/" + scope.projectId;
@@ -49,6 +54,10 @@ async function scopedVersions(sql: Sql, ids: string[], scope: ProjectReview) {
     CROSS JOIN (SELECT $2::text AS prefix,$3::text AS scope_key) grant_scope
     WHERE p.id=ANY($1::uuid[]) AND ${projectSitePredicate}`, [ids,projectUrlPrefix(scope),projectKey(scope)]);
   return new Map(result.rows.map(row => [row.id,row.version]));
+}
+
+export async function projectSiteVersion(sql:Sql, id:string, scope:ProjectReview) {
+  return (await scopedVersions(sql,[id],scope)).get(id);
 }
 
 export async function qualifyProjectSummaries(sql: Sql, sites: AcquisitionSite[], scope: ProjectReview) {

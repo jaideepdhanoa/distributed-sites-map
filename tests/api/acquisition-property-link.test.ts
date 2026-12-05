@@ -1,0 +1,125 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import { canAccessPropertyLinks } from "../../lib/acquisition/propertyLinkAccess";
+import { currentPlaceForDistributed, currentPlaceForReferral, currentSharedPlace, nativeProperty } from "../../lib/acquisition/propertyWorkspace";
+import { buildPropertyLinkCatalog } from "../../lib/acquisition/propertyLinkCatalog";
+import { propertyLinkCommand,readLinkedProperty,readPropertyLinks,reversePropertyLinks,savePropertyLink,verifiedLinkedPins } from "../../lib/acquisition/propertyLink";
+import { importAcquisitionRecords } from "../../lib/acquisition/serverStore";
+import { EXCLUDED_SITE_ID } from "../../lib/alerts/excluded";
+import type { DealFeature, SiteFeature } from "../../lib/types";
+import { memorySql } from "../helpers/sql";
+
+const dealId = "PIPE-PHX-9001";
+const universeId = "WB-PHX-9001";
+const address = "9001 Example Lane";
+const deal = {type:"Feature",geometry:{type:"Point",coordinates:[-111.8,33.3]},
+  properties:{kind:"pipeline",deal_id:dealId,universe_id:universeId,name:"Example industrial unit",city:"PHX",address,
+    coord_status:"known",apn:"12-345",parcel_match:"parcel number"}} as DealFeature;
+const universe = {type:"Feature",geometry:deal.geometry,properties:{site_id:universeId,linked_deal_id:dealId,
+  name:"Example parcel",city:"PHX",address,coord_status:"known",apn:"12-345",parcel_match:"parcel number"}} as SiteFeature;
+const catalog = buildPropertyLinkCatalog([deal],[universe]);
+const base = {sourceSystem:"asana",sourceKey:"referral-a",revision:"a",sourceUrl:"https://example.test/intake",
+  observedAt:"2026-01-02T12:00:00Z",market:"Phoenix",siteName:"Referral A",address,recordKind:"lead",facts:{},uses:[]};
+
+test("new and existing referrals have persistent native places; linking or undoing preserves independent commercial histories", async t => {
+  const sql = await memorySql(t);
+  await sql.exec(await readFile("db/migrations/040_acquisition_workspace.sql","utf8"));
+  const [a] = (await importAcquisitionRecords(sql,"reader","initial",{records:[base]})).sites;
+  await sql.exec(await readFile("db/migrations/047_acquisition_property_links.sql","utf8"));
+  const [b] = (await importAcquisitionRecords(sql,"reader","new",{records:[{...base,sourceKey:"referral-b"}]})).sites;
+  assert.deepEqual(new Set((await sql.query("SELECT id FROM acq_property_places")).rows.map(r=>r.id)),new Set([a,b]));
+  const first = await readPropertyLinks(sql,a,catalog,"");
+  assert.equal(first.placeId,a);
+  assert.equal(first.linked,null);
+  assert.deepEqual(new Set(first.candidates.map(c=>c.siteId)),new Set([dealId,universeId]));
+  const target = catalog.targets.get(dealId)!.target;
+  const cmd = propertyLinkCommand.parse({siteId:a,siteVersion:1,expectedRevision:0,distributedSiteId:dealId,
+    distributedVersion:target.version,action:"link",reason:"Reviewer compared the offered parcel."});
+  const saved = await savePropertyLink(sql,"reviewer","review-a",cmd,catalog);
+  assert.notEqual(saved.placeId,a);
+  assert.equal((await savePropertyLink(sql,"reviewer","review-a",cmd,catalog)).replayed,true);
+  await assert.rejects(savePropertyLink(sql,"reviewer","different-key",cmd,catalog),/Refresh/);
+  await assert.rejects(savePropertyLink(sql,"reviewer","different-key",{...cmd,distributedSiteId:"PIPE-PHX-9998"},catalog),/not found/);
+  await assert.rejects(savePropertyLink(sql,"reviewer","different-key",{...cmd,reason:"Another reason",expectedRevision:1},catalog),/existing confirmed/);
+  const other = catalog.targets.get(universeId)!.target;
+  const peer = await savePropertyLink(sql,"reviewer","review-b",{...cmd,siteId:b,distributedSiteId:universeId,distributedVersion:other.version},catalog);
+  assert.equal(peer.placeId,saved.placeId);
+  assert.equal(await nativeProperty(sql,a,true),true);
+  assert.equal(await nativeProperty(sql,a,false),false);
+  assert.equal(await nativeProperty(sql,peer.placeId,false),false);
+  assert.equal((await currentPlaceForReferral(sql,a,catalog))?.id,peer.placeId);
+  assert.equal((await currentPlaceForDistributed(sql,dealId,catalog))?.id,peer.placeId);
+  assert.deepEqual(new Set((await currentSharedPlace(sql,peer.placeId,catalog))?.referrals.map(r=>r.siteId)),new Set([a,b]));
+  assert.equal((await readLinkedProperty(sql,a,catalog))?.universeId,universeId);
+  assert.deepEqual([...await verifiedLinkedPins(sql,[a,b],catalog)].map(([key])=>key).sort(),[a,b].sort());
+  const reverse = await reversePropertyLinks(sql,universeId,catalog);
+  assert.deepEqual(new Set(reverse.acquisitions.map(r=>r.siteId)),new Set([a,b]));
+  const undo = {...cmd,expectedRevision:1,action:"unlink" as const,reason:"The offered suite differs."};
+  await assert.rejects(savePropertyLink(sql,"reviewer","same-key", {...undo,distributedSiteId:universeId,distributedVersion:other.version},catalog),/not the current link/);
+  const restored = await savePropertyLink(sql,"reviewer","undo",undo,catalog);
+  assert.equal(restored.placeId,a);
+  const after = await readPropertyLinks(sql,a,catalog,"");
+  assert.equal(after.linked,null);
+  assert.equal(after.placeId,a);
+  assert.deepEqual(after.history.map(e=>[e.action,e.actor,e.reason]),[["unlink","reviewer",undo.reason],["link","reviewer",cmd.reason]]);
+  assert.equal((await reversePropertyLinks(sql,dealId,catalog)).acquisitions[0].siteId,b);
+  assert.equal((await sql.query("SELECT count(*)::int AS n FROM acq_decisions")).rows[0].n,0);
+
+  const changedSite = buildPropertyLinkCatalog([deal],[{...universe,properties:{...universe.properties,address:"9007 Different Road"}}]);
+  assert.equal(await readLinkedProperty(sql,b,changedSite),null);
+  assert.equal((await verifiedLinkedPins(sql,[a,b],changedSite)).size,0);
+  assert.equal((await readPropertyLinks(sql,b,changedSite,"")).needsReview,true);
+  await importAcquisitionRecords(sql,"reader","updated",{records:[{...base,sourceKey:"referral-b",revision:"b",
+    observedAt:"2026-01-03T12:00:00Z",address:"9007 Different Road"}]});
+  assert.equal(await readLinkedProperty(sql,b,catalog),null);
+  assert.deepEqual((await reversePropertyLinks(sql,universeId,catalog)).acquisitions,[]);
+  await assert.rejects(savePropertyLink(sql,"reviewer","stale",{...cmd,siteId:b,expectedRevision:1},catalog),/Refresh/);
+  const removed = await savePropertyLink(sql,"reviewer","withdraw-unavailable",{
+    action:"unlink",siteId:b,siteVersion:2,expectedRevision:1,reason:"Historical parcel confirmation superseded."},buildPropertyLinkCatalog([],[]));
+  assert.equal(removed.placeId,b);
+  assert.equal(await currentSharedPlace(sql,peer.placeId,catalog),null);
+  await assert.rejects(readPropertyLinks(sql,"00000000-0000-4000-8000-000000000000",catalog,""),/not found/);
+});
+
+test("protects linked aliases, excludes uncertain parcel inheritance and omits unverified coordinates", () => {
+  const unsourced = {...deal,properties:{...deal.properties,apn:"",coord_status:"approximate"}};
+  assert.equal(buildPropertyLinkCatalog([unsourced],[universe]).targets.get(dealId)?.target.universeId,null);
+  assert.equal(buildPropertyLinkCatalog([unsourced],[universe]).targets.get(dealId)?.target.latitude,null);
+  const quarantined = {...deal,properties:{...deal.properties,deal_id:EXCLUDED_SITE_ID}};
+  assert.equal(buildPropertyLinkCatalog([quarantined,deal],[universe]).targets.size,0);
+  assert.equal(buildPropertyLinkCatalog([deal],[{...universe,properties:{...universe.properties,quarantine:true}}]).targets.size,0);
+});
+
+test("legacy listing and linked-site statuses require an explicit property marker or corroborated current parcel geometry",()=>{
+  const fromListing=(listing_url:string)=>buildPropertyLinkCatalog([{...deal,properties:{...deal.properties,listing_url,coord_status:"listing"}}],[universe]).targets.get(dealId)!.target;
+  assert.equal(fromListing("https://www.google.com/maps/@33.3,-111.8,18z").latitude,null);
+  assert.equal(fromListing("https://www.google.com/maps/dir/?q=33.3,-111.8").latitude,null);
+  assert.equal(fromListing("https://www.google.com/maps/place/Test/@34.0,-112.0,17z/data=!3d33.4!4d-111.9").latitude,33.4);
+  assert.equal(fromListing("https://www.google.com/maps/place/Test/@34.0,-112.0,17z/data=!3d33.4!4d-111.9?q=33.3,-111.8").latitude,null);
+  const copied={...deal,properties:{...deal.properties,coord_status:"linked site"}};
+  const target=(d:DealFeature= copied,s:SiteFeature=universe)=>buildPropertyLinkCatalog([d],[s]).targets.get(dealId)!.target;
+  assert.equal(target().latitude,33.3);
+  assert.equal(target({...copied,properties:{...copied.properties,apn:""}}).latitude,null);
+  assert.equal(target(copied,{...universe,properties:{...universe.properties,coord_status:"approximate"}}).latitude,null);
+  assert.equal(target(copied,{...universe,geometry:{type:"Point",coordinates:[-111.9,33.4]}}).latitude,null);
+});
+
+test("read and write require grants in both programs and respect revocation and acquisition-only identities", t => {
+  const user = {u:"reviewer-fixture",actionRole:"reviewer" as const,role:"user" as const};
+  const keys = ["ACQUISITION_VIEWERS","ACQUISITION_REVIEWERS","ACQUISITION_SHARED_USERS","ACQUISITION_PRIVATE_VIEWERS"];
+  const old = keys.map(k=>process.env[k]);
+  t.after(()=>{keys.forEach((key,i)=>{if(old[i]===undefined)delete process.env[key];else process.env[key]=old[i]});});
+  for (const k of keys) process.env[k]=user.u;
+  assert.equal(canAccessPropertyLinks(user,true),true);
+  assert.equal(canAccessPropertyLinks({...user,actionRole:"viewer"},true),false);
+  assert.equal(canAccessPropertyLinks({...user,acquisitionOnly:true}),false);
+  for (const k of ["ACQUISITION_SHARED_USERS","ACQUISITION_PRIVATE_VIEWERS"]) {
+    delete process.env[k];
+    assert.equal(canAccessPropertyLinks(user),false);
+    process.env[k]=user.u;
+  }
+  delete process.env.ACQUISITION_REVIEWERS;
+  assert.equal(canAccessPropertyLinks(user),true);
+  assert.equal(canAccessPropertyLinks(user,true),false);
+});

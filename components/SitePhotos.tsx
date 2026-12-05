@@ -196,25 +196,6 @@ export default function SitePhotos({ card, between, allowStreetEmbed = true, emp
   }, [streetOpen]);
 
   const credits = Array.from(new Set(slides.map((item) => item.photo.attribution || esriCredit(item.photo)).filter(Boolean)));
-  if (!frame && streetFailed && !slides.length && !shownAerial) return (
-    <section className="site-photos"><p className="note">Street View unavailable. <a className="text-link" href={model.frontageUrl} target="_blank" rel="noopener noreferrer">Open in Maps</a></p>{between}</section>
-  );
-  if (!frame && (!model.visible || (!slides.length && !embed)) && !shownAerial) {
-    if (emptyNote) {
-      return (
-        <section className="site-photos">
-          <p className="note" data-testid="photo-empty">{emptyNote}</p>
-          {between}
-        </section>
-      );
-    }
-    return (
-      <section className="site-photos">
-        <p className="note" data-testid="photo-empty">No imagery on file</p>
-        {between}
-      </section>
-    );
-  }
   const slide = open != null ? slides[open]?.photo : null;
   const slideCredit = slide ? (slide.attribution || esriCredit(slide)) : "";
   const both = diligence.length > 0 && (listingThumbs.length > 0 || hiddenListing > 0);
@@ -271,6 +252,25 @@ export default function SitePhotos({ card, between, allowStreetEmbed = true, emp
     openLead();
   }
 
+  if (!frame && streetFailed && !slides.length && !shownAerial) return (
+    <section className="site-photos"><p className="note">Street View unavailable. <a className="text-link" href={model.frontageUrl} target="_blank" rel="noopener noreferrer">Open in Maps</a></p>{between}</section>
+  );
+  if (!frame && (!model.visible || (!slides.length && !embed)) && !shownAerial) {
+    if (emptyNote) {
+      return (
+        <section className="site-photos">
+          <p className="note" data-testid="photo-empty">{emptyNote}</p>
+          {between}
+        </section>
+      );
+    }
+    return (
+      <section className="site-photos">
+        <p className="note" data-testid="photo-empty">No imagery on file</p>
+        {between}
+      </section>
+    );
+  }
   return (
     <section className={frame ? "site-photos card-hero overview-frame" : "site-photos card-hero"} data-testid={frame ? "overview-hero" : "site-photos"} aria-label={frame ? "Site picture" : undefined}>
       <div className="hero-slot">

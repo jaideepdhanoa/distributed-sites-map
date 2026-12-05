@@ -1,4 +1,12 @@
 import * as acquisition from "./handlers/acquisition/workspace";
+import * as acquisitionMap from "./handlers/acquisition/map";
+import * as propertySearch from "./handlers/acquisition/property-search";
+import * as propertyVerification from "./handlers/acquisition/verification";
+import * as propertyLink from "./handlers/acquisition/property-link";
+import * as projectReadings from "./handlers/acquisition/project-readings";
+import * as propertyEvidence from "./handlers/acquisition/property-evidence";
+import * as acquisitionLocation from "./handlers/acquisition/location";
+import * as acquisitionPhotos from "./handlers/acquisition/photos";
 import * as acquisitionCapacity from "./handlers/acquisition/capacity";
 import * as acquisitionCases from "./handlers/acquisition/cases";
 import * as acquisitionIdentity from "./handlers/acquisition/identity";
@@ -105,6 +113,15 @@ function route(path: string, methods: Record<string, Handler>): ApiRoute {
 // Static siblings of a :id segment are listed first so they are not captured as ids.
 export const apiRoutes: ApiRoute[] = [
   route("/api/acquisition", { GET: acquisition.GET }),
+  route("/api/acquisition/map", { GET: acquisitionMap.GET }),
+  route("/api/acquisition/property-search", { GET: propertySearch.GET }),
+  route("/api/acquisition/verification", { GET: propertyVerification.GET, POST: propertyVerification.POST }),
+  route("/api/acquisition/property-link", { GET: propertyLink.GET, POST: propertyLink.POST }),
+  route("/api/acquisition/project-readings", { GET: projectReadings.GET, POST: projectReadings.POST }),
+  route("/api/acquisition/property-evidence", { GET: propertyEvidence.GET }),
+  route("/api/acquisition/location", { GET: acquisitionLocation.GET, POST: acquisitionLocation.POST }),
+  route("/api/acquisition/photos", { GET: acquisitionPhotos.GET, POST: acquisitionPhotos.POST }),
+  route("/api/cron/acquisition-location", { GET: acquisitionLocation.cron }),
   route("/api/acquisition/detail", { GET: acquisition.detail }),
   route("/api/acquisition/import", { GET: acquisition.importStatus, POST: acquisition.importRecords }),
   route("/api/acquisition/evidence", { POST: acquisition.evidence }),

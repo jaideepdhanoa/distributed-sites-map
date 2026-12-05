@@ -21,7 +21,24 @@ export function scopeApplies(scope: OperatingFinding["scope"], row: ChargingFoot
   return layoutApproaches(row, routes).includes(scope.id);
 }
 
-export type OperatingFact = { value: string; source?: string; date?: string };
+export type OperatingFact = { value: string; source?: string; date?: string; checks?: string[] };
+
+function layoutOperatingFacts(layout: ChargingFootprint): OperatingFact[] {
+  const {rights,groundFit} = layout;
+  if (!rights && !groundFit) return [];
+  const evidence = [layoutName(layout)];
+  if (rights) evidence.push(`${rights.documented} with documented use rights · ${rights.pending} pending rights`);
+  if (groundFit) {
+    if (groundFit.status==="hold") evidence.push("Operating access needs a field check");
+    else {
+      evidence.push(`${groundFit.low} supported for all-hours operation`);
+      if (groundFit.period && groundFit.windowLow!==undefined)
+        evidence.push(`${groundFit.windowLow} supported for the recorded window (${groundFit.period})`);
+    }
+  }
+  const checks = [...new Set([...(rights?.checks ?? []),...(groundFit?.checks ?? [])].map(stripGmailIds).filter(Boolean))];
+  return [{value:evidence.join(" · "),source:"Spaces layout assessment",...(checks.length && {checks})}];
+}
 export function operatingFacts(deal: DealProps, site?: SiteProps | null): Record<OperatingCriterion, OperatingFact[]> {
   const power = mapPower(deal, site);
   const facts: OperatingFact[] = [];
@@ -38,9 +55,7 @@ export function operatingFacts(deal: DealProps, site?: SiteProps | null): Record
   const land = site?.fields ?? {};
   return {
     route: deal.access_notes ? [{value: stripGmailIds(deal.access_notes), source: "Acquisition access notes"}] : [],
-    separation: (deal.chargingSpace?.layouts ?? []).filter(l => l.rights).map(l => ({
-      value: layoutName(l), source: l.rights!.documented + " stalls with documented use and access · " + l.rights!.pending + " pending",
-    })),
+    separation: (deal.chargingSpace?.layouts ?? []).flatMap(layoutOperatingFacts),
     flood: site?.flood_zone ? [{value: site.flood_zone, source: land.flood_zone?.source || "Recorded parcel flood zone", date: land.flood_zone?.date}] : [],
     power: facts,
     permission: [

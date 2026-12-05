@@ -1,3 +1,4 @@
+import { obligationIssue } from "./contractObligations";
 import { approvalHandoffIssue } from "./approvalHandoff";
 import { randomUUID } from "node:crypto";
 import type { z } from "zod";
@@ -31,9 +32,10 @@ export async function applyCaseCommand(sql: Sql, actor: string, command: z.infer
   if (command.event.kind === "parking" && current.rows[0].use !== "Employee parking") {
     throw new InputError("Select an employee-parking pursuit for this assessment.");
   }
-  if (command.event.kind === "review" || command.event.kind === "delivery") {
+  if (["review","delivery","obligation"].includes(command.event.kind)) {
     const history = await sql.query<{revision:number;event:CaseEvent}>("SELECT revision,payload AS event FROM acq_case_events WHERE case_id=$1 ORDER BY revision",[command.caseId]);
-    const issue = approvalHandoffIssue(history.rows,command.event,command.version) || deliveryIssue(history.rows.map(r=>r.event),command.event);
+    const issue = command.event.kind === "obligation" ? obligationIssue(history.rows,command.event,command.version)
+      : approvalHandoffIssue(history.rows,command.event,command.version) || deliveryIssue(history.rows.map(r=>r.event),command.event);
     if (issue) throw new InputError(issue);
   }
   const version = command.version + 1;

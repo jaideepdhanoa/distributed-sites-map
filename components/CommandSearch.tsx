@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
+import type { PropertySearchHit } from "@/lib/acquisition/propertySearch";
 import { withoutGmail } from "@/lib/displayText";
 import { acquisitionShortlist } from "@/lib/reviewNavigation";
 import { rememberSearch } from "@/lib/navSearch";
@@ -63,7 +64,11 @@ export default function CommandSearch({
   onClose,
   fallback,
   signedIn,
+  acquisition = false,
+  distributed = true,
 }: {
+  acquisition?: boolean;
+  distributed?: boolean;
   signedIn?: boolean;
   open: boolean;
   onClose: () => void;
@@ -71,6 +76,7 @@ export default function CommandSearch({
 }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
+  const [properties, setProperties] = useState<PaletteHit[]>([]);
   const [groups, setGroups] = useState<Groups>(EMPTY);
   const [status, setStatus] = useState<"loading" | "ready" | "partial">("ready");
   const [attempt, setAttempt] = useState(0);
@@ -92,8 +98,9 @@ export default function CommandSearch({
   if (!open) opened.current = false;
 
   function choose(hit: PaletteHit) {
-    const href = hit === shortlistHit ? acquisitionShortlist : openPath(hit);
-    rememberSearch(href);
+    const property = acquisition && properties.includes(hit);
+    const href = property ? hit.path : hit === shortlistHit ? acquisitionShortlist : openPath(hit);
+    if (!property) rememberSearch(href);
     onClose();
     router.push(href);
   }
@@ -135,6 +142,7 @@ export default function CommandSearch({
   useEffect(() => {
     if (!open) return;
     const needle = query.trim();
+    setProperties([]);
     if (needle.length < 2) {
       setGroups(EMPTY);
       return;
@@ -144,26 +152,35 @@ export default function CommandSearch({
     setStatus("loading");
     const ctrl = new AbortController();
     const timer = window.setTimeout(() => {
-      fetch(`/api/search?q=${encodeURIComponent(needle)}`, { signal: ctrl.signal })
-        .then(response => { if (!response.ok) throw new Error(); return response.json(); })
-        .then((body: { mode?: string; groups?: Groups } | null) => {
-          if (ctrl.signal.aborted) return;
-          setStatus("ready");
-          const remote = { ...EMPTY, ...body?.groups };
-          const useRemote = (body?.mode === "index" || body?.mode === "records") && count(remote) > 0;
-          setGroups(useRemote ? filled(remote, fallbackRef.current?.(needle) || EMPTY) : (fallbackRef.current?.(needle) || EMPTY));
-        })
-        .catch(() => {
-          if (ctrl.signal.aborted) return;
-          setStatus("partial");
-          setGroups(fallbackRef.current?.(needle) || EMPTY);
-        });
+      const q = encodeURIComponent(needle);
+      const controllerOptions = { signal:ctrl.signal, cache:"no-store" as const };
+      const search = async (url:string) => {
+        const response=await fetch(url,controllerOptions);
+        if (!response.ok) throw new Error();
+        return response.json();
+      };
+      const distributedResults=distributed ? search(`/api/search?q=${q}${acquisition ? "&scope=property" : ""}`) : Promise.resolve(null);
+      const acquisitionResults=acquisition ? search(`/api/acquisition/property-search?q=${q}`) : Promise.resolve(null);
+      Promise.allSettled([distributedResults,acquisitionResults]).then(([ds,acq])=>{
+        if (ctrl.signal.aborted) return;
+        const localGroups=fallbackRef.current?.(needle)||EMPTY;
+        const remote=ds.status==="fulfilled" ? ds.value as {mode?:string;groups?:Groups}|null : null;
+        const available={...EMPTY,...remote?.groups};
+        const useRemote=(remote?.mode==="index" || remote?.mode==="records") && count(available)>0;
+        setGroups(useRemote ? filled(available,localGroups) : localGroups);
+        const hits:PropertySearchHit[]=acq.status==="fulfilled" ? acq.value?.properties??[] : [];
+        setProperties(hits.map(row=>{
+          const path="/properties/"+encodeURIComponent(row.id);
+          return {id:row.id,title:row.name,detail:[row.address!==row.name && row.address,row.market].filter(Boolean).join(" · "),path,url:path};
+        }));
+        setStatus(ds.status==="rejected" || acq.status==="rejected" ? "partial" : "ready");
+      });
     }, 160);
     return () => {
       ctrl.abort();
       window.clearTimeout(timer);
     };
-  }, [open, query, attempt]);
+  }, [open, query, attempt, acquisition, distributed]);
 
   useEffect(() => {
     if (!open) return;
@@ -185,8 +202,9 @@ export default function CommandSearch({
   }, [open, onClose]);
 
   const sections = filledSections(groups);
+  if (acquisition && properties.length) sections.splice(groups.sites.length ? 1 : 0,0,{label:"Acquisition properties",hits:properties});
   const term = query.trim().toLowerCase();
-  if (signedIn && term.length >= 2 && ["acquisition shortlist", "short list", "selection review"].some(label => label.includes(term))) {
+  if (signedIn && distributed && term.length >= 2 && ["acquisition shortlist", "short list", "selection review"].some(label => label.includes(term))) {
     sections.unshift({ label: "Workspace", hits: [shortlistHit] });
   }
   const flat = sections.flatMap((section) => section.hits);
@@ -196,7 +214,7 @@ export default function CommandSearch({
   useEffect(() => {
     if (!open) return;
     panel.current?.querySelector<HTMLElement>("[data-active=true]")?.scrollIntoView({ block: "nearest" });
-  }, [open, index, groups]);
+  }, [open, index, groups, properties]);
 
   if (!open || typeof document === "undefined") return null;
   const any = flat.length;
@@ -212,7 +230,8 @@ export default function CommandSearch({
         ref={input}
         className="search"
         aria-label="Search everything"
-        placeholder="Sites, brokers, conversations and workspaces"
+        maxLength={acquisition ? 160 : undefined}
+        placeholder={distributed ? "Sites, brokers, conversations and workspaces" : "Property name, address or market"}
         value={query}
         onChange={(event) => setQuery(event.target.value)}
         onKeyDown={(event) => {
@@ -230,7 +249,7 @@ export default function CommandSearch({
       />
       <div className="command-results">
       <div className="layer-meta" role="status">
-        {query.trim().length < 2 ? "Enter at least 2 characters." : status === "loading" ? "Searching all sources…" : status === "partial" ? (any ? "Showing local results. Full search is unavailable." : "Full search is unavailable. No local matches.") : any ? `${any} results. ${current?.title || ""}` : ""}
+        {query.trim().length < 2 ? "Enter at least 2 characters." : status === "loading" ? "Searching all sources…" : status === "partial" && acquisition ? "Some search results are unavailable." : status === "partial" ? (any ? "Showing local results. Full search is unavailable." : "Full search is unavailable. No local matches.") : any ? `${any} results. ${current?.title || ""}` : ""}
       </div>
       {query.trim().length >= 2 && status === "partial" && <button type="button" className="text-link" onClick={() => setAttempt(value => value + 1)}>Retry search</button>}
       {query.trim().length >= 2 && status === "ready" && any === 0 ? <p className="layer-meta" data-testid="command-empty">No matches.</p> : null}

@@ -1,0 +1,26 @@
+.site-program-nav {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: 100%;
+  min-width: 0;
+}
+.site-program-nav .word {
+  font-family: var(--font-serif), Georgia, serif;
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.15;
+  margin: 0;
+}
+.site-program-nav .site-program-select {
+  width: auto;
+  min-height: 34px;
+  max-width: 100%;
+  font-size: 13px;
+}
+.linked-site-programs a { display: block; padding-block: 4px; }
+@media (max-width: 740px) {
+  .site-program-nav .site-program-select { min-height: 44px; }
+  .bar .site-program-nav .word .mark { display: none; }
+}

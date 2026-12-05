@@ -35,6 +35,12 @@ PANEL_FILES = {
     "app/acquisition/CapacityForms.tsx",
     "app/acquisition/AcquisitionWorkspace.tsx",
     "app/acquisition/CapacityWorkspace.tsx",
+    # The market report compares requirements to evidenced supply. The property
+    # research panel describes what can be inferred from mapped utility assets.
+    "app/acquisition/MarketReviewPack.tsx",
+    "app/acquisition/PropertyResearch.tsx",
+    "lib/acquisition/marketPack.ts",
+    "lib/acquisition/marketPackStore.ts",
     "lib/acquisition/capacity.ts",
     "lib/acquisition/capacityCsv.ts",
     "lib/acquisition/capacityStore.ts",

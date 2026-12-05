@@ -22,6 +22,7 @@ const CRON_BEARER_PATHS = new Set([
   "/api/alerts/digest",
   "/api/alerts/flush",
   "/api/cron/alert-flush",
+  "/api/cron/acquisition-location",
   "/api/cron/workbook-sync",
   "/api/cron/space-review",
   "/api/cron/search",
@@ -41,7 +42,7 @@ export async function proxy(request: NextRequest) {
   if (pathname.startsWith("/api/agent/")) return NextResponse.next();
   const session = await readSession(request.cookies.get(SESSION_COOKIE)?.value);
   if (session) {
-    const workspacePath = pathname === "/acquisition" || pathname.startsWith("/acquisition/") ||
+    const workspacePath = pathname.startsWith("/properties/") || pathname === "/acquisition" || pathname.startsWith("/acquisition/") ||
       pathname === "/api/acquisition" || pathname.startsWith("/api/acquisition/") ||
       pathname === "/api/me" || pathname === "/api/logout";
     if (!workspacePath && acquisitionOnly(session)) {

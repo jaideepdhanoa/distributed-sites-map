@@ -6,7 +6,7 @@ import { parseReferralScope, referralProgram } from "./referralProgram";
 
 import { projectKey, projectSitePredicate, projectUrlPrefix, type ProjectReview } from "./serverProjectReview";
 
-export type SiteWindow = { after: string | null; limit: number };
+export type SiteWindow = { after: string | null; limit: number; siteId?:string | null };
 const sourceProjection = `o.payload || jsonb_build_object(
   'sourceSystem',s.source_system,'sourceKey',s.source_key,'revision',o.revision,'actor',o.actor,'siteVersion',o.site_version,
   'address',o.payload->'address','sourceUrl',COALESCE(o.payload->>'sourceUrl',''),
@@ -23,7 +23,10 @@ type SiteRow = {
 
 function toSite(row: SiteRow, scope: ReturnType<typeof parseReferralScope>): AcquisitionSite {
   const current = row.sources.filter(source => source.isCurrent);
-  const primary = current.find(source => source.sourceSystem !== "manual") ?? current[0];
+  // A dated correction may identify an earlier listing even when its observation
+  // predates the original forward. Retain the original as a separate source.
+  const primary = current.find(source => source.sourceSystem !== "manual")
+    ?? current.find(source => source.recordKind === "lead") ?? current[0];
   const latest = row.history[0];
   const sourceStatus = reportedStatus(current);
   return {
@@ -43,7 +46,7 @@ function toSite(row: SiteRow, scope: ReturnType<typeof parseReferralScope>): Acq
 export async function listAcquisitionSites(sql: Sql, window?: SiteWindow): Promise<AcquisitionSite[]> {
   const { rows } = await sql.query<SiteRow>(`
     WITH page AS (
-      SELECT * FROM acq_sites WHERE ($1::uuid IS NULL OR id>$1) ORDER BY id LIMIT $2
+      SELECT * FROM acq_sites WHERE ($1::uuid IS NULL OR id>$1) AND ($5::uuid IS NULL OR id=$5) ORDER BY id LIMIT $2
     )
     SELECT p.id,p.version,p.created_at,p.updated_at,e.sources,
       COALESCE(d.history,'[]'::jsonb) AS history,
@@ -52,12 +55,13 @@ export async function listAcquisitionSites(sql: Sql, window?: SiteWindow): Promi
       (SELECT count(*)::int FROM acq_decisions d WHERE d.site_id=p.id) AS decision_count
     FROM page p
     CROSS JOIN LATERAL (
-      SELECT jsonb_agg(data ORDER BY current DESC,nonmanual DESC,source_at DESC,site_version DESC) AS sources FROM (
+      SELECT jsonb_agg(data ORDER BY current DESC,nonmanual DESC,identified_manual DESC,source_at DESC,site_version DESC) AS sources FROM (
         SELECT ${sourceProjection} AS data,s.current_revision=o.revision AS current,s.source_system<>'manual' AS nonmanual,
+          (s.source_system='manual' AND o.payload->>'recordKind'='lead') AS identified_manual,
           s.current_source_at AS source_at,o.site_version
         FROM acq_sources s JOIN acq_observations o USING(source_system,source_key)
         WHERE s.site_id=p.id AND ($3::int IS NULL OR s.current_revision=o.revision)
-        ORDER BY current DESC,nonmanual DESC,source_at DESC,o.site_version DESC LIMIT $3
+        ORDER BY current DESC,nonmanual DESC,identified_manual DESC,source_at DESC,o.site_version DESC LIMIT $3
       ) chosen
     ) e
     CROSS JOIN LATERAL (
@@ -67,7 +71,7 @@ export async function listAcquisitionSites(sql: Sql, window?: SiteWindow): Promi
       ) chosen
     ) d
     WHERE e.sources IS NOT NULL ORDER BY p.id`, [
-    window?.after ?? null, window?.limit ?? null, window ? 4 : null, window ? 1 : null,
+    window?.after ?? null, window?.limit ?? null, window ? 4 : null, window ? 1 : null, window?.siteId ?? null,
   ]);
   const scope = parseReferralScope(process.env.ACQUISITION_US_INTERNAL_REFERRALS);
   return rows.map(row => toSite(row, scope));

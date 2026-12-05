@@ -1,0 +1,187 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { readFileSync } from "node:fs";
+import { memorySql } from "../helpers/sql";
+import { locationInputs, streetQuery, type LocationObservation } from "../../lib/acquisition/location";
+import { censusAddressPoint } from "../../lib/acquisition/locationGeocoder";
+import { applyDossierLink, applyLinkedPins, portfolioLocations } from "../../lib/acquisition/locationPortfolio";
+import { queueLocation, readLocation, runLocationJobs } from "../../lib/acquisition/locationStore";
+import { importAcquisitionRecords } from "../../lib/acquisition/serverStore";
+
+const address = "120 Example Street, Phoenix, AZ 85001";
+const where = {latitude:33.4,longitude:-112.1};
+const source:LocationObservation = {address,market:"PHX",facts:{},observedAt:"2026-01-01T00:00:00Z",sourceUpdatedAt:null,
+  sourceSystem:"asana",sourceUrl:"https://app.asana.com/1/1/project/2/task/33",recordKind:"lead"};
+const migration=(name:string)=>readFileSync("db/migrations/"+name,"utf8");
+
+test("only an unambiguous civic address goes to the appropriate geocoder",()=>{
+  assert.deepEqual(streetQuery(address,"PHX",{}),{street:"120 Example Street",city:"Phoenix",state:"AZ",zip:"85001"});
+  for (const value of [address+"; call the broker","Listing.example","Contact 120 Example Street, Phoenix, AZ"]) {
+    assert.equal(streetQuery(value,"PHX",{}),null);
+  }
+  assert.equal(streetQuery("120 Example Street","PHX",{})?.municipalityFromMarket,true);
+  assert.equal(streetQuery("120 Example Street","Pinal",{}),null);
+  assert.equal(streetQuery("120 Example Street","PHX",{Municipality:"Tempe"})?.municipalityFromMarket,undefined);
+  assert.equal(streetQuery("120 Example Street, Tempe","PHX",{})?.city,"Tempe");
+  assert.equal(streetQuery("120 Example Street, Tempe AZ","PHX",{})?.city,"Tempe");
+  assert.equal(streetQuery("120-124 Example Street","Phoenix",{}),null);
+  assert.equal(streetQuery(address,"PHX",{Country:"Canada"}),null);
+  assert.equal(streetQuery(address,"Las Vegas",{}),null);
+  assert.equal(streetQuery(address,"Unassigned",{})?.state,"AZ");
+  assert.equal(streetQuery("120 W Example Ave, Las Vegas, NV 89118","Las Vegas",{})?.street,"120 W Example Ave");
+  assert.equal(streetQuery("120 Example Street, Boston, MA 02108","Boston",{})?.state,"MA");
+  assert.equal(streetQuery("120 Example Street, Philadelphia, PA 19106","Philadelphia",{})?.state,"PA");
+  assert.equal(streetQuery("120 Example Street, Minneapolis, MN 55401","Minneapolis",{})?.state,"MN");
+  assert.equal(streetQuery("120 Example Street, Los Angeles, CA 90001","Unassigned",{})?.state,"CA");
+  assert.equal(streetQuery(address,"London",{}),null);
+  assert.equal(locationInputs([{...source,recordKind:"example"}]).query,null);
+  assert.equal(locationInputs([{...source,recordKind:"unresolved"}]).query,null);
+  assert.equal(locationInputs([{...source,address:null,recordKind:"unresolved",sourceText:"Site address: "+address}]).query?.zip,"85001");
+  assert.equal(locationInputs([{...source,address:"Sample industrial yard",sourceText:"Site address: "+address}]).query?.zip,"85001");
+  assert.equal(locationInputs([{...source,address:"501 Example Street",sourceText:"Site address: "+address}]).dossier.status,"needs-review");
+  assert.equal(locationInputs([{...source,address:null,recordKind:"unresolved",sourceUrl:"https://www.loopnet.com/Listing/120-Example-St-Phoenix-AZ/1234/"}]).query?.street,"120 Example St");
+  assert.equal(locationInputs([source,{...source,address:"555 Example Street, Phoenix, AZ"}]).dossier.status,"needs-review");
+});
+
+test("reported pins and parcels retain their own source, including international referrals",()=>{
+  const located=locationInputs([{...source,market:"London",facts:{Coordinates:"51.4, -0.2","Parcel ID":"A-123"}}]);
+  assert.equal(located.dossier.status,"source-pin");
+  assert.deepEqual(located.dossier.point,{latitude:51.4,longitude:-0.2});
+  assert.equal(located.dossier.source?.url,source.sourceUrl);
+  assert.equal(located.dossier.parcels[0].value,"A-123");
+  assert.equal(located.query,null);
+  const link = {...source,facts:{"Map link":"https://www.google.com/maps/@33,-111,18z"}};
+  assert.equal(locationInputs([link]).dossier.point,null);
+  link.facts["Map link"]="https://www.google.com/maps/search/?api=1&query=33.4,-112.1";
+  assert.deepEqual(locationInputs([{...source,facts:{"Google Map Link":link.facts["Map link"]}}]).dossier.point,where);
+  assert.deepEqual(locationInputs([link]).dossier.point,where);
+  const marker="https://www.google.com/maps/place/Sample/@33,-111,12z/data=!4m5!3d33.4!4d-112.1";
+  assert.deepEqual(locationInputs([{...source,address:null,recordKind:"unresolved",sourceUrl:marker}]).dossier.point,where);
+  assert.equal(locationInputs([{...source,address:null,recordKind:"example",sourceUrl:marker}]).dossier.point,null);
+  assert.equal(locationInputs([link,{...source,facts:{Latitude:"33",Longitude:"-111"}}]).dossier.status,"needs-review");
+});
+
+test("Census address lookup sends only the normalized civic address without an account and rejects ambiguous or mismatched ranges",async()=>{
+  const query=streetQuery(address,"PHX",{})!;
+  const candidate={matchedAddress:"120 EXAMPLE ST, PHOENIX, AZ, 85001",coordinates:{x:where.longitude,y:where.latitude},
+    addressComponents:{city:"PHOENIX",state:"AZ",zip:"85001"}};
+  const send=(matches:unknown[]):typeof fetch=>async(input,options)=>{
+    const url=new URL(String(input));
+    assert.equal(url.origin+url.pathname,"https://geocoding.geo.census.gov/geocoder/locations/onelineaddress");
+    assert.deepEqual([...url.searchParams.keys()].sort(),["address","benchmark","format"]);
+    assert.equal(url.searchParams.get("address"),address);
+    assert.equal(url.searchParams.get("benchmark"),"Public_AR_Current");
+    assert.equal(options?.redirect,"error");
+    assert.equal(options?.body,undefined);
+    return Response.json({result:{addressMatches:matches}});
+  };
+  assert.deepEqual(await censusAddressPoint(query,send([candidate])),where);
+  assert.equal(await censusAddressPoint(query,send([{...candidate,matchedAddress:"999 EXAMPLE ST, PHOENIX, AZ, 85001"}])),null);
+  assert.equal(await censusAddressPoint(query,send([{...candidate,addressComponents:{city:"Mesa",state:"AZ",zip:"85001"}}])),null);
+  assert.equal(await censusAddressPoint(query,send([{...candidate,addressComponents:{city:"Phoenix",state:"AZ",zip:"85002"}}])),null);
+  assert.equal(await censusAddressPoint(query,send([])),null);
+  assert.equal(await censusAddressPoint(query,send([candidate,{...candidate,coordinates:{x:-111,y:34}}])),null);
+});
+
+test("intake enrolls existing and future current sources atomically, rejects stale results and revokes project access", async t=>{
+  const sql = await memorySql(t);
+  await sql.exec(migration("040_acquisition_workspace.sql"));
+  await sql.exec(migration("044_acquisition_project_review.sql"));
+  let sequence = 0;
+  async function ingest(key:string, revision:string, address:string, changes:Record<string,unknown>={}) {
+    sequence++;
+    const row={...source,sourceUpdatedAt:"2026-01-"+String(sequence).padStart(2,"0")+"T00:00:00Z",sourceKey:key,revision,
+      siteName:"Sample site",visibility:"workspace",address,...changes};
+    const result = await importAcquisitionRecords(sql,"test","batch"+sequence,{records:[row]});
+    return result.sites[0];
+  }
+  const prior=await ingest("10","initial","270 Example Street, Phoenix, AZ");
+  const priorTwo=await ingest("15","initial","275 Example Street, Phoenix, AZ");
+  const existingPin=await ingest("12","initial",address,{facts:{Coordinates:"33.4, -112.1"}});
+  const example=await ingest("13","initial",address,{recordKind:"example"});
+  const foreign=await ingest("14","initial","240 Example Street",{market:"London"});
+  const old = await ingest("11","initial",address);
+  await sql.exec(migration("048_acquisition_location.sql"));
+  assert.equal((await readLocation(sql,old,null,true)).status,"available");
+  assert.equal((await sql.query("SELECT count(*)::int AS n FROM acq_location_jobs")).rows[0].n,6);
+  assert.equal((await runLocationJobs(sql,false,async()=>{throw Error("no manual authorization");})).inspected,0);
+  const approved=(await readLocation(sql,old,null,true)).addressHash!;
+  assert.equal(approved.length,64);
+  await assert.rejects(queueLocation(sql,old,null,"a".repeat(64)),/address changed/);
+  const first=await queueLocation(sql,old,null,approved);
+  assert.equal(first.queued,true);
+  await queueLocation(sql,old,null,approved);
+  assert.equal((await runLocationJobs(sql,false,async()=>where)).matched,1);
+  const lookedUp:string[]=[];
+  const seeded=await runLocationJobs(sql,true,async q=>{lookedUp.push(q.street);return where;},1);
+  assert.equal(seeded.skipped,3);
+  assert.equal(seeded.matched,1);
+  assert.equal(seeded.deferred,1);
+  assert.equal(lookedUp.length,1);
+  assert.equal((await runLocationJobs(sql,true,async q=>{lookedUp.push(q.street);return where;},1)).matched,1);
+  assert.deepEqual(lookedUp.sort(),["270 Example Street","275 Example Street"]);
+  assert.ok((await readLocation(sql,priorTwo,null,false)).point);
+  assert.ok((await readLocation(sql,prior,null,false)).point);
+  assert.equal((await readLocation(sql,existingPin,null,false)).status,"source-pin");
+  assert.equal((await readLocation(sql,example,null,false)).point,null);
+  assert.equal((await readLocation(sql,foreign,null,false)).point,null);
+  const id = await ingest("33","first",address,{identityKey:"location-case"});
+  assert.equal((await sql.query("SELECT count(*)::int AS n FROM acq_location_jobs WHERE site_id=$1",[id])).rows[0].n,1);
+  assert.equal((await readLocation(sql,id,{workspaceId:"1",projectId:"2"},false)).status,"available");
+  assert.equal((await runLocationJobs(sql,false,async()=>{throw Error("not authorized");})).inspected,0);
+  await queueLocation(sql,id,null,(await readLocation(sql,id,null,true)).addressHash!);
+  assert.equal((await runLocationJobs(sql,true,async()=>{
+    await ingest("33","corrected","260 Example Street, Phoenix, AZ",{identityKey:"location-case"});
+    return where;
+  },1)).superseded,1);
+  assert.equal((await runLocationJobs(sql,false,async()=>where)).inspected,0);
+  assert.equal((await readLocation(sql,id,null,true)).point,null);
+  assert.equal((await runLocationJobs(sql,true,async()=>{throw Error("temporary");})).retry,1);
+  assert.equal((await runLocationJobs(sql,true,async()=>where)).inspected,0);
+  await sql.query("UPDATE acq_location_jobs SET due_at=now()");
+  assert.equal((await runLocationJobs(sql,true,async()=>where)).matched,1);
+  assert.deepEqual((await readLocation(sql,id,null,true)).point,where);
+  await ingest("other","ref","260 Example Street, Phoenix, AZ",{sourceSystem:"sheets",sourceUrl:"https://example.test/source",identityKey:"location-case"});
+  assert.equal((await runLocationJobs(sql,true,async()=>{throw Error("cache must be reused");})).skipped,1);
+  await assert.rejects(readLocation(sql,id,{workspaceId:"1",projectId:"2"},false),/not found/);
+  await assert.rejects(queueLocation(sql,id,{workspaceId:"1",projectId:"2"},approved),/not found/);
+  const hintId=await ingest("99","hint","600 Example Street",{siteName:"Sample site"});
+  const suggested=await readLocation(sql,hintId,null,true);
+  assert.equal(suggested.confirmMunicipality,"Phoenix");
+  assert.ok(suggested.addressHash);
+  assert.equal((await runLocationJobs(sql,true,async()=>{throw Error("no transfer without a confirmed municipality");})).skipped,1);
+  await queueLocation(sql,hintId,null,suggested.addressHash!);
+  assert.equal((await runLocationJobs(sql,false,async()=>where)).matched,1);
+  assert.match((await readLocation(sql,hintId,null,true)).message,/reviewer confirmed/);
+  const hidden="8d7e6d2a-84ef-47ce-8603-2f09c6ac15db";
+  const summary=await portfolioLocations(sql,[old,id,hidden],false,null);
+  assert.equal(summary.length,2);assert.ok(summary.every(site=>!site.point && site.basis==="Summary only"));
+  const project=await portfolioLocations(sql,[id],false,{workspaceId:"1",projectId:"2"});
+  assert.equal(project[0].basis,"Summary only");assert.equal(project[0].point,null);
+  const full=await portfolioLocations(sql,[old,id,hidden],true,null);
+  assert.equal(full.length,2);assert.ok(full.every(row=>row.basis==="Address match" && row.point?.latitude===where.latitude));
+  const unlocated=locationInputs([]).dossier;
+  assert.equal(applyDossierLink(unlocated,where).status,"linked-pin");
+  assert.equal(applyDossierLink({...unlocated,point:{latitude:0,longitude:0}},where).status,"needs-review");
+  assert.deepEqual(applyLinkedPins([{id,point:null,basis:"Unlocated"}],new Map([[id,where]])),[{id,point:where,basis:"Reviewed property link"}]);
+  assert.equal(applyLinkedPins(full,new Map([[id,{latitude:0,longitude:-111}]] )).find(row=>row.id===id)?.basis,"Location disputed");
+});
+
+test("unlinked grid screening measures only mapped public geometry, with sparse coverage and no cross-deal labels",async()=>{
+  const {nearbyGrid}=await import("../../lib/acquisition/locationGrid");
+  const shape=(kind:string,type:string,points:unknown,other={})=>({type:"Feature",geometry:{type,coordinates:points},
+    properties:{kind,deal_id:"example",label:"fixture restricted label",...other}});
+  const layer={features:[
+    shape("substation","Point",[where.longitude,where.latitude],{label_only:true}),
+    shape("substation","Point",[where.longitude,where.latitude],{quarantine:true}),
+    shape("substation","Point",[-112,34]),shape("line","LineString",[[-112.4,33.401],[-111.9,33.401]]),
+  ]};
+  const result=nearbyGrid(where,layer,"2026-01-01T00:00:00Z");
+  assert.equal(result.status,"mapped");assert.equal(result.features.length,1);
+  assert.equal(result.features[0].kind,"line");assert.ok(Math.abs(result.features[0].metres-111)<=2);
+  assert.ok(!JSON.stringify(result).includes("fixture restricted"));
+  const polygon=[[[0,0],[5,0],[5,5],[0,5],[0,0]],[[1,1],[2,1],[2,2],[1,2],[1,1]]];
+  assert.equal(nearbyGrid({latitude:3,longitude:3},{features:[shape("substation","Polygon",polygon)]},null).features[0].metres,0);
+  assert.equal(nearbyGrid({latitude:1.5,longitude:1.5},{features:[shape("substation","Polygon",polygon)]},null).status,"no-local-features");
+  assert.equal(nearbyGrid(where,null,null).status,"unavailable");
+});

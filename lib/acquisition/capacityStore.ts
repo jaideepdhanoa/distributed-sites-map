@@ -48,7 +48,7 @@ const currentSources=`WITH binding AS (
   (SELECT decision FROM acq_decisions d WHERE d.site_id=site_id_table.site_id AND d.decided_at<${cutoff} ORDER BY d.version DESC LIMIT 1) AS decision
   FROM originals site_id_table GROUP BY site_id`;
 
-async function useQuery(sql:Sql,q:CapacityQuery) {
+export async function readCapacityAtCutoff(sql:Sql,q:CapacityQuery) {
   const at=[q.asOf];
   const {rows:sites}=await sql.query<SiteSnapshot>(currentSources,at);
   const siteMap=new Map(sites.map(s=>[s.id,siteFacts(s)]));
@@ -96,7 +96,7 @@ export async function marketCapacity(sql:Sql,raw:unknown) {
   const q=validateInput(capacityQuery,raw);
   if(q.asOf>today()) throw new InputError("Choose an evidence date through today.");
   await sql.exec("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
-  try { const report=await useQuery(sql,q);await sql.exec("COMMIT");return report; }
+  try { const report=await readCapacityAtCutoff(sql,q);await sql.exec("COMMIT");return report; }
   catch(e){await sql.exec("ROLLBACK");throw e;}
 }
 

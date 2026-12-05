@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
-import { approvalRoutes, basisChanges, basisLines, economicUnits, isVersioned, packageText, type ApprovalBasis } from "@/lib/acquisition/approvalHandoff";
+import { approvalRoutes, basisChanges, basisLines, economicUnits, isVersioned, packageText, deliveryPackage, type ApprovalBasis } from "@/lib/acquisition/approvalHandoff";
 import { caseEvent, type CaseEvent, type CaseRecord } from "@/lib/acquisition/caseReview";
 
 type Mode="version"|"package"|"receipt";
@@ -20,12 +20,13 @@ function basisFrom(data:FormData,scope:Record<keyof ApprovalBasis,boolean>):Appr
     zoning:scope.zoning?{position:text("position"),source:text("zoningSource"),asOf:text("zoningDate")}:null,
   };
 }
-function exportPackage(pursuit:CaseRecord,revision:number) {
-  const content=packageText(pursuit,revision);
+function exportPackage(siteId:string,pursuit:CaseRecord,revision:number,format:"text"|"json") {
+  const snapshot=format==="json" ? deliveryPackage(siteId,pursuit,revision) : null;
+  const content=format==="text" ? packageText(pursuit,revision) : snapshot ? JSON.stringify(snapshot,null,2)+"\n" : null;
   if(!content) return;
   const day=pursuit.events.find(row=>row.revision===revision)?.event.date;
-  const url=URL.createObjectURL(new Blob([content],{type:"text/plain;charset=utf-8"}));
-  const a=document.createElement("a");a.href=url;a.download=`delivery-handoff-${pursuit.id}-${day}-r${revision}.txt`;a.click();
+  const url=URL.createObjectURL(new Blob([content],{type:format==="text"?"text/plain;charset=utf-8":"application/json"}));
+  const a=document.createElement("a");a.href=url;a.download=`delivery-handoff-${pursuit.id}-${day}-r${revision}.${format==="text"?"txt":"json"}`;a.click();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 
@@ -107,7 +108,8 @@ export default function ApprovalHandoff({siteId,pursuit,onChange}:{siteId:string
         </details>;
       })}</section>}
     {packages.length>0 && <section><h4>Human-reviewed delivery packages</h4>{packages.map(row=><p key={row.revision}>
-      <button className="paper-btn" type="button" onClick={()=>exportPackage(pursuit,row.revision)}>Export {row.event.date} package r{row.revision}</button>
+      <button className="paper-btn" type="button" onClick={()=>exportPackage(siteId,pursuit,row.revision,"text")}>Export {row.event.date} package r{row.revision}</button>{" "}
+      <button className="paper-btn" type="button" onClick={()=>exportPackage(siteId,pursuit,row.revision,"json")}>Download r{row.revision} evidence JSON</button>
     </p>)}</section>}
     {feedback && <p role="status">{feedback}</p>}
     {preview && <section aria-label="Case evidence preview"><h4>Review before recording</h4>

@@ -3,7 +3,7 @@ import { isExcludedSite } from "../alerts/excluded";
 
 export const operatingCriteria = {
   route: ["Road approach", "Trace entry and exit at operating hours. Check one-lane approaches, rail or bridge crossings, school and event traffic, and an alternate route."],
-  separation: ["Customer and fleet access", "Identify the charging rows, peak customer path and hours. Confirm the operator can release the stalls and control the gate and aisle."],
+  separation: ["Customer and fleet access", "Trace the peak customer path against the proposed charging rows. Verify rights to the stalls, gate and aisle during the proposed charging window. For a 24/7 case, confirm overnight entry and exit as well."],
   flood: ["Flood continuity", "Locate exposed entrances, electrical equipment and stalls. Record local history, alternate access and who accepts any mitigation."],
   power: ["Power delivery", "Obtain a written utility commitment with the available charging load, applicable layout and energization date."],
   permission: ["Permission to charge", "Confirm the proposed charging work, land-use approval and landlord or operator rights for this footprint."],

@@ -83,14 +83,21 @@ function pair(value: string) {
 export function mapPin(value: string) {
   try {
     const url = new URL(value);
-    if (url.protocol !== "https:" || !["maps.google.com","www.google.com","google.com"].includes(url.hostname) ||
+    if (url.protocol !== "https:" || url.username || url.password || url.port || !["maps.google.com","www.google.com","google.com"].includes(url.hostname) ||
         (url.hostname !== "maps.google.com" && !/^\/maps(?:\/|$)/.test(url.pathname))) return null;
     // A /@ map camera may be blocks away. Accept only an explicitly pinned
     // numeric query or a single place-marker coordinate pair.
-    const pin = pair(url.searchParams.get("query") ?? url.searchParams.get("q") ?? "");
-    if (pin || !url.pathname.startsWith("/maps/place/")) return pin;
-    const markers = [...url.pathname.matchAll(/!3d(-?\d{1,2}(?:\.\d+)?)!4d(-?\d{1,3}(?:\.\d+)?)(?=!|\/|$)/g)];
-    return markers.length === 1 ? locationPoint(markers[0][1],markers[0][2]) : null;
+    const queries=[...url.searchParams.getAll("query"),...url.searchParams.getAll("q")];
+    if (queries.length>1) return null;
+    const pin=pair(queries[0] ?? "");
+    if (!url.pathname.startsWith("/maps/place/")) {
+      return /^(?:\/maps(?:\/search)?\/?|\/)$/.test(url.pathname) ? pin : null;
+    }
+    const markers=[...url.pathname.matchAll(/!3d(-?\d{1,2}(?:\.\d+)?)!4d(-?\d{1,3}(?:\.\d+)?)(?=!|\/|$)/g)];
+    if (markers.length>1) return null;
+    const marker=markers.length ? locationPoint(markers[0][1],markers[0][2]) : null;
+    if (pin && marker && (pin.latitude!==marker.latitude || pin.longitude!==marker.longitude)) return null;
+    return marker ?? pin;
   } catch { return null; }
 }
 

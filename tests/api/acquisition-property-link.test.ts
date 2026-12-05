@@ -91,6 +91,20 @@ test("protects linked aliases, excludes uncertain parcel inheritance and omits u
   assert.equal(buildPropertyLinkCatalog([deal],[{...universe,properties:{...universe.properties,quarantine:true}}]).targets.size,0);
 });
 
+test("legacy listing and linked-site statuses require an explicit property marker or corroborated current parcel geometry",()=>{
+  const fromListing=(listing_url:string)=>buildPropertyLinkCatalog([{...deal,properties:{...deal.properties,listing_url,coord_status:"listing"}}],[universe]).targets.get(dealId)!.target;
+  assert.equal(fromListing("https://www.google.com/maps/@33.3,-111.8,18z").latitude,null);
+  assert.equal(fromListing("https://www.google.com/maps/dir/?q=33.3,-111.8").latitude,null);
+  assert.equal(fromListing("https://www.google.com/maps/place/Test/@34.0,-112.0,17z/data=!3d33.4!4d-111.9").latitude,33.4);
+  assert.equal(fromListing("https://www.google.com/maps/place/Test/@34.0,-112.0,17z/data=!3d33.4!4d-111.9?q=33.3,-111.8").latitude,null);
+  const copied={...deal,properties:{...deal.properties,coord_status:"linked site"}};
+  const target=(d:DealFeature= copied,s:SiteFeature=universe)=>buildPropertyLinkCatalog([d],[s]).targets.get(dealId)!.target;
+  assert.equal(target().latitude,33.3);
+  assert.equal(target({...copied,properties:{...copied.properties,apn:""}}).latitude,null);
+  assert.equal(target(copied,{...universe,properties:{...universe.properties,coord_status:"approximate"}}).latitude,null);
+  assert.equal(target(copied,{...universe,geometry:{type:"Point",coordinates:[-111.9,33.4]}}).latitude,null);
+});
+
 test("read and write require grants in both programs and respect revocation and acquisition-only identities", t => {
   const user = {u:"reviewer-fixture",actionRole:"reviewer" as const,role:"user" as const};
   const keys = ["ACQUISITION_VIEWERS","ACQUISITION_REVIEWERS","ACQUISITION_SHARED_USERS","ACQUISITION_PRIVATE_VIEWERS"];

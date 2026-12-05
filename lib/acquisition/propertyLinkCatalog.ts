@@ -1,3 +1,4 @@
+import { locationPoint, mapPin, type LocationPoint } from "./location";
 import { createHash } from "node:crypto";
 import { overlayQuickLubeCensus, readDeals } from "../changes/read";
 import { EXCLUDED_SITE_ID } from "../alerts/excluded";
@@ -13,6 +14,16 @@ export type PropertyLinkTarget = {
 };
 export type CatalogTarget = { target: PropertyLinkTarget; anchor: string; identityDigest: string };
 export type PropertyLinkCatalog = { targets: Map<string, CatalogTarget>; deals: DealFeature[]; sites: SiteFeature[] };
+
+function snapshotPoint(geometry: {type?:string;coordinates?:unknown}|null|undefined) {
+  if (geometry?.type!=="Point" || !Array.isArray(geometry.coordinates) || geometry.coordinates.length!==2 ||
+    !geometry.coordinates.every(Number.isFinite)) return null;
+  return locationPoint(geometry.coordinates[1],geometry.coordinates[0]);
+}
+const trustedStatus=(status?:string)=>/^(known|geocoded|verified)$/i.test(status ?? "");
+function samePoint(a:LocationPoint,b:LocationPoint) {
+  return Math.abs(a.latitude-b.latitude)<0.000001 && Math.abs(a.longitude-b.longitude)<0.000001;
+}
 
 export function buildPropertyLinkCatalog(deals: DealFeature[], sites: SiteFeature[]): PropertyLinkCatalog {
   const targets = new Map<string, CatalogTarget>();
@@ -33,21 +44,31 @@ export function buildPropertyLinkCatalog(deals: DealFeature[], sites: SiteFeatur
   for (const id of blocked) for (const peer of aliases.get(id) ?? []) blocked.add(peer);
   const eligibleSites = sites.filter(s => !blocked.has(s.properties.site_id) && !s.properties.duplicate_of);
   const eligibleDeals = deals.filter(d => !blocked.has(d.properties.deal_id) && d.properties.kind==="pipeline");
+  const universeById=new Map(eligibleSites.map(site=>[site.properties.site_id,site]));
+  const listings=new Map(eligibleDeals.map(deal=>[deal.properties.deal_id,deal.properties.listing_url]));
   for (const row of inventorySpaceSites(eligibleDeals, eligibleSites, [])) {
-    const coordinates = row.geometry?.coordinates;
-    const knownPoint = /^(known|geocoded|verified)$/i.test(row.coordStatus ?? "") &&
-      Array.isArray(coordinates) && coordinates.length === 2 && coordinates.every(Number.isFinite) &&
-      Math.abs(coordinates[0]) <= 180 && Math.abs(coordinates[1]) <= 90;
-    // Only the verified parcel link accepted by Distributed Sites can supply a
-    // different record's imagery and physical evidence.
+    const native=snapshotPoint(row.geometry);
+    let point=trustedStatus(row.coordStatus) ? native : null;
     const universeId = row.kind === "universe" ? row.id : row.physicalSiteId ?? null;
+    if (row.kind==="pipeline" && row.coordStatus==="listing") {
+      // Older deal snapshots can use a Maps camera as their geometry. Only a
+      // genuine marker in the recorded listing supplies a property pin here.
+      point=mapPin(listings.get(row.id) ?? "");
+    } else if (row.kind==="pipeline" && row.coordStatus==="linked site" && universeId && native) {
+      // physicalSiteId requires a reciprocal, unambiguous parcel-number match.
+      // The copied pipeline geometry must agree with its current source.
+      const linked=universeById.get(universeId);
+      const linkedPoint=trustedStatus(linked?.properties.coord_status) ? snapshotPoint(linked?.geometry) : null;
+      if (linkedPoint && samePoint(linkedPoint,native)) point=linkedPoint;
+    }
+    const coordinates=point ? [point.longitude,point.latitude] : null;
     const identityDigest = createHash("sha256").update(JSON.stringify([
-      row.id, row.city, row.streetAddress || "", row.apn || "", universeId, knownPoint ? coordinates : null,
+      row.id, row.city, row.streetAddress || "", row.apn || "", universeId, coordinates,
     ])).digest("hex");
     const target: PropertyLinkTarget = {
       siteId: row.id, name: row.name, address: row.streetAddress || "", market: row.city,
       version: (parseInt(identityDigest.slice(0,8),16) % 2147483646) + 1,
-      universeId, latitude: knownPoint ? coordinates[1] : null, longitude: knownPoint ? coordinates[0] : null,
+      universeId, latitude: point?.latitude ?? null, longitude: point?.longitude ?? null,
     };
     targets.set(row.id, { target, anchor: universeId ?? row.id, identityDigest });
   }

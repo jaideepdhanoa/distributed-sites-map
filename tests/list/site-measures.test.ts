@@ -3,7 +3,7 @@ import test from "node:test";
 import { listSpace } from "../../lib/charging/listScreen";
 import { displayedPriceDelta, pipelineCost } from "../../lib/charging/pipelineCost";
 import { missingColor } from "../../lib/marketContext";
-import { chargePin, pinNeedsPerson, readMapMeasure, siteReadings, sortSiteRows, spaceBands, spacePin, type SiteReadings } from "../../lib/siteMeasures";
+import { chargePin, pinNeedsPerson, readMapMeasure, sitePinFeatures, siteReadings, sortSiteRows, spaceBands, spacePin, type SiteReadings } from "../../lib/siteMeasures";
 import type { ChargingSummary } from "../../lib/charging/summary";
 import type { DealProps } from "../../lib/types";
 
@@ -102,6 +102,12 @@ test("one stall stays singular on the pin, the card, and the list", () => {
   } as unknown as Partial<ChargingSummary>));
   assert.equal(assumed.spaces.label, "1 assumed stall");
   assert.equal(assumed.spaces.pin, "1 space");
+  const pins = sitePinFeatures([
+    { geometry: { type: "Point", coordinates: [-112, 33] }, properties: deal(charging) },
+    { geometry: { type: "Point", coordinates: [-112.1, 33.1] }, properties: deal(undefined) },
+  ], "spaces");
+  assert.deepEqual(pins.map(feature => feature.properties.pill), ["1 space", "—"]);
+  assert.match(sitePinFeatures([{ geometry: { type: "Point", coordinates: [-112, 33] }, properties: deal(charging) }], "cost")[0].properties.pill, /^\$/);
 });
 
 test("charging spaces use the acquisition bands and keep estimates as rings", () => {
@@ -144,10 +150,11 @@ test("charging spaces use the acquisition bands and keep estimates as rings", ()
   assert.deepEqual(sortSiteRows(rows, "spaces", false).map(row => row.id), ["a", "c", "b"]);
 });
 
-test("site measures stay off the map until the viewer is signed in", () => {
+test("cost and charging spaces are pin labels, not market measures", () => {
   assert.equal(readMapMeasure(new URLSearchParams("marketMetric=cost"), false), null);
   assert.equal(readMapMeasure(new URLSearchParams("marketMetric=spaces"), false), null);
-  assert.equal(readMapMeasure(new URLSearchParams("marketMetric=cost"), true), "cost");
+  assert.equal(readMapMeasure(new URLSearchParams("marketMetric=cost"), true), null);
+  assert.equal(readMapMeasure(new URLSearchParams("marketMetric=spaces"), true), null);
   assert.equal(readMapMeasure(new URLSearchParams("marketMetric=traffic"), false), "traffic");
   assert.equal(readMapMeasure(new URLSearchParams("marketMetric=constructor"), true), null);
 });

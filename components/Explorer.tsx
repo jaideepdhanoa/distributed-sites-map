@@ -45,7 +45,7 @@ import { isProtectedId } from "@/lib/protectedSite";
 import { relatedRecords } from "@/lib/related";
 import { readSearches, readShortlists, removeSearch, removeShortlist } from "@/lib/savedSets";
 import { marketEvidence, marketLabels, readMarketMetric, type MarketRow } from "@/lib/marketContext";
-import { isSiteMeasure, readMapMeasure, siteReadings, type MapMeasure } from "@/lib/siteMeasures";
+import { readMapMeasure, type MapMeasure } from "@/lib/siteMeasures";
 import MarketMapPanel from "./MarketMapPanel";
 import type { WashInspection } from "./MarketEvidence";
 import { displayAddress, folderHref, listingHref } from "@/lib/format";
@@ -1235,7 +1235,8 @@ export default function Explorer() {
       marketMetric: next,
       overlay: null,
       washRadius: null,
-      ...(next ? {} : {notConfirmed: null, needsPerson: null}),
+      notConfirmed: null,
+      needsPerson: null,
       spaces: null,
       spaceScope: null,
       spaceSite: null,
@@ -1244,17 +1245,6 @@ export default function Explorer() {
     });
     chooseLayers(false);
     closeMenus();
-  }
-  const notConfirmed = params.get("notConfirmed") === "1";
-  function setNotConfirmed(on: boolean) {
-    write({notConfirmed: on ? "1" : null, needsPerson: null, spaces: null, spaceScope: null, spaceSite: null, spaceArea: null, spaceLayout: null});
-  }
-  function openSpaces(id: string) {
-    const mapped = siteById.get(id);
-    const spaceId = (mapped && dealForSite(mapped)?.deal_id) || dealBundle.byId.get(id)?.deal_id || id;
-    closeMenus();
-    chooseLayers(false);
-    write({spaces:"1", spaceScope:"map", spaceSite:spaceId, view:null, panel:null});
   }
   const handedOff = useRef("");
   const stepKey = `${funnel}|${stage}|${pipeStage}|${listed}|${allStages}|${allPipes}|${outsideGroup}`;
@@ -1815,7 +1805,7 @@ export default function Explorer() {
     if (!row.point) return [];
     const site = siteById.get(row.id);
     const deal = site ? dealForSite(site) : dealBundle.byId.get(row.id);
-    return [{...row, point: row.point, evidence: marketEvidence(deal, site || siteById.get(deal?.universe_id || "")), site: me?.u ? siteReadings(deal) : undefined}];
+    return [{...row, point: row.point, evidence: marketEvidence(deal, site || siteById.get(deal?.universe_id || ""))}];
   }) : [];
   const washInspection: WashInspection | undefined = selected && !selectedUnscreened && spacePoint() ? {
     radius: activeMetric === "washes" ? washRadius : null,
@@ -2705,7 +2695,6 @@ export default function Explorer() {
           onArea={(next) => write(areaQuery(next))}
           marketMetric={activeMetric}
           marketRows={marketRows}
-          notConfirmed={isSiteMeasure(activeMetric) && notConfirmed}
           washRing={activeMetric === "washes" && washOrigin ? {point:washOrigin, miles:washRadius} : null}
           washPoints={activeMetric === "washes" ? washPoints : []}
           gridFeatures={selectedGrid} gridFocusId={gridOpen ? selected : null}
@@ -2732,7 +2721,7 @@ export default function Explorer() {
           reviewMarkers={reviewMarkers}
           queueIds={openQueueIds}
           reviewFocus={reviewFocus}
-          pinLabel={activeMetric ? "none" : pinLabel}
+          pinLabel={activeMetric ? "none" : (!me?.u && (pinLabel === "cost" || pinLabel === "spaces") ? "asking" : pinLabel)}
           onPinLabel={setPinLabel}
           basemap={basemap}
           onBasemap={chooseBasemap}
@@ -2944,8 +2933,14 @@ export default function Explorer() {
                   {me?.u && <button className="text-link" type="button" onClick={()=>{chooseLayers(false);write({spaces:"1", spaceScope:"map"});}}>Browse spaces</button>}</div>}
                 <p className="eyebrow">Pin labels</p>
                 <div className="segmented pin-modes" role="group" aria-label="Pin labels">
-                  {([["none", "Off", LAYER_TITLES.pinOff], ["asking", "Price", LAYER_TITLES.pinPrice], ["acres", "Acres", LAYER_TITLES.pinAcres], ["peracre", "$/ac", LAYER_TITLES.pinPerAcre]] as const).map(([id, label, title]) => (
-                    <button key={id} type="button" className={`segmented ${pinLabel === id ? "on" : ""}`} title={title} onClick={() => setPinLabel(id)}>{label}</button>
+                  {([
+                    ["none", "Off", LAYER_TITLES.pinOff],
+                    ["asking", "Price", LAYER_TITLES.pinPrice],
+                    ["acres", "Acres", LAYER_TITLES.pinAcres],
+                    ["peracre", "$/ac", LAYER_TITLES.pinPerAcre],
+                    ...(me?.u ? [["cost", "$/charge", LAYER_TITLES.pinCost], ["spaces", "Spaces", LAYER_TITLES.pinSpaces]] : []),
+                  ] as [PinLabel, string, string][]).map(([id, label, title]) => (
+                    <button key={id} type="button" className={`segmented ${pinLabel === id ? "on" : ""}`} aria-label={id === "cost" ? "Cost per charge" : id === "spaces" ? "Charging spaces" : undefined} title={title} onClick={() => setPinLabel(id)}>{label}</button>
                   ))}
                 </div>
                 {me?.u && <button type="button" className={pinLabel==="financials"?"chip on":"chip"} aria-pressed={pinLabel==="financials"} onClick={()=>setPinLabel(pinLabel==="financials"?"asking":"financials")}>Financial evidence</button>}
@@ -3017,7 +3012,6 @@ export default function Explorer() {
           <div className={'map-corner' + (!activeMetric && !selected && !inReview && !ringsOutside ? ' map-summary' : '')}>
             {activeMetric && !selected && !stepsOpen && !filtersOpen && !unplacedOpen && !layersOpen && !ndaVisible && !loopsVisible && compareIds.length < 2 &&
               <MarketMapPanel metric={activeMetric} choose={chooseMarketMetric} clustered={mapZoom < PIN_SPLIT_ZOOM} missingLocations={unplacedInView.length}
-                signedIn={Boolean(me?.u)} notConfirmed={notConfirmed} setNotConfirmed={setNotConfirmed} openSpaces={openSpaces}
                 showMissing={()=>{closeMenus();setUnplacedOpen(true);}} rows={marketRows} area={liveArea} spot={highlightNearby} pick={id=>nearbyPicker.current?.(id)} />}
             {!activeMetric && mapZoom >= 6 && liveArea?.kind === "polygon" && !selected && !inReview && !marking && !stepsOpen && !filtersOpen && !layersOpen && !ndaVisible && !loopsVisible && compareIds.length < 2 && (
               <NearbySites key={selectedMarket + "/" + funnel} locations={locationRows} area={liveArea}
@@ -3096,7 +3090,7 @@ export default function Explorer() {
               retry:()=>setGridAttempt(n=>n+1)}}
             onGrid={() => setGridFocusId(gridOpen ? null : selected)}
             compared={Boolean(selected && compareIds.includes(selected))}
-            marketMode={activeMetric} washInspection={washInspection} onOpenSpaces={selected ? () => openSpaces(selected) : undefined}
+            marketMode={activeMetric} washInspection={washInspection}
             comparisonFull={compareIds.length >= 4}
             onCompare={selected && !selectedUnscreened ? () => {
               const next = compareIds.includes(selected) ? compareIds.filter(id => id !== selected) : [...compareIds, selected];

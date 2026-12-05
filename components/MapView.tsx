@@ -14,8 +14,8 @@ import { watchFirstBasemapTile } from "@/lib/basemapLoad";
 import { mutedPositronStyle } from "@/lib/mutedStyle";
 import { AREA_TIP_DWELL_MS, mapChromeBoxes, placeReadableTip } from "@/lib/tipPlace";
 import { dealLabelFeatures, publicDeal, type PinLabel } from "@/lib/keyNumbers";
-import { formatMarket, marketColor, type MarketMetric, type MarketRow } from "@/lib/marketContext";
-import { isSiteMeasure, type MapMeasure } from "@/lib/siteMeasures";
+import { formatMarket, marketColor, type MarketRow } from "@/lib/marketContext";
+import { sitePinFeatures, type MapMeasure } from "@/lib/siteMeasures";
 import { ringLine, depotRingFeatures, ringFrameCoordinates, ringStrokeMeets, type LngLatBounds } from "@/lib/depotRings";
 import type { MapArea } from "@/lib/geoFilter";
 import type { DealFeature, GeoFeature, SiteFeature, UnscreenedFeature } from "@/lib/types";
@@ -80,7 +80,6 @@ type Props = {
   onArea?: (area: MapArea | null) => void;
   marketMetric: MapMeasure | null;
   marketRows: MarketRow[];
-  notConfirmed?: boolean;
   washRing: {point: [number,number]; miles: 1 | 3} | null;
   washPoints?: NearbyWash[];
   gridFeatures?: GeoFeature[];
@@ -1521,22 +1520,19 @@ export default function MapView(props: Props) {
         properties: { ...publicDeal(feature.properties), ...(props.signedIn ? {asking_price_display:askingView(feature.properties).text} : {}), ...(feature.properties.charging?.merit ? {merit_action:feature.properties.charging.merit.action} : {}), pin_kind: "deal" },
       }));
       const metric = props.marketMetric;
-      const siteMeasure = isSiteMeasure(metric);
       (map.getSource("sites") as GeoJSONSource).setData({ type: "FeatureCollection", features: metric ? [] : siteFeatures });
       (map.getSource("offmarket") as GeoJSONSource).setData({ type: "FeatureCollection", features: metric ? [] : offFeatures });
       (map.getSource("deals") as GeoJSONSource).setData({ type: "FeatureCollection", features: metric ? [] : dealFeatures });
       const groupedSelection = Boolean(props.reviewFocus) || (props.reviewMarkers || []).length > 0;
       const counted = metric ? props.marketRows.flatMap(row => {
-        const reading = siteMeasure ? row.site?.[metric] : undefined;
-        if (props.notConfirmed && siteMeasure && reading && !reading.needsPerson) return [];
-        const value = !siteMeasure && metric ? row.evidence[metric] : null;
+        const value = row.evidence[metric];
         return [{type:"Feature" as const, geometry:{type:"Point" as const,coordinates:row.point}, properties:{
           site_id:row.id,
-          market_label: reading ? reading.pin : formatMarket(value, metric as MarketMetric),
-          market_color: reading ? reading.color : marketColor(metric as MarketMetric, value),
-          market_mark: reading?.mark ?? "solid",
-          market_firm: reading && !reading.needsPerson ? 1 : 0,
-          has_reading: reading ? (reading.known ? 1 : 0) : value == null ? 0 : 1,
+          market_label: formatMarket(value, metric),
+          market_color: marketColor(metric, value),
+          market_mark: "solid",
+          market_firm: value == null ? 0 : 1,
+          has_reading: value == null ? 0 : 1,
         }}];
       }) : countedPins({
         group: props.groupPins === "sites" ? "sites" : "deals", sites: siteFeatures, offMarket: offFeatures, deals: dealFeatures,
@@ -1580,7 +1576,9 @@ export default function MapView(props: Props) {
       }
       const labelData = {
         type: "FeatureCollection" as const,
-        features: metric ? [] : dealLabelFeatures(props.deals, props.pinLabel ?? "asking"),
+        features: metric ? [] : (props.pinLabel === "cost" || props.pinLabel === "spaces"
+          ? sitePinFeatures(props.deals, props.pinLabel)
+          : dealLabelFeatures(props.deals, props.pinLabel ?? "asking")),
       };
       const labelSource = map.getSource("deal-labels") as GeoJSONSource | undefined;
       if (labelSource) labelSource.setData(labelData);
@@ -1793,7 +1791,7 @@ export default function MapView(props: Props) {
       cancel = true;
       map.off("idle", push);
     };
-  }, [mapGeneration, props.signedIn, props.sites, props.deals, props.areas, props.depots, props.parcels, props.offMarket, props.unscreened, props.selectedId, props.groupPins, props.pinLabel, props.shortlistPoints, props.fitAll, props.scopeOpen, props.preserveCamera, props.mapScope, props.previewName, props.marketMetric, props.marketRows, props.notConfirmed, props.washRing, props.washPoints, props.gridFeatures, props.queueIds, focusToken, reviewToken, props.focusLng, props.focusLat, props.focusZoom, props.reviewFocus]);
+  }, [mapGeneration, props.signedIn, props.sites, props.deals, props.areas, props.depots, props.parcels, props.offMarket, props.unscreened, props.selectedId, props.groupPins, props.pinLabel, props.shortlistPoints, props.fitAll, props.scopeOpen, props.preserveCamera, props.mapScope, props.previewName, props.marketMetric, props.marketRows, props.washRing, props.washPoints, props.gridFeatures, props.queueIds, focusToken, reviewToken, props.focusLng, props.focusLat, props.focusZoom, props.reviewFocus]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -1890,7 +1888,7 @@ export default function MapView(props: Props) {
 
   const availableByMarket = new globalThis.Map<string,number>();
   if (props.marketMetric) for (const row of props.marketRows) {
-    const known = isSiteMeasure(props.marketMetric) ? row.site?.[props.marketMetric].known : row.evidence[props.marketMetric] != null;
+    const known = row.evidence[props.marketMetric] != null;
     if (known) availableByMarket.set(row.city,(availableByMarket.get(row.city) || 0)+1);
   }
   const markets = new globalThis.Map<string, { count: number; lng: number; lat: number }>();

@@ -3,7 +3,7 @@ import { InputError } from "../actions/text";
 import { readConfirmedLink } from "./propertyLink";
 import type { PropertyLinkCatalog } from "./propertyLinkCatalog";
 import { readingChoices,type ProjectReadingView,type ReadingCommand } from "./projectReadings";
-import { authorizeProjectDecision,projectKey,projectSiteVersion,type ProjectReview } from "./serverProjectReview";
+import { authorizeProjectDecision,projectKey,projectSitePredicate,projectSiteVersion,projectUrlPrefix,type ProjectReview } from "./serverProjectReview";
 import { withAcquisitionReceipt } from "./serverStore";
 
 const missing=()=>new InputError("Project referral was not found.",404);
@@ -28,6 +28,51 @@ async function current(sql:Sql,siteId:string,catalog:PropertyLinkCatalog) {
   return {revision:link.revision,choices:readingChoices(deal ?? null,site ?? null)};
 }
 
+function publishedSelection(linked:Awaited<ReturnType<typeof current>>,release:Publication|undefined) {
+  const selected=linked && release?.linkRevision===linked.revision ? release.selections : [];
+  const choices=linked?.choices ?? [];
+  return {selected,choices,shown:choices.filter(c=>selected.some(s=>s.category===c.category && s.digest===c.digest))};
+}
+
+type PlacePublication=Publication & {placeId:string;siteId:string;name:string;market:string};
+
+async function placePublications(sql:Sql,id:string,native:boolean,scope:ProjectReview) {
+  // Only the latest release and link on this exact referral can open a canonical URL.
+  const result=await sql.query<PlacePublication>(`SELECT p.id AS "siteId", l.place_id AS "placeId",
+      summary.payload->>'name' AS name,summary.payload->>'market' AS market,
+      r.revision,r.link_revision AS "linkRevision",r.selections,r.recorded_at AS at
+    FROM acq_property_links l JOIN acq_sites p ON p.id=l.acquisition_site_id
+    CROSS JOIN (SELECT $2::text AS prefix,$3::text AS scope_key) grant_scope
+    JOIN LATERAL (SELECT * FROM acq_project_readings
+      WHERE site_id=p.id AND project_key=grant_scope.scope_key ORDER BY revision DESC LIMIT 1) r ON true
+    JOIN LATERAL (SELECT payload FROM acq_source_summaries WHERE site_id=p.id AND source_system='asana'
+      ORDER BY published_at DESC,source_key LIMIT 1) summary ON true
+    WHERE ${native ? "p.id" : "l.place_id"}=$1 AND l.action='link' AND r.link_revision=l.revision
+      AND r.selections<>'[]'::jsonb AND NOT EXISTS (SELECT 1 FROM acq_property_links newer
+        WHERE newer.acquisition_site_id=p.id AND newer.revision>l.revision) AND ${projectSitePredicate}
+    ORDER BY name,p.id`,[id,projectUrlPrefix(scope),projectKey(scope)]);
+  return result.rows;
+}
+
+// Avoid loading the distributed catalog on a normal, unpublished project referral.
+export async function possibleProjectPlace(sql:Sql,id:string,native:boolean,scope:ProjectReview) {
+  return (await placePublications(sql,id,native,scope))[0]?.placeId ?? null;
+}
+
+export async function currentProjectPlace(sql:Sql,id:string,scope:ProjectReview,catalog:PropertyLinkCatalog,nativeId?:string) {
+  await sql.exec("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+  try {
+    const referrals:{siteId:string;name:string;market:string}[]=[];
+    for(const row of await placePublications(sql,id,false,scope)) {
+      const linked=await current(sql,row.siteId,catalog);
+      if(publishedSelection(linked,row).shown.length) referrals.push({siteId:row.siteId,name:row.name,market:row.market});
+    }
+    await sql.exec("COMMIT");
+    if(!referrals.length || (nativeId && !referrals.some(r=>r.siteId===nativeId))) return null;
+    return {id,referrals};
+  } catch(e){await sql.exec("ROLLBACK");throw e;}
+}
+
 export async function readProjectReadings(sql:Sql,siteId:string,scope:ProjectReview,editor:boolean,catalog:PropertyLinkCatalog):Promise<ProjectReadingView> {
   // Grant, active link revision and publication must refer to the same database snapshot.
   await sql.exec("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
@@ -36,9 +81,7 @@ export async function readProjectReadings(sql:Sql,siteId:string,scope:ProjectRev
     if(siteVersion===undefined) throw missing();
     const release=await latest(sql,siteId,scope);
     const linked=await current(sql,siteId,catalog);
-    const selected=linked?.revision===release?.linkRevision && release ? release.selections : [];
-    const choices=linked?.choices ?? [];
-    const shown=choices.filter(c=>selected.some(s=>s.category===c.category && s.digest===c.digest));
+    const {selected,choices,shown}=publishedSelection(linked,release);
     const published=shown.map(({category,label,observations})=>({category,label,observations}));
     await sql.exec("COMMIT");
     return {published,sharedAt:published.length ? release.at : null,...(editor && linked && (choices.length || release) && {

@@ -61,24 +61,41 @@ test("a shared reviewer confirms property evidence, opens the same location and 
     await share.getByRole("checkbox",{name:/Electrical service/}).check();
     await share.getByRole("button",{name:"Share selected readings"}).click();
     await expect(share.getByRole("status")).toContainText("Readings shared");
+    const {placeId}=await (await page.request.get(lookup)).json();
     const phone=await browser.newContext({baseURL,viewport:{width:390,height:850}});
     try {
       await login(phone.request,"projectreviewer");
       const reader=await phone.newPage();
       await reader.goto("/properties/"+siteId);
+      await expect(reader).toHaveURL(url=>url.pathname==="/properties/"+placeId);
+      await reader.goto("/properties/"+placeId);
+      await expect(reader.getByRole("heading",{name,exact:true})).toBeVisible();
       const published=reader.getByRole("region",{name:"Shared project readings"});
       await expect(published).toContainText("800 A");
       await expect(published).toContainText("2030-01-11");
       await expect(published).not.toContainText("Synthetic utility letter");
       await expect(published.getByRole("button")).toHaveCount(0);
       expect((await phone.request.get(evidencePath)).status()).toBe(403);
+      await share.getByRole("button",{name:"Manage shared readings"}).click();
+      await share.getByRole("checkbox",{name:/Electrical service/}).uncheck();
+      await share.getByRole("button",{name:"Remove shared readings"}).click();
+      await expect(share.getByRole("status")).toContainText("Shared readings removed");
+      await reader.goto("/properties/"+placeId);
+      await expect(reader.getByText(/could not be found|not found/i).first()).toBeVisible();
+      await reader.goto("/properties/"+siteId);
+      await expect(reader.getByRole("heading",{name,exact:true})).toBeVisible();
+      await expect(reader).toHaveURL(url=>url.pathname==="/properties/"+siteId);
+      await expect(published).toHaveCount(0);
+      await share.getByRole("button",{name:"Share readings with project reviewers"}).click();
+      await share.getByRole("checkbox",{name:/Electrical service/}).check();
+      await share.getByRole("button",{name:"Share selected readings"}).click();
+      await expect(share.getByRole("status")).toContainText("Readings shared");
     } finally {await phone.close();}
     const restricted = await playwright.request.newContext({baseURL});
     try {
       await login(restricted,"acqreviewer");
       for (const path of [lookup,reverse,evidencePath]) expect((await restricted.get(path)).status()).toBe(403);
     } finally { await restricted.dispose(); }
-    const {placeId}=await (await page.request.get(lookup)).json();
     await panel.getByRole("link",{name:"Open map and dossier"}).click();
     const drawer = page.locator("aside.drawer");
     await expect(drawer).toHaveAttribute("data-record",String(deal.deal_id));
@@ -97,6 +114,13 @@ test("a shared reviewer confirms property evidence, opens the same location and 
     expect((await (await page.request.get(reverse)).json()).acquisitions).toEqual([]);
     await login(page.request,"projectreviewer");
     expect((await (await page.request.get("/api/acquisition/project-readings?siteId="+siteId)).json()).published).toEqual([]);
+    await page.goto("/properties/"+placeId);
+    await expect(page.getByRole("heading",{name,exact:true})).toHaveCount(0);
+    await expect(page.getByText(/could not be found|not found/i).first()).toBeVisible();
+    await page.goto("/properties/"+siteId);
+    await expect(page.getByRole("heading",{name,exact:true})).toBeVisible();
+    await expect(page).toHaveURL(url=>url.pathname==="/properties/"+siteId);
+    await expect(page.getByRole("region",{name:"Shared project readings"})).toHaveCount(0);
   } finally {
     await withConnectionString(database,async sql=>{
       await sql.query("DELETE FROM snapshots WHERE id=$1",[id]);

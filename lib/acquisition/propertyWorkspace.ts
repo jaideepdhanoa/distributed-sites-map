@@ -4,8 +4,8 @@ import { readLinkedProperty, reversePropertyLinks } from "./propertyLink";
 
 export type PropertyReferral = {siteId:string;name:string;market:string};
 
-// A restricted reader resolves only native referrals that have a current publication.
-// Reading a shared property identity requires the same dual grant as confirming one.
+// Native referrals require an approved summary or full source access. Shared project
+// evidence follows the narrower, per-referral grants in projectReadingStore.
 export async function nativeProperty(sql:Sql, id:string, full:boolean) {
   const {rows}=await sql.query(`SELECT 1 FROM acq_sites p WHERE p.id=$1
     AND ($2::boolean OR EXISTS (SELECT 1 FROM acq_source_summaries s WHERE s.site_id=p.id))`,[id,full]);

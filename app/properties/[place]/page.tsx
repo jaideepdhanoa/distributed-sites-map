@@ -9,6 +9,8 @@ import { acquisitionOnly, canViewAcquisition, canReadPrivateAcquisitionSources }
 import { acquisitionPropertyId } from "@/lib/acquisition/propertyLink";
 import { isDistributedTargetId, loadPropertyLinkCatalog } from "@/lib/acquisition/propertyLinkCatalog";
 import { currentPlaceForDistributed, currentPlaceForReferral, currentSharedPlace, nativeProperty } from "@/lib/acquisition/propertyWorkspace";
+import { acquisitionProjectReview } from "@/lib/acquisition/serverProjectReview";
+import { possibleProjectPlace,currentProjectPlace } from "@/lib/acquisition/projectReadingStore";
 import { catalogEvidence } from "@/lib/acquisition/catalogEvidence";
 import AcquisitionWorkspace from "@/app/acquisition/AcquisitionWorkspace";
 import { PhysicalEvidence } from "@/app/acquisition/LinkedPropertyEvidence";
@@ -62,18 +64,26 @@ export default async function PropertyPage({params,searchParams}:{params:Promise
     const {rows}=await sql.query<{action:string}>("SELECT action FROM acq_property_links WHERE acquisition_site_id=$1 ORDER BY revision DESC LIMIT 1",[id]);
     return rows[0]?.action==="link";
   }));
+  let group:Awaited<ReturnType<typeof currentSharedPlace>>=null;
   if (hasLink) {
     const catalog=await loadPropertyLinkCatalog();
-    const group=await withSql(sql=>native ? currentPlaceForReferral(sql,id,catalog) : currentSharedPlace(sql,id,catalog));
-    if (native && group) redirect(propertyUrl(group.id,group.referrals.length>1 ? id : undefined,query.section));
-    if (!native && !group) notFound();
-    if (group) {
-      referrals=group.referrals;
-      const requested=query.referral;
-      if (requested && !referrals.some(r=>r.siteId===requested)) notFound();
-      selected=referrals.find(r=>r.siteId===requested)?.siteId || referrals[0].siteId;
+    group=await withSql(sql=>native ? currentPlaceForReferral(sql,id,catalog) : currentSharedPlace(sql,id,catalog));
+  } else if (!dual) {
+    const scope=acquisitionProjectReview(user);
+    const candidate=scope && await withSql(sql=>possibleProjectPlace(sql,id,native,scope));
+    if (candidate && scope) {
+      const catalog=await loadPropertyLinkCatalog();
+      group=await withSql(sql=>currentProjectPlace(sql,candidate,scope,catalog,native ? id : undefined));
     }
-  } else if (!native) notFound();
+  }
+  if (native && group) redirect(propertyUrl(group.id,group.referrals.length>1 ? id : undefined,query.section));
+  if (!native && !group) notFound();
+  if (group) {
+    referrals=group.referrals;
+    const requested=query.referral;
+    if (requested && !referrals.some(r=>r.siteId===requested)) notFound();
+    selected=referrals.find(r=>r.siteId===requested)?.siteId || referrals[0].siteId;
+  }
   return <Suspense fallback={<main className="acq-page">Loading property…</main>}>
     <AcquisitionWorkspace shared={distributed} property={{siteId:selected,placeId:id,referrals}}/>
   </Suspense>;

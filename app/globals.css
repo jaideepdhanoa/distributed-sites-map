@@ -3911,6 +3911,7 @@ button.mobile-search { white-space: nowrap; overflow: hidden; text-overflow: ell
 .pipeline-list .shortlist-heading p strong { display: inline; margin: 0; color: inherit; font: inherit; }
 .pipeline-list .shortlist-figures { display: flex; align-items: flex-start; gap: 12px 24px; }
 .shortlist-figures > div { min-width: 0; }
+.shortlist-figures nav { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .shortlist-figures strong { display: block; color: var(--ink); }
 .shortlist-figures .only-desktop, .shortlist-figures small { color: var(--ink-2); font-size: var(--type-cap); }
 .figures-toggle { display: none; }

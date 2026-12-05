@@ -20,7 +20,7 @@ interface WorkspaceData { sites: AcquisitionSite[]; canDecide: boolean; canAddEv
 
 type PropertyContext={siteId:string;placeId:string;referrals:{siteId:string;name:string;market:string}[]};
 
-export default function AcquisitionWorkspace({ shared,property }: { shared:boolean;property?:PropertyContext }) {
+export default function AcquisitionWorkspace({ property }: { property?:PropertyContext }) {
   const params = useSearchParams();
   const router = useRouter();
   const [data, setData] = useState<WorkspaceData | null>(null);
@@ -179,10 +179,10 @@ export default function AcquisitionWorkspace({ shared,property }: { shared:boole
   }
   const canPlanCapacity = Boolean(data?.canDecide && data.canReadPrivateSources);
   return <main className="acq-page"><div className="acq-wrap">
-    <SiteWorkspaceNav current="acquisition" both={shared}/>
+    <SiteWorkspaceNav current="acquisition" both/>
     <header className="acq-header"><h1>{property ? "Property workspace":"Site acquisition"}</h1>
       <div className="acq-tools acq-workbench-tools">
-      <AcquisitionPropertySearch shared={shared}/>
+      <AcquisitionPropertySearch/>
       {data?.canAddEvidence && <Link className="paper-btn" href={href({view: "new", site: null})}>Add referral</Link>}
       <button type="button" className="text-link" onClick={async()=>{
         try {
@@ -206,7 +206,7 @@ export default function AcquisitionWorkspace({ shared,property }: { shared:boole
     {!data && !error && <p role="status">Loading intake records…</p>}
     {data && (siteId ? detail ? privateDetail && historyIssue ? <div role="alert" className="acq-alert">{historyIssue} <button type="button" className="text-link" onClick={()=>setHistoryEpoch(n=>n+1)}>Retry history</button> · <Link className="text-link" href={href({site:null})}>Return to intake</Link></div>
       : privateDetail && !readyHistory && loadedHistory?.id !== siteId ? <p role="status">Loading this property's evidence…</p>
-      : <SiteDetail propertyPage={!!property} key={detail.id} canUseDistributedSites={shared} site={detail} sites={all} reload={reload} canDecide={Boolean((data.canDecide || detail.projectReview) && readyHistory)}
+      : <SiteDetail propertyPage={!!property} key={detail.id} site={detail} sites={all} reload={reload} canDecide={Boolean((data.canDecide || detail.projectReview) && readyHistory)}
       canReadSources={Boolean(data.canReadPrivateSources || detail.projectReview)} canReadPrivateSources={data.canReadPrivateSources} canAddEvidence={data.canAddEvidence && Boolean(readyHistory)} mutate={mutate} back={href({site:null,section:null})} backLabel={view==="map"?"Property map":"Intake results"} /> :
       <p>Record unavailable. <Link className="text-link" href={href({site:null})}>Return to intake</Link></p>
       : view === "new" ? data.canAddEvidence ? <EvidenceForm mutate={mutate} onSaved={showAfterEvidence} existingSites={all}/> : <p>Only authorized contributors can add referrals.</p>

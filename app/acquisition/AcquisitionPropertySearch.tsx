@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import CommandSearch from "@/components/CommandSearch";
 
-export default function AcquisitionPropertySearch({shared}:{shared:boolean}) {
+export default function AcquisitionPropertySearch() {
   const [open,setOpen]=useState(false);
   useEffect(()=>{
     const key=(e:KeyboardEvent)=>{
@@ -13,5 +13,5 @@ export default function AcquisitionPropertySearch({shared}:{shared:boolean}) {
     window.addEventListener("keydown",key);return ()=>window.removeEventListener("keydown",key);
   },[]);
   return <><button className="paper-btn" type="button" onClick={()=>setOpen(true)}>Search properties</button>
-    <CommandSearch open={open} onClose={()=>setOpen(false)} signedIn acquisition distributed={shared}/></>;
+    <CommandSearch open={open} onClose={()=>setOpen(false)} signedIn acquisition distributed/></>;
 }

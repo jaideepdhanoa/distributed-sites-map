@@ -11,7 +11,6 @@ import { loadPropertyLinkCatalog } from "@/lib/acquisition/propertyLinkCatalog";
 import { verifiedLinkedPins } from "@/lib/acquisition/propertyLink";
 import { applyDossierLink } from "@/lib/acquisition/locationPortfolio";
 import { nearbyGrid } from "@/lib/acquisition/locationGrid";
-import { acquisitionOnly } from "@/lib/acquisition/serverMembership";
 import { currentSnapshotMeta, primeSnapshot, readGeneratedOptional } from "@/lib/snapshot/read";
 import { cookieWriteAllowed } from "@/lib/changes/csrf";
 import { assertEventsWritable } from "@/lib/changes/guard";
@@ -43,7 +42,7 @@ export async function GET(request:Request) {
         if (linkedPoint) dossier=applyDossierLink(dossier,linkedPoint);
       } catch { /* Native location evidence remains available if the snapshot is offline. */ }
     }
-    if (dossier.point && !acquisitionOnly(user)) {
+    if (dossier.point) {
       try {
         await primeSnapshot();
         dossier.grid=nearbyGrid(dossier.point,readGeneratedOptional("grid.geojson"),currentSnapshotMeta()?.createdAt ?? null);

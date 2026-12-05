@@ -145,21 +145,16 @@ test("an assignment shows under Assigned to me, and Done is limited to the owner
   assert.match(line || "", /T\d{2}:\d{2}:\d{2}\.\d+Z","work_item"/);
 });
 
-test("only accounts with Distributed Sites access appear in its directory and can be mentioned", () => {
-  const before = Object.fromEntries(["AUTH_USERS","ACQUISITION_VIEWERS","ACQUISITION_REVIEWERS","ACQUISITION_SHARED_USERS"].map(k=>[k,process.env[k]]));
-  try {
-    process.env.AUTH_USERS = JSON.stringify(["map-user","acq-only","shared","role-only"].map(u=>({u,h:hash,role:u==="role-only" ? "acquisition" : "user"})));
-    process.env.ACQUISITION_VIEWERS = "acq-only,shared";
-    process.env.ACQUISITION_REVIEWERS = "";
-    process.env.ACQUISITION_SHARED_USERS = "shared";
-    assert.deepEqual(getDistributedUsers().map(u=>u.u),["map-user","shared"]);
-    assert.deepEqual(parseMentionIds(["shared"]),["shared"]);
-    assert.throws(()=>parseMentionIds(["acq-only"]),InputError);
-    assert.throws(()=>parseMentionIds(["role-only"]),InputError);
-  } finally {
-    for (const [key,value] of Object.entries(before)) {
-      if (value===undefined) delete process.env[key];
-      else process.env[key]=value;
-    }
-  }
+test("all current accounts can be mentioned, including legacy acquisition accounts", t => {
+  const original = process.env.AUTH_USERS;
+  t.after(() => {
+    if (original===undefined) delete process.env.AUTH_USERS; else process.env.AUTH_USERS=original;
+  });
+  process.env.AUTH_USERS = JSON.stringify([
+    {u:"map-user",h:hash,role:"user"}, {u:"legacy",h:hash,role:"acquisition"}, {u:"invalid",h:""},
+  ]);
+  assert.deepEqual(getDistributedUsers().map(u=>u.u),["map-user","legacy"]);
+  assert.deepEqual(parseMentionIds(["legacy"]),["legacy"]);
+  assert.throws(()=>parseMentionIds(["invalid"]),InputError);
+  assert.throws(()=>parseMentionIds(["removed-account"]),InputError);
 });

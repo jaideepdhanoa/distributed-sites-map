@@ -23,8 +23,8 @@ function SourceLink({url}:{url:string}) {
   return href ? <a className="text-link" href={href} target="_blank" rel="noreferrer">Open source ↗</a> : null;
 }
 
-export default function SiteDetail({propertyPage=false,site,canDecide,canReadSources,canReadPrivateSources,canUseDistributedSites,canAddEvidence,mutate,back,backLabel="Intake results",sites,reload}:{
-  propertyPage?:boolean;site:AcquisitionSite; canDecide:boolean;canReadSources:boolean;canReadPrivateSources:boolean;canUseDistributedSites:boolean;canAddEvidence:boolean;mutate:Mutate;back:string;backLabel?:string;sites:AcquisitionSite[];reload:()=>void;
+export default function SiteDetail({propertyPage=false,site,canDecide,canReadSources,canReadPrivateSources,canAddEvidence,mutate,back,backLabel="Intake results",sites,reload}:{
+  propertyPage?:boolean;site:AcquisitionSite; canDecide:boolean;canReadSources:boolean;canReadPrivateSources:boolean;canAddEvidence:boolean;mutate:Mutate;back:string;backLabel?:string;sites:AcquisitionSite[];reload:()=>void;
 }) {
   const router=useRouter();
   const pathname=usePathname();
@@ -54,8 +54,8 @@ export default function SiteDetail({propertyPage=false,site,canDecide,canReadSou
       onClick={()=>{setTab(t);setForm(null);setNotice("");}}>{t}</button>)}</div>
     {notice && <p className="acq-notice" role="status">{notice}</p>}
     {tab === "Property evidence" && canReadSources ? <><PropertyResearch key={site.id} site={site}
-      crossProgram={canReadPrivateSources && canUseDistributedSites} canUpload={canAddEvidence || Boolean(site.projectReview && canDecide)} onChange={()=>{setResearchEpoch(n=>n+1);reload();}}/>
-      {(site.projectReview || (canUseDistributedSites && canReadPrivateSources && canDecide)) &&
+      crossProgram={canReadPrivateSources} canUpload={canAddEvidence || Boolean(site.projectReview && canDecide)} onChange={()=>{setResearchEpoch(n=>n+1);reload();}}/>
+      {(site.projectReview || (canReadPrivateSources && canDecide)) &&
         <ProjectReadings key={"readings:"+site.id} siteId={site.id} siteVersion={site.version} refresh={researchEpoch}/>}</>
     : tab === "Diligence & delivery" && canReadPrivateSources && canDecide ? actionable ? <AcquisitionCaseReview opportunityId={site.id} editable={canDecide}/> : <p>Case review requires an identified lead.</p>
     : tab === "Source history" && canReadSources ? <>

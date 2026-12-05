@@ -31,7 +31,7 @@ for (const width of [1360,390]) {
     await signIn(page.request,"acqreviewer");
     await page.goto("/acquisition");
     await expect(page.getByRole("heading",{name:"Site acquisition",exact:true})).toBeVisible();
-    await expect(page.getByRole("link",{name:"Distributed Sites"})).toHaveCount(0);
+    await expect(page.getByRole("combobox",{name:"Site program",exact:true})).toHaveValue("acquisition");
     await page.getByRole("link",{name:"Add referral"}).click();
     await page.getByLabel("Site name or identifying address").fill(label);
     await page.getByLabel("Market",{exact:true}).fill("Example market");
@@ -86,21 +86,27 @@ for (const width of [1360,390]) {
   });
 }
 
-test("acquisition membership is distinct from site-map permissions",async({page})=>{
+test("existing Distributed Sites and legacy acquisition accounts can switch between both programs",async({page})=>{
   await signIn(page.request,"reviewer");
   const directory = await page.request.get("/api/actions/accounts");
   expect(directory.status()).toBe(200);
   const {accounts} = await directory.json() as {accounts:{id:string}[]};
-  expect(accounts.map(user=>user.id).sort()).toEqual(["contributor","reviewer","sharedreviewer","viewer"]);
-  expect((await page.request.get("/api/acquisition")).status()).toBe(403);
-  await page.goto("/acquisition");
-  await expect(page.getByRole("heading",{name:"Site acquisition"})).toHaveCount(0);
-  await signIn(page.request,"acqreader");
-  await page.goto("/");
-  await expect(page).toHaveURL(/\/acquisition(?:\?|$)/);
-  await expect(page.getByRole("heading",{name:"Site acquisition",exact:true})).toBeVisible();
-  await expect(page.getByRole("link",{name:"Add referral"})).toHaveCount(0);
-  expect((await page.request.get("/api/data/sites")).status()).toBe(403);
+  expect(accounts.map(user=>user.id).sort()).toEqual(["acqreader","acqreviewer","contributor","projectreviewer","reviewer","sharedreviewer","viewer"]);
+  for (const user of ["reviewer","acqreader"]) {
+    await signIn(page.request,user);
+    expect((await page.request.get("/api/acquisition")).status()).toBe(200);
+    expect((await page.request.get("/api/data/sites")).status()).toBe(200);
+    await page.goto("/acquisition");
+    await expect(page.getByRole("heading",{name:"Site acquisition",exact:true})).toBeVisible();
+    const program = page.getByRole("combobox",{name:"Site program",exact:true});
+    await program.selectOption("distributed");
+    await expect(page).toHaveURL(url=>url.pathname==="/");
+    await expect(program).toHaveValue("distributed");
+    await program.selectOption("acquisition");
+    await expect(page).toHaveURL(url=>url.pathname==="/acquisition");
+    await expect(page.getByRole("region",{name:"Intake",exact:true})).toBeVisible();
+    await expect(page.getByRole("link",{name:"Add referral"})).toHaveCount(0);
+  }
 });
 
 test("project reviewer decides an enrolled Asana referral within source scope",async({page})=>{

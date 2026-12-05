@@ -19,12 +19,11 @@ const notFound = (e:unknown)=>!!e&&typeof e==="object"&&"status" in e&&e.status=
 const conflict = (e:unknown)=>!!e&&typeof e==="object"&&"status" in e&&e.status===409;
 
 test("only full-source reviewers can publish a vetted forward; an approved projection has its own history and no raw message fields",async t=>{
-  const keys=["ACQUISITION_INTAKE_SCOPE","ACQUISITION_VIEWERS","ACQUISITION_REVIEWERS","ACQUISITION_PRIVATE_VIEWERS"];
+  const keys=["ACQUISITION_INTAKE_SCOPE","ACQUISITION_REVIEWERS","ACQUISITION_PRIVATE_VIEWERS"];
   const old=keys.map(key=>process.env[key]);
   t.after(()=>keys.forEach((key,i)=>{ if(old[i]===undefined) delete process.env[key]; else process.env[key]=old[i]; }));
   process.env.ACQUISITION_INTAKE_SCOPE=privateScope;
   process.env.ACQUISITION_REVIEWERS="custodian";process.env.ACQUISITION_PRIVATE_VIEWERS="custodian";
-  process.env.ACQUISITION_VIEWERS="project-member";
   assert.equal(canReviewAcquisition({u:"project-member",role:"user",actionRole:"reviewer"}),false);
   assert.equal(canReviewAcquisition({u:"custodian",role:"user",actionRole:"reviewer"}),true);
   const sql=await memorySql(t);

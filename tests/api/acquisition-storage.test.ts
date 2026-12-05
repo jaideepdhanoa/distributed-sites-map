@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { memorySql } from "../helpers/sql";
 import { importAcquisitionRecords, addAcquisitionEvidence, listAcquisitionSites, decideAcquisition } from "../../lib/acquisition/serverStore";
-import { acquisitionOnly, canReviewAcquisition, canViewAcquisition } from "../../lib/acquisition/serverMembership";
+import { canReadPrivateAcquisitionSources, canReviewAcquisition } from "../../lib/acquisition/serverMembership";
+import { acquisitionEnrollmentCounts } from "../../lib/acquisition/serverEnrollment";
 import { listAcquisitionSummaries } from "../../lib/acquisition/serverSummary";
 import { acquisitionDetail } from "../../lib/acquisition/serverRead";
 import type { SessionUser } from "../../lib/session";
@@ -74,30 +75,28 @@ test("only explicit identities group unrelated native records, and examples reta
   await assert.rejects(importAcquisitionRecords(sql,"fixture-import","rebind",{records:[{...records[0],identityKey:"different"}]}),/different identity/);
 });
 
-test("workspace roles fail closed and dedicated accounts stay isolated after membership removal", () => {
-  const keys = ["ACQUISITION_VIEWERS","ACQUISITION_REVIEWERS","ACQUISITION_SHARED_USERS","ACQUISITION_PRIVATE_VIEWERS"];
-  const original = keys.map(key=>process.env[key]);
-  try {
-    keys.forEach(key=>delete process.env[key]);
-    const user: SessionUser = {u:"fixture",actionRole:"reviewer",role:"admin"};
-    assert.equal(canViewAcquisition(user),false);
-    process.env.ACQUISITION_VIEWERS = "fixture";
-    assert.equal(canReviewAcquisition(user),false);
-    assert.equal(acquisitionOnly(user),true);
-    process.env.ACQUISITION_SHARED_USERS = "fixture";
-    assert.equal(acquisitionOnly(user),false);
-    assert.equal(acquisitionOnly({...user,acquisitionOnly:true}),true);
-    process.env.ACQUISITION_REVIEWERS = "fixture";
-    assert.equal(canReviewAcquisition(user),false);
-    process.env.ACQUISITION_PRIVATE_VIEWERS = "fixture";
-    assert.equal(canReviewAcquisition(user),true);
-    assert.equal(canReviewAcquisition({...user,actionRole:"viewer"}),false);
-    delete process.env.ACQUISITION_REVIEWERS;
-    delete process.env.ACQUISITION_VIEWERS;
-    assert.equal(acquisitionOnly({...user,acquisitionOnly:true}),true);
-  } finally {
-    keys.forEach((key,i)=>{ if (original[i]===undefined) delete process.env[key]; else process.env[key]=original[i]; });
-  }
+test("workspace access follows the account directory and source and decision grants are counted independently", t => {
+  const keys = ["AUTH_USERS","ACQUISITION_PRIVATE_VIEWERS","ACQUISITION_REVIEWERS"];
+  const original = keys.map(key => process.env[key]);
+  t.after(() => keys.forEach((key,i) => {
+    if (original[i] === undefined) delete process.env[key]; else process.env[key] = original[i];
+  }));
+  const user: SessionUser = {u:"fixture",actionRole:"reviewer",role:"admin"};
+  process.env.AUTH_USERS = JSON.stringify([
+    {u:user.u,h:"$2b$test",role:"admin"}, {u:"legacy",h:"$2b$test",role:"acquisition"},
+  ]);
+  delete process.env.ACQUISITION_PRIVATE_VIEWERS;
+  process.env.ACQUISITION_REVIEWERS = "fixture";
+  assert.deepEqual(acquisitionEnrollmentCounts(), {workspace:2,privateSources:0,reviewers:0,unresolved:0});
+  assert.equal(canReadPrivateAcquisitionSources(user),false);
+  assert.equal(canReviewAcquisition(user),false);
+  process.env.ACQUISITION_PRIVATE_VIEWERS = "fixture,missing";
+  assert.deepEqual(acquisitionEnrollmentCounts(), {workspace:2,privateSources:1,reviewers:1,unresolved:1});
+  assert.equal(canReadPrivateAcquisitionSources(user),true);
+  assert.equal(canReviewAcquisition(user),true);
+  assert.equal(canReviewAcquisition({...user,actionRole:"viewer"}),false);
+  delete process.env.ACQUISITION_REVIEWERS;
+  assert.equal(canReviewAcquisition(user),false);
 });
 
 test("summary visibility is explicit and unchanged by confidential input, retries or private decisions", async t => {

@@ -105,20 +105,18 @@ test("legacy listing and linked-site statuses require an explicit property marke
   assert.equal(target(copied,{...universe,geometry:{type:"Point",coordinates:[-111.9,33.4]}}).latitude,null);
 });
 
-test("read and write require grants in both programs and respect revocation and acquisition-only identities", t => {
+test("property links require source access to read and a reviewer grant to change", t => {
   const user = {u:"reviewer-fixture",actionRole:"reviewer" as const,role:"user" as const};
-  const keys = ["ACQUISITION_VIEWERS","ACQUISITION_REVIEWERS","ACQUISITION_SHARED_USERS","ACQUISITION_PRIVATE_VIEWERS"];
+  const keys = ["ACQUISITION_REVIEWERS","ACQUISITION_PRIVATE_VIEWERS"];
   const old = keys.map(k=>process.env[k]);
   t.after(()=>{keys.forEach((key,i)=>{if(old[i]===undefined)delete process.env[key];else process.env[key]=old[i]});});
   for (const k of keys) process.env[k]=user.u;
   assert.equal(canAccessPropertyLinks(user,true),true);
   assert.equal(canAccessPropertyLinks({...user,actionRole:"viewer"},true),false);
-  assert.equal(canAccessPropertyLinks({...user,acquisitionOnly:true}),false);
-  for (const k of ["ACQUISITION_SHARED_USERS","ACQUISITION_PRIVATE_VIEWERS"]) {
-    delete process.env[k];
-    assert.equal(canAccessPropertyLinks(user),false);
-    process.env[k]=user.u;
-  }
+  delete process.env.ACQUISITION_PRIVATE_VIEWERS;
+  assert.equal(canAccessPropertyLinks(user),false);
+  assert.equal(canAccessPropertyLinks(user,true),false);
+  process.env.ACQUISITION_PRIVATE_VIEWERS=user.u;
   delete process.env.ACQUISITION_REVIEWERS;
   assert.equal(canAccessPropertyLinks(user),true);
   assert.equal(canAccessPropertyLinks(user,true),false);

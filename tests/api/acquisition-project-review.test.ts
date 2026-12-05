@@ -17,23 +17,18 @@ const task = (key:string, project:string=scope.projectId) => ({
 const denied = (error:unknown) => Boolean(error && typeof error === "object" && "status" in error && error.status === 404);
 
 test("project grant needs a named workspace account with write capacity", () => {
-  const vars = ["ACQUISITION_VIEWERS","ACQUISITION_REVIEWERS","ACQUISITION_ASANA_PROJECT_REVIEW"] as const;
-  const before = vars.map(key=>process.env[key]);
+  const before = process.env.ACQUISITION_ASANA_PROJECT_REVIEW;
   const user:SessionUser = {u:"fixture",role:"user",actionRole:"contributor"};
   try {
-    delete process.env.ACQUISITION_REVIEWERS;
-    process.env.ACQUISITION_VIEWERS="fixture";
     process.env.ACQUISITION_ASANA_PROJECT_REVIEW=JSON.stringify({...scope,reviewers:["fixture"]});
     assert.deepEqual(acquisitionProjectReview(user),scope);
     assert.equal(acquisitionProjectReview({...user,actionRole:"viewer"}),null);
     assert.equal(acquisitionProjectReview({...user,u:"elsewhere"}),null);
-    delete process.env.ACQUISITION_VIEWERS;
-    assert.equal(acquisitionProjectReview(user),null);
-    process.env.ACQUISITION_VIEWERS="fixture";
     process.env.ACQUISITION_ASANA_PROJECT_REVIEW="{}";
     assert.equal(acquisitionProjectReview(user),null);
   } finally {
-    vars.forEach((key,i)=>{ if (before[i]===undefined) delete process.env[key]; else process.env[key]=before[i]; });
+    if (before === undefined) delete process.env.ACQUISITION_ASANA_PROJECT_REVIEW;
+    else process.env.ACQUISITION_ASANA_PROJECT_REVIEW=before;
   }
 });
 

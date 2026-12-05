@@ -1,0 +1,113 @@
+import { chromium, request } from "@playwright/test";
+
+const origin = "https://distributedsites.com";
+const apiPaths = new Set([
+  "/api/me", "/api/acquisition", "/api/acquisition/detail", "/api/acquisition/property-link",
+  "/api/acquisition/location", "/api/acquisition/photos", "/api/acquisition/property-evidence",
+  "/api/acquisition/verification", "/api/acquisition/map",
+]);
+
+function allowed(raw, method) {
+  const url = new URL(raw);
+  if (url.origin !== origin || url.username || url.password || !["GET", "HEAD"].includes(method)) return false;
+  return apiPaths.has(url.pathname) || url.pathname === "/acquisition" ||
+    /^\/properties\/[0-9a-f-]{36}$/i.test(url.pathname) || url.pathname.startsWith("/_next/static/") ||
+    ["/icon.svg", "/favicon.ico", "/manifest.webmanifest", "/maplibre-gl-worker.js"].includes(url.pathname);
+}
+
+function requireResult(value) { if (!value) throw Error("Check failed"); }
+
+// Only fixed capabilities and stage labels may cross into a workflow log.
+const receipt = { signedIn:false, scope:"unchecked", intake:false, dossier:"unchecked", location:"unchecked", propertyMap:false };
+let stage = "release", client, browser;
+try {
+  requireResult(/^[a-f0-9]{40}$/.test(process.env.EXPECTED_SHA || ""));
+  client = await request.newContext({ baseURL:origin, timeout:30000 });
+  const login = await client.get("/login", { maxRedirects:0 });
+  requireResult(login.ok() && /<meta\b[^>]*name="build-sha"[^>]*content="([a-f0-9]{40})"/i.exec(await login.text())?.[1] === process.env.EXPECTED_SHA);
+
+  stage = "sign-in";
+  const {E2E_USERNAME:username, E2E_PASSWORD:password} = process.env;
+  requireResult(username && password);
+  requireResult((await client.post("/api/login", { data:{username,password}, maxRedirects:0 })).ok());
+  delete process.env.E2E_USERNAME;
+  delete process.env.E2E_PASSWORD;
+  const me = await client.get("/api/me", {maxRedirects:0});
+  requireResult(me.ok());
+  const account = await me.json();
+  requireResult(typeof account.canViewAcquisition === "boolean");
+  receipt.signedIn = true;
+
+  stage = "intake";
+  const access = await client.get("/api/acquisition?pageSize=1", {maxRedirects:0});
+  if (!account.canViewAcquisition) {
+    requireResult(access.status() === 403);
+    receipt.scope = "distributed-sites-only";
+    stage = "acquisition-access";
+    throw Error("Acquisition access unavailable");
+  }
+  requireResult(access.ok());
+  const {canReadPrivateSources} = await access.json();
+  requireResult(typeof canReadPrivateSources === "boolean");
+  browser = await chromium.launch();
+  const context = await browser.newContext({ storageState:await client.storageState(), serviceWorkers:"block" });
+  await context.routeWebSocket(/.*/, socket => socket.close());
+  await context.route("**/*", async route => {
+    const req = route.request();
+    if (!allowed(req.url(), req.method())) return route.abort();
+    try {
+      // Cap redirects at every hop, including redirects on first-party assets.
+      const res = await route.fetch({maxRedirects:0});
+      const next = res.headers().location;
+      if (next && !allowed(new URL(next, req.url()).href, req.method())) return route.abort();
+      await route.fulfill({response:res});
+    } catch { await route.abort().catch(() => {}); }
+  });
+
+  const page = await context.newPage();
+  page.setDefaultTimeout(120000);
+  await page.goto(origin + "/acquisition", {waitUntil:"domcontentloaded"});
+  const intake = page.getByRole("region", {name:"Intake", exact:true});
+  const referral = intake.locator(".acq-record-link").first();
+  await referral.waitFor();
+  receipt.intake = true;
+  const evidence = intake.locator('a[href^="/properties/"]').first();
+  const hasSource = await evidence.count() > 0;
+  receipt.scope = canReadPrivateSources ? "full-source" : hasSource ? "project-source" : "summary";
+  requireResult(!canReadPrivateSources || hasSource);
+
+  stage = "dossier";
+  if (hasSource) {
+    const [res] = await Promise.all([
+      page.waitForResponse(r => new URL(r.url()).pathname === "/api/acquisition/location" && r.request().method() === "GET"),
+      evidence.click(),
+    ]);
+    requireResult(res.ok() && /^\/properties\/[0-9a-f-]{36}$/i.test(new URL(page.url()).pathname));
+    await page.getByRole("heading", {name:"Location and imagery", exact:true}).waitFor();
+    receipt.dossier = "source";
+    stage = "location";
+    const location = await res.json();
+    requireResult(["source-pin","linked-pin","geocoded","pending","available","needs-review","no-address","outside-coverage"].includes(location.status));
+    receipt.location = location.point ? "point-visible" : "review-state-visible";
+  } else {
+    await referral.click();
+    await page.getByRole("heading", {name:"Source summary", exact:true}).waitFor();
+    requireResult(await page.getByRole("button",{name:"Property evidence",exact:true}).count() === 0);
+    receipt.dossier = "summary";
+    receipt.location = "restricted";
+  }
+
+  stage = "property-map";
+  await page.getByRole("navigation",{name:"Acquisition workspace"}).getByRole("link",{name:"Property map",exact:true}).click();
+  const map = page.getByRole("region",{name:"Property map",exact:true});
+  await map.getByRole("heading",{name:"Property map",exact:true}).waitFor();
+  await map.locator(".acq-map-sites li").first().waitFor();
+  receipt.propertyMap = true;
+  stage = "complete";
+} catch {
+  process.exitCode = 1;
+} finally {
+  await browser?.close().catch(() => {});
+  await client?.dispose().catch(() => {});
+  console.log(JSON.stringify({stage, ...receipt}));
+}

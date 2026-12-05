@@ -1,6 +1,6 @@
 import { chargingActionLabel } from "@/lib/charging/merit";
 import { nextDecision, offeredTransaction, recommendation } from "@/lib/selection/opportunityDisplay";
-import { displayedDepot, displayedFit, pipelineCost, screenBasis } from "@/lib/charging/pipelineCost";
+import { displayedDepot, displayedFit, pipelineCost, pricedCaseContext, pricedCaseLabel, screenBasis } from "@/lib/charging/pipelineCost";
 import {ChargingLink} from "@/components/ChargingLink";
 import { filedScreenLabel } from "@/lib/charging/summary";
 import MapPanelGrip from "./MapPanelGrip";
@@ -58,6 +58,7 @@ export default function MapSitePreview(props: PreviewProps) {
   const asking = commercial && figures.find(figure => figure.label === "Asking price");
   const fit = props.signedIn && !listing ? displayedFit(powerDeal?.chargingSpace,powerDeal?.charging) : undefined;
   const cost = pipelineCost(powerDeal?.charging);
+  const priced = pricedCaseContext(powerDeal?.charging);
   const depot=powerDeal?.charging && displayedDepot(powerDeal.charging);
   const power = props.signedIn && !listing && access.enabled && !evidence && /power|utility|electrical/i.test(review) && powerDeal?.kind !== "land" && !site?.land_only && powerDeal?.stage_group !== "dropped";
   const address = displayAddress(record.address);
@@ -80,7 +81,7 @@ export default function MapSitePreview(props: PreviewProps) {
         {commercial && <div><dt>Opportunity register recommendation</dt><dd>{recommendation(commercial.primary)}<small className="preview-missing">{offeredTransaction(commercial.primary, powerDeal?.selectionResearch?.scope)}</small></dd></div>}
         {commercial && powerDeal?.pendingDrop && <div><dt>Drop proposal</dt><dd>Awaiting approval</dd></div>}
         {asking && <div><dt>Asking price</dt><dd>{asking.value}{asking.source && <small className="preview-missing">{asking.source}</small>}</dd></div>}
-        {fit ? <div><dt>Charging spaces</dt><dd><button type="button" className="text-link" onClick={()=>onOpen("space-options")}>{fit.value}</button><small className="preview-missing">{fit.basis}</small></dd></div> : fact ? <div><dt>{fact.label}</dt><dd>{fact.value}{fact.date && ` · ${fact.date}`}{fact.source && <small className="preview-missing">{fact.source}</small>}</dd></div> : <div><dt>Site fit</dt><dd>{props.loading ? "Checking…" : "No site-fit figure on file"}</dd></div>}
+        {fit ? <div><dt>{fit.groundFit ? "Site-wide stall evidence" : "Charging spaces"}</dt><dd><button type="button" className="text-link" onClick={()=>onOpen("space-options")}>{fit.value}</button><small className="preview-missing">{fit.basis}</small></dd></div> : fact ? <div><dt>{fact.label}</dt><dd>{fact.value}{fact.date && ` · ${fact.date}`}{fact.source && <small className="preview-missing">{fact.source}</small>}</dd></div> : <div><dt>Site fit</dt><dd>{props.loading ? "Checking…" : "No site-fit figure on file"}</dd></div>}
         <div><dt>Next check</dt><dd>{commercial ? nextDecision(commercial) : powerDeal?.charging?.merit.next ?? review}<small className="preview-missing">{commercial ? [commercial.primary.owner || "Decision owner unassigned", commercial.primary.revisitOn].filter(Boolean).join(" · ") : powerDeal?.charging ? "Charging case" : origin}</small>{!commercial && missing && !props.loading && <small className="preview-missing">{missing}</small>}</dd></div>
       </dl>}
       {!showingPower && evidence?.kind !== "layout" && props.signedIn && !listing && !site?.land_only && powerDeal?.kind === "pipeline" && <SpaceOptions key={powerDeal.deal_id} site={powerDeal.deal_id} compact onOpen={() => onOpen("space-options")} />}
@@ -88,9 +89,14 @@ export default function MapSitePreview(props: PreviewProps) {
         <strong>Charging economics</strong><span>{chargingActionLabel(powerDeal.charging.merit.action)}</span>
         <p>{powerDeal.charging.utility ? <ChargingLink site={powerDeal.deal_id} basis="utility">{cost.value} / charge</ChargingLink> : cost.amount == null ? cost.value : cost.value + " / charge"}
           {depot?.amount!=null && " · $"+depot.amount.toFixed(2)+" "+depot.label}</p>
-        {powerDeal.charging.merit.downsideGap!=null && <small>Downside gap ${powerDeal.charging.merit.downsideGap.toFixed(2)} per charge</small>}
+        {priced && <small>{pricedCaseLabel(priced)}</small>}
         <small>{cost.basis}</small>
-        <small>{powerDeal.charging.name} · {powerDeal.charging.result.peakSessions??"Unknown"} peak charges · {powerDeal.charging.result.opening||"Opening unconfirmed"}</small>
+        {(powerDeal.charging.result.peakSessions!=null || powerDeal.charging.result.opening || powerDeal.charging.merit.downsideGap!=null) && <small>
+          {powerDeal.charging.stale ? "Saved operating assumptions, recalculation needed" : powerDeal.charging.selected ? "Saved operating case" : "Detailed operating model"} · {powerDeal.charging.name}
+          {powerDeal.charging.selectedStalls!=null && " · "+powerDeal.charging.selectedStalls+" stalls"}
+          {powerDeal.charging.merit.downsideGap!=null && " · downside gap $"+powerDeal.charging.merit.downsideGap.toFixed(2)+" per charge"}
+          {powerDeal.charging.result.peakSessions!=null && " · "+powerDeal.charging.result.peakSessions+" peak charges"}
+          {powerDeal.charging.result.opening && " · "+powerDeal.charging.result.opening}</small>}
         {!powerDeal.charging.selected && <p className="layer-meta">{filedScreenLabel(powerDeal.charging.screen)}</p>}<ChargingLink site={powerDeal.deal_id} basis={screenBasis(powerDeal.charging)} revision={powerDeal.charging.selected}/>
       </section>}
       {!props.grid.open && <div className="preview-actions">

@@ -8,7 +8,7 @@ import { compareUtility, utilityLayouts, utilityEvidence, utilityHeadline, parce
 import type { SiteProps } from "../types";
 import { preliminaryCost, type PreliminaryCost, type ScreenTenure } from "./preliminary";
 import type { PurchaseAssumptions } from "../purchaseReview";
-import { displayedDepot, pipelineCost } from "./pipelineCost";
+import { displayedDepot, pipelineCost, pricedCaseContext, pricedCaseLabel } from "./pipelineCost";
 import { siteMerit,type Merit } from "./merit";
 import { paidScreen } from "./reference";
 import type { DealProps } from "../types";
@@ -62,7 +62,7 @@ export function chargingRows(d:DealProps) {
     ["Peak charges per shift",r.peakSessions?.toString()??"Unknown"],
     ["Parity offer ceiling",amounts(r.offer)+(c.term==="lease"?" / month":"")],["Charging next check",c.merit.next],
   ];
-  const basis=c.name+" · "+(c.comparator==="workbook"?"Workbook proxy":"Local depot");
-  return [{label:"Site cost per charge",value:cost.value,key:cost.amount,basis:cost.basis}, {label:"Depot cost per charge",value:amounts(depot.amount,2),key:depot.amount,basis:depot.label}, ...values.map(([label,value])=>({label,value,key:value,basis}))];
+  const basis=(c.stale ? "Saved operating assumptions, recalculation needed" : c.selected ? "Saved operating case" : "Detailed operating model")+" · "+c.name+(c.selectedStalls!=null ? " · "+c.selectedStalls+" stalls" : "")+" · "+(c.comparator==="workbook"?"Workbook proxy":"Local depot");
+  return [{label:"Site cost per charge",value:cost.value,key:cost.amount,basis:[pricedCaseLabel(pricedCaseContext(c)),cost.basis].filter(Boolean).join(" · ")}, {label:"Depot cost per charge",value:amounts(depot.amount,2),key:depot.amount,basis:depot.label}, ...values.map(([label,value])=>({label,value,key:value,basis}))];
 }
 export const chargingLabels=["Charging decision","Working gap per charge","Dispatch pool","Marginal value in comparison","Downside gap per charge","Downside network value","Downside offer ceiling","First-year cash","Opening window","Site cost per charge","Depot cost per charge","Peak charges per shift","Parity offer ceiling","Charging next check"];

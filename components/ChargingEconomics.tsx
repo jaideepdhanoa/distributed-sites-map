@@ -5,7 +5,7 @@ import { UtilityComparison } from "./UtilityComparison";
 import { currentUtilityRates,legacyUtilityRates,utilityEvidence,utilityLayouts } from "@/lib/charging/utility";
 import type { SavedUtility } from "@/lib/charging/utilityStore";
 import { PreliminaryChargingCost } from "./PreliminaryChargingCost";
-import { displayedDepot, pipelineCost, screenBasis } from "@/lib/charging/pipelineCost";
+import { displayedDepot, pipelineCost, pricedCaseContext, pricedCaseLabel, screenBasis } from "@/lib/charging/pipelineCost";
 import { chargingActionLabel, siteMerit } from "@/lib/charging/merit";
 import { MeritEditor } from "./SiteMerit";
 import { useEffect,useRef,useState } from "react";
@@ -29,11 +29,11 @@ const keyOf=(r:SavedCase)=>r.id+":"+r.revision;
 export function ChargingSiteSection({deal}:{deal:DealProps}) {
   const c=deal.charging;
   if(!c)return null;
-  const cost=pipelineCost(c),depot=displayedDepot(c);
+  const cost=pipelineCost(c),depot=displayedDepot(c),priced=pricedCaseContext(c);
   return <section className="charging-preview" aria-label="Charging economics"><strong>Charging economics</strong>
     <p>{chargingActionLabel(c.merit.action)}</p>
     <p>{cost.value}{cost.amount!=null && " per charge"} · {amounts(depot.amount,2)} {depot.label}</p>
-    <small>{cost.basis}</small><p>{c.merit.next}</p>{!c.selected && <p className="layer-meta">{filedScreenLabel(c.screen)}</p>}<ChargingLink site={deal.deal_id} basis={screenBasis(c)} revision={c.selected}/></section>;
+    {priced && <small>{pricedCaseLabel(priced)}</small>}<small>{cost.basis}</small><p>{c.merit.next}</p>{!c.selected && <p className="layer-meta">{filedScreenLabel(c.screen)}</p>}<ChargingLink site={deal.deal_id} basis={screenBasis(c)} revision={c.selected}/></section>;
 }
 export function ChargingEditor({site,revision,explain=false,screenId,basis:requestedBasis,layoutName,omitted,utilityCase,offerLayoutKey:pinnedLayout,offerSource,offerRates}:{site:string;offerRates?:string|null;offerLayoutKey?:string|null;offerSource?:string|null;utilityCase?:string|null;revision?:string|null;explain?:boolean;screenId?:string|null;basis?:string|null;layoutName?:string|null;omitted?:string[]}) {
   const [payload,setPayload]=useState<Payload|null>(null),[failed,setFailed]=useState(false),[attempt,retry]=useState(0);

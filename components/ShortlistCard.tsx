@@ -4,7 +4,6 @@ import { currentUtilityRates } from "@/lib/charging/utility";
 import { chargingActionLabel } from "@/lib/charging/merit";
 import { AcquisitionOfferTerms, compactMoney as compact, offerStatus } from "./AcquisitionOfferTerms";
 import type { AcquisitionOfferCase } from "@/lib/charging/acquisitionOffer";
-import { diligenceLayout } from "@/lib/charging/diligenceLayout";
 import { explanationUrl } from "@/lib/charging/evidence";
 import { DiligenceLayout } from "./DiligenceLayout";
 import SiteCoverageReview from "./SiteCoverageReview";
@@ -14,7 +13,7 @@ import { offeredTransaction } from "@/lib/selection/opportunityDisplay";
 import { previewAtWord } from "@/lib/displayText";
 import { reviewedSpaceHref } from "@/lib/spaces/reviewLink";
 import { reviewLink } from "@/lib/reviewNavigation";
-import { displayedFit, pipelineCost, screenBasis } from "@/lib/charging/pipelineCost";
+import { displayedFit, pipelineCost, pricedCaseContext, pricedCaseLabel, screenBasis } from "@/lib/charging/pipelineCost";
 import { amounts } from "@/lib/charging/model";
 import { filedScreenLabel } from "@/lib/charging/summary";
 import { ChargingLink } from "./ChargingLink";
@@ -51,10 +50,10 @@ export default function ShortlistCard({ row, review, option, origin }:Props) {
   const cost = pipelineCost(charging);
   const fit = displayedFit(row.chargingSpace,charging);
   const alternatives = [review.primary, ...review.alternatives].filter(other => other.route !== option.route);
-  const u=charging?.utility;
   const offer = charging?.offerCase;
-  const estimate = charging?.preliminary;
-  const layout = offer && estimate && "layouts" in estimate ? estimate.layouts[Number(offer.key)] : diligenceLayout(estimate, true);
+  const priced = pricedCaseContext(charging,offer ? "offer" : "headline");
+  const layout = priced?.layout;
+  const u = priced?.model==="utility" || priced?.model==="offer" ? charging?.utility : undefined;
   const point = offer?.tier === "lower-utility" && offer.low ? offer.low : offer?.central;
   const utilityLabel = offer?.tier === "lower-utility" ? "Low" : "Central";
   const recordUrl = row.hasRecord || row.mapped ? reviewLink("/",{site:row.id,city:row.city,funnel:"pipeline",sheet:"full"},origin) : undefined;
@@ -81,13 +80,14 @@ export default function ShortlistCard({ row, review, option, origin }:Props) {
           <dd>{amounts(point.atAsk,2)}</dd>
           <small>{utilityLabel} · {compact(point.upgrade)} upgrade</small></div>
       </dl> : row.financeVisible && <dl className="shortlist-metrics">
-        <div><dt>Stalls</dt><dd>{u?.stalls ?? layout?.stalls ?? fit?.count ?? "—"}</dd></div>
+        <div><dt>Stalls in priced layout</dt><dd>{priced?.stalls ?? "—"}</dd></div>
         <div><dt>{u?"Central":"Base"}{u ? " · "+compact(u.central)+" utility" : layout && <> · {compact(layout.base.upgrade)} utility</>}</dt><dd>
           {u ? <a className="text-link" href={ledgerUrl}>{amounts(u.price,2)}</a> : layout ? <a className="text-link" href={ledgerUrl}>{amounts(layout.base.perCharge,2)}</a> : cost.value}</dd></div>
         <div><dt>Higher utility{u ? " · "+compact(u.high) : layout && <> · {compact(layout.downside.upgrade)}</>}</dt><dd>{u ? amounts(u.highPrice,2) : layout ? amounts(layout.downside.perCharge,2) : "—"}</dd></div>
       </dl>}
     </header>
-    {fit?.groundFit && <p className="shortlist-open-review"><a className="text-link" href={reviewedSpaceHref(row.id, origin)}>{fit.value}</a> · {fit.basis}</p>}
+    {row.financeVisible && priced && <p className="shortlist-open-review">{pricedCaseLabel(priced)}</p>}
+    {fit?.groundFit && <p className="shortlist-open-review">Site-wide stall evidence · <a className="text-link" href={reviewedSpaceHref(row.id, origin)}>{fit.value}</a> · {fit.basis}</p>}
     <PhotoFitChecks checks={row.chargingSpace?.photoChecks}/>
     {review.shortlistConcern && <p className="shortlist-open-review"><b>Conditional shortlist</b> · {previewAtWord(review.shortlistConcern,150).preview}
       {recordUrl && <> · <a className="text-link" href={reviewLink("/",{site:row.id,city:row.city,funnel:"pipeline",panel:"discussion",sheet:"full"},origin)}>Review concern</a></>}
@@ -106,7 +106,7 @@ export default function ShortlistCard({ row, review, option, origin }:Props) {
       {review.shortlistConcern && <p><b>{row.pendingDrop ? "Drop proposal awaiting approval." : "Open question."}</b> {review.shortlistConcern}</p>}
       {row.financeVisible && !offer && <dl className="shortlist-figures">
         <div><dt>Asking price</dt><dd>{row.asking || "Price needs confirmation"}</dd></div>
-        <div><dt>Charging spaces</dt><dd>{fit?.value || row.option || "Needs measurement"}{fit?.basis && <small>{fit.basis}</small>}</dd></div>
+        <div><dt>{fit?.groundFit ? "Site-wide stall evidence" : "Charging spaces"}</dt><dd>{fit?.value || row.option || "Needs measurement"}{fit?.basis && <small>{fit.basis}</small>}</dd></div>
         <div><dt>Site cost per charge</dt><dd>{u ? <a className="text-link" href={ledgerUrl}>{amounts(u.price,2)} central</a> : layout ? <a className="text-link" href={ledgerUrl}>{amounts(layout.base.perCharge,2)} base</a> : charging
           ? <ChargingLink site={row.id} basis={screenBasis(charging)} revision={charging.selected} returnTo={origin}>{cost.value}</ChargingLink>
           : cost.value}<small>{u ? u.condition : layout ? layout.condition : cost.basis}</small></dd></div>

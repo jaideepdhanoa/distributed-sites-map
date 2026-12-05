@@ -96,3 +96,50 @@ export function pipelineCost(charging?: ChargingSummary) {
   const missing = charging.result.missing?.[0];
   return { value: "Not calculated", basis: missing ? "Needed: " + missing : "Check site inputs and completed charges", amount: null };
 }
+
+type PriceCaseContext = {
+  model: "utility"|"workbook"|"saved"|"planning"|"offer";
+  label: string;
+  stalls: number|null;
+  layout?: LayoutCost;
+  parts: NonNullable<LayoutCost["parts"]>;
+};
+
+/** Identify the ledger behind the displayed price. A site-wide fit or a similarly sized case cannot supply its footprint. */
+export function pricedCaseContext(c?: ChargingSummary, purpose: "headline"|"offer" = "headline"): PriceCaseContext|undefined {
+  if (!c || (purpose==="offer" ? !c.offerCase : pipelineCost(c).amount==null)) return;
+  const priced = c.preliminary && "layouts" in c.preliminary ? c.preliminary.layouts : [];
+  function context(model:PriceCaseContext["model"], label:string, stalls:number|null, layout?:LayoutCost): PriceCaseContext {
+    const parts = layout?.parts;
+    const complete = parts?.length && parts.every(p=>p.area.trim() && Number.isInteger(p.stalls) && p.stalls>0)
+      && parts.reduce((sum,p)=>sum+p.stalls,0)===stalls && new Set(parts.map(p=>p.area)).size===parts.length;
+    return {model,label,stalls,layout,parts:complete ? parts : []};
+  }
+  if (purpose==="offer") {
+    const offer=c.offerCase!;
+    const row=/^(0|[1-9]\d*)$/.test(offer.key) ? priced[Number(offer.key)] : undefined;
+    const exact=row?.stalls===offer.stalls && row.condition===offer.condition && row.ledger.inputs.price===offer.modeledPrice;
+    return context("offer","Acquisition offer",offer.stalls,exact ? row : undefined);
+  }
+  if (c.utility) {
+    const u=c.utility;
+    const row=/^(0|[1-9]\d*)$/.test(u.key) ? priced[Number(u.key)] : undefined;
+    const exact=row?.mixId && u.mix===row.mixId && row.stalls===u.stalls && row.ledger.terms===u.terms;
+    return context("utility","Utility estimate",u.stalls,exact ? row : undefined);
+  }
+  if (screenBasis(c) && priced.length) return context("workbook","Workbook layout estimate",priced[0].stalls,priced[0]);
+  if (c.selected && !c.stale) return context("saved","Saved operating case",c.selectedStalls ?? null);
+  return context("planning","Operating model",null);
+}
+
+export function pricedCaseLabel(priced?: PriceCaseContext) {
+  if (!priced) return "";
+  const labels = [priced.label];
+  if (priced.stalls!=null) labels.push(counted(priced.stalls,"charger stall","charger stalls"));
+  if (priced.parts.length) labels.push(counted(priced.parts.length,"mapped operating area","mapped operating areas")+" ("+priced.parts.map(p=>p.area).join(", ")+")");
+  const support=priced.layout && layoutGroundBasis(priced.layout);
+  if (support==="supported") labels.push("Field-supported layout");
+  if (support==="conditional") labels.push("Conditional layout");
+  if (priced.layout?.rights?.pending) labels.push("Use rights pending for "+counted(priced.layout.rights.pending,"stall","stalls"));
+  return labels.join(" · ");
+}

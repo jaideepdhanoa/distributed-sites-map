@@ -84,6 +84,7 @@ test("vercel cron schedules the evidence worker alongside dispatch and digest ro
     ...CRON_JOBS.map((job) => ({ path: job.path, schedule: job.schedule })),
     { path: "/api/cron/space-review", schedule: "7,22,37,52 * * * *" },
     { path: "/api/cron/search", schedule: "*/15 * * * *" },
+    { path: "/api/cron/acquisition-location", schedule: "9,24,39,54 * * * *" },
     { path: "/api/cron/agent-feed", schedule: "*/15 * * * *" },
     { path: "/api/cron/stale", schedule: "15 13 * * *" },
   ]);

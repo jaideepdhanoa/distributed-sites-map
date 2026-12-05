@@ -243,6 +243,7 @@ test("the open-loops API is signed in the same way as the NDA queue", () => {
     { path: "/api/cron/alert-flush", schedule: "*/5 * * * *" },
     { path: "/api/cron/space-review", schedule: "7,22,37,52 * * * *" },
     { path: "/api/cron/search", schedule: "*/15 * * * *" },
+    { path: "/api/cron/acquisition-location", schedule: "9,24,39,54 * * * *" },
     { path: "/api/cron/agent-feed", schedule: "*/15 * * * *" },
     { path: "/api/cron/stale", schedule: "15 13 * * *" },
   ]);

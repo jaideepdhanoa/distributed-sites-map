@@ -71,7 +71,8 @@ export async function loadMapDeals(role: ActionRole, includePurchase = true) {
       return new Set(result.rows.map(row => row.site_id));
     }).catch(() => null) : null,
   ]);
-  const reviews = opportunityRegister()?.sites;
+  const register = opportunityRegister();
+  const reviews = register?.sites;
   const research = allowed ? selectionResearch() : null;
   // Use the reviewed outlines, including edits made on the main map. A changed
   // shape invalidates the scenario that referred to the previous footprint.
@@ -112,6 +113,7 @@ export async function loadMapDeals(role: ActionRole, includePurchase = true) {
     const pendingDrop = active && pendingDrops ? pendingDropReason !== undefined : undefined;
     const record:DealProps={...d,...pausedOperating,pipelineTrack:track,pendingDrop,pendingDropReason,chargingSpace,chargingHold:chargingHold(selection?.[d.deal_id]),screening,statementCoverage,opportunityReview:reviewAtStage(reviews?.[d.deal_id], d.stage, d.decision_reason || d.chips?.find(c => c.family === "drop_reason")?.label),selectionResearch:research?.get(d.deal_id),...(inputs && purchase ? {purchase:{inputs,assumptions:purchase.assumptions,
       layout:layouts.get(d.deal_id)}} : {})};
+    record.fieldVisit = reviews?.[d.deal_id]?.fieldVisit ?? register?.unmatchedFieldVisits?.[d.deal_id];
     if(active && ["MIA","PHX","LAS"].includes(d.city) && !selection?.[d.deal_id]?.land) record.charging=summarize(record,sourceRevision(record,purchase?.assumptions),saved?.get(d.deal_id),purchase?.assumptions,powerLinks?.siteFor(record));
     if (active) record.opportunityReview = acquisitionReview(record.opportunityReview, record);
     if (active && !/^dropped/i.test(d.stage || "") && record.opportunityReview?.primary.disposition === "Suggest drop") {

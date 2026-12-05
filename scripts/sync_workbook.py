@@ -41,6 +41,7 @@ _STEM["opportunity-reviews"] = "opportunity-reviews.xlsx"
 # Imported both as a script and as a module by the workbook tests.
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+from scripts.field_visits import POINTER, NORMALIZED, fetch_from_pointer, write_private
 from scripts.private_build_inputs import BUNDLE, restore as restore_build_inputs
 
 
@@ -131,6 +132,8 @@ def _target_for(name: str, mime: str) -> str | None:
         return None
     if mime == SHEET:
         return _STEM.get(name)
+    if name == POINTER:
+        return name if mime == "application/json" else None
     if name in {BUNDLE, "space-layouts.json", "selection-evidence.json", "opportunity-reviews.xlsx"} or name in _REQUIRED or name.lower().endswith(".kmz"):
         return name
     return None
@@ -160,7 +163,7 @@ def fetch_source_folder(token: str, source_dir: Path | None = None) -> None:
         if target in chosen:
             raise SystemExit(f"{target} duplicate in Map sync inputs")
         chosen[target] = item
-    required = (*REQUIRED_SOURCE, BUNDLE) if os.environ.get("REQUIRE_PRIVATE_BUILD_INPUTS") == "1" else REQUIRED_SOURCE
+    required = (*REQUIRED_SOURCE, BUNDLE, POINTER) if os.environ.get("REQUIRE_PRIVATE_BUILD_INPUTS") == "1" else REQUIRED_SOURCE
     missing = [name for name in required if name not in chosen]
     if not any(name.lower().endswith(".kmz") for name in chosen):
         missing.append("kmz/*.kmz")
@@ -171,6 +174,7 @@ def fetch_source_folder(token: str, source_dir: Path | None = None) -> None:
             + ". Put them in the Map sync inputs folder."
         )
     src.mkdir(parents=True, exist_ok=True)
+    pointer = chosen.pop(POINTER, None)
     for target, item in chosen.items():
         file_id = item["id"]
         mime = str(item.get("mimeType") or "")
@@ -193,6 +197,14 @@ def fetch_source_folder(token: str, source_dir: Path | None = None) -> None:
         if target == "opportunity-reviews.xlsx" and mime == SHEET:
             path.with_suffix(".url").write_text(f"https://docs.google.com/spreadsheets/d/{file_id}/edit")
         print(f"Fetched {target}")
+    normalized = src / "reviews" / NORMALIZED
+    if pointer:
+        raw = _download(f"https://www.googleapis.com/drive/v3/files/{pointer['id']}?alt=media", token, POINTER)
+        result = fetch_from_pointer(raw, token, _get)
+        write_private(normalized, result)
+        print(f"Fetched field visits ({len(result['sites'])} rows)")
+    else:
+        normalized.unlink(missing_ok=True)
     print(f"Skipped {skipped} other files")
 
 

@@ -28,6 +28,7 @@ jobs:
           node-version: "22"
       - run: python scripts/test_changes.py
       - run: python tests/test_sync_workbook.py
+      - run: python tests/test_field_visits.py
       - run: python tests/test_sync_push.py
       - run: python tests/test_key_numbers.py KeyFiguresTest
       - run: python tests/test_service_area.py

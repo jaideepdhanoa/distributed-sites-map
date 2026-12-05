@@ -1,4 +1,5 @@
 import type { Opportunity, OpportunitySite } from "./opportunity";
+import { hasVisitPlan } from "./visitShortlist";
 
 const labels: Record<Opportunity["disposition"], string> = {
   Shortlist: "Acquisition shortlist",
@@ -28,7 +29,7 @@ export function offeredTransaction(option: Opportunity, scope?: string) {
 }
 
 export function nextDecision(review: OpportunitySite, option = review.primary) {
-  if (option.route === review.primary.route && option.disposition === "Shortlist" && review.visitPlan) {
+  if (option.route === review.primary.route && hasVisitPlan(review) && review.visitPlan) {
     return review.visitPlan.decision;
   }
   return option.next;

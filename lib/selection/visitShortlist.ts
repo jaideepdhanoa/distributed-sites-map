@@ -42,7 +42,7 @@ export function visitExport(items:readonly VisitListItem[], visits:Record<string
   const headers=["Market","Site ID","Site","Site URL","Visit status","Market rank","Why visit","Next check","Asking price","Lead layout","Modeled price",
     "Layout stalls","Supported stalls","Additional conditional stalls","Layout evidence","Base utility allowance","Higher utility allowance",
     "Base cost per charge","Higher-utility cost per charge","Depot benchmark","Base price ceiling","Higher price ceiling","Modeled offer",
-    "Annual retained cash","Conversion works","Annual displaced income","Conditions","Layout alternatives","Acquisition disposition",
+    "Annual operating cash before displacement","Conversion works","Annual displaced income","Conditions","Layout alternatives","Acquisition disposition",
     "Visitor choice","Preferred date","Booking readiness","Broker-confirmed date","Broker contact","Decision owner"];
   const lines=items.map(({row,recommendation:r})=>{
     const layout=r.alternatives[0],visit=visits?.[row.id];

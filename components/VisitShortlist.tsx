@@ -51,7 +51,7 @@ function NativeLayouts({recommendation:r,origin}:{recommendation:VisitRecommenda
         <div><dt>Depot benchmark per charge</dt><dd>{money(option.benchmark,2)}</dd></div>
         <div><dt>Price ceiling · base / higher utility</dt><dd>{ceiling(option.basePriceCeiling)} / {ceiling(option.highPriceCeiling)}</dd></div>
         {option.offerPrice!=null && <div><dt>Modeled offer</dt><dd>{money(option.offerPrice)}{option.offerTier && " · "+option.offerTier}</dd></div>}
-        <div><dt>Annual operating cash credited</dt><dd>{money(option.retainedCash)}</dd></div>
+        <div><dt>Annual operating cash before displacement</dt><dd>{money(option.retainedCash)}</dd></div>
         <div><dt>Annual displaced income</dt><dd>{money(option.displacedIncome)}</dd></div>
         <div><dt>Conversion works</dt><dd>{money(option.conversionCost)}</dd></div>
       </dl>

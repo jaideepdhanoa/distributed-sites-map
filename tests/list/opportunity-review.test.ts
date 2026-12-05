@@ -20,6 +20,13 @@ test("each reviewed site has a primary opportunity and independently evaluated r
   assert.throws(()=>parseOpportunities({...file,sites:{...file.sites,"PIPE-MIA-9002":entry}}));
   assert.throws(()=>parseOpportunities({...file,sites:{"PIPE-LAS-9001":{...entry,primary:{...offer,evidence:"javascript:alert(1)"}}}}));
 });
+test("previous snapshots with retired visit exports load only the commercial register", () => {
+  const published = {
+    ...file, fieldVisitSource: {revision:"retired"}, unmatchedFieldVisits: {"PIPE-LAS-9002": {stalls:7}},
+    sites: {"PIPE-LAS-9001": {...entry, fieldVisit: {decision:"Visit", cases:[{stalls:7}]}}},
+  };
+  assert.deepEqual(parseOpportunities(published), parseOpportunities(file));
+});
 test("prioritize separately ranked acquisition and service options and keep unreviewed leads visible", () => {
   const one={...offer,rank:1}, service:Opportunity={...one,disposition:"Service diligence",route:"Operating lease"};
   const hold:Opportunity={...offer,rank:null,disposition:"Hold"};

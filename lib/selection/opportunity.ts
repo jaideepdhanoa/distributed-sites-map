@@ -1,4 +1,3 @@
-import { fieldVisitSchema, fieldVisitSourceSchema } from "./fieldVisit";
 import { z } from "zod";
 import { isDropReason } from "./dropReasons";
 import { isExcludedSite } from "../alerts/excluded";
@@ -41,13 +40,11 @@ const planningInput = z.object({
   validation: text, source: link,
 }).refine(row => row.kind !== "Stalls" || (Number.isInteger(row.value) && row.value <= 200));
 export type PlanningInput = z.infer<typeof planningInput>;
-const siteId = z.string().regex(/^PIPE-[A-Z]{3}-\d{4,}$/).refine(id => !isExcludedSite(id));
-const siteSchema = z.object({ name: text, fieldVisit: fieldVisitSchema.optional(), primary: optionSchema, planningInputs: z.array(planningInput).max(24).optional(), alternatives: z.array(optionSchema).max(20), visitPlan: visitPlanSchema.optional(), coverage: coverageSchema.optional() })
+const siteSchema = z.object({ name: text, primary: optionSchema, planningInputs: z.array(planningInput).max(24).optional(), alternatives: z.array(optionSchema).max(20), visitPlan: visitPlanSchema.optional(), coverage: coverageSchema.optional() })
   .refine(row => new Set([row.primary, ...row.alternatives].map(o => o.route)).size === row.alternatives.length + 1);
 const fileSchema = z.object({
   version: z.literal(1), register: z.url().regex(/^https:\/\/docs\.google\.com\/spreadsheets\/d\/[\w-]+\/edit$/).nullable(),
-  sites: z.record(siteId, siteSchema), fieldVisitSource: fieldVisitSourceSchema.optional(),
-  unmatchedFieldVisits: z.record(siteId, fieldVisitSchema).optional(),
+  sites: z.record(z.string().regex(/^PIPE-[A-Z]{3}-\d{4,}$/).refine(id => !isExcludedSite(id)), siteSchema),
 });
 export type OpportunitySite = z.infer<typeof siteSchema> & { shortlistConcern?: string };
 export type Opportunity = z.infer<typeof optionSchema>;
@@ -55,12 +52,6 @@ export type FiledReview = { id: string; city: string; stage: string; hasRecord?:
 
 export function parseOpportunities(value: unknown) {
   const file = fileSchema.parse(value);
-  if (Object.keys(file.unmatchedFieldVisits ?? {}).some(id => id in file.sites)) {
-    throw Error("A field visit cannot appear in both the filed and unmatched register.");
-  }
-  if (!file.fieldVisitSource && (file.unmatchedFieldVisits || Object.values(file.sites).some(s => s.fieldVisit))) {
-    throw Error("A field visit requires an authoritative source receipt.");
-  }
   const ranks = new Set<string>();
   if (!Object.keys(file.sites).length) throw Error("An opportunity register needs at least one site.");
   for (const site of Object.values(file.sites)) {

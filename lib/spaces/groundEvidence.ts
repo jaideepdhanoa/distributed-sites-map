@@ -238,6 +238,34 @@ function evaluate(assessment: Assessment, zones: Zone[], proposal: ParcelCase, e
   return fit(low, high, checks);
 }
 
+/** Scope both the access survey and the operating agreement to the same released/retained arrangement. */
+function retainedUseDocumented(proposal: ParcelCase, assessment: Assessment, zones: Zone[]) {
+  const selected = zones.find(zone=>zone.label===proposal.rows[0]?.area);
+  const retained = zones.filter(zone=>proposal.retainedAreas?.includes(zone.label));
+  if (!selected || !retained.length || retained.length !== proposal.retainedAreas?.length) return false;
+  const notes = activeEvidence(assessment).filter(n=>live(n,assessment,zones));
+  if (retained.some(zone=>notes.some(n=>matches(n,zone) && negative(n)))) return false;
+  const positiveAccess = notes.filter(n=>!n.approach && positive(n) && n.access==="confirmed" && date.safeParse(n.source.date).success);
+  const sameDocument = (a: GroundObservation, b: GroundObservation) => a.source.kind===b.source.kind
+    && a.source.reference===b.source.reference && a.source.date===b.source.date;
+  const period = proposal.period ?? "all-hours";
+  const surveyed = positiveAccess.filter(n => n.source.kind==="field-measurement" || n.source.kind==="site-plan");
+  const count = proposal.rows.reduce((total,row)=>total+row.count,0);
+  const independentPath = surveyed.some(n => matches(n,selected) && (n.stalls?.[0] ?? 0)>=count &&
+    retained.every(zone=>surveyed.some(other=>matches(other,zone) && sameDocument(n,other))));
+  const agreements = positiveAccess.filter(n => (n.source.kind==="operator" || n.source.kind==="lease")
+    && (n.period==="all-hours" || n.period===period));
+  return independentPath && agreements.some(n=>matches(n,selected) && n.operations==="released" && n.control==="confirmed" &&
+    retained.every(zone=>agreements.some(other=>matches(other,zone) && sameDocument(n,other) && other.operations==="retained")));
+}
+
+export function independentAreaFit(proposal: ParcelCase, evaluated?: GroundFit, assessment?: Assessment, zones?: Zone[]): GroundFit | undefined {
+  if (!proposal.retainedAreas?.length || evaluated?.status === "hold") return evaluated;
+  if (evaluated?.low && assessment && zones && retainedUseDocumented(proposal,assessment,zones)) return evaluated;
+  return fit(0, evaluated?.high ?? proposal.rows.reduce((sum,row)=>sum+row.count,0),
+    [proposal.condition, ...(evaluated?.checks ?? [])]);
+}
+
 /** Each case comes from the polygon/aisle solver. Alternative cases compete; their counts never add. */
 export function reconcileGroundEvidence(assessment: Assessment, zones: Zone[] = assessment.zones, cases: ParcelCase[] = []) {
   const notes = activeEvidence(assessment).filter(n => n.source.permission === "permitted" && !navigationSource(n.source));
@@ -253,7 +281,10 @@ export function reconcileGroundEvidence(assessment: Assessment, zones: Zone[] = 
   for (const view of visuals) {
     if (view.effect !== "candidate" || !zones.some(z => z.label === view.area)) checks.push(view.area + ": " + view.observation);
   }
-  const evaluated = cases.map(proposal => evaluate(assessment, zones, proposal, notes));
+  const evaluated = cases.map(proposal => {
+    const evaluated = evaluate(assessment, zones, proposal, notes);
+    return independentAreaFit(proposal, evaluated, assessment, zones) ?? evaluated;
+  });
   const summary = fit(Math.max(0, ...evaluated.map(r => r.low)), Math.max(0, ...evaluated.map(r => r.high)),
     [...checks, ...evaluated.flatMap(r => r.checks)]);
   const conflicts = zones.some(z => {

@@ -47,6 +47,9 @@ on:
     paths:
       - scripts/opportunity_reviews.py
       - scripts/verify-opportunities.mjs
+      - scripts/verify-visit-projection.mjs
+      - lib/selection/visitRecommendations.ts
+      - lib/selection/visitServiceArea.ts
   # Backup. Vercel Cron dispatches this workflow every 15 minutes.
   # GitHub may run this schedule later than the mark.
   schedule:

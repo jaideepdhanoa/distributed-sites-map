@@ -21,6 +21,7 @@ on:
       - e2e/selection-review.spec.ts
       - e2e/visit-shortlist.spec.ts
       - components/VisitShortlist.tsx
+      - components/VisitBooking.tsx
       - app/selection-review/**
       - lib/selection/**
       - lib/api/handlers/data/selection-review.ts
@@ -59,7 +60,7 @@ jobs:
         run: |
           export UI_RECONCILIATION_SHOTS=review-shots/reconciliation
           mkdir -p "$UI_RECONCILIATION_SHOTS"
-          bash scripts/run-local-browser.sh e2e/visit-shortlist.spec.ts e2e/selection-review.spec.ts e2e/reconciliation.spec.ts e2e/nda-dossier.spec.ts --grep "separate visit decisions and worksheet cases|compare asking prices and offers|Compare opens the filtered list|a next step retries the same edit without repeating existing fields"
+          bash scripts/run-local-browser.sh e2e/visit-shortlist.spec.ts e2e/selection-review.spec.ts e2e/reconciliation.spec.ts e2e/nda-dossier.spec.ts --grep "native visit recommendations and coordination|view-only and unavailable visit records|compare asking prices and offers|Compare opens the filtered list|a next step retries the same edit without repeating existing fields"
           bash scripts/run-local-browser.sh e2e/ground-observations.spec.ts
           test -s review-shots/desktop-visit-shortlist.png
           test -s review-shots/mobile-visit-shortlist.png

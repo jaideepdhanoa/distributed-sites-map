@@ -20,6 +20,9 @@ export type SelectionRow = {
   chargingSpace?: import("../spaces/pipelineFit").PipelineFit;
   pendingDrop?: boolean;
   charging?: import("../charging/summary").ChargingSummary;
+  visitHold?: string;
+  visitContact?: string;
+  fieldVisit?: import("./fieldVisit").FieldVisit;
   review?: import("./opportunity").OpportunitySite;
   research?: import("./research").SelectionResearch;
   readiness: string; financeVisible: boolean; option: string; evidenceDate: string; assessed: boolean; quickLube: boolean;

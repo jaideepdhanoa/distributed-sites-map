@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PYTHON = [
     ["scripts/test_changes.py"],
     ["tests/test_sync_workbook.py"],
+    ["tests/test_field_visits.py"],
     ["tests/test_sync_push.py"],
     ["tests/test_service_area.py"],
     ["tests/test_deal_text.py"],

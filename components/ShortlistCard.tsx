@@ -95,6 +95,7 @@ export default function ShortlistCard({ row, review, option, origin }:Props) {
     <details className="disclosure shortlist-detail"><summary className="disclosure">Site details</summary>
       <p>{offeredTransaction(option, option.route === review.primary.route ? row.research?.scope : undefined)}
         {recordUrl && <> · <a className="text-link" href={recordUrl}>Open site record →</a></>}</p>
+    {row.financeVisible && (row.fieldVisit || review.fieldVisit) && <p><a className="text-link" href={"/selection-review?"+new URLSearchParams({view:"visits",q:row.id})}>See visit readiness and worksheet cases</a></p>}
     {row.financeVisible && <GroundFitPrices fit={fit} charging={charging}/>}
     {row.financeVisible && offer && <OfferComparison offer={offer} href={ledgerUrl}/>}
     <div className="visit-decision shortlist-visit" aria-label="Visit decision">

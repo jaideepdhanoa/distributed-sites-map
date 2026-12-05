@@ -14,16 +14,17 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import PhotoFitChecks from "@/components/spaces/PhotoFitChecks";
 import { GroundFitPrices } from "@/components/GroundFitPrices";
 import ShortlistCard from "@/components/ShortlistCard";
+import VisitShortlist, { ReviewViews, type VisitResult } from "@/components/VisitShortlist";
 import "./shortlist.css";
 import OpportunityReview from "@/components/OpportunityReview";
 import { pipelineTrack } from "@/lib/selection/pipelineTrack";
-import { compareAttention, currentDisposition, dispositions, matchingOption, routes, type OpportunitySite, type FiledReview } from "@/lib/selection/opportunity";
+import { compareAttention, currentDisposition, dispositions, matchingOption, routes, type OpportunitySite } from "@/lib/selection/opportunity";
 import SelectionResearch from "@/components/SelectionResearch";
 import type { SelectionRow } from "@/lib/selection/screen";
 
 const offerTierOrder = {"at-ask":0, negotiated:1, "lower-utility":2} as const;
 
-type Result = { rows: SelectionRow[]; mismatches: number; hasInputs: boolean; filed?: FiledReview[]; registerUrl?: string };
+type Result = VisitResult & { mismatches: number; hasInputs: boolean; registerUrl?: string };
 
 export default function SelectionReview() {
   return <Suspense fallback={<main>Loading selection review…</main>}><SelectionList /></Suspense>;
@@ -50,6 +51,9 @@ function SelectionList() {
       .catch(() => { if (!controller.signal.aborted) setError(true); });
     return () => controller.abort();
   },[attempt]);
+  if (params.get("view") === "visits") {
+    return <VisitShortlist data={data} error={error} retry={()=>setAttempt(n=>n+1)} back={back}/>;
+  }
   const serviceView = params.get("disposition") === "Service diligence";
   const explicitDecision=params.get("disposition");
   const explicitRoute=params.get("route");
@@ -116,6 +120,7 @@ function SelectionList() {
   const dataDetails = data?.hasInputs && <details className="disclosure"><summary className="disclosure">Data details{data.mismatches > 0 && " · Stage differences"}</summary><p>{data.mismatches} stage differences across the joined records. The application stage is shown when available.</p></details>;
   return <main ref={pane} className={shortlist ? "space-review-page shortlist-page" : "space-review-page"}>
     <a className="text-link" href={back}>← Pipeline list</a>
+    <ReviewViews visits={false} query={new URLSearchParams(params.toString())}/>
     {shortlist ? <header className="shortlist-intro"><h1>Acquisition shortlist</h1>
       <p>Available sites need at least four drawn stalls. Where ground evidence has been reviewed, four stalls must have supported access and operating use. We include sites that match depot cost at current terms or with a price cut of up to {MAX_ACQUISITION_DISCOUNT*100}%. Some also need the utility upgrade to come in at the low estimate. A qualifying site with an open drop recommendation stays on the shortlist for review.</p>
       <details className="disclosure"><summary className="disclosure">How we calculate the offer</summary>

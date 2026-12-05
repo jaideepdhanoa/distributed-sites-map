@@ -1,12 +1,12 @@
 -- A source may switch back to a previously recorded revision. Record actual
 -- pointer changes so restoring its old value cannot restore a photo release.
 ALTER TABLE acq_sources ADD COLUMN photo_binding_epoch bigint NOT NULL DEFAULT 0;
-CREATE FUNCTION advance_acq_photo_binding_epoch() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE FUNCTION advance_acq_photo_binding_epoch() RETURNS trigger LANGUAGE plpgsql AS $photo_epoch$
 BEGIN
   NEW.photo_binding_epoch := OLD.photo_binding_epoch + 1;
   RETURN NEW;
 END;
-$;
+$photo_epoch$;
 CREATE TRIGGER acq_photo_binding_change BEFORE UPDATE OF current_revision,site_id ON acq_sources
   FOR EACH ROW WHEN ((OLD.current_revision,OLD.site_id) IS DISTINCT FROM (NEW.current_revision,NEW.site_id))
   EXECUTE FUNCTION advance_acq_photo_binding_epoch();

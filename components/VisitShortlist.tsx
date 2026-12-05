@@ -137,7 +137,7 @@ export default function VisitShortlist({data,error,retry,back}:{data:VisitResult
       <p>Suggested stops use current offering, service area, layout and charging evidence. Each market can have up to five. Open a site to see what a visit could resolve.</p></header>
     <div className="space-review-filters">
       <label>Visit list<select className="secondary" value={cohort} onChange={e=>setReviewFilter("cohort",e.target.value)}>
-        <option value="recommended">Recommended stops</option><option value="all">Full pipeline</option><option value="reserve">Reserve</option>
+        <option value="recommended">Recommended</option><option value="all">Full pipeline</option><option value="reserve">Reserve</option>
         <option value="evidence-needed">Evidence needed</option><option value="hold">On hold</option></select></label>
       <label>Market<select className="secondary" value={market} onChange={e=>setReviewFilter("market",e.target.value)}><option value="">All markets</option>{markets.map(city=><option key={city} value={city}>{marketNames[city] || city}</option>)}</select></label>
       <label>Booking readiness<select className="secondary" disabled={!coordination.register} value={status} onChange={e=>setReviewFilter("readiness",e.target.value)}><option value="">Any readiness</option>{visitReadiness.map(s=><option key={s}>{s}</option>)}</select></label>

@@ -1,6 +1,6 @@
 import { adjacentObstacles, compatible, sketchCase, sketchRow, type ParcelCase, type RowSpec, type Sketch } from "./parcelLayout";
-import { groundCheckedZones, groundRowRules } from "./groundEvidence";
-import type { Assessment, Zone } from "./options";
+import { groundCheckedZones, groundFootprintId, groundRouteIds, groundRowRules } from "./groundEvidence";
+import { usableOutline, type Assessment, type Zone } from "./options";
 import type { ScaleFrame } from "./fitCheck";
 
 type Pick = { rows: RowSpec[]; sketch: Sketch; flags: number };
@@ -124,6 +124,48 @@ function geometryKey(value: unknown) {
   return (a>>>0).toString(36)+"-"+(b>>>0).toString(36);
 }
 
+const signature=(rows:RowSpec[])=>JSON.stringify(rows.map(r=>[r.area,r.edge,r.angle,r.count,!!r.sharedAisle,r.offset??0]).sort());
+
+// Replay individual components of reviewed mixes. Exact component rows limit growth to
+// those already drawn. A retained operation's own mapped drive lane is protected too.
+function independentAreas(cases: ParcelCase[], zones: Zone[], frame: ScaleFrame, assessment: Assessment) {
+  const result: ParcelCase[] = [];
+  if (new Set(zones.map(zone => zone.label)).size !== zones.length) return result;
+  const footprints = new Set(cases.map(c => signature(c.rows)));
+  for (const parent of cases) {
+    const parts = areaCounts(parent.rows);
+    // A route or time window filed for the compound layout cannot be assigned to one row.
+    if (parts.length < 2 || parent.approach?.length || parent.period) continue;
+    for (const {area} of parts) {
+      const selected = zones.find(zone => zone.label === area)!;
+      if (!selected.driveAisle || !usableOutline(selected.driveAisle)) continue;
+      const rows = parent.rows.filter(row => row.area === area);
+      const footprint = signature(rows);
+      if (footprints.has(footprint)) continue;
+      const retained = zones.filter(zone => zone !== selected);
+      // Do not infer a retained operating area's access from a blank patch on the image.
+      if (retained.some(zone => !usableOutline(zone.points) || (zone.driveAisle && !usableOutline(zone.driveAisle)) ||
+        (!["clear","ground","pad"].includes(zone.kind) && !zone.driveAisle))) continue;
+      const routes = new Set(rows.flatMap(row => groundRouteIds(assessment, selected, row.edge, zones)));
+      const sharedRoute = retained.some(zone => zone.points.some((_,edge) =>
+        groundRouteIds(assessment, zone, edge, zones).some(route => routes.has(route))));
+      if (sharedRoute) continue;
+      const retainedAreas = retained.filter(zone => zone.kind !== "clear").map(zone => zone.label).sort();
+      if (!retainedAreas.length) continue;
+      const proposal: ParcelCase = {name:area+" only", rows, system:true, retainedAreas,
+        condition:"Retain "+retainedAreas.join(", ")+". Can vehicles enter, turn and exit, including on any shared approach, while the retained areas operate? Check the parcel assessment and measure during operating hours. Price the works and displaced income for this area."};
+      const sketch = sketchCase(proposal, zones, frame);
+      const keepClear = retained.flatMap(zone => zone.driveAisle ? [zone.points,zone.driveAisle] : [zone.points]);
+      // Treat the whole mapped access envelope as operating space, including lane-on-lane overlap.
+      if (!sketch || !compatible({stalls:[...sketch.stalls,...sketch.aisles,selected.driveAisle],aisles:[]},
+        {stalls:keepClear,aisles:[]})) continue;
+      result.push(proposal);
+      footprints.add(footprint);
+    }
+  }
+  return result;
+}
+
 export function assessedCases(zones:Zone[], frame:ScaleFrame, assessment:Assessment):ParcelCase[] {
   if (assessment.status!=="reviewed" || !(frame.bounds || frame.metersPerPixel)) return [];
   zones = groundCheckedZones(assessment, zones);
@@ -147,7 +189,6 @@ export function assessedCases(zones:Zone[], frame:ScaleFrame, assessment:Assessm
   const available=groups.flat().reduce((n,p)=>n|p.flags,0);
   const byMask=new Map<number,Pick>();
   const result:ParcelCase[]=[];
-  const signature=(rows:RowSpec[])=>JSON.stringify(rows.map(r=>[r.area,r.edge,r.angle,r.count,!!r.sharedAisle,r.offset??0]).sort());
   for (const mask of masks) {
     if (mask & ~available) continue;
     const mix=best(groups,mask);
@@ -158,7 +199,8 @@ export function assessedCases(zones:Zone[], frame:ScaleFrame, assessment:Assessm
       condition:exact?.condition??conditions(mix.flags) });
   }
   // Keep original named cases and their economic terms addressable, including saved links.
-  return [...result,...filed].map(c => {
+  const originals = [...result,...filed];
+  return [...originals,...independentAreas(originals,zones,frame,assessment)].map(c => {
     const componentIds=Object.fromEntries(areaCounts(c.rows).map(({area})=>{
       const zone=zones.find(z=>z.label===area)!;
       const component=geometryKey([assessment.image?.id,zone.kind,zone.points,zone.driveAisle,
@@ -167,7 +209,8 @@ export function assessedCases(zones:Zone[], frame:ScaleFrame, assessment:Assessm
     }));
     const mask=c.rows.reduce((n,r)=>n|uses(zones.find(z=>z.label===r.area)!)|(r.sharedAisle?shared:0),0);
     const mixId=(c.system?"mix-":"filed-")+geometryKey([Object.values(componentIds).sort(),c.approach,
-      ...(c.system?[]:[c.conversionCost,c.lostAnnualCash])]);
+      ...(c.system?[]:[c.conversionCost,c.lostAnnualCash]),
+      ...(c.retainedAreas ? [c.retainedAreas.map(area=>groundFootprintId(assessment,zones.find(z=>z.label===area)!)).sort()] : [])]);
     return {...c,mixId,componentIds,operatingScope:String(mask)};
   });
 }

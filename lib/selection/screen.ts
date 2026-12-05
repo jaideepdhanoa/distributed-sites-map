@@ -22,7 +22,7 @@ export type SelectionRow = {
   charging?: import("../charging/summary").ChargingSummary;
   visitHold?: string;
   visitContact?: string;
-  fieldVisit?: import("./fieldVisit").FieldVisit;
+  visitFacts?: import("./visitRecommendations").VisitSourceFacts;
   review?: import("./opportunity").OpportunitySite;
   research?: import("./research").SelectionResearch;
   readiness: string; financeVisible: boolean; option: string; evidenceDate: string; assessed: boolean; quickLube: boolean;
@@ -33,8 +33,12 @@ export function investmentScreen(input: Inputs | undefined, financeVisible: bool
   return input.screen>=0 ? "Workbook reaches depot parity · verify inputs" : "Workbook above depot cost";
 }
 
+export function isOperatingMarket(city:string) {
+  return ["LAS", "MIA", "PHX"].includes(city);
+}
+
 export function selectionCheck(city: string, input: Inputs | undefined, focus: ReviewFocus, listingRemoved: boolean) {
-  if (!["LAS","MIA","PHX"].includes(city)) return ["Outside mandate", "Confirm a documented market exception before spending on this site."];
+  if (!isOperatingMarket(city)) return ["Outside mandate", "Confirm a documented market exception before spending on this site."];
   if (input?.land) return ["Land paused", "The acquisition mandate currently covers operating businesses."];
   if (input?.unavailable || listingRemoved) return ["Check disposition", "Reconcile the dated listing with the recorded stage and any subsequent offering."];
   if (input?.control) return ["Resolve site rights", "Read the lease, assignment and possession terms. Document which bays and hours the buyer controls."];

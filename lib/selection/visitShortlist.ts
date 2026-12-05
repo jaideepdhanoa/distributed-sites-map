@@ -1,23 +1,14 @@
+import { hasAreaEvidence } from "./visitAreaEvidence";
+import { csvCell } from "../acquisition/periodReport";
 import { amounts } from "../charging/model";
 import type { ChargingSummary } from "../charging/summary";
-import type { FieldVisit } from "./fieldVisit";
-import type { FiledReview, OpportunitySite } from "./opportunity";
+import type { NativeVisit } from "./nativeVisit";
+import type { OpportunitySite } from "./opportunity";
 import type { SelectionRow } from "./screen";
-import { pipelineTrack } from "./pipelineTrack";
+import type { VisitRecommendation } from "./visitRecommendations";
 
 export const visitReadiness = ["Ready to arrange", "Evidence needed first", "On hold"] as const;
 export type VisitReadiness = typeof visitReadiness[number];
-
-export type VisitCandidate = {
-  id: string;
-  city: string;
-  name: string;
-  row?: SelectionRow;
-  review?: OpportunitySite;
-  field?: FieldVisit;
-  inPipeline: boolean;
-  hasRecord: boolean;
-};
 
 const purchaseRoutes = new Set(["Operating acquisition", "Offered acquisition", "Property only", "Site lead"]);
 
@@ -26,53 +17,15 @@ export function hasVisitPlan(review?: OpportunitySite) {
     && purchaseRoutes.has(review.primary.route));
 }
 
-export function visitCandidates(rows: SelectionRow[], filed: FiledReview[] = [], unmatched: Record<string, FieldVisit> = {}) {
-  const sites = new Map<string, VisitCandidate>();
-  for (const row of rows) {
-    const field = row.financeVisible ? row.fieldVisit ?? row.review?.fieldVisit : undefined;
-    const inPipeline = (row.pipelineTrack ?? pipelineTrack(row.review?.primary.disposition)) === "charging"
-      && !/dropped|off[ -]?market/i.test(row.stage);
-    if (!field && (!row.financeVisible || !hasVisitPlan(row.review) || !inPipeline)) continue;
-    sites.set(row.id, {id: row.id, name: field?.name || row.name, city: row.city, row, review: row.review, field,
-      inPipeline, hasRecord: Boolean(row.mapped || row.hasRecord)});
-  }
-  for (const item of filed) {
-    const field = item.review.fieldVisit;
-    if (field && !sites.has(item.id)) sites.set(item.id, {id:item.id, city:item.city, name:field.name, field,
-      review:item.review, inPipeline:false, hasRecord:Boolean(item.hasRecord)});
-  }
-  for (const [id, field] of Object.entries(unmatched)) {
-    if (!sites.has(id)) sites.set(id, {id, city:id.split("-")[1], name:field.name, field, inPipeline:false, hasRecord:false});
-  }
-  return [...sites.values()];
-}
 
-/** Readiness is a booking decision. Only explicit booking clearance can make a site ready. */
-export function visitGate(site: VisitCandidate): {status: VisitReadiness; reason: string} {
-  const {row, review, field} = site;
-  const hold = (reason:string) => ({status:"On hold" as const, reason});
-  if (!site.inPipeline) return hold("Reconcile the shared list with the active acquisition record before arranging access.");
-  if (row?.pendingDrop || review?.shortlistConcern || review?.primary.disposition === "Suggest drop") {
-    return hold(review?.shortlistConcern || "Resolve the open drop recommendation before booking.");
-  }
-  if (review && (!purchaseRoutes.has(review.primary.route) || !["Investigate","Shortlist","Conditional"].includes(review.primary.disposition))) {
-    return hold(review.primary.next || "Review the current acquisition disposition before booking.");
-  }
-  if (row?.visitHold) return hold(row.visitHold);
-  if (row && ["Check disposition","Outside mandate","Land paused"].includes(row.priority)) return hold(row.instruction);
-  if (field?.bookingStatus === "On hold") return hold(field.bookingCondition || "Booking is on hold in the shared field sheet.");
-  if (field?.decision === "Pass") return hold("The reviewer passed on this visit.");
-  if (row && ["Resolve recorded blocker","Resolve site rights","Check service area","Confirm operating business"].includes(row.priority)) {
-    return {status:"Evidence needed first", reason:row.instruction};
-  }
-  if (!review) return {status:"Evidence needed first", reason:"Match the visit to a reviewed acquisition opportunity before booking."};
-  if (field?.bookingStatus === "Ready to arrange") {
-    return {status:"Ready to arrange", reason:field.bookingCondition || "Booking clearance is recorded in the shared field sheet."};
-  }
-  return {status:"Evidence needed first", reason:field?.bookingCondition || review?.visitPlan?.beforeVisit
-    || field?.question || review?.primary.next || row?.instruction || "Confirm access and the visit plan before booking."};
+export function visitGate(rec:VisitRecommendation, visit?:NativeVisit): {status:VisitReadiness; reason:string} {
+  if (rec.status === "hold") return {status:"On hold",reason:rec.nextCheck};
+  if (visit?.choice?.decision === "Pass") return {status:"On hold",reason:"The visitor passed on this stop."};
+  if (visit?.booking?.status === "On hold") return {status:"On hold",reason:visit.booking.condition};
+  if (rec.status === "evidence-needed") return {status:"Evidence needed first",reason:rec.nextCheck};
+  if (visit?.booking) return {status:visit.booking.status,reason:visit.booking.condition};
+  return {status:"Evidence needed first",reason:rec.nextCheck};
 }
-
 
 export function savedVisitCase(charging?:Pick<ChargingSummary,"selected"|"selectedStalls"|"stale"|"name"|"selectedSiteCost">) {
   if (!charging) return "Selection unavailable";
@@ -82,4 +35,49 @@ export function savedVisitCase(charging?:Pick<ChargingSummary,"selected"|"select
   return [charging.name, stalls == null ? "Stalls unrecorded" : stalls + (stalls === 1 ? " stall" : " stalls"),
     unitCost == null ? "Saved cost unavailable" : amounts(unitCost,2) + " / charge as saved",
     charging.stale ? "Needs recalculation against current inputs" : "Current inputs and model"].join(" · ");
+}
+
+/** Display published measurements without substituting a frame midpoint or a recorded class. */
+export function visitAreaEvidence(facts:SelectionRow["visitFacts"]) {
+  const polygon=facts?.serviceAreaPolygon?.trim();
+  const unresolved={method:"Unverified",description:"Distance unavailable",point:null,range:null,polygon:null,frame:undefined};
+  if(!facts || !polygon || !hasAreaEvidence(facts))return unresolved;
+  if(facts.serviceAreaMethod==="reviewed-frame") {
+    const range=facts.serviceAreaDistanceRangeMi, frame=facts.serviceAreaFrame;
+    if(!range || !frame)return unresolved;
+    const low=Math.floor(range[0]*100)/100, high=Math.ceil(range[1]*100)/100;
+    return {method:"Reviewed frame",description:range[1]===0 ? "Whole reviewed frame inside" : low+"–"+high+" mi across the frame",point:null,range,polygon,frame};
+  }
+  const point=facts.serviceAreaDistanceMi;
+  if(point==null)return unresolved;
+  const distance=point>0 && point<0.01 ? "<0.01" : String(Math.round(point*100)/100);
+  const pin=facts.serviceAreaMethod==="map-pin";
+  return {method:pin ? "Map pin" : "Recorded distance",description:distance+(pin ? " mi from pin" : " mi"),point,range:null,polygon,frame:undefined};
+}
+
+export type VisitListItem={row:SelectionRow; recommendation:VisitRecommendation};
+
+export function visitExport(items:readonly VisitListItem[], visits:Record<string,NativeVisit>|undefined, origin:string) {
+  const headers=["Market","Site ID","Site","Site URL","Visit status","Market rank","Why visit","Next check","Asking price","Lead layout","Modeled price",
+    "Layout stalls","Supported stalls","Additional conditional stalls","Layout evidence","Base utility allowance","Higher utility allowance",
+    "Base cost per charge","Higher-utility cost per charge","Depot benchmark","Base price ceiling","Higher price ceiling","Modeled offer",
+    "Net annual operating cash credited in cost per charge","Annual operating cash before displacement","Operating cash basis","Conversion works","Annual displaced income","Conditions","Layout alternatives","Acquisition disposition",
+    "Visitor choice","Preferred date","Booking readiness","Broker-confirmed date","Broker contact","Decision owner",
+    "Service-area evidence","Operating polygon","Single measured distance (mi)","Reviewed-frame minimum (mi)","Reviewed-frame maximum (mi)",
+    "Layout reviewed","County match checked","County evidence","Layout evidence"];
+  const lines=items.map(({row,recommendation:r})=>{
+    const layout=r.alternatives[0],visit=visits?.[row.id],area=visitAreaEvidence(row.visitFacts);
+    const link=row.mapped || row.hasRecord ? new URL("/?"+new URLSearchParams({funnel:"pipeline",site:row.id,city:row.city,sheet:"full"}),origin).href :
+      new URL("/selection-review?"+new URLSearchParams({view:"visits",cohort:"all",q:row.id}),origin).href;
+    const unavailable="Visit records unavailable";
+    return [row.city,row.id,row.name,link,r.status,r.rank,r.reasons.join(" · "),r.nextCheck,row.asking,layout?.condition,layout?.price,
+      layout?.stalls,layout?.supportedStalls,layout?.conditionalStalls,layout?.support,layout?.baseUtility,layout?.highUtility,layout?.baseCost,
+      layout?.highCost,layout?.benchmark,layout?.basePriceCeiling,layout?.highPriceCeiling,layout?.offerPrice,layout?.netCashCredit ?? "Unmodeled",layout?.retainedCash ?? "Unmodeled",layout?.cashBasis,
+      layout?.conversionCost ?? "Unmodeled",layout?.displacedIncome ?? "Unmodeled",layout && [...layout.checks,layout.validation].filter(Boolean).join(" · "),
+      r.alternatives.length,row.review?.primary.disposition,visits ? visit?.choice?.decision || "To decide" : unavailable,
+      visits ? visit?.choice?.preferredDate : unavailable,visits ? visitGate(r,visit).status : unavailable,
+      visits ? visit?.booking?.confirmedDate : unavailable,row.visitContact,row.review?.primary.owner,area.method,area.polygon,area.point,area.range?.[0],area.range?.[1],
+      area.frame?.reviewedOn,area.frame?.countyCheckedOn,area.frame?.countySource,area.frame?.layoutSource];
+  });
+  return "\uFEFF"+[headers,...lines].map(line=>line.map(cell=>csvCell(cell ?? null)).join(",")).join("\r\n")+"\r\n";
 }

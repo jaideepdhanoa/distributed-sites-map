@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { propertyResearchCriteria, screenAcquisition } from "../../lib/acquisition/screening.ts";
+import { propertyResearchCriteria, rentExcerptsForReview, screenAcquisition } from "../../lib/acquisition/screening.ts";
 import { parseReferralScope, referralProgram } from "../../lib/acquisition/referralProgram.ts";
 import type { AcquisitionSite, AcquisitionSource } from "../../lib/acquisition/serverTypes";
 
@@ -25,6 +25,31 @@ function site(sources: AcquisitionSource[], extra: Partial<AcquisitionSite> = {}
     sources, history: [], ...extra
   };
 }
+
+test("a labeled rent gap keeps the Gmail lead and both suites without creating a price", () => {
+  const excerpt = "Address: 21 Test Avenue\nSuite A: 8000 SF\nSuite B: 16000 SF\nRent:";
+  const offered = source({}, {sourceSystem: "gmail", address: "21 Test Avenue", sourceText: excerpt});
+  assert.deepEqual(rentExcerptsForReview([offered]), [offered]);
+  assert.equal(offered.recordKind, "lead");
+  assert.equal(offered.sourceText, excerpt);
+  const terms = screenAcquisition(site([offered])).criteria.find(rule => rule.id === "terms");
+  assert.equal(terms?.state, "missing");
+  assert.deepEqual(terms?.evidence, []);
+});
+
+test("rent review uses an explicit field in a current Gmail lead", () => {
+  const current = source({}, {sourceSystem: "gmail", sourceText: "Address: 21 Test Avenue\nRent:"});
+  for (const label of ["Rent: [image]", "Monthly rent: TBD", "Asking rent: illegible", "Rent:\nMarket: Example"]) {
+    assert.equal(rentExcerptsForReview([{...current, sourceText: label}]).length, 1, label);
+  }
+  for (const text of ["Address: 21 Test Avenue", "Current: active", "Can you confirm the rent?",
+    "Rent: $0", "Base rent: 0.00", "Rent: on request", "Rent:\n$45/SF/year",
+    "Rent: N/A", "Rent:\nSuite A: $42/SF/year\nSuite B: $45/SF/year"]) {
+    assert.deepEqual(rentExcerptsForReview([{...current, sourceText: text}]), [], text);
+  }
+  assert.deepEqual(rentExcerptsForReview([{...current, isCurrent: false}, {...current, recordKind: "example"},
+    {...current, recordKind: "unresolved"}, {...current, sourceSystem: "asana"}]), []);
+});
 
 test("employee screening preserves dated evidence and leaves AV-only criteria out", () => {
   const current = internal({ "Walk time": "8 minutes", "Submission date": "2026-01-02T15:00:00Z", "Parking stalls": "TBD" });

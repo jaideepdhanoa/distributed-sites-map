@@ -6,7 +6,7 @@ const insist = (value) => { if (!value) throw Error('Invalid source evidence or 
 const canonical = value => JSON.stringify(value && typeof value === 'object' && !Array.isArray(value)
   ? Object.fromEntries(Object.entries(value).sort(([a],[b])=>a<b?-1:a>b?1:0).map(([key,x])=>[key,JSON.parse(canonical(x))])) : value);
 const stringField = (s,max) => { insist(typeof s==='string' && !s.includes('\0') && s.length<=max); return s.trim(); };
-function project(p, config) {
+export function project(p, config) {
   insist(p && Object.keys(p).sort().join(',')==='classification,items,labelIds,messageId,profileEmail,receivedAt,threadId');
   const owner=config.mailbox.toLowerCase();
   insist(p.profileEmail.toLowerCase()===owner && p.classification==='confirmed' && Array.isArray(p.labelIds) && p.labelIds.includes(config.label));

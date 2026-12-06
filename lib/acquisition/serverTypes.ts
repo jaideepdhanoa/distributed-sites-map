@@ -3,6 +3,7 @@ export type AcquisitionRecordKind = "lead" | "example" | "unresolved";
 export type AcquisitionDisposition = "pursue" | "hold" | "pass";
 
 export type AcquisitionSource = {
+  surveySourceSiteId?:string;
   reviewProgram?: import("./referralProgram").ReferralProgram;
   sourceSystem: AcquisitionSourceSystem;
   sourceKey: string;
@@ -34,6 +35,7 @@ export type AcquisitionDecision = {
 };
 
 export type AcquisitionSite = {
+  surveyPrimary?:{latestSiteId:string;originalSourceKey:string;reviewedSources:number;needsReview:boolean};
   projectReview?: true;
   id: string;
   name: string;

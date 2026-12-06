@@ -71,6 +71,29 @@ function usable(value: string) {
   return !!value.trim() && !/^(?:unknown|tbd|tbc|n\/?a|none supplied|not provided|not available yet|not recorded|not on file|pending confirmation|not started|[-—?]+)$/i.test(value.trim());
 }
 
+// Examine explicit rent labels in a property's retained excerpt. An omitted label
+// provides no evidence that the original had a rent field or an unreadable image.
+function hasRentGap(text: string) {
+  const parts = text.split(/[\r\n;|]+/).map(part => part.trim()).filter(Boolean);
+  const rentLabel = /^(?:(?:asking|base|monthly|annual|quoted)\s+)?rent(?:\s*\(lease\))?\s*:\s*(.*)$/i;
+  const nextField = /^[a-z][\w /#&().-]{0,48}\s*:/i;
+  const placeholder = /^(?:[-–—?]+|[$£€]|tbd|unknown|illegible|unreadable|not (?:legible|provided)|(?:see\s+)?(?:image|scan)(?:[- ]only)?)\.?$/i;
+  return parts.some((part, index) => {
+    const match = rentLabel.exec(part);
+    if (!match) return false;
+    const value = (match[1] || parts[index + 1] || "").trim();
+    // A suite breakdown can itself be the continuation of a multiline quote.
+    if (/^(suite|unit|option)\s+[\w-]+\s*:/i.test(value)) return false;
+    return !value || (!match[1] && nextField.test(value))
+      || placeholder.test(value.replace(/^\[|\]$|^\(|\)$/g, "").trim());
+  });
+}
+
+export function rentExcerptsForReview(sources: AcquisitionSource[]) {
+  return sources.filter(source => source.isCurrent && source.sourceSystem === "gmail"
+    && source.recordKind === "lead" && hasRentGap(source.sourceText));
+}
+
 function asFact(source: AcquisitionSource, field: string, value: string): ScreeningFact {
   return {
     field, value: value.trim(), sourceKey: source.sourceKey, sourceUrl: source.sourceUrl,

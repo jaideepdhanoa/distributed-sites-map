@@ -1,12 +1,13 @@
 import type { Sql } from "../actions/db";
 import { InputError, stamp } from "../actions/text";
 import type { AcquisitionDecision, AcquisitionSite, AcquisitionSource } from "./serverTypes";
+import { surveySchemaReady } from "./surveyRevisions";
 import { reportedStatus, sourceLifecycle } from "./serverSummary";
 import { parseReferralScope, referralProgram } from "./referralProgram";
 
 import { projectKey, projectSitePredicate, projectUrlPrefix, type ProjectReview } from "./serverProjectReview";
 
-export type SiteWindow = { after: string | null; limit: number; siteId?:string | null };
+export type SiteWindow = { after: string | null; limit: number; siteId?:string | null; actionable?:boolean };
 const sourceProjection = `o.payload || jsonb_build_object(
   'sourceSystem',s.source_system,'sourceKey',s.source_key,'revision',o.revision,'actor',o.actor,'siteVersion',o.site_version,
   'address',o.payload->'address','sourceUrl',COALESCE(o.payload->>'sourceUrl',''),
@@ -18,11 +19,14 @@ const decisionProjection = `jsonb_build_object(
 type SiteRow = {
   id: string; version: number; created_at: Date; updated_at: Date;
   sources: AcquisitionSource[]; history: AcquisitionDecision[];
+  survey_source?:AcquisitionSource | null; survey_key?:string; survey_member?:string; survey_count?:number; survey_needs_review?:boolean;
   source_count: number; current_source_count: number; decision_count: number;
 };
 
 function toSite(row: SiteRow, scope: ReturnType<typeof parseReferralScope>): AcquisitionSite {
-  const current = row.sources.filter(source => source.isCurrent);
+  const sources = row.survey_source ? [row.survey_source, ...row.sources.map(source =>
+    source.sourceSystem==="gmail" && source.sourceKey===row.survey_key && source.isCurrent ? {...source,isCurrent:false} : source)] : row.sources;
+  const current = sources.filter(source => source.isCurrent);
   // A dated correction may identify an earlier listing even when its observation
   // predates the original forward. Retain the original as a separate source.
   const primary = current.find(source => source.sourceSystem !== "manual")
@@ -30,6 +34,7 @@ function toSite(row: SiteRow, scope: ReturnType<typeof parseReferralScope>): Acq
   const latest = row.history[0];
   const sourceStatus = reportedStatus(current);
   return {
+    ...(row.survey_member ? {surveyPrimary:{latestSiteId:row.survey_member,originalSourceKey:row.survey_key!,reviewedSources:(row.survey_count ?? 0)+1,needsReview:row.survey_needs_review===true}} : {}),
     id: row.id, version: row.version, createdAt: stamp(row.created_at), updatedAt: stamp(row.updated_at),
     name: primary.siteName, market: primary.market,
     address: primary.address ?? current.find(source => source.address)?.address ?? null,
@@ -37,23 +42,41 @@ function toSite(row: SiteRow, scope: ReturnType<typeof parseReferralScope>): Acq
     sourceStatus, sourceLifecycle: sourceLifecycle(sourceStatus),
     decision: latest?.decision ?? null, reason: latest?.reason ?? null, owner: latest?.owner ?? null,
     nextStep: latest?.nextStep ?? null, dueDate: latest?.dueDate ?? null,
-    sources: row.sources.map(source => ({ ...source, reviewProgram: referralProgram(source, scope) })), history: row.history,
+    sources: sources.map(source => ({ ...source, reviewProgram: referralProgram(source, scope) })), history: row.history,
     sourceCount: row.source_count, currentSourceCount: row.current_source_count, decisionCount: row.decision_count,
   };
 }
 
 /** Without a window, authorized internal reconciliation reads all source revisions. */
 export async function listAcquisitionSites(sql: Sql, window?: SiteWindow): Promise<AcquisitionSite[]> {
+  // The application and empty additive migration may deploy independently.
+  const grouped=window?.actionable && await surveySchemaReady(sql);
+  const memberFilter=grouped && !window.siteId
+    ? "AND NOT EXISTS (SELECT 1 FROM acq_survey_safe_links g WHERE g.incoming_id=acq_sites.id)" : "";
+  const surveyColumns=grouped
+    ? 'g.survey_source,g.primary_key AS survey_key,g.incoming_id AS survey_member,g.total AS survey_count,g.needs_review AS survey_needs_review,' : "";
+  const surveyJoin=grouped ? `LEFT JOIN LATERAL (
+    SELECT g.primary_key,g.incoming_id,count(*) OVER()::int AS total,
+      NOT EXISTS(SELECT 1 FROM acq_survey_safe_links safe WHERE safe.id=g.id) AS needs_review,
+      CASE WHEN original.current_revision=g.primary_revision THEN
+        ${sourceProjection} || jsonb_build_object('surveySourceSiteId',g.incoming_id,'isCurrent',true) END AS survey_source
+    FROM acq_survey_links g JOIN acq_sources original ON original.source_system='gmail'
+      AND original.site_id=p.id AND original.source_key=g.primary_key
+    JOIN acq_sources s ON s.source_system='gmail' AND s.source_key=g.incoming_key
+    JOIN acq_observations o ON (o.source_system,o.source_key,o.revision)=(s.source_system,s.source_key,g.incoming_revision)
+    WHERE g.primary_id=p.id ORDER BY g.id DESC LIMIT 1
+  ) g ON true` : "";
   const { rows } = await sql.query<SiteRow>(`
     WITH page AS (
-      SELECT * FROM acq_sites WHERE ($1::uuid IS NULL OR id>$1) AND ($5::uuid IS NULL OR id=$5) ORDER BY id LIMIT $2
+      SELECT * FROM acq_sites WHERE ($1::uuid IS NULL OR id>$1) AND ($5::uuid IS NULL OR id=$5) ${memberFilter} ORDER BY id LIMIT $2
     )
-    SELECT p.id,p.version,p.created_at,p.updated_at,e.sources,
+    SELECT p.id,p.version,p.created_at,p.updated_at,e.sources,${surveyColumns}
       COALESCE(d.history,'[]'::jsonb) AS history,
       (SELECT count(*)::int FROM acq_sources s JOIN acq_observations o USING(source_system,source_key) WHERE s.site_id=p.id) AS source_count,
       (SELECT count(*)::int FROM acq_sources s WHERE s.site_id=p.id) AS current_source_count,
       (SELECT count(*)::int FROM acq_decisions d WHERE d.site_id=p.id) AS decision_count
     FROM page p
+    ${surveyJoin}
     CROSS JOIN LATERAL (
       SELECT jsonb_agg(data ORDER BY current DESC,nonmanual DESC,identified_manual DESC,source_at DESC,site_version DESC) AS sources FROM (
         SELECT ${sourceProjection} AS data,s.current_revision=o.revision AS current,s.source_system<>'manual' AS nonmanual,

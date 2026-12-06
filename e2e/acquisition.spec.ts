@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import "./acquisition-handoff-flow";
+import "./acquisition-survey-review-flow";
+import "./acquisition-survey-revisions-flow";
 import "./acquisition-property-evidence-flow";
 import "./acquisition-parking-flow";
 import "./acquisition-property-intake-flow";

@@ -39,11 +39,16 @@ class TestPrivateGmailRelay(unittest.TestCase):
         self.assertEqual(opened,{'v':1,'purpose':'probe','challenge':self.config['challenge']})
 
     def test_only_confirmed_property_observations_survive_seal_and_replay(self):
+        self.packet['items'][0]['evidence'] += '\nRent:'
         encrypted=self.node_seal(self.packet)
         self.assertNotIn('3 Test Way',str(encrypted))
         [(ident,payload)]=open_rows(self.key,[HEADER]+encrypted+encrypted)
         self.assertEqual(len(payload['records']),2)
         self.assertEqual((ident,payload),project(self.packet,self.config['mailbox'],self.config['label']))
+        first=payload['records'][0]
+        self.assertEqual(first['recordKind'],'lead')
+        self.assertEqual(first['sourceText'],self.packet['items'][0]['evidence'])
+        self.assertEqual(set(first['facts']),{'Submission date','Intake channel'})
         for row in payload['records']:
             validate_observation(row,ident,self.config['mailbox'])
         saved=set()

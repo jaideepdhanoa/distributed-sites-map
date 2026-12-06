@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import bcrypt from "bcryptjs";
+import { createHash } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
 
@@ -11,6 +12,7 @@ const users = [
   { u: "sharedreviewer", h: hash, role: "user", actionRole: "reviewer", name: "Shared property reviewer" },
   { u: "acqreviewer", h: hash, role: "user", actionRole: "reviewer", name: "Acquisition reviewer" },
   { u: "projectreviewer", h: hash, role: "user", actionRole: "contributor", name: "Project reviewer" },
+  { u: "acqsourceviewer", h: hash, role: "user", actionRole: "viewer", name: "Private source reader" },
   { u: "acqreader", h: hash, role: "acquisition", actionRole: "viewer", name: "Acquisition reader" },
   { u: "viewer", h: hash, role: "user", actionRole: "viewer", name: "Viewer" },
   { u: "contributor", h: hash, role: "user", actionRole: "contributor", name: "Contributor" },
@@ -30,10 +32,12 @@ async function main() {
       CRON_SECRET: "e2e-snapshot-secret-not-for-production",
       AUTH_USERS: JSON.stringify(users),
       ACQUISITION_REVIEWERS: "acqreviewer,sharedreviewer",
-      ACQUISITION_PRIVATE_VIEWERS: "acqreviewer,sharedreviewer",
+      ACQUISITION_PRIVATE_VIEWERS: "acqreviewer,sharedreviewer,acqsourceviewer",
       NEXT_PUBLIC_DISTRIBUTED_OPERATING_REVIEW: "1",
       ACQUISITION_ASANA_PROJECT_REVIEW: JSON.stringify({workspaceId:"10001",projectId:"20002",reviewers:["projectreviewer"]}),
       ACQUISITION_IMPORT_TOKEN: "e2e-acquisition-import",
+      ACQUISITION_GMAIL_TOKEN_SHA256: createHash("sha256").update("e2e-survey-relay").digest("hex"),
+      ACQUISITION_INTAKE_SCOPE: JSON.stringify({sheets:[],asanaWorkspace:"10001",asanaProject:"20002",mailbox:"survey@example.test"}),
       DATABASE_URL: "postgres://postgres:postgres@127.0.0.1:" + databasePort + "/postgres",
       DATABASE_SSL: "disable",
       ACTION_ROLE_MAP: JSON.stringify({ admin: "reviewer", user: "contributor" }),

@@ -10,6 +10,7 @@ import * as acquisitionPhotos from "./handlers/acquisition/photos";
 import * as propertyPhotos from "./handlers/property-photos";
 import * as acquisitionCapacity from "./handlers/acquisition/capacity";
 import * as acquisitionCases from "./handlers/acquisition/cases";
+import * as acquisitionSurvey from "./handlers/acquisition/survey-revisions";
 import * as acquisitionIdentity from "./handlers/acquisition/identity";
 import * as acquisitionRagHistory from "./handlers/acquisition/rag-history";
 import * as acquisitionHistory from "./handlers/acquisition/history";
@@ -130,6 +131,7 @@ export const apiRoutes: ApiRoute[] = [
   route("/api/acquisition/decision", { POST: acquisition.review }),
   route("/api/acquisition/capacity", { GET: acquisitionCapacity.GET, POST: acquisitionCapacity.POST }),
   route("/api/acquisition/cases", { GET: acquisitionCases.GET, POST: acquisitionCases.POST }),
+  route("/api/acquisition/survey-revisions", { GET: acquisitionSurvey.GET, POST: acquisitionSurvey.POST }),
   route("/api/acquisition/identity", { GET: acquisitionIdentity.GET, POST: acquisitionIdentity.POST }),
   route("/api/acquisition/rag-history", { GET: acquisitionRagHistory.GET }),
   route("/api/acquisition/history", { GET: acquisitionHistory.GET }),

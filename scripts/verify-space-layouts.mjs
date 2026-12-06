@@ -55,6 +55,27 @@ export async function pricingMatchesGeometry(record) {
   return expected.length > 0 && isDeepStrictEqual(actual.sort(), expected.sort());
 }
 
+/** A bound observation may lower the current recommendation while preserving independent drawings. */
+export async function recommendationMatches(read, site, fit, system) {
+  const { assessed } = site;
+  if (assessed.maximum !== Math.max(...system.map(layout => layout.stalls))) return false;
+  if (!fit.photoRecommendationLimited)
+    return assessed.stalls === system[0]?.stalls && fit.count === system[0]?.stalls;
+
+  const reply = await read("/api/data/space-options?" + new URLSearchParams({ site: site.id }));
+  if (!reply.ok) throw new LayoutReadbackError(responseCategory(reply, "recommendation count"), "The current site assessment could not be read.");
+  const detail = await reply.json();
+  const row = detail.assessment?.row;
+  if (!detail.observationsAvailable || !row || row.revision !== site.revision || !row.photoChecks?.length) return false;
+  const { require: loadTypeScript } = await import("tsx/cjs/api");
+  const { pipelineFit } = loadTypeScript("../lib/spaces/pipelineFit.ts", import.meta.url);
+  const expected = pipelineFit(site, row, true, row.recorded);
+  const cases = layouts => (layouts ?? []).map(l => [l.mixId, l.stalls, l.condition, l.system, l.groundFit?.status]);
+  return expected.photoRecommendationLimited === true && !expected.groundFit &&
+    expected.count === fit.count && assessed.stalls === (expected.count ?? 0) &&
+    isDeepStrictEqual(cases(expected.layouts), cases(fit.layouts));
+}
+
 export async function verifySpaceLayouts(origin, file, credentials, selectionInputs = {}) {
   const read = await signedInReleaseReader(origin, credentials).catch(() => {
     throw new LayoutReadbackError("authentication", "The release check could not establish a session.");
@@ -113,8 +134,8 @@ export async function verifySpaceLayouts(origin, file, credentials, selectionInp
         if (system.length!==(site.assessed?.combinations??0)) throw new LayoutReadbackError("recommendation count", "The map and pipeline disagree on the number of recommendations.");
         const assessed = site.assessed;
         const ground = record.chargingSpace?.groundFit;
-        if (assessed && !ground && (assessed.stalls !== system[0]?.stalls || record.chargingSpace.count !== system[0]?.stalls ||
-            assessed.maximum !== Math.max(...system.map(l => l.stalls)))) throw new LayoutReadbackError("recommendation count", "The pipeline and map disagree on the recommended count.");
+        if (assessed && !ground && !await recommendationMatches(read,site,record.chargingSpace,system))
+          throw new LayoutReadbackError("recommendation count", "The pipeline and map disagree on the recommended count.");
         if (ground && (ground.low > ground.high || record.chargingSpace.count !== (ground.low || null) ||
             (assessed && (assessed.stalls !== ground.low || assessed.maximum !== ground.high))))
           throw new LayoutReadbackError("supported count", "The supported pipeline count disagrees with the evidence.");

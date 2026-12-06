@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { pricingMatchesGeometry, verifySpaceLayouts } from "../../scripts/verify-space-layouts.mjs";
+import { pricingMatchesGeometry, recommendationMatches, verifySpaceLayouts } from "../../scripts/verify-space-layouts.mjs";
 
 const verifier = fileURLToPath(new URL("../../scripts/verify-space-layouts.mjs", import.meta.url));
 const wrapper = fileURLToPath(new URL("../../scripts/private_sync_step.sh", import.meta.url));
@@ -117,4 +117,37 @@ test("filed drawings survive land classification while operating sites remain ma
   }
   visible = Object.keys(filed.sites);
   await assert.rejects(check(inputs), { exitCode: 35 });
+});
+
+test("a limited current recommendation must match the signed-in evidence replay and preserve independent drawings", async () => {
+  const { require: loadTypeScript } = await import("tsx/cjs/api");
+  const { pipelineFit } = loadTypeScript("../../lib/spaces/pipelineFit.ts", import.meta.url);
+  const { photoFields } = loadTypeScript("../../lib/spaces/photoFields.ts", import.meta.url);
+  const area = (kind, label, x, width) => ({ kind, label, points: [[x,7],[x+width,7],[x+width,49.1],[x,49.1]] });
+  const zones = [area("parking", "Near court", 5, 9.5), area("vacuum", "Second court", 45, 37)];
+  const image = { id: "1111111111111111", width: 100, height: 100, metersPerPixel: .3048, source: "Synthetic", date: "", src: "" };
+  const row = { status: "reviewed", summary: "Synthetic", baseline: "unconfirmed", recorded: null, revision: "111111111111",
+    zones, image, cohort: "active", segment: "Wash", parcelCases: zones.map((zone, i) => ({
+      name: zone.label, condition: "Release this court only.", rows: [{ area: zone.label, edge: 0, angle: 90, count: i ? 4 : 1 }],
+    })) };
+  const site = { id: "synthetic", frame: image, revision: row.revision, zones, assessed: { stalls: 0, maximum: 5 } };
+  row.photoChecks = [{ browserViewKey: "synthetic-view", footprint: photoFields(row)[0].id, bindingRevision: row.revision,
+    area: "Near court", landmark: "Boundary at garage corner", effect: "constraint", date: new Date().toISOString().slice(0,10),
+    sourceUrl: "https://example.invalid/view", observation: "Vehicle crossing.", nextCheck: "Verify the turn.", attribution: "Synthetic" }];
+  const fit = pipelineFit(site, row, true, null);
+  const system = fit.layouts.filter(l => l.system);
+  assert.equal(fit.photoRecommendationLimited, true);
+  assert.equal(fit.count, null);
+  assert.equal(system[0].stalls, 1);
+  assert.ok(fit.layouts.some(l => l.stalls === 4 && !l.groundFit));
+  site.assessed.maximum = Math.max(...system.map(l => l.stalls));
+  const check = (map = site, pipeline = fit, effective = row) => recommendationMatches(
+    async () => Response.json({ observationsAvailable: true, assessment: { row: effective } }), map, pipeline, system);
+  assert.equal(await check(), true);
+  assert.equal(await check(site, { ...fit, count: 4 }), false);
+  assert.equal(await check(site, { ...fit, layouts: fit.layouts.slice(0, -1) }), false);
+  assert.equal(await check({ ...site, assessed: { ...site.assessed, maximum: 1 } }), false);
+  assert.equal(await check({ ...site, assessed: { ...site.assessed, stalls: 1 } }), false);
+  assert.equal(await check(site, fit, { ...row, revision: "222222222222" }), false);
+  assert.equal(await check(site, fit, { ...row, photoChecks: [{ ...row.photoChecks[0], referenceOnly: true }] }), false);
 });

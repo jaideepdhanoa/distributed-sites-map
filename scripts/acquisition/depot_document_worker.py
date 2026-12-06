@@ -75,6 +75,7 @@ def split_target(url, max_length=4000):
 
 
 TENANT_PATHS = {"s3.amazonaws.com": "/realnex.production/ListingAttachment/",
+                "s3-eu-west-1.amazonaws.com": "/agents-society-assets-files/",
                 "s3.us-east-2.amazonaws.com": "/media.myelisting.com/listings/"}
 
 

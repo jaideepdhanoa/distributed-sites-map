@@ -212,6 +212,9 @@ class Documents(unittest.TestCase):
                               ("/realnex.production/ListingAttachment/a?other=true",False)):
             u,host=worker.split_target("https://s3.amazonaws.com"+path)
             self.assertEqual(worker.tenant_path_ok(u,host),expected)
+        for bucket, expected in (("agents-society-assets-files",True),("unrelated-bucket",False)):
+            u,host=worker.split_target("https://s3-eu-west-1.amazonaws.com/"+bucket+"/fixture.pdf")
+            self.assertEqual(worker.tenant_path_ok(u,host),expected)
         job=register_locator({**JOB,"accessMode":"registered"},"https://example.org/a")
         job["locator"]="https://example.org/b"
         with patch.object(worker,"public_request",side_effect=AssertionError("Network reached")),self.assertRaises(worker.Receipt):

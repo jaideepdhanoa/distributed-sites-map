@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { photoAngles, summarizeAngleCoverage, type AngleFinding } from "./angleCoverage";
 import { browserAddressMatches } from "./browserAddress";
@@ -64,6 +65,29 @@ const viewSchema=z.object({
 }).strict().refine(v=>!v.sourceUrl.startsWith("https://maps.app.goo.gl/") || !!v.cameraPoint,
   "Record the camera location from the resolved panorama when using a short share link.");
 
+/** An observation keeps its reference when another camera or angle is added to the receipt. */
+export function browserViewKey(view:Pick<z.infer<typeof viewSchema>,"sourceUrl"|"captureDate"|"angle"|"area"|"observation">) {
+  return createHash("sha256").update(JSON.stringify([
+    view.sourceUrl, view.captureDate, view.angle, view.area, view.observation,
+  ])).digest("hex");
+}
+
+/** Reordering the file preserves the assessment. New or revised sightlines reopen it. */
+export function browserDecisionViewSetKey(views:readonly z.infer<typeof viewSchema>[]) {
+  const inputs=views.map(view=>JSON.stringify([browserViewKey(view),view.visibility,view.viewpoint,
+    view.heading,view.cameraPoint ?? null,view.nextCheck])).sort();
+  return createHash("sha256").update(JSON.stringify(inputs)).digest("hex");
+}
+
+const decisionFinding=z.object({
+  viewKey:z.string().regex(/^[a-f0-9]{64}$/), effect:z.enum(["candidate","constraint"]),
+  area:label(160), observation:label(1200), nextCheck:label(500),
+  binding:z.object({
+    footprint:z.string().regex(/^geo-[a-f0-9]{16}$/),
+    layoutRevision:z.string().regex(/^[a-f0-9]{12}$/), landmark:label(1200),
+  }).strict().optional(),
+}).strict();
+
 // Record where an alternate approach was actually searched independently of captured images.
 const angleAttempt=z.object({
   angle:z.enum(photoAngles).exclude(["other"]),checkedAt:z.string().datetime({offset:true}),
@@ -84,7 +108,18 @@ const recordSchema=z.object({
   siteAddress:label(400).optional(),sitePoint:sitePoint.optional(),views:z.array(viewSchema).max(500),
   angleAttempts:z.array(angleAttempt).max(500).optional(),
   followUpAttempts:z.array(followUpAttempt).max(500).optional(),
+  decisionFindings:z.array(decisionFinding).max(1000).optional(),
+  decisionViewSetKey:z.string().regex(/^[a-f0-9]{64}$/).optional(),
 }).strict().refine(r=>(r.status==="inspected") === (r.views.length>0),"Only inspected records include observed views.")
+  .refine(r=>{
+    if (!r.decisionFindings) return r.decisionViewSetKey===undefined;
+    if (r.status!=="inspected") return false;
+    const views=new Map(r.views.map(v=>[browserViewKey(v),v]));
+    return r.decisionFindings.every(f=>{
+      const view=views.get(f.viewKey);
+      return view && (!f.binding || view.visibility==="clear" && !!view.captureDate);
+    });
+  },"A parcel finding must reference an observation from the inspected property. A footprint needs a clear, dated view.")
   .refine(r=>!r.angleAttempts?.length || (["inspected","no-panorama"].includes(r.status) &&
     r.angleAttempts.every(a=>Date.parse(a.checkedAt)<=Date.parse(r.reviewedAt))),
     "An attempted angle needs a matched site and a search time at or before the last inspection.")
@@ -108,11 +143,17 @@ export function latestBrowserFollowUp(review:BrowserGroundReview|null) {
   return Date.parse(latest.checkedAt)>Date.parse(review.reviewedAt) ? latest : null;
 }
 
+export function parcelFindingsReviewed(review:BrowserGroundReview) {
+  return review.status==="inspected" && review.decisionFindings!==undefined && !!review.decisionViewSetKey &&
+    review.decisionViewSetKey===browserDecisionViewSetKey(review.views);
+}
+
 export function browserGroundSummary(review:BrowserGroundReview|null) {
   if (!review) return null;
   const attempt=latestBrowserFollowUp(review);
   return {status:review.status,reviewedAt:review.reviewedAt,note:review.note,viewCount:review.views.length,
-    ...(attempt ? {latestFollowUp:{checkedAt:attempt.checkedAt,status:attempt.status}} : {})};
+    ...(attempt ? {latestFollowUp:{checkedAt:attempt.checkedAt,status:attempt.status}} : {}),
+    ...(review.decisionFindings ? {decisionFindingCount:review.decisionFindings.length,parcelFindingsReviewed:parcelFindingsReviewed(review)} : {})};
 }
 
 /** A changed property identity invalidates old visual matches even if a deal kept its ID. */
@@ -133,7 +174,8 @@ export function browserGroundForLocation(record:BrowserGroundReview,site:Pick<Sp
   const currentPoint=point || record.sitePoint;
   const matchesCamera=record.views.every(v=>currentPoint ? nearbyCamera(v,currentPoint) : !v.sourceUrl.startsWith("https://maps.app.goo.gl/"));
   if (!addressChanged && !pointChanged && matchesCamera && (addressAvailable || pointAvailable)) return record;
-  const {angleAttempts: _previousSearches,followUpAttempts: _previousVisits,...identity}=record;
+  const {angleAttempts: _previousSearches,followUpAttempts: _previousVisits,decisionFindings: _previousFindings,
+    decisionViewSetKey: _oldSet,...identity}=record;
   return {...identity,status:"identity-uncertain",locationChanged:true,note:"Recheck the current site location against the earlier Google Street View review.",views:[]};
 }
 

@@ -6,7 +6,7 @@ import type { MapSpaceSite } from "./mapCatalog";
 import { kinds, type Assessment } from "./options";
 
 export type ChargingFootprint = { retainedAreas?:string[]; approachesByArea?:Record<string,string[]>; groundFit?:GroundFit; mixId?:string; componentIds?:Record<string,string>; operatingScope?:string; areaKinds?:Record<string,string>; stalls: number; condition: string; rights?:ReturnType<typeof layoutRights>; rightsByArea?:Record<string,boolean>; parcel?:boolean; conversionCost?:number; lostAnnualCash?:number; system?:boolean; operatingConversion?:boolean; parts?:{area:string;stalls:number}[] };
-export type PipelineFit = { browserReview?:import("./browserGround").BrowserGroundSummary; photoChecks?:PhotoCheck[]; groundFit?:GroundFit; revision?:string; value: string; basis: string; count: number | null; layouts?: ChargingFootprint[] };
+export type PipelineFit = { photoRecommendationLimited?:true; browserReview?:import("./browserGround").BrowserGroundSummary; photoChecks?:PhotoCheck[]; groundFit?:GroundFit; revision?:string; value: string; basis: string; count: number | null; layouts?: ChargingFootprint[] };
 
 function rangeText([low, high]: readonly number[]) {
   return (low === high ? String(low) : low + "–" + high) + (high === 1 && low === 1 ? " space" : " spaces");
@@ -14,12 +14,16 @@ function rangeText([low, high]: readonly number[]) {
 
 /** Compare alternative footprints separately. They can occupy the same ground. */
 export function pipelineFit(site: MapSpaceSite | undefined, assessment: Assessment | undefined, current: boolean,
-  recorded: number | null | undefined, onApproaches?: (layout: string, ids: string[]) => void): PipelineFit {
-  const checks = currentPhotoChecks(assessment,site?.zones);
-  return applyPhotoChecks(physicalFit(site,assessment,current,recorded,onApproaches),checks);
+  recorded: number | null | undefined, onApproaches?: (layout: string, ids: string[]) => void,
+  onBrowserBaseline?: (fit:PipelineFit)=>void): PipelineFit {
+  const checks=currentPhotoChecks(assessment,site?.zones,current);
+  const base=physicalFit(site,assessment?.browserFindingsOnly ? undefined : assessment,current,recorded,checks,onApproaches);
+  if (onBrowserBaseline && checks.some(check=>check.browserViewKey && !check.referenceOnly))
+    onBrowserBaseline(applyPhotoChecks(base,checks.filter(check=>!check.browserViewKey)));
+  return applyPhotoChecks(base,checks);
 }
 function physicalFit(site: MapSpaceSite | undefined, assessment: Assessment | undefined, current: boolean,
-  recorded: number | null | undefined, onApproaches?: (layout: string, ids: string[]) => void): PipelineFit {
+  recorded: number | null | undefined, checks:PhotoCheck[], onApproaches?: (layout: string, ids: string[]) => void): PipelineFit {
   const initialGround = assessment && reconcileGroundEvidence(assessment,site?.zones);
   const pending = (basis: string): PipelineFit => ({ value: "Needs measurement", basis, count: null,
     ...(initialGround ? {groundFit:initialGround.summary} : {}) });
@@ -32,9 +36,9 @@ function physicalFit(site: MapSpaceSite | undefined, assessment: Assessment | un
     if (assessment?.status === "reviewed") {
       const cases = assessedCases(site.zones,site.frame,assessment);
       const ground = assessment && reconcileGroundEvidence(assessment,site.zones,cases);
+      const needsPhotoRoutes=checks.some(check=>check.route && !check.referenceOnly);
       const assessed = cases.map((c,index) => {
         const parts=areaCounts(c.rows);
-        const needsPhotoRoutes = assessment.photoChecks?.some(check=>check.route);
         const approachesByArea=(needsPhotoRoutes || onApproaches) ? Object.fromEntries(parts.map(part=>{
           const z=site.zones.find(zone=>zone.label===part.area)!;
           return [part.area,c.rows.filter(r=>r.area===part.area && (r.sharedAisle || z.driveAisle)).flatMap(r=>groundRouteIds(assessment,z,r.edge,site.zones))];
@@ -80,6 +84,9 @@ function physicalFit(site: MapSpaceSite | undefined, assessment: Assessment | un
       if (adjacent && adjacent[1] > inside[1]) {
         layouts.push({ stalls: adjacent[1], condition: label + " with shared aisle access" });
       }
+      // This fallback represents a single measured outline, even when a registered multi-area case does not exist.
+      if (checks.some(c=>c.browserViewKey && c.anchored && c.effect==="constraint" && !c.route && c.area===best.zone.label))
+        for (const layout of layouts) layout.parts=[{area:best.zone.label,stalls:layout.stalls}];
       return { value: rangeText(inside), basis: basis.join(" · "), count: inside[0], layouts };
     }
     if (options.some(zone => zone.kind === "bay")) return pending("Measure the inside of the service bays");

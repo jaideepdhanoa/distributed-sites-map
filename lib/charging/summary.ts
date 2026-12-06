@@ -18,7 +18,7 @@ export type ChargingSummary = {groundPrices?:GroundPrices;fitReview?:FitReview;o
 export function summarize(deal:DealProps,sourceRevision:string,active?:SavedCase, assumptions: PurchaseAssumptions | undefined = deal.purchase?.assumptions, linked?:SiteProps):ChargingSummary {
   const stale=!!active && (active.sourceRevision!==sourceRevision || active.model!==modelVersion);
   const fitReview = deal.kind === "pipeline" && !/dropped|off[ -]?market/i.test(deal.stage ?? "") && !["Dropped","Outside mandate","Off-market prospect","Archive listing","Service diligence"].includes(deal.opportunityReview?.primary.disposition ?? "") ? pricingFitReview(deal, stale ? undefined : active?.inputs) : undefined;
-  const canModelConditional = fitReview?.status === "unmeasured" && deal.chargingSpace?.groundFit?.status === "conditional";
+  const canModelConditional = fitReview?.status === "unmeasured" && (deal.chargingSpace?.groundFit?.status === "conditional" || deal.chargingSpace?.photoRecommendationLimited);
   const preliminary = fitReview && !canModelConditional
     ? {reason:fitReview.next}
     : preliminaryCost(deal,assumptions,stale ? undefined : active?.inputs);
@@ -35,7 +35,7 @@ export function summarize(deal:DealProps,sourceRevision:string,active?:SavedCase
   const fit=inputs.values.stalls;
   const supported=screen.filter(s=>fit!=null && s.stalls<=fit).sort((a,b)=>b.stalls-a.stalls)[0];
   const pricedInputs = fitReview ? {...inputs,values:{...inputs.values,stalls:null}} :
-    active || deal.chargingSpace?.groundFit ? caseWithSpaceEvidence(deal,inputs) : inputs;
+    active || deal.chargingSpace?.groundFit || deal.chargingSpace?.photoRecommendationLimited ? caseWithSpaceEvidence(deal,inputs) : inputs;
   const merit=siteMerit(deal,pricedInputs,!!active,stale,!!supported && supported.downside>=0);
   if (fitReview?.status === "insufficient") {
     merit.action="Suggest drop"; merit.order=7; merit.next=fitReview.next;

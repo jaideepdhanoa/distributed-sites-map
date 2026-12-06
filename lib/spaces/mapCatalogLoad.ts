@@ -15,7 +15,7 @@ type Deal = {
   geometry?: { type?: string; coordinates?: unknown } | null;
 };
 
-export async function mapCatalog(deals: Deal[], rows = assessedLayouts(), withCounts=false): Promise<SpaceCatalog> {
+export async function mapCatalog(deals: Deal[], rows = assessedLayouts(), withCounts=false, observationsAvailable=true): Promise<SpaceCatalog> {
   const reviews=opportunityRegister()?.sites;
   const ids = rows.map(([id]) => id);
   let reviewsAvailable = true;
@@ -69,10 +69,10 @@ export async function mapCatalog(deals: Deal[], rows = assessedLayouts(), withCo
       revision: row.revision,
       frame: { id: frameId, bounds, date, source, kind, width, height, metersPerPixel },
       center: bounds ? [(bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2] : pin,
-      zones, ...(row.photoChecks?.length ? {photoChecks:currentPhotoChecks(row,zones)} : {}), ...(counts.length || (ground && ground.high > 0) ? {assessed:{stalls:ground?.low ?? counts[0],maximum:ground?.high ?? Math.max(...counts),combinations:counts.length}} : {}),
+      zones, ...(row.photoChecks?.length ? {photoChecks:currentPhotoChecks(row,zones,reviewsAvailable && observationsAvailable)} : {}), ...(counts.length || (ground && ground.high > 0) ? {assessed:{stalls:ground?.low ?? counts[0],maximum:ground?.high ?? Math.max(...counts),combinations:counts.length}} : {}),
     };
     if (withCounts && entry.photoChecks?.length && entry.assessed) {
-      const fit=pipelineFit(entry,row,reviewsAvailable,row.recorded);
+      const fit=pipelineFit(entry,row,reviewsAvailable && observationsAvailable,row.recorded);
       entry.assessed={...entry.assessed,stalls:fit.groundFit?.low ?? fit.count ?? 0,maximum:fit.groundFit?.high ?? entry.assessed.maximum};
     }
     sites.push(entry);

@@ -43,6 +43,11 @@ export function displayedFit(fit?:PipelineFit, c?:ChargingSummary, estimate:Prel
     const count = c.fitReview.count;
     return {count, value:c.fitReview.status === "insufficient" && count != null ? counted(count, "stall site-wide", "stalls site-wide") : "Stall count unverified", basis:c.fitReview.next};
   }
+  if (fit?.photoRecommendationLimited) {
+    const selected=c?.selected && !c.stale && c.selectedMix && fit.layouts?.find(layout=>layout.mixId===c.selectedMix &&
+      layout.stalls===c.selectedStalls && (!layout.groundFit || layoutGroundBasis(layout)==="supported"));
+    return selected ? {...fit,count:selected.stalls,value:counted(selected.stalls,"space","spaces"),basis:"Selected case · "+selected.condition} : fit;
+  }
   const u=c?.utility;
   if(u && estimate===c?.preliminary)return {...fit,count:u.stalls,value:counted(u.stalls, u.assumed ? "assumed stall" : "stall", u.assumed ? "assumed stalls" : "stalls"),basis:u.condition};
   const lead=estimate && "layouts" in estimate ? estimate.layouts[0] : undefined;

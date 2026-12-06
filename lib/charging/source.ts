@@ -15,7 +15,15 @@ export function sourceRevision(d:DealProps, assumptions=d.purchase?.assumptions 
   ];
   // A browser viewing receipt is contextual. Publishing a new angle must preserve a saved financial case.
   const fit = d.chargingSpace && {...d.chargingSpace};
-  if (fit) delete fit.browserReview;
+  if (fit) {
+    delete fit.browserReview;
+    if (fit.photoChecks?.some(check=>check.browserViewKey)) {
+      const financial=fit.photoChecks.filter(check=>!check.browserViewKey ||
+        !check.referenceOnly && (check.anchored ? check.effect==="constraint" : check.effect==="candidate"));
+      if (financial.length) fit.photoChecks=financial;
+      else delete fit.photoChecks;
+    }
+  }
   return createHash("sha256").update(JSON.stringify([...extra,assumptions,d.purchase,d.selectionResearch,d.screening,d.asking_price,d.bays_that_fit,d.stage,fit,d.chargingHold,d.listing_removed,d.opportunityReview?.primary.route,d.opportunityReview?.coverage?.cases,...(d.opportunityReview?.planningInputs ? [d.opportunityReview.planningInputs] : [])])).digest("hex").slice(0,24);
 }
 export async function selectedCases() {

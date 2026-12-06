@@ -6,8 +6,10 @@ import { signedInReleaseReader } from "./signed-in-release-reader.mjs";
 function checkProjection(expected, actual) {
   if (!Array.isArray(actual)) throw Error("Photo decision checks missing from a consumer.");
   // Only compare evidence used in the decision. A consumer may include extra display fields.
-  const values = checks => checks.map(({area, observation, effect, nextCheck, sourceUrl, date, attribution, anchored, landmark, proposed}) =>
-    JSON.stringify([area, observation, effect, nextCheck, sourceUrl, date, attribution, Boolean(anchored), landmark ?? null, Boolean(proposed)])).sort();
+  const values = checks => checks.map(({area, observation, effect, nextCheck, sourceUrl, date, attribution, anchored, landmark, proposed,
+    route, browserViewKey, referenceOnly}) =>
+    JSON.stringify([area, observation, effect, nextCheck, sourceUrl, date, attribution, Boolean(anchored), landmark ?? null, Boolean(proposed),
+      route ?? null, browserViewKey ?? null, Boolean(referenceOnly)])).sort();
   if (!isDeepStrictEqual(values(expected), values(actual))) throw Error("Photo decision checks differ across views.");
 }
 
@@ -18,6 +20,8 @@ export async function verifyPhotoDecisionProjection(get, portfolioRows) {
   const mapById = new Map(map.sites.map(site => [site.id, site]));
   const dealsById = new Map(deals.features.map(({properties}) => [properties.deal_id, properties]));
   const selected = new Set([
+    rows.find(row => row.photoChecks.some(c=>c.browserViewKey && c.anchored)),
+    rows.find(row => row.photoChecks.some(c=>c.browserViewKey && !c.anchored)),
     rows.find(row => row.photoChecks.some(check => check.anchored)),
     rows.find(row => !mapById.has(row.id)),
     rows.find(row => dealsById.get(row.id)?.chargingSpace),

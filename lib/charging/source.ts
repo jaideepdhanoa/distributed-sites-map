@@ -13,7 +13,10 @@ export function sourceRevision(d:DealProps, assumptions=d.purchase?.assumptions 
     ...(ask?.origin === "record" && (ask.source || d.asking_price_source) ? [ask.source, d.asking_price_source] : []),
     ...(["Off-market prospect","Archive listing","Watch availability","Dropped"].includes(d.opportunityReview?.primary.disposition ?? "") ? [d.opportunityReview!.primary.disposition] : []),
   ];
-  return createHash("sha256").update(JSON.stringify([...extra,assumptions,d.purchase,d.selectionResearch,d.screening,d.asking_price,d.bays_that_fit,d.stage,d.chargingSpace,d.chargingHold,d.listing_removed,d.opportunityReview?.primary.route,d.opportunityReview?.coverage?.cases,...(d.opportunityReview?.planningInputs ? [d.opportunityReview.planningInputs] : [])])).digest("hex").slice(0,24);
+  // A browser viewing receipt is contextual. Publishing a new angle must preserve a saved financial case.
+  const fit = d.chargingSpace && {...d.chargingSpace};
+  if (fit) delete fit.browserReview;
+  return createHash("sha256").update(JSON.stringify([...extra,assumptions,d.purchase,d.selectionResearch,d.screening,d.asking_price,d.bays_that_fit,d.stage,fit,d.chargingHold,d.listing_removed,d.opportunityReview?.primary.route,d.opportunityReview?.coverage?.cases,...(d.opportunityReview?.planningInputs ? [d.opportunityReview.planningInputs] : [])])).digest("hex").slice(0,24);
 }
 export async function selectedCases() {
   if(!actionsEnabled())return new Map();

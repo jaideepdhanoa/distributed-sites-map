@@ -1,12 +1,14 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import type { Map as SiteMap } from "maplibre-gl";
 
 const folder = "review-shots/depot-candidates";
 const widths = [{ name: "desktop", width: 1360, height: 900 }, { name: "phone", width: 390, height: 844 }] as const;
 const captions = [
   ["home", "Distributed Sites home"],
   ["map", "Depot candidate map"],
+  ["map-record", "Review a candidate on the map"],
   ["list", "Candidate comparison"],
   ["review", "First review and screening evidence"],
   ["location", "Location and property research"],
@@ -54,6 +56,22 @@ test.describe("synthetic depot visual journey", () => {
       await page.goto("/");
       const entry = page.getByRole("navigation", { name: "Acquisition workspace" }).getByRole("link", { name: "Depot candidates", exact: true });
       await expect(entry).toBeInViewport();
+      await page.waitForFunction(() => {
+        const siteMap = (window as Window & { __sitesMap?: SiteMap }).__sitesMap;
+        const retry = document.querySelector(".map-retry");
+        const shell = document.querySelector<HTMLElement>(".shell");
+        if (retry?.getClientRects().length && shell?.classList.contains("list-open")) {
+          return Number(shell.dataset.listCount) > 0 && !!shell.querySelector('tbody tr, [data-testid="phone-cards"] button');
+        }
+        if (!siteMap || !siteMap.isStyleLoaded() || siteMap.isMoving() || !siteMap.areTilesLoaded()) return false;
+        const sources = siteMap.getStyle().sources;
+        const features = siteMap.queryRenderedFeatures();
+        const streets = features.some(feature => sources[feature.source]?.type === "vector");
+        const market = Array.from(document.querySelectorAll<HTMLElement>(".market-marker[data-market]"))
+          .some(marker => !marker.hidden && marker.getClientRects().length > 0);
+        const sites = features.some(feature => ["sites", "pin-singles", "clusters", "depots"].includes(feature.layer.id));
+        return streets && (market || sites);
+      }, undefined, { timeout: 45_000 });
       await capture("home");
       await entry.click();
       const views = page.getByRole("group", { name: "Map or list" });
@@ -64,6 +82,13 @@ test.describe("synthetic depot visual journey", () => {
       await expect(geography).toContainText("3 mapped", { timeout: 30_000 });
       await expect(geography.locator(".acq-market-bubble:visible, .candidate-cartographic-fallback").first()).toBeVisible();
       await capture("map");
+      await siteLink.click();
+      const mapRecord = page.getByRole("complementary", { name: "Candidate record" });
+      await expect(mapRecord.getByRole("heading", { name: selected, exact: true })).toBeVisible();
+      await expect(mapRecord.getByRole("heading", { name: "Screening evidence" })).toBeVisible();
+      await expect(geography).toBeVisible();
+      await capture("map-record");
+      await mapRecord.getByRole("button", { name: "Close candidate record" }).click();
       await views.getByRole("button", { name: "List", exact: true }).click();
       await expect(page.getByRole("heading", { name: "Candidate list" })).toBeVisible();
       const row = view.width === 390 ? page.getByTestId("phone-cards").getByRole("button", { name: new RegExp(selected) }) : siteLink;

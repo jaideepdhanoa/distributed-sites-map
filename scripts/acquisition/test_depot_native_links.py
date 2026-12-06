@@ -9,7 +9,7 @@ from production_ingest import document_policy, observe_document_links
 class NativeLinkReconciliation(unittest.TestCase):
     def test_recapture_only_observes_locators_and_checks_partial_holds(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            root = Path(tmp).resolve()
             directory = root/"production-ingest"
             directory.mkdir()
             key = directory/"runner.token"
@@ -36,7 +36,7 @@ class NativeLinkReconciliation(unittest.TestCase):
 
     def test_approved_scope_is_standing_and_empty_tracker_is_bound(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root=Path(tmp); folder=root/"production-ingest"; folder.mkdir()
+            root=Path(tmp).resolve(); folder=root/"production-ingest"; folder.mkdir()
             token=folder/"runner.token";token.write_text("t"*48);token.chmod(0o600)
             gen="a"*64
             run=root/"sheets"/"runs"/gen

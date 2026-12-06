@@ -171,7 +171,7 @@ def observe_document_links(workspace, head, *, observe=None, collect=None):
     # Permission changes use the custodian path. Ordinary recaptures only
     # observe locators and can safely be replayed after an interruption.
     allowed = ("sourceSystem", "sourceKey", "revision", "sourceCell", "locator",
-               "sourceValue", "archiveCell", "archiveEvidenceId", "title")
+               "sourceValue", "archiveCell", "archiveEvidenceId", "title", "origin", "matchBasis", "sourceDate")
     totals = dict(counts, submitted=0, held=0)
     for group in batches(records, 12):
         rows = [{k:row[k] for k in allowed if k in row} for row in group]

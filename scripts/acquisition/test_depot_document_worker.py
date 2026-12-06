@@ -62,7 +62,9 @@ class Documents(unittest.TestCase):
             result = extract.extract(base,"application/pdf",JOB)
             self.assertEqual(result["status"],"extracted")
             self.assertEqual(result["pageCount"],2)
-            self.assertEqual([p["page"] for p in result["pages"]],[1])
+            self.assertEqual([p["page"] for p in result["pages"] if p["match"]=="matched"],[1])
+            self.assertEqual(result["pages"][1]["regions"],[])
+            self.assertNotIn("image",result["pages"][1])
             page = result["pages"][0]
             self.assertEqual({r["kind"] for r in page["regions"]},{"identity","parking","power"})
             self.assertNotIn("image",page)
@@ -88,7 +90,8 @@ class Documents(unittest.TestCase):
             self.assertIsInstance(img,Image.Image)
             self.assertEqual(pages[0]["regions"][1],region)
             self.assertTrue(all("image" not in p for p in pages))
-            self.assertEqual([p["page"] for p in pages],[1,2])
+            self.assertEqual([p["page"] for p in pages if p["match"]=="matched"],[1,2])
+            self.assertEqual(pages[2]["match"],"unresolved")
 
     def test_image_and_formfeed_text_matching(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -101,7 +104,7 @@ class Documents(unittest.TestCase):
             self.assertIsNone(geometry.call_args.args[0])
             (base/"original").write_text("123 Example Rd\nSample City\nSuite 14\nDrive-in doors\f123 Example Rd\nSample City\nSuite 16")
             res=extract.extract(base,"text/plain",{**JOB,"premises":"123 Example Rd · Suite 14"})
-            self.assertEqual([p["page"] for p in res["pages"]],[1])
+            self.assertEqual([p["page"] for p in res["pages"] if p["match"]=="matched"],[1])
             self.assertFalse(extract.scope([("123 Example Road",[0,0,1,1])],JOB) is not None)
 
     def test_untrusted_parser_has_no_credentials(self):

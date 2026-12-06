@@ -1,4 +1,5 @@
 """Bounded, credential-free page extractor. Inputs and outputs live in a private tempdir."""
+from contextlib import closing
 from io import BytesIO
 import base64
 import csv
@@ -190,11 +191,13 @@ def preview(img):
 
 def page_result(num, dims, source, lines, job, *, pdf=None, img=None, image_budget=0):
     i = scope(lines,job)
+    unresolved = {"page":num,"width":max(1,min(50000,round(dims[0]))),
+                  "height":max(1,min(50000,round(dims[1]))),"source":source,"match":"unresolved","regions":[]}
     if i is None:
-        return None
+        return unresolved
     text, box = lines[i]
     if PRIVATE.search(text):
-        return None
+        return unresolved
     regions = [{"kind":"identity","box":box,"text":text[:250]}]
     if img is not None and plan_page(lines):
         regions.extend(geometry(pdf,img)[:4])
@@ -222,13 +225,11 @@ def pdf_pages(path, job, tmp):
     import pypdfium2 as pdfium
     returned = []
     budget = MAX_PREVIEWS
-    with pdfplumber.open(path) as pdf, pdfium.PdfDocument(str(path)) as render:
+    with pdfplumber.open(path) as pdf, closing(pdfium.PdfDocument(str(path))) as render:
         count = len(pdf.pages)
         if not count or count>MAX_PAGES or len(render)!=count:
             raise ValueError("Page count outside bounds")
         for i, page in enumerate(pdf.pages):
-            if len(returned) >= MAX_RETURNED:
-                break
             w,h = page.width,page.height
             if min(w,h)<=0 or max(w,h)>50000 or len(page.chars)>180_000:
                 continue
@@ -289,11 +290,12 @@ def extract(tmp, mime, job):
             pg = page_result(n+1,(1000,h),"text",lines,job)
             if pg:
                 pages.append(pg)
-            if len(pages)>=MAX_RETURNED:
-                break
-    if not pages:
-        return {"status":"needs_review","pageCount":count,"pages":[],"reason":"No page independently confirmed the offered premises."}
-    return {"status":"extracted","pageCount":count,"pages":pages}
+    matched = [p for p in pages if p["match"] == "matched"]
+    unresolved = [p for p in pages if p["match"] == "unresolved"]
+    retained = sorted((matched + unresolved)[:MAX_RETURNED], key=lambda p:p["page"])
+    if not matched:
+        return {"status":"needs_review","pageCount":count,"pages":retained,"reason":"No page independently confirmed the offered premises."}
+    return {"status":"extracted","pageCount":count,"pages":retained}
 
 
 if __name__=="__main__":

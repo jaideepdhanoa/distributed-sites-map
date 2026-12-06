@@ -22,5 +22,5 @@ export const verificationCommand = z.strictObject({
 }).refine(c=>verificationChecklist(c.use).some(r=>r.id===c.criterion),"Choose a check for this intended use.");
 export type VerificationFinding=z.infer<typeof verificationFinding>;
 export type VerificationCommand=z.infer<typeof verificationCommand>;
-export type VerificationRow={id:string;siteVersion:number; criterion:string;revision:number;finding:VerificationFinding;actor:string;at:string;scope:"private"|"project"};
+export type VerificationRow={id:string;siteVersion:number;currentSource:boolean; criterion:string;revision:number;finding:VerificationFinding;actor:string;at:string;scope:"private"|"project"};
 export type VerificationPage={rows:VerificationRow[];canEdit:boolean;ownScope:"private"|"project";siteVersion:number;nextCursor:string|null};

@@ -14,20 +14,17 @@ import { readProjectResearchPacket, readPropertyResearch } from "@/lib/acquisiti
 import { addResearchFinding, emptyPropertyResearch, type PropertyResearchView } from "@/lib/acquisition/propertyResearch";
 import { catalogEvidence } from "@/lib/acquisition/catalogEvidence";
 import { addLinkedResearch, canReadLinkedCharging, linkedChargingResearch } from "@/lib/acquisition/linkedResearch";
+import { nativeResearchPreview } from "@/lib/acquisition/nativeResearchPreview";
+import { propertyResearchInstalled } from "@/lib/acquisition/researchReadiness";
 import { primeSnapshot } from "@/lib/snapshot/read";
 import { chargingSiteFor } from "../actions/charging";
 
 const emptyCatalog = (): PropertyLinkCatalog => ({targets:new Map(),sites:[],deals:[]});
 const missing = () => new InputError("Acquisition property was not found.",404);
 
-async function available(sql: Sql) {
-  const { rows } = await sql.query<{ ready: boolean }>("SELECT to_regclass('acq_property_research_runs') IS NOT NULL AS ready");
-  return rows[0].ready;
-}
-
 async function scopedView(sql: Sql, siteId: string, scope: ProjectReview, catalog: PropertyLinkCatalog): Promise<PropertyResearchView> {
   if (await projectSiteVersion(sql,siteId,scope) === undefined) throw missing();
-  const cache = await available(sql) ? await readProjectResearchPacket(sql,siteId,scope) : null;
+  const cache = await readProjectResearchPacket(sql,siteId,scope);
   const report = cache?.report ?? emptyPropertyResearch();
   if (catalog.targets.size && await canReadProjectReadings(sql,siteId,scope,false)) {
     const { published } = await currentProjectReadings(sql,siteId,scope,false,catalog);
@@ -39,7 +36,7 @@ async function scopedView(sql: Sql, siteId: string, scope: ProjectReview, catalo
     }
   }
   // Every observation above is sourced from this granted referral or its current explicit publication.
-  return { categories:report.categories,siteId,status:cache?.state==="ready"?"ready":"pending",checkedAt:cache?.checkedAt || null,linkedCharging:null };
+  return { categories:report.categories,sourceDocuments:report.sourceDocuments ?? [],siteId,status:cache?.state==="ready"?"ready":"pending",checkedAt:cache?.checkedAt || null,linkedCharging:null };
 }
 
 export async function GET(request: Request) {
@@ -52,6 +49,17 @@ export async function GET(request: Request) {
   if (!parsed.success) return jsonError("Choose a valid property.",400);
   const siteId = parsed.data;
   try {
+    const legacy = await withSql(async sql=>{
+      if (await propertyResearchInstalled(sql)) return null;
+      await sql.exec("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+      try {
+        const result=await nativeResearchPreview(sql,siteId,scope);
+        await sql.exec("COMMIT");
+        return result;
+      } catch(error) { await sql.exec("ROLLBACK"); throw error; }
+    });
+    if (legacy) return jsonOk(legacy);
+
     // Acquire no pooled connection while the snapshot and charging APIs load their own dependencies.
     const needCatalog = await withSql(async sql => {
       if (scope) return canReadProjectReadings(sql,siteId,scope,false);
@@ -61,7 +69,7 @@ export async function GET(request: Request) {
     await primeSnapshot();
     const catalog = needCatalog ? await loadPropertyLinkCatalog() : emptyCatalog();
     const linkedId = canReadLinkedCharging(full,user.actionRole) ? await withSql(async sql =>
-      await available(sql) ? (await resolveResearchProperty(sql,siteId,catalog)).distributedSiteId : null) : null;
+      (await resolveResearchProperty(sql,siteId,catalog)).distributedSiteId) : null;
     const charging = linkedId ? await chargingSiteFor(linkedId,user.actionRole).then(linkedChargingResearch).catch(()=>null) : null;
 
     const response = await withSql(async sql => {
@@ -71,14 +79,14 @@ export async function GET(request: Request) {
         if (scope) view = await scopedView(sql,siteId,scope,catalog);
         else {
           if (!await nativeProperty(sql,siteId,true)) throw missing();
-          const cache = await available(sql) ? await readPropertyResearch(sql,siteId,catalog) : null;
+          const cache = await readPropertyResearch(sql,siteId,catalog);
           const report = cache?.report ?? emptyPropertyResearch();
           // The current identity is resolved independently of prior research. Withdrawn and
           // superseded links cannot return their old physical record, images or model.
           const current = cache?.distributedSiteId ? catalog.targets.get(cache.distributedSiteId)?.target : null;
           const linked = current && catalogEvidence(catalog,current);
           if (current && linked) addLinkedResearch(report,linked,current.address || current.name);
-          view = {categories:report.categories,outline:linked?.outline,siteId,status:cache?.state==="retry"?"failed":cache?.state || "pending",
+          view = {categories:report.categories,sourceDocuments:report.sourceDocuments ?? [],outline:linked?.outline,siteId,status:cache?.state==="retry"?"failed":cache?.state || "pending",
             checkedAt:cache?.checkedAt || null,linkedCharging:current && current.siteId===linkedId ? charging : null};
         }
         await sql.exec("COMMIT");

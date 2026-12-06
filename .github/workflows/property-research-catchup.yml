@@ -42,6 +42,10 @@ jobs:
                   result = json.loads(res.read(4097))
               finally:
                   conn.close()
+              if result.get("state") == "migration-pending":
+                  raise SystemExit("Migration 054 is pending. No research catch-up was started.")
+              if result.get("state") != "active":
+                  raise SystemExit("The active production release did not confirm research readiness.")
               if any(type(result.get(k)) is not int or result[k] < 0 for k in keys):
                   raise SystemExit("Property research did not return aggregate counters.")
               for key in totals:

@@ -12,13 +12,25 @@ export type PropertyResearchFinding = {
   thumbnail?: string;
   revision?: string;
   kind?: "county-parcel-candidate";
+  parcelRef?: {apn:string;county:string};
 };
 
 export type ResearchGroup = { key: ResearchCategory; findings: PropertyResearchFinding[] };
-export type PropertyResearchResult = { categories: ResearchGroup[] };
+export type ResearchSourceDocument = {
+  field: string;
+  text: string;
+  documentHref: string | null;
+  source: string;
+  sourceHref: string | null;
+  date: string | null;
+  revision: string;
+  premises: string;
+};
+export type PropertyResearchResult = { categories: ResearchGroup[]; sourceDocuments?: ResearchSourceDocument[] };
 export type LinkedCharging = { stalls: number | null; costPerCharge: number | null; basis: string; href: string };
 export type PropertyResearchView = PropertyResearchResult & {
   siteId: string;
+  schemaReady?: boolean;
   status: "pending" | "ready" | "failed";
   checkedAt: string | null;
   linkedCharging: LinkedCharging | null;

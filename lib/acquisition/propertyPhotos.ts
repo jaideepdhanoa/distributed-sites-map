@@ -45,10 +45,10 @@ export async function assertPhotoSiteAccess(sql:Sql,siteId:string,scope:ProjectR
   if (!(await sql.query(permittedSite(scope),accessArgs(siteId,scope))).rows.length) throw missing();
 }
 
-export async function listPropertyPhotos(sql:Sql,siteId:string,scope:ProjectReview|null,after:string|null) {
+export async function listPropertyPhotos(sql:Sql,siteId:string,scope:ProjectReview|null,after:string|null,includePhotos=true) {
   const result = await sql.query<{photos:PropertyPhoto[];sources:PropertyPhotoSource[]}>(
     `WITH permitted AS (${permittedSite(scope)}), visible AS (
-      SELECT a.id,a.category,a.caption,a.attribution,a.observed_on,a.recorded_at,a.recorded_by,a.width,a.height,a.source_system,a.source_key,a.source_revision FROM acq_property_photos a JOIN permitted p ON p.id=a.site_id WHERE ($3::text IS NULL OR a.scope_key=$3)
+      SELECT a.id,a.category,a.caption,a.attribution,a.observed_on,a.recorded_at,a.recorded_by,a.width,a.height,a.source_system,a.source_key,a.source_revision FROM acq_property_photos a JOIN permitted p ON p.id=a.site_id WHERE $5::boolean AND ($3::text IS NULL OR a.scope_key=$3)
     ) SELECT
       COALESCE((SELECT jsonb_agg(to_jsonb(f) ORDER BY f."recordedAt" DESC, f.id DESC) FROM (
         SELECT v.id,v.category,v.caption,v.attribution,v.observed_on::text AS "observedOn",v.recorded_at AS "recordedAt",
@@ -61,7 +61,7 @@ export async function listPropertyPhotos(sql:Sql,siteId:string,scope:ProjectRevi
           concat(src.source_system,' · ',coalesce(nullif(o.payload->>'siteName',''),src.source_key)) AS label
         FROM acq_sources src JOIN acq_observations o ON (src.source_system,src.source_key,src.current_revision)=(o.source_system,o.source_key,o.revision)
         WHERE src.site_id=p.id
-      ) s),'[]'::jsonb) AS sources FROM permitted p`,[...accessArgs(siteId,scope),after]);
+      ) s),'[]'::jsonb) AS sources FROM permitted p`,[...accessArgs(siteId,scope),after,includePhotos]);
   if (!result.rows.length) throw missing();
   const { photos,sources } = result.rows[0];
   const page=photos.slice(0,24);

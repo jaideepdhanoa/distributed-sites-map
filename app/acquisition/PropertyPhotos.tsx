@@ -12,18 +12,19 @@ type PhotoProps = {
 
 export default function PropertyPhotos({siteId,siteVersion,canUpload,onChanged,currentPhotos,history=false}:PhotoProps) {
   const base="/api/acquisition/photos?siteId="+encodeURIComponent(siteId);
+  const listing=history ? base : base+"&bindings=1";
   const [page,setPage]=useState<PropertyPhotoPage|null>(null), [error,setError]=useState(""), [busy,setBusy]=useState(false);
   const [refresh,setRefresh]=useState(0), [opened,setOpened]=useState(false), [notice,setNotice]=useState("");
   const key=useRef<string|null>(null), running=useRef(false), current=useRef(siteId);
   current.current=siteId;
   useEffect(()=>{
     const guard=new AbortController(); setPage(null);setError("");setOpened(false);key.current=null;
-    fetch(base,{cache:"no-store",signal:guard.signal}).then(async r=>{
+    fetch(listing,{cache:"no-store",signal:guard.signal}).then(async r=>{
       const payload=await r.json(); if (!r.ok) throw Error(payload.error??"Could not load photos.");
       if (!guard.signal.aborted) setPage(payload);
     }).catch(err=>{if (!guard.signal.aborted) setError(String(err.message));});
     return ()=>guard.abort();
-  },[base,siteVersion,refresh]);
+  },[listing,siteVersion,refresh]);
   async function more() {
     if (!page?.next || running.current) return;
     running.current=true;setBusy(true);setError("");
@@ -58,7 +59,7 @@ export default function PropertyPhotos({siteId,siteVersion,canUpload,onChanged,c
   })) : (currentPhotos ?? []).flatMap(finding=>{
     const image=researchPhoto(finding);
     return image?.siteId===siteId && image.id ? [{id:image.id,href:image.href,category:finding.label,caption:finding.value,
-      attribution:finding.source,date:finding.date,detail:finding.premises,width:undefined,height:undefined}] : [];
+      attribution:finding.source,date:finding.date,detail:"Evidence applies to "+finding.premises,width:undefined,height:undefined}] : [];
   });
   return <section className="acq-card" aria-label={history?"Referral photo history":"Property photos"}>
     <div className="acq-heading"><h3>{history?"Referral photo history":"Property photos"}</h3>{canUpload && page?.canUpload && page.sources.length>0 &&
@@ -96,6 +97,13 @@ export default function PropertyPhotos({siteId,siteVersion,canUpload,onChanged,c
 export function CurrentPropertyPhotoPreview({siteId,siteVersion}:{siteId:string;siteVersion:number}) {
   const [view,setView]=useState<PropertyResearchView|null>(null);
   const [failed,setFailed]=useState(false);
+  const [revision,setRevision]=useState(0);
+  useEffect(()=>{
+    const refresh=()=>{if(document.visibilityState==="visible") setRevision(n=>n+1);};
+    document.addEventListener("visibilitychange",refresh);
+    const timer=view?.schemaReady!==false && view?.status==="pending" ? window.setTimeout(refresh,30000) : undefined;
+    return ()=>{document.removeEventListener("visibilitychange",refresh);window.clearTimeout(timer);};
+  },[view]);
   useEffect(()=>{
     const guard=new AbortController();
     setView(null);setFailed(false);
@@ -105,14 +113,14 @@ export function CurrentPropertyPhotoPreview({siteId,siteVersion}:{siteId:string;
       if(!guard.signal.aborted && result.siteId===siteId) setView(result);
     }).catch(()=>{if(!guard.signal.aborted) setFailed(true);});
     return ()=>guard.abort();
-  },[siteId,siteVersion]);
+  },[siteId,siteVersion,revision]);
   const finding=view?.categories.find(group=>group.key==="imagery")?.findings.find(row=>researchPhoto(row));
   const photo=finding && researchPhoto(finding);
   return <section className="candidate-photo-preview" aria-label="Property photos"><h4>Site photo</h4>
     {photo && finding ? <div className="acq-property-photos"><figure>
       <a href={photo.href} target="_blank" rel="noreferrer"><img src={photo.href} loading="lazy" alt={finding.value}/></a>
-      <figcaption>{finding.value} · {finding.premises}<br/>{finding.source}{finding.date && " · "+finding.date.slice(0,10)}</figcaption>
+      <figcaption>{finding.value}<br/>Evidence applies to {finding.premises}<br/>{finding.source}{finding.date && " · "+finding.date.slice(0,10)}</figcaption>
     </figure></div> : <p className="acq-meta">{failed ? "Photo research unavailable." : !view ? "Loading photo research…" :
-        view.status==="pending" ? "Current photo research is queued." : "No current photo in the available research."}</p>}
+        view.schemaReady===false ? "Research setup pending. No current referral photo." : view.status==="pending" ? "Current photo research is queued." : "No current photo in the available research."}</p>}
   </section>;
 }

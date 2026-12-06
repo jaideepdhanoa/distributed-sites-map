@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { memorySql } from "../helpers/sql";
 import { listAcquisitionSites } from "../../lib/acquisition/serverRead";
-import { addAcquisitionEvidence,importAcquisitionRecords } from "../../lib/acquisition/serverStore";
+import { addAcquisitionEvidence,decideAcquisition,importAcquisitionRecords } from "../../lib/acquisition/serverStore";
 import { verificationCommand } from "../../lib/acquisition/verification";
 import { verificationChecklist } from "../../lib/acquisition/screening";
 import { readVerifications,saveVerification } from "../../lib/acquisition/verificationStore";
@@ -69,4 +69,24 @@ test("private and project findings have independent revisions, repeatable saves 
   assert.equal(result?.recordKind,"lead");
   assert.equal(result?.market,"Example city");
   assert.equal(result?.currentSourceCount,2);
+});
+
+test("a changed site decision keeps a verification current while an updated source requires another inspection",async t=>{
+  const sql=await memorySql(t);
+  for (const file of ["040_acquisition_workspace.sql","050_acquisition_verification.sql"])
+    await sql.exec(readFileSync("db/migrations/"+file,"utf8"));
+  const row={...record,address:"13 Example Street",facts:{Suite:"A"}};
+  const {sites:[siteId]}=await importAcquisitionRecords(sql,"fixture","base",{records:[row]});
+  const cmd=verificationCommand.parse({siteId,siteVersion:1,use:"service",criterion:"service-bays",expectedRevision:0,finding:basis});
+  await saveVerification(sql,"reviewer","initial-inspection",cmd,null);
+  await decideAcquisition(sql,"reviewer","decision",{siteId,expectedVersion:1,decision:"hold",reason:"Awaiting the lease."});
+  const current=async()=>(await readVerifications(sql,siteId,"service",null,null,null)).rows[0].currentSource;
+  assert.equal(await current(),true);
+  await importAcquisitionRecords(sql,"fixture","changed-suite",{records:[{...row,facts:{Suite:"B"},revision:"second",observedAt:"2026-01-06T10:00:00Z"}]});
+  assert.equal(await current(),false);
+  const {rows:[site]}=await sql.query<{version:number}>("SELECT version FROM acq_sites WHERE id=$1",[siteId]);
+  await saveVerification(sql,"reviewer","updated-inspection",{...cmd,siteVersion:site.version,expectedRevision:1},null);
+  assert.equal(await current(),true);
+  const history=await readVerifications(sql,siteId,"service","service-bays",null,null);
+  assert.deepEqual(history.rows.map(r=>r.currentSource),[true,false]);
 });

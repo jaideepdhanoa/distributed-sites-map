@@ -20,7 +20,9 @@ export default function UseAssessmentReadings({site,family,findings,charging,onR
   charging:PropertyResearchView["linkedCharging"];onReview?:(criterion:string)=>void;
 }) {
   return <ul className="assessment-readings">{referralUseAssessment(site,family).map(check=>{
-    const reviewed=findings.filter(row=>row.criterion===check.id);
+    const entries=findings.filter(row=>row.criterion===check.id);
+    const reviewed=entries.filter(row=>row.currentSource);
+    const hasEarlier=entries.some(row=>!row.currentSource);
     const price=check.id==="charge-cost" ? charging?.costPerCharge : null;
     const stalls=check.id==="stall-fit" ? charging?.stalls : null;
     const modeled = price!=null ? price.toLocaleString("en-US",{style:"currency",currency:"USD"})+"/charge" :
@@ -37,9 +39,10 @@ export default function UseAssessmentReadings({site,family,findings,charging,onR
         <small className={"research-basis "+row.finding.state}>{verificationStates[row.finding.state]}</small>
         <p>{row.finding.note}</p><small className="research-citation">
           {row.finding.sourceUrl ? <a className="text-link" href={row.finding.sourceUrl} target="_blank" rel="noreferrer">{row.finding.source} ↗</a> : row.finding.source}
-          {" · "+displayDate(row.finding.asOf)}{row.siteVersion<site.version && " · Record has since changed"}
+          {" · "+displayDate(row.finding.asOf)}
         </small>
       </div>)}
+      {hasEarlier && <small className="research-citation">Earlier reviewer evidence is available in the finding history.</small>}
       {first && <SourceReading fact={first}/>}
       {others.length>0 && <details className="disclosure"><summary className="disclosure">{others.length} more {others.length===1?"source entry":"source entries"}</summary>
         {others.map(fact=><SourceReading key={fact.sourceSystem+fact.sourceKey+fact.revision+fact.field} fact={fact}/>)}</details>}

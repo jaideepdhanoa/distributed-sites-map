@@ -1,13 +1,14 @@
+import { physicalPremisesQualifiers } from "./sourceStreetAddresses";
 import type { AcquisitionSite } from "./serverTypes";
 
-type Property = Pick<AcquisitionSite, "id" | "market" | "name" | "address" | "recordKind"> & Partial<Pick<AcquisitionSite,"sources">>;
+type Property = Pick<AcquisitionSite, "id" | "market" | "name" | "address" | "recordKind"> & Partial<Pick<AcquisitionSite,"sources"|"surveyPrimary">>;
 const missingAddress = /^(?:unknown|unconfirmed|undisclosed|tbd|none|withheld|pending|n a)$/;
 function parcelRefs(site:Property) {
   const parcels=new Set<string>();
   for (const row of site.sources ?? []) {
-    if (!row.isCurrent || row.surveySourceSiteId) continue;
-    for (const [field,value] of Object.entries(row.facts)) {
-      if (!/^(?:apn|parcel (?:id|number)|assessor(?:'s)? parcel number|folio number)$/i.test(field.trim())) continue;
+    if (!row.isCurrent || (row.surveySourceSiteId && site.surveyPrimary?.needsReview)) continue;
+    for (const [field,value] of [...Object.entries(row.facts),...physicalPremisesQualifiers(row.sourceText ?? "")]) {
+      if (!/^(?:apn|property reference|parcel(?: id| number)?|assessor(?:'s)? parcel number|folio number)$/i.test(field.trim())) continue;
       const id=value.toLowerCase().replace(/[ .-]/g,"");
       if (/^[a-z0-9]{4,40}$/.test(id) && /[0-9]/.test(id)) parcels.add(id);
     }

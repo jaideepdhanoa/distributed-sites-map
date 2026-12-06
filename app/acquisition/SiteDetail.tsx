@@ -45,6 +45,7 @@ export default function SiteDetail({notice,setNotice,propertyPage=false,site,nat
   }
   const [form,setForm]=useState<"evidence"|"decision"|null>(null);
   const [researchEpoch,setResearchEpoch]=useState(0);
+  const [photoHistory,setPhotoHistory]=useState(false);
   const review = screenAcquisition(site);
   const currentSources = site.sources.filter(s=>s.isCurrent).length;
   const actionable = site.recordKind === "lead";
@@ -72,8 +73,8 @@ export default function SiteDetail({notice,setNotice,propertyPage=false,site,nat
     : tab === "Source history" && canReadSources ? <>
       <div className="acq-heading"><h3>Source history</h3>{canAddEvidence && <button type="button" className="paper-btn" onClick={()=>setForm(form==="evidence" ? null : "evidence")}>{form==="evidence" ? "Cancel" : "Add evidence"}</button>}</div>
       {form==="evidence" && <EvidenceForm site={site} mutate={mutate} onSaved={()=>{setForm(null);setNotice("Evidence saved.");}}/>}
-      <details className="disclosure"><summary className="disclosure">Referral photo history</summary>
-        <PropertyPhotos key={site.id} siteId={site.id} siteVersion={site.version} canUpload={false} history/>
+      <details className="disclosure" open={photoHistory} onToggle={e=>setPhotoHistory(e.currentTarget.open)}><summary className="disclosure">Referral photo history</summary>
+        {photoHistory && <PropertyPhotos key={site.id} siteId={site.id} siteVersion={site.version} canUpload={false} history/>}
       </details>
       {canReadPrivateSources && site.sources.some(source => source.sourceSystem === "gmail" && source.isCurrent) &&
         <SurveyRevisions key={site.id} site={site} sites={sites} canReview={canDecide} onChange={reload} />}

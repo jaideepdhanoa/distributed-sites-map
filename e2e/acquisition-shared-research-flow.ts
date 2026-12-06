@@ -139,9 +139,13 @@ for (const width of [1360,390]) {
     page.setDefaultTimeout(20_000);
     await page.setViewportSize({width,height:width===390?844:900});
     const key = String(Date.now())+width;
+    const flyerUrl="https://example.org/test-workshop-floor-plan.pdf";
+    const flyer=width===390 ? "Workshop floor plan.pdf" : flyerUrl;
+    const documentRequests:string[]=[];
+    page.on("request",req=>{if(req.url()===flyerUrl) documentRequests.push(req.url());});
     const property = referral(key,"Example Fleet Workshop",["Pit stop","Service center","Employee parking"],{
       "Parcel ID":"EXAMPLE-700", "Power availability":"Panel report lists 480 V; capacity study pending",
-      "Service bays":"Four covered service bays", "Parking spaces":"16 spaces proposed", "Hours of access":"Weekdays",
+      "Service bays":"Four covered service bays", "Parking spaces":"16 spaces proposed", "Hours of access":"Weekdays","Flyer / Links":flyer,
     });
     const [siteId] = await importReferrals(page.request,property);
     await complete(page.request,[siteId]);
@@ -154,12 +158,30 @@ for (const width of [1360,390]) {
     const physical = shared.getByRole("group",{name:"Physical evidence",exact:true});
     const uses = assessments.getByRole("group",{name:"Assessment use",exact:true});
     await expect(shared.getByRole("heading",{name:"Physical property",exact:true})).toBeVisible();
+    const imagery=physical.getByRole("button",{name:"Imagery",exact:true});
+    await imagery.click();
+    const documents=shared.getByRole("region",{name:"Flyers and source documents",exact:true});
+    await expect(documents).toContainText(flyer);
+    await expect(documents.getByRole("link",{name:/Open original referral/})).toHaveAttribute("href",property.sourceUrl);
+    await expect(documents.locator("img,iframe,object")).toHaveCount(0);
+    await expect(documents.locator('a[href="'+flyerUrl+'"]')).toHaveCount(width===390 ? 0 : 1);
+    await expect(imagery).toContainText("Open");
+    expect(documentRequests).toEqual([]);
     await physical.getByRole("button",{name:"Parcel",exact:true}).click();
     await expect(shared).toContainText("EXAMPLE-700");
+    const reported:Record<string,string>={Charging:"Pit stop","Service depot":"Service center",Parking:"Employee parking"};
+    expect(await uses.evaluate(group=>{
+      const bounds=group.getBoundingClientRect();
+      return Array.from(group.querySelectorAll("button")).every(button=>{
+        const child=button.getBoundingClientRect();
+        return child.left>=bounds.left && child.right<=bounds.right;
+      });
+    })).toBe(true);
     for (const use of ["Charging","Service depot","Parking"]) {
       const choice = uses.getByRole("button",{name:use,exact:true});
       await choice.click();
       await expect(choice).toHaveAttribute("aria-pressed","true");
+      await expect(assessments).toContainText("Reported use on this referral · "+reported[use]);
       await expect(assessments).toContainText(use === "Charging" ? /stall|layout/i : use === "Service depot" ? /bays|lifts/i : /spaces|hours/i);
     }
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();

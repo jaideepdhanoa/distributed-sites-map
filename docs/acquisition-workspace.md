@@ -47,6 +47,8 @@ The scheduled location worker checks new and corrected observations. After migra
 
 From **Depot candidates**, open a candidate and choose **Property evidence**. In **Physical property**, inspect parcel, imagery, access and power. Each finding identifies its source, the applicable premises and the available date. A pin intersecting a cached county polygon suggests a parcel to confirm. Shared lot lines and overlapping footprints require review. A mapped electrical line gives proximity. Available service requires evidence for the offered premises.
 
+Within **Imagery**, **Flyers and source documents** preserves brochure links and filenames from the referral. Open the original to check which property and page it depicts. A photo with evidence for the current premises appears in the property gallery. Earlier attachments are available in **Source history**. In **Power**, current in amps and capacity in kW or MW have distinct units. Usable capacity needs a site-specific reading or utility confirmation.
+
 Compare **Charging**, **Service depot** and **Parking** on the same property. Charging can show a permitted, linked layout and its modeled cost per charge. Service diligence checks bays, lifts and vehicle circulation. Parking diligence checks usable spaces, access hours and who controls them. Each opportunity retains its own terms, intended use, review and decision.
 
 When two independent referrals may describe the same place, compare their offered premises, address, parcel and pin. A reviewer records the relationship and the reason. A changed identity, a conflicting relationship or a reversed review can withdraw previously shared evidence. Source and photo permissions remain effective when opening a saved property URL.

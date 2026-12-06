@@ -34,9 +34,20 @@ export function linkedChargingResearch(site: DealProps | null): LinkedCharging |
 export function addLinkedResearch(report: PropertyResearchResult, evidence: PropertyEvidence, premises: string) {
   const record = "/?"+new URLSearchParams({funnel:"pipeline",site:evidence.distributedSiteId});
   if (evidence.outline) {
+    const outline = evidence.outline;
     const parcel = report.categories.find(group=>group.key==="parcel")!;
-    parcel.findings = parcel.findings.filter(row=>row.label!=="Candidate county parcel" && row.label!=="County parcel needs review");
-    addResearchFinding(report,"parcel",{label:"Matched parcel outline",value:evidence.outline.apn,basis:"mapped",source:evidence.outline.county || "County parcel record",date:evidence.outline.snapshotAt,href:record,premises});
+    const normal = (value:string) => value.toUpperCase().replace(/[^\p{L}\d]/gu,"");
+    const normalCounty = (value:string) => normal(value.replace(/\bcounty\b/gi,""));
+    for (const candidate of [...parcel.findings]) {
+      const pinParcel = candidate.parcelRef;
+      if (!pinParcel || !outline.apn || !pinParcel.apn) continue;
+      if (normal(pinParcel.apn)===normal(outline.apn) && normalCounty(pinParcel.county)===normalCounty(outline.county)) continue;
+      addResearchFinding(report,"parcel",{label:"Parcel references need reconciliation",
+        value:"The referral pin falls in "+pinParcel.apn+" ("+pinParcel.county+"). The linked outline identifies "+outline.apn+
+          (outline.county ? " ("+outline.county+")" : "")+". Verify the offered portion against the source plan.",
+        basis:"disputed",source:"Cached county parcel layer and linked parcel outline",date:outline.snapshotAt,href:record,premises:candidate.premises});
+    }
+    addResearchFinding(report,"parcel",{label:"Matched parcel outline",value:outline.apn,basis:"mapped",source:outline.county || "County parcel record",date:outline.snapshotAt,href:record,premises});
   }
   for (const row of evidence.parcel) addResearchFinding(report,"parcel",{...row,basis:"reported",date:row.date || null,href:row.href || record,premises});
   for (const row of evidence.power) addResearchFinding(report,"power",{...row,basis:evidence.powerConflict && /service|reading|broker/i.test(row.label) ? "disputed" :

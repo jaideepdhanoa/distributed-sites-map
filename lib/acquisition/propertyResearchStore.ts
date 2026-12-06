@@ -26,7 +26,7 @@ const currentInputs = (sql:Sql, memberIds:string[]) => sql.query<QueueInput>(
 
 // Workbook sync frequently republishes an equivalent snapshot. Only physical
 // layer changes, or a changed algorithm, invalidate all research results.
-const algorithm = "property-research-v1";
+const algorithm = "property-research-v2";
 let cachedLayers:{ snapshotId:string; full:string; project:string }|undefined;
 function layerKey(projectOnly=false) {
   const config=configuredReviewProject();
@@ -84,12 +84,13 @@ export async function readProjectResearchPacket(sql:Sql,siteId:string,scope:Proj
   Promise<Pick<ResearchRead,"state"|"checkedAt"|"report">> {
   if (await projectSiteVersion(sql,siteId,scope)===undefined) throw new InputError("Acquisition property was not found.",404);
   const bindings=await projectBindings(sql,[siteId],scope);
-  const {rows:[saved]}=await sql.query<{checkedAt:Date|string;categories:PropertyResearchResult["categories"]}>(`
-    SELECT r.checked_at AS "checkedAt",r.report->'projectPackets'->$1::text->'categories' AS categories
+  const {rows:[saved]}=await sql.query<{checkedAt:Date|string;categories:PropertyResearchResult["categories"];sourceDocuments:PropertyResearchResult["sourceDocuments"]}>(`
+    SELECT r.checked_at AS "checkedAt",r.report->'projectPackets'->$1::text->'categories' AS categories,
+        r.report->'projectPackets'->$1::text->'sourceDocuments' AS "sourceDocuments"
     FROM acq_property_research_inputs q JOIN acq_property_research_runs r ON r.id=q.project_run_id
     WHERE q.site_id=$1::uuid AND q.project_input_key=$2 AND r.report->'projectPackets'->$1::text->>'scopeKey'=$3
   `,[siteId,bindings.get(siteId),projectKey(scope)]);
-  return saved && Array.isArray(saved.categories) ? {state:"ready",checkedAt:new Date(saved.checkedAt).toISOString(),report:{categories:saved.categories}} :
+  return saved && Array.isArray(saved.categories) ? {state:"ready",checkedAt:new Date(saved.checkedAt).toISOString(),report:{categories:saved.categories,sourceDocuments:saved.sourceDocuments ?? []}} :
     {state:"pending",checkedAt:null,report:null};
 }
 
@@ -102,6 +103,7 @@ type Builder = typeof buildPropertyResearch;
 /** The caller supplies a dedicated connection. Each complete report commits atomically.
  * An interrupted transaction releases its lock; an interrupted worker cannot strand a lease. */
 export async function runPropertyResearchJobs(sql:Sql,catalog:PropertyLinkCatalog,limit=12,build:Builder=buildPropertyResearch) {
+  const deadline=Date.now()+50_000;
   const snapshot=layerKey();
   // Native source revisions trigger work transactionally. Equivalent snapshots
   // require no updates; changed mapped geography can be picked up without an import.
@@ -113,7 +115,7 @@ export async function runPropertyResearchJobs(sql:Sql,catalog:PropertyLinkCatalo
        FROM acq_research_current_targets t WHERE t.site_id=q.site_id))`,[snapshot,JSON.stringify(targets)]);
   const tally={completed:0,referrals:0,retried:0,busy:0,pending:0,delayed:0,skipped:0};
   const batch=Math.min(40,Math.max(1,Math.trunc(limit)||1));
-  for(let i=0;i<batch;i++){
+  for(let i=0;i<batch && Date.now()<deadline;i++){
     await sql.exec("BEGIN ISOLATION LEVEL REPEATABLE READ");
     let selected:QueueInput|undefined;
     try {
@@ -141,6 +143,9 @@ export async function runPropertyResearchJobs(sql:Sql,catalog:PropertyLinkCatalo
       const inputKey=createHash("sha256").update(JSON.stringify([snapshot,place.placeId,place.distributedSiteId,
         rows.map(row=>[row.siteId,row.version,row.survey,targetDigest(row,catalog)])])).digest("hex");
       const report=await build(sql,members,catalog,place.distributedSiteId);
+      // A concurrent request may prime a newer in-memory map snapshot while this
+      // transaction is reading. Never publish mixed map inputs under the older hash.
+      if (layerKey()!==snapshot) { await sql.exec("ROLLBACK"); break; }
       const result=await sql.query<{id:string}>(`INSERT INTO acq_property_research_runs(place_id,member_ids,input_key,snapshot_key,report)
         VALUES($1,$2::uuid[],$3,$4,$5::jsonb) RETURNING id::text`,[place.placeId,members,inputKey,snapshot,JSON.stringify(report)]);
       const project=configuredReviewProject();

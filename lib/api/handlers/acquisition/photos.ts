@@ -53,7 +53,7 @@ export async function GET(request:Request) {
       return new Response(Uint8Array.from(bytes),{headers:{...privateHeaders,"Content-Type":"image/jpeg",
         "Content-Disposition":'inline; filename="property-photo.jpg"',"X-Content-Type-Options":"nosniff","Cross-Origin-Resource-Policy":"same-origin"}});
     }
-    const page=await withSql(sql=>listPropertyPhotos(sql,site.data,scope,after.data));
+    const page=await withSql(sql=>listPropertyPhotos(sql,site.data,scope,after.data,params.get("bindings")!=="1"));
     return jsonOk({...page,canUpload:canAddAcquisitionEvidence(user)||Boolean(scope),projectScoped:Boolean(scope),
       canManageReuse:canAccessPropertyLinks(user,true)});
   } catch(error) {return failure(error);}

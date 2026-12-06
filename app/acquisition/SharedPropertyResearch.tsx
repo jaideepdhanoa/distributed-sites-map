@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Camera, Fence, Layers, Zap } from "lucide-react";
 import type { AcquisitionSite } from "@/lib/acquisition/serverTypes";
-import type { PropertyResearchView } from "@/lib/acquisition/propertyResearch";
+import { researchSourceUrl, type PropertyResearchView } from "@/lib/acquisition/propertyResearch";
 import { researchPhoto } from "@/lib/acquisition/researchPhotos";
 import PropertyVerification from "./PropertyVerification";
 import PropertyPhotos from "./PropertyPhotos";
@@ -56,7 +56,7 @@ export default function SharedPropertyResearch({site,revision,canUpload,onPhoto,
   useEffect(()=>{
     const check=()=>{ if (document.visibilityState==="visible") setRefresh(n=>n+1); };
     document.addEventListener("visibilitychange",check);
-    const timer=data?.status==="pending" ? window.setTimeout(check,30000) : undefined;
+    const timer=data?.schemaReady!==false && data?.status==="pending" ? window.setTimeout(check,30000) : undefined;
     return ()=>{
       document.removeEventListener("visibilitychange",check);
       window.clearTimeout(timer);
@@ -74,7 +74,7 @@ export default function SharedPropertyResearch({site,revision,canUpload,onPhoto,
       <div>{photo && <a href={photo} target="_blank" rel="noreferrer" className="research-image">
         <img src={photo} loading="lazy" decoding="async" alt={finding.value}/></a>}
         <strong>{finding.label}</strong><p>{finding.value}</p>
-        <small className="research-citation">{finding.premises}</small>
+        <small className="research-citation">Evidence applies to {finding.premises}</small>
         <ResearchCitation href={finding.href} source={finding.source} date={finding.date}/>
       </div>
     </li>;
@@ -84,7 +84,7 @@ export default function SharedPropertyResearch({site,revision,canUpload,onPhoto,
       <header className="research-heading">
         <div><h3>Physical property</h3><p>Parcel, imagery, access and power evidence for each proposed use.</p></div>
         {data && <div className="research-status" role="status">
-          <strong>{data.status==="ready" ? "Research checked" : data.status==="pending" ? "Research queued" : "Research needs attention"}</strong>
+          <strong>{data.schemaReady===false ? "Research setup pending" : data.status==="ready" ? "Research checked" : data.status==="pending" ? "Research queued" : "Research needs attention"}</strong>
           {data.checkedAt && <time dateTime={data.checkedAt}>{displayDate(data.checkedAt)}</time>}
         </div>}
       </header>
@@ -96,16 +96,29 @@ export default function SharedPropertyResearch({site,revision,canUpload,onPhoto,
             return <button className="paper-btn" type="button" key={key}
               aria-label={label} aria-pressed={key===active} onClick={()=>setActive(key)}>
               <Icon size={19} strokeWidth={1.6} aria-hidden="true"/><span>{label}</span>
-              <small>{count ? count+" "+(count===1?"finding":"findings") : data ? (data.status==="pending" ? "Queued" : "Open") : "—"}</small>
+              <small>{count ? count+" "+(count===1?"finding":"findings") : data ? (data.schemaReady===false ? "Pending" : data.status==="pending" ? "Queued" : "Open") : "—"}</small>
             </button>;
           })}
         </div>
         <div className="research-domain-findings" role="region" aria-label={selected.label+" findings"}>
           {active==="parcel" && data?.outline && <PropertyParcelOutline outline={data.outline}/>}
           {visibleFindings.length ? <ul>{visibleFindings.map(renderFinding)}</ul> :
-            data && !findings.length && active!=="imagery" && <p>{data.status==="pending" ? "This research is queued. " : ""}{selected.gap}</p>}
+            data && !findings.length && active!=="imagery" && <p>{data.schemaReady!==false && data.status==="pending" ? "This research is queued. " : ""}{selected.gap}</p>}
           {active==="imagery" && <>
             <PropertyPhotos key={site.id} siteId={site.id} siteVersion={site.version} canUpload={canUpload} currentPhotos={ownPhotos} onChanged={onPhoto}/>
+            {!!data?.sourceDocuments?.length && <section className="research-documents" aria-label="Flyers and source documents">
+              <h4>Flyers and source documents</h4>
+              <ul>{data.sourceDocuments.map((doc,index)=>{
+                const file=researchSourceUrl(doc.documentHref),original=researchSourceUrl(doc.sourceHref);
+                return <li key={index}>
+                  <div><small className="research-basis">{doc.field}</small>
+                    <p>{file ? <a className="text-link" href={file} target="_blank" rel="noreferrer">{doc.text} ↗</a> : doc.text}</p>
+                    <small className="research-citation">Submitted for {doc.premises} · Revision {doc.revision}</small>
+                    <ResearchCitation href={original} source={original ? "Open original referral · "+doc.source : doc.source} date={doc.date}/>
+                  </div>
+                </li>;
+              })}</ul>
+            </section>}
             <a className="text-link" href="#property-location-imagery">Inspect location and aerial imagery</a>
           </>}
           {data && data.status!=="ready" && <button className="text-link" type="button" onClick={()=>setRefresh(n=>n+1)}>Refresh research status</button>}

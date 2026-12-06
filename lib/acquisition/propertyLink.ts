@@ -4,7 +4,8 @@ import type { Sql } from "../actions/db";
 import { InputError } from "../actions/text";
 import { matchHint } from "./identityCandidates";
 import { mapPin } from "./location";
-import { sourceStreetAddresses } from "./sourceStreetAddresses";
+import { physicalPremisesQualifiers, sourceStreetAddresses } from "./sourceStreetAddresses";
+import { potentialPhysicalCorrection, surveySchemaReady } from "./surveyRevisions";
 import { isDistributedTargetId, type PropertyLinkCatalog, type PropertyLinkTarget } from "./propertyLinkCatalog";
 import { withAcquisitionReceipt } from "./serverStore";
 
@@ -21,49 +22,80 @@ export const propertyLinkCommand = z.discriminatedUnion("action",[
   z.strictObject({...reviewFields,action:z.literal("unlink"),distributedSiteId:distributedPropertyId.optional(),distributedVersion:version.optional()}),
 ]).refine(cmd=>Boolean(cmd.distributedSiteId)===Boolean(cmd.distributedVersion));
 type Command = z.infer<typeof propertyLinkCommand>;
-type Referral = { id: string; version: number; recordKind: "lead"|"unresolved"|"example"; name: string; address: string | null; market: string; identities:{address:string|null;market:string;name:string;sourceUrl:string|null;sourceText?:string;facts:Record<string,string>|null}[] };
+type Referral = { uncertain:boolean; id: string; version: number; recordKind: "lead"|"unresolved"|"example"; name: string; address: string | null; market: string; identities:{system:string;address:string|null;market:string;name:string;sourceUrl:string|null;sourceText?:string;facts:Record<string,string>|null}[] };
 type Event = {
   distributedSiteId: string; distributedVersion: number; action: "link"|"unlink"; revision: number; placeId: string;
   identityDigest: string; referralDigest: string; reason: string; actor: string; at: string;
 };
 const eventColumns = `distributed_site_id AS "distributedSiteId", distributed_version AS "distributedVersion", action,revision,
   place_id AS "placeId",identity_digest AS "identityDigest",referral_digest AS "referralDigest",reason,actor,recorded_at AS at`;
-const sourceIdentity = `JOIN LATERAL (
-  SELECT jsonb_agg(o.payload ORDER BY (s.source_system<>'manual') DESC,s.current_source_at DESC,o.site_version DESC)->0 AS primary,
-    jsonb_agg(jsonb_build_object('address',o.payload->>'address','market',o.payload->>'market','name',o.payload->>'siteName',
-      'sourceUrl',o.payload->>'sourceUrl','sourceText',o.payload->>'sourceText','facts',o.payload->'facts')
-      ORDER BY s.source_system,s.source_key) AS identities
-  FROM acq_sources s JOIN acq_observations o USING(source_system,source_key)
-  WHERE s.site_id=p.id AND o.revision=s.current_revision
-) source ON source.primary IS NOT NULL`;
-const referralColumns = `p.id,p.version,source.primary->>'recordKind' AS "recordKind",source.primary->>'siteName' AS name,
+async function sourceIdentity(sql:Sql) {
+  const surveys=await surveySchemaReady(sql);
+  const replacement=surveys ? `LEFT JOIN LATERAL (
+    SELECT n.payload FROM acq_survey_safe_links l JOIN acq_observations n ON
+      (n.source_system,n.source_key,n.revision)=('gmail',l.incoming_key,l.incoming_revision)
+    WHERE s.source_system='gmail' AND l.primary_id=s.site_id AND l.primary_key=s.source_key
+    ORDER BY l.id DESC LIMIT 1) corrected ON true` : "";
+  const uncertain=surveys ? `EXISTS(SELECT 1 FROM acq_survey_links l WHERE l.primary_id=p.id AND (${potentialPhysicalCorrection("l")})
+    AND NOT EXISTS(SELECT 1 FROM acq_survey_safe_links k WHERE k.id=l.id))` : "false";
+  return `JOIN LATERAL (
+    SELECT jsonb_agg(e.payload ORDER BY (s.source_system<>'manual') DESC,s.current_source_at DESC,o.site_version DESC)->0 AS primary,
+      jsonb_agg(jsonb_build_object('system',s.source_system,'address',e.payload->>'address','market',e.payload->>'market','name',e.payload->>'siteName',
+        'sourceUrl',e.payload->>'sourceUrl','sourceText',e.payload->>'sourceText','facts',e.payload->'facts')
+        ORDER BY s.source_system,s.source_key) AS identities, ${uncertain} AS uncertain
+    FROM acq_sources s JOIN acq_observations o USING(source_system,source_key)
+    ${replacement} CROSS JOIN LATERAL(SELECT ${surveys ? "coalesce(corrected.payload,o.payload)" : "o.payload"} AS payload) e
+    WHERE s.site_id=p.id AND o.revision=s.current_revision
+  ) source ON source.primary IS NOT NULL`;
+}
+const referralColumns = `p.id,p.version,source.uncertain,source.primary->>'recordKind' AS "recordKind",source.primary->>'siteName' AS name,
   source.primary->>'address' AS address,source.primary->>'market' AS market,source.identities`;
 
-function referralDigest(site: Pick<Referral,"identities">) {
-  // A changed parcel, address, suite, or map pin reopens verification. An
-  // additional power reading or repeated copy of the same address does not.
-  const normal = (s:string|null|undefined) => (s ?? "").normalize("NFKC").trim().replace(/\s+/g," ").toLowerCase();
-  const locations = new Set<string>(), labels = new Set<string>();
-  for (const row of site.identities) {
-    const market = normal(row.market);
-    labels.add(JSON.stringify([market,normal(row.name)]));
-    if (row.address) locations.add(JSON.stringify([market,"address",normal(row.address)]));
-    for (const address of sourceStreetAddresses({siteName:row.name,sourceUrl:row.sourceUrl,sourceText:row.sourceText,facts:row.facts ?? {}})) {
-      locations.add(JSON.stringify([market,"address",normal(address)]));
-    }
-    const pin = row.sourceUrl && mapPin(row.sourceUrl);
-    if (pin) locations.add(JSON.stringify([market,"map pin",pin.latitude,pin.longitude]));
-    for (const [key,value] of Object.entries(row.facts ?? {})) {
-      const field = normal(key).replace(/[_-]+/g," ");
-      if (/parcel|assessor|folio|^apn|coordinate|^lat(?:itude|\/l[nog]+)?$|^lon(?:gitude)?$|^lng$|^(?:google )?maps?(?: link| url)?$|^suite(?: number)?$|^unit(?: number)?$|^building(?: number)?$|^(?:offered |listed )?premises$|^offered area$/.test(field) && value.trim()) {
-        locations.add(JSON.stringify([market,field,normal(value)]));
-      }
-    }
+const normal = (s:string|null|undefined) => (s ?? "").normalize("NFKC").trim().replace(/\s+/g," ").toLowerCase();
+type PhysicalField={field:string;value:string|[number,number]};
+
+function physicalFields(row:Referral["identities"][number]):PhysicalField[] {
+  const fields:PhysicalField[]=[];
+  for (const value of new Set([row.address,...sourceStreetAddresses({siteName:row.name,sourceUrl:row.sourceUrl,sourceText:row.sourceText,facts:row.facts ?? {}})]))
+    if (value) fields.push({field:"address",value});
+  for (const [field,value] of physicalPremisesQualifiers(row.sourceText ?? "")) fields.push({field,value});
+  const pin=row.sourceUrl && mapPin(row.sourceUrl);
+  if (pin) fields.push({field:"map pin",value:[pin.latitude,pin.longitude]});
+  for (const [key,value] of Object.entries(row.facts ?? {})) {
+    const field=normal(key).replace(/[_-]+/g," ");
+    if (/^property reference$|parcel|assessor|folio|^apn|coordinate|^lat(?:itude|\/l[nog]+)?$|^lon(?:gitude)?$|^lng$|^(?:google )?maps?(?: link| url)?$|^suite(?: number)?$|^unit(?: number)?$|^building(?: number)?$|^(?:offered |listed )?premises$|^offered area$/.test(field) && value.trim())
+      fields.push({field,value});
+  }
+  return fields;
+}
+
+function referralDigest(site:Pick<Referral,"identities">) {
+  const locations=new Set<string>(),labels=new Set<string>();
+  for (const source of site.identities) {
+    const market=normal(source.market);
+    labels.add(JSON.stringify([market,normal(source.name)]));
+    for (const {field,value} of physicalFields(source))
+      locations.add(JSON.stringify([market,field,...(Array.isArray(value) ? value : [normal(value)])]));
   }
   return createHash("sha256").update(JSON.stringify([...(locations.size ? locations : labels)].sort())).digest("hex");
 }
+
+export type ComparedReferral = {
+  id:string;version:number;digest:string;eligible:boolean;uncertain:boolean;name:string;
+  sources:{system:string;name:string;market:string;url:string|null;fields:PhysicalField[]}[];
+};
+export async function compareResearchReferrals(sql:Sql,siteId:string,otherId:string):Promise<ComparedReferral[]> {
+  const {rows}=await sql.query<Referral>(`SELECT ${referralColumns} FROM acq_sites p ${await sourceIdentity(sql)}
+    WHERE p.id=ANY($1::uuid[]) ORDER BY p.id`,[[siteId,otherId]]);
+  if (rows.length!==2) throw new InputError("Choose two current referrals.",404);
+  return rows.map(row=>({id:row.id,version:row.version,digest:referralDigest(row),
+    eligible:row.recordKind==="lead" && !row.uncertain,uncertain:row.uncertain,name:row.name,
+    sources:row.identities.map(source=>({system:source.system,name:source.name,market:source.market,url:source.sourceUrl,
+      fields:physicalFields(source)}))}));
+}
+
 async function referral(sql: Sql, siteId: string, lock = false) {
-  const row = (await sql.query<Referral>(`SELECT ${referralColumns} FROM acq_sites p ${sourceIdentity}
+  const row = (await sql.query<Referral>(`SELECT ${referralColumns} FROM acq_sites p ${await sourceIdentity(sql)}
     WHERE p.id=$1 ${lock ? "FOR UPDATE OF p" : ""}`,[siteId])).rows[0];
   if (!row) throw new InputError("Acquisition property was not found.",404);
   return row;
@@ -71,17 +103,17 @@ async function referral(sql: Sql, siteId: string, lock = false) {
 /** Physical evidence only. Used when a reviewer binds two native referrals. */
 export async function researchReferralIdentities(sql: Sql, ids:string[]) {
   if (!ids.length) return [];
-  const {rows}=await sql.query<Referral>(`SELECT ${referralColumns} FROM acq_sites p ${sourceIdentity}
+  const {rows}=await sql.query<Referral>(`SELECT ${referralColumns} FROM acq_sites p ${await sourceIdentity(sql)}
     WHERE p.id=ANY($1::uuid[]) ORDER BY p.created_at,p.id`,[ids]);
   return rows.map(row=>({id:row.id,name:row.name,market:row.market,address:row.address,
-    eligible:row.recordKind==="lead",digest:referralDigest(row)}));
+    eligible:row.recordKind==="lead" && !row.uncertain,digest:referralDigest(row)}));
 }
 async function latest(sql: Sql, siteId: string) {
   return (await sql.query<Event>(`SELECT ${eventColumns} FROM acq_property_links WHERE acquisition_site_id=$1
     ORDER BY revision DESC LIMIT 1`,[siteId])).rows[0];
 }
 function confirmedTarget(event: Event | undefined, catalog: PropertyLinkCatalog, site:Referral) {
-  if (site.recordKind !== "lead" || event?.action !== "link" || event.referralDigest !== referralDigest(site)) return null;
+  if (site.uncertain || site.recordKind !== "lead" || event?.action !== "link" || event.referralDigest !== referralDigest(site)) return null;
   const hit = catalog.targets.get(event.distributedSiteId);
   return hit?.identityDigest === event.identityDigest ? hit.target : null;
 }
@@ -104,7 +136,7 @@ export async function verifiedLinkedPins(sql:Sql, ids:string[], catalog:Property
   const {rows} = await sql.query<Referral & Event>(`SELECT ${referralColumns},current_review.* FROM acq_sites p
     JOIN LATERAL (SELECT ${eventColumns} FROM acq_property_links WHERE acquisition_site_id=p.id
       ORDER BY revision DESC LIMIT 1) current_review ON current_review.action='link'
-    ${sourceIdentity} WHERE p.id=ANY($1::uuid[])`,[ids]);
+    ${await sourceIdentity(sql)} WHERE p.id=ANY($1::uuid[])`,[ids]);
   for (const row of rows) {
     const hit = confirmedTarget(row,catalog,row);
     if (hit && hit.latitude !== null && hit.longitude !== null) pins.set(row.id,{latitude:hit.latitude,longitude:hit.longitude});
@@ -147,10 +179,10 @@ export async function reversePropertyLinks(sql: Sql, distributedSiteId: string, 
      )
      SELECT ${referralColumns},a.distributed_site_id AS "distributedSiteId",a.identity_digest AS digest,a.referral_digest AS "reviewedDigest"
      FROM active a JOIN acq_sites p ON p.id=a.acquisition_site_id JOIN acq_property_places place ON place.id=a.place_id
-     ${sourceIdentity}
+     ${await sourceIdentity(sql)}
      WHERE a.action='link' AND place.distributed_anchor=$1 AND source.primary->>'recordKind'='lead'
      ORDER BY name,p.id`,[current.anchor]);
-  return {acquisitions:rows.filter(row => catalog.targets.get(row.distributedSiteId)?.identityDigest === row.digest &&
+  return {acquisitions:rows.filter(row => !row.uncertain && catalog.targets.get(row.distributedSiteId)?.identityDigest === row.digest &&
     referralDigest(row) === row.reviewedDigest).map(row=>({siteId:row.id,name:row.name,market:row.market}))};
 }
 
@@ -160,6 +192,7 @@ export async function savePropertyLink(sql: Sql, actor: string, key: string | nu
   return withAcquisitionReceipt(sql,actor,"physical-property-link",key,cmd,async tx => {
     const site = await referral(tx,cmd.siteId,true);
     if (cmd.action === "link" && site.recordKind !== "lead") throw new InputError("Only a property referral can share physical evidence.",409);
+    if (cmd.action==="link" && site.uncertain) throw new InputError("Resolve the corrected broker submission before confirming the premises.",409);
     const current = await latest(tx,cmd.siteId);
     if (cmd.siteVersion !== site.version || cmd.expectedRevision !== (current?.revision ?? 0) ||
         (cmd.distributedVersion !== undefined && cmd.distributedVersion !== selected?.target.version)) {

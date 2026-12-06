@@ -9,6 +9,7 @@ const relation = z.enum(["possible", "same_place", "distinct"]);
 const common = {
   siteId: id, otherId: id, expectedRevision: versions,
   siteVersion: versions.min(1), otherVersion: versions.min(1),
+  fingerprints:z.strictObject({site:z.string().regex(/^[a-f0-9]{64}$/),other:z.string().regex(/^[a-f0-9]{64}$/)}).optional(),
   reason: z.string().trim().min(1).max(2000).refine(value => !value.includes("\0")),
 };
 export const identitySite = id;
@@ -23,6 +24,13 @@ export type IdentityChange = {
   relation: IdentityRelation | null; reason: string; actor: string; at: string;
 };
 
+async function supportsFingerprints(sql:Sql) {
+  const {rows}=await sql.query<{ready:boolean}>(`SELECT count(*)=2 AS ready FROM pg_attribute
+    WHERE attrelid='acq_identity_reviews'::regclass AND NOT attisdropped
+    AND attname IN ('left_identity_digest','right_identity_digest')`);
+  return rows[0].ready;
+}
+
 export async function identityHistory(sql: Sql, siteId: string): Promise<IdentityChange[]> {
   if (!(await sql.query("SELECT id FROM acq_sites WHERE id=$1", [siteId])).rows.length) {
     throw new InputError("Property not found.", 404);
@@ -34,10 +42,11 @@ export async function identityHistory(sql: Sql, siteId: string): Promise<Identit
        previous_relation AS previous,relation,reason,actor,recorded_at AS at FROM acq_identity_reviews r
      WHERE left_site=$1 OR right_site=$1 ORDER BY recorded_at DESC, revision DESC`, [siteId]);
   const grouped=events.rows.filter(row=>row.relation==="same_place");
-  const ids=[...new Set(grouped.flatMap(row=>[row.leftId,row.rightId]))];
+  const fingerprintsReady=grouped.length>0 && await supportsFingerprints(sql);
+  const ids=fingerprintsReady ? [...new Set(grouped.flatMap(row=>[row.leftId,row.rightId]))] : [];
   const fingerprints=new Map((await researchReferralIdentities(sql,ids)).filter(row=>row.eligible).map(row=>[row.id,row.digest]));
   return events.rows.map(({leftId,rightId,leftDigest,rightDigest,...change})=>({
-    ...change,needsReconfirmation:change.relation==="same_place" &&
+    ...change,needsReconfirmation:fingerprintsReady && change.relation==="same_place" &&
       (fingerprints.get(leftId)!==leftDigest || fingerprints.get(rightId)!==rightDigest),
   }));
 }
@@ -62,12 +71,15 @@ export async function reviewIdentity(sql: Sql, actor: string, cmd: z.infer<typeo
   const next = cmd.action === "set" ? cmd.relation : current.previous_relation;
   const previous = current?.relation ?? null;
   let leftDigest:string|null=null,rightDigest:string|null=null;
-  if (next==="same_place") {
+  const fingerprintsReady=await supportsFingerprints(sql);
+  if (fingerprintsReady && next==="same_place") {
     if (cmd.action==="set") {
       const sources=await researchReferralIdentities(sql,pair);
       const fingerprints=new Map(sources.filter(row=>row.eligible).map(row=>[row.id,row.digest]));
       leftDigest=fingerprints.get(pair[0]) ?? null;
       rightDigest=fingerprints.get(pair[1]) ?? null;
+      if (cmd.fingerprints && (cmd.fingerprints.site!==fingerprints.get(cmd.siteId) || cmd.fingerprints.other!==fingerprints.get(cmd.otherId)))
+        throw new InputError("The offered premises changed. Compare the current sources before confirming.",409);
       if (!leftDigest || !rightDigest) throw new InputError("Both records must identify property referrals before sharing physical research.",409);
     } else {
       // Undo restores exactly the evidence the old approval covered. A source
@@ -80,8 +92,8 @@ export async function reviewIdentity(sql: Sql, actor: string, cmd: z.infer<typeo
     throw new InputError("This relationship is already recorded.", 409);
   }
   const revision = priorRevision + 1;
-  await sql.query(`INSERT INTO acq_identity_reviews(left_site,right_site,revision,action,previous_relation,relation,reason,actor,
-    left_identity_digest,right_identity_digest) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-    [...pair,revision,cmd.action,previous,next,cmd.reason,actor,leftDigest,rightDigest]);
+  await sql.query(`INSERT INTO acq_identity_reviews(left_site,right_site,revision,action,previous_relation,relation,reason,actor
+    ${fingerprintsReady ? ",left_identity_digest,right_identity_digest" : ""}) VALUES($1,$2,$3,$4,$5,$6,$7,$8${fingerprintsReady ? ",$9,$10" : ""})`,
+    [...pair,revision,cmd.action,previous,next,cmd.reason,actor,...(fingerprintsReady ? [leftDigest,rightDigest] : [])]);
   return { revision, relation: next };
 }

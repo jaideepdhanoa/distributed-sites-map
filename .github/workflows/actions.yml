@@ -89,10 +89,13 @@ jobs:
       - run: npm ci
       - run: node scripts/setup-ci-fixtures.mjs
       - run: npx playwright install --with-deps chromium
-      - name: Verify candidate access and navigation during a phone basemap outage
+      - name: Verify offline phone navigation, shared evidence and desktop and phone use assessments
         env:
           E2E_ACTIONS: "1"
-        run: npx playwright test e2e/acquisition.spec.ts --grep "the property map preserves filters, pin provenance and access at 390px" --retries=0
+        run: >-
+          npx playwright test e2e/acquisition.spec.ts
+          --grep "the property map preserves filters, pin provenance and access at 390px|a reviewed property shares one research run|a reviewer compares three uses of the same property"
+          --retries=0
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

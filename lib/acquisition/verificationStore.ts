@@ -3,16 +3,30 @@ import { InputError } from "../actions/text";
 import { authorizeProjectDecision, projectKey, projectSitePredicate, projectUrlPrefix, type ProjectReview } from "./serverProjectReview";
 import { withAcquisitionReceipt } from "./serverStore";
 import type { VerificationCommand, VerificationRow } from "./verification";
+import { potentialPhysicalCorrection, surveySchemaReady } from "./surveyRevisions";
 import type { ScreeningUse } from "./screening";
+
+// Same predicate for the operative use checklist and physical evidence worker.
+// Source revisions supersede findings. Decisions do not change the premises.
+export async function currentVerificationSql(sql:Sql, site:"p", verification:"v") {
+  const native=`${verification}.site_version >= (SELECT max(o.site_version) FROM acq_sources s JOIN acq_observations o
+    ON (o.source_system,o.source_key,o.revision)=(s.source_system,s.source_key,s.current_revision) WHERE s.site_id=${site}.id)`;
+  if (!await surveySchemaReady(sql)) return native;
+  return `(${native} AND NOT EXISTS (SELECT 1 FROM acq_survey_links l WHERE l.primary_id=${site}.id AND (${potentialPhysicalCorrection("l")})
+      AND NOT EXISTS(SELECT 1 FROM acq_survey_safe_links safe WHERE safe.id=l.id))
+    AND NOT EXISTS(SELECT 1 FROM acq_survey_reviews r LEFT JOIN acq_survey_withdrawals w ON w.review_id=r.id
+      WHERE r.primary_id=${site}.id AND (${potentialPhysicalCorrection("r")}) AND greatest(r.recorded_at,w.recorded_at)>${verification}.recorded_at))`;
+}
 
 export async function readVerifications(sql:Sql,siteId:string,use:ScreeningUse,criterion:string|null,before:string|null,scope:ProjectReview|null) {
   const audience=scope ? projectKey(scope) : "private";
   const args=[siteId,use,criterion,before,audience,...(scope ? [projectUrlPrefix(scope)] : [])];
   const grant=scope ? "CROSS JOIN (SELECT $6::text AS prefix,$5::text AS scope_key) grant_scope" : "";
+  const current=await currentVerificationSql(sql,"p","v");
   // Test source eligibility and read findings in the same query snapshot.
   const {rows}=await sql.query<{version:number;entries:VerificationRow[]}>(`SELECT p.version,found.entries FROM acq_sites p ${grant}
     CROSS JOIN LATERAL (SELECT COALESCE(jsonb_agg(jsonb_build_object(
-      'id',v.id::text,'siteVersion',v.site_version,'criterion',v.criterion,'revision',v.revision,'finding',v.payload,'actor',v.recorded_by,
+      'id',v.id::text,'siteVersion',v.site_version,'currentSource',(${current}),'criterion',v.criterion,'revision',v.revision,'finding',v.payload,'actor',v.recorded_by,
       'at',v.recorded_at,'scope',CASE WHEN v.audience='private' THEN 'private' ELSE 'project' END) ORDER BY v.id DESC),'[]'::jsonb) AS entries
       FROM (SELECT * FROM (SELECT DISTINCT ON (${criterion?"id":"criterion,audience"}) * FROM acq_property_verifications
         WHERE site_id=p.id AND intended_use=$2 AND ($3::text IS NULL OR criterion=$3) AND ($4::bigint IS NULL OR id<$4)

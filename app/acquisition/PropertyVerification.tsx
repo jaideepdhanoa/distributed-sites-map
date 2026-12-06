@@ -10,23 +10,24 @@ import { verificationCommand,verificationStates,type VerificationFinding,type Ve
 import { displayDate } from "./presentation";
 
 const methods={ "site-inspection":"Site inspection","official-record":"Official record","signed-document":"Signed document","independent-measurement":"Independent measurement" };
-function Finding({row,currentVersion}:{row:VerificationRow;currentVersion:number}) {
+function Finding({row}:{row:VerificationRow}) {
   const f=row.finding;
-  return <div className="acq-finding"><strong>{verificationStates[f.state]}</strong> · {displayDate(f.asOf)}
+  return <div className="acq-finding"><strong>{row.currentSource ? verificationStates[f.state] : "Earlier source revision · "+verificationStates[f.state]}</strong> · {displayDate(f.asOf)}
     <p>{f.note}</p><p>{f.method && methods[f.method]+" · "}{f.sourceUrl ? <a className="text-link" href={f.sourceUrl} rel="noreferrer" target="_blank">{f.source} ↗</a> : f.source}</p>
     {f.nextSource && <p>Next source · {f.nextSource}</p>}
-    {row.siteVersion < currentVersion && <p className="acq-meta">The property record has changed since this check.</p>}
+    {!row.currentSource && <p className="acq-meta">This finding needs a new review for the current premises.</p>}
     <small className="acq-meta">{row.actor} · {displayDate(row.at)} · Revision {row.revision} · {row.scope==="project"?"Project review":"Full-source review"}</small>
   </div>;
 }
 
 const useIcons = {charging:PlugZap,service:Warehouse,parking:SquareParking};
 export default function PropertyVerification({site,charging,onSaved}:{site:AcquisitionSite;charging:PropertyResearchView["linkedCharging"];onSaved:()=>void}) {
-  const labels=[...site.uses,...site.sources.filter(source=>source.isCurrent && source.recordKind==="lead").flatMap(source=>source.uses)];
-  const suggested=screeningUses(labels);
-  const reported=new Set(suggested.map(assessmentUse));
-  if (labels.some(label=>/\bparking\b/i.test(label))) reported.add("parking");
-  const [family,setFamily]=useState<AssessmentUse>(reported.values().next().value ?? "charging");
+  const labels=[...new Set(site.sources.filter(source=>source.isCurrent && source.recordKind==="lead").flatMap(source=>source.uses))];
+  const suggested=[...new Set(labels.flatMap(label=>screeningUses([label])))];
+  const [family,setFamily]=useState<AssessmentUse>(suggested[0] ? assessmentUse(suggested[0]) :
+    labels.some(label=>/\bparking\b/i.test(label)) ? "parking" : "charging");
+  const reported=labels.filter(label=>screeningUses([label]).some(use=>assessmentUse(use)===family) ||
+    (family==="parking" && /\bparking\b/i.test(label)));
   const [use,setUse]=useState<ScreeningUse|"">(suggested[0]??"");
   function chooseFamily(next:AssessmentUse) {
     setFamily(next);
@@ -43,7 +44,7 @@ export default function PropertyVerification({site,charging,onSaved}:{site:Acqui
       return <button key={key} type="button" className={key===family ? "segmented on" : "segmented"} aria-pressed={key===family}
         onClick={()=>chooseFamily(key)}><Icon size={15} aria-hidden="true"/>{assessmentUses[key]}</button>;
     })}</div>
-    <p className="assessment-intent">{reported.has(family) ? "Reported use on this referral" : "Exploring an additional use"} · {assessmentUses[family]}</p>
+    <p className="assessment-intent">{reported.length ? "Reported use on this referral · "+reported.join(", ") : "Exploring an additional use · "+assessmentUses[family]}</p>
     <Checklist key={site.id+":"+family+":"+use} site={site} family={family} use={use} charging={charging} chooseUse={chooseUse} onSaved={onSaved}/>
   </section>;
 }
@@ -103,13 +104,13 @@ function Checklist({site,family,use,charging,chooseUse,onSaved}:{site:Acquisitio
     <label>Use to verify<select className="secondary" value={use} onChange={e=>chooseUse(e.target.value as ScreeningUse)}>
       <option value="">Choose an intended use</option>{Object.entries(screeningUseLabels).map(([k,v])=><option value={k} key={k}>{v}</option>)}</select></label>
     {use && check && <><label>Property check<select ref={selectRef} className="secondary" value={criterion} onChange={e=>changeCheck(e.target.value)}>{checks.map(c=>{
-      const latest=data?.rows.find(r=>r.criterion===c.id);
+      const latest=data?.rows.find(r=>r.criterion===c.id && r.currentSource);
       return <option key={c.id} value={c.id}>{c.label}{latest?" · "+verificationStates[latest.finding.state]:""}</option>;
     })}</select></label>
     <p>{check.question}</p><p className="acq-meta">Suggested evidence · {check.nextSource}</p>
     {error && <p role="alert">{error} <button className="text-link" type="button" onClick={()=>refresh(n=>n+1)}>Retry</button></p>}
     {!data && !error && <p role="status">Loading recorded checks…</p>}
-    {data && <>{entries.length ? entries.map(row=><Finding key={row.id} row={row} currentVersion={data.siteVersion}/>) : <p>No reviewer finding recorded for this check.</p>}
+    {data && <>{entries.length ? entries.map(row=><Finding key={row.id} row={row}/>) : <p>No reviewer finding recorded for this check.</p>}
       {data.canEdit && !edit && <button type="button" className="paper-btn" onClick={()=>setEdit(true)}>{own?"Revise finding":"Record finding"}</button>}
       {edit && data.canEdit && <ReviewForm key={criterion+":"+(own?.revision??0)} siteId={siteId} siteVersion={data.siteVersion} use={use} criterion={criterion}
         previous={own} suggestedSource={check.nextSource} onCancel={()=>setEdit(false)} onChange={()=>{
@@ -117,7 +118,7 @@ function Checklist({site,family,use,charging,chooseUse,onSaved}:{site:Acquisitio
           setNotice("Finding saved.");refresh(n=>n+1);onSaved();
         }}/>}
       {entries.length>0 && !history && <button type="button" className="text-link" disabled={loadingHistory} onClick={loadHistory}>Finding history</button>}
-      {history && <><h4>Finding history</h4>{history.rows.map(row=><Finding key={row.id} row={row} currentVersion={data.siteVersion}/>)}{history.nextCursor && <button className="text-link" type="button" disabled={loadingHistory} onClick={loadHistory}>Earlier findings</button>}</>}
+      {history && <><h4>Finding history</h4>{history.rows.map(row=><Finding key={row.id} row={row}/>)}{history.nextCursor && <button className="text-link" type="button" disabled={loadingHistory} onClick={loadHistory}>Earlier findings</button>}</>}
     </>}
     {notice && <p role="status">{notice}</p>}</>}</section>
   </>;
@@ -126,7 +127,7 @@ function Checklist({site,family,use,charging,chooseUse,onSaved}:{site:Acquisitio
 function ReviewForm({siteId,siteVersion,use,criterion,previous,suggestedSource,onChange,onCancel}:{
   siteId:string;siteVersion:number;use:ScreeningUse;criterion:string;previous?:VerificationRow;suggestedSource:string;onChange:()=>void;onCancel:()=>void
 }) {
-  const prior=previous?.finding;
+  const prior=previous?.currentSource ? previous.finding : undefined;
   const [state,setState]=useState<VerificationFinding["state"]>(prior?.state??"open");
   const [busy,setBusy]=useState(false),[error,setError]=useState("");
   const [base,setBase]=useState({siteVersion,revision:previous?.revision??0});
@@ -172,7 +173,7 @@ function ReviewForm({siteId,siteVersion,use,criterion,previous,suggestedSource,o
     {error && <p role="alert">{error}</p>}
     {conflict && <section className="acq-alert" aria-label="Review intervening change">
       <h4>The record changed while you were editing</h4>
-      {conflict.row && <Finding row={conflict.row} currentVersion={conflict.siteVersion}/>}
+      {conflict.row && <Finding row={conflict.row}/>}
       <p>Review the latest property evidence before saving. Your draft is preserved above.</p>
       <a className="text-link" target="_blank" rel="noreferrer" href={"/acquisition?"+new URLSearchParams({site:siteId,section:"evidence"})}>Open latest property evidence ↗</a>{" · "}
       <button className="text-link" type="button" onClick={()=>{setBase({siteVersion:conflict.siteVersion,revision:conflict.row?.revision??0});setConflict(null);}}>Use latest revision and keep draft</button>

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile,readdir } from "node:fs/promises";
+import { researchReferralIdentities } from "../../lib/acquisition/propertyLink";
 import { resolveResearchProperty } from "../../lib/acquisition/researchIdentity";
 import { buildPropertyLinkCatalog } from "../../lib/acquisition/propertyLinkCatalog";
 import { memorySql } from "../helpers/sql";
@@ -111,4 +112,45 @@ test("a corrected premises invalidates both sides, and undo never renews an obso
   assert.deepEqual(await ids(a),[a,b,c].sort());
   await reverse(a,b,3,3,1);
   assert.deepEqual(await ids(a),[a]);
+});
+
+test("reviews keep operating before the fingerprint migration and explicitly bind current evidence afterwards",async t=>{
+  const sql=await memorySql(t);
+  for (const file of (await readdir("db/migrations")).filter(f=>/^(04\d|05[0-3])_/.test(f)).sort())
+    await sql.exec(await readFile("db/migrations/"+file,"utf8"));
+  const src={sourceSystem:"asana",revision:"r1",sourceUrl:"https://example.test/listing",address:"41 Example Road",
+    siteName:"Example yard",market:"Phoenix",observedAt:"2026-01-01T00:00:00Z"};
+  const [a,b]=(await importAcquisitionRecords(sql,"fixture","seed",{records:[{...src,sourceKey:"a"},{...src,sourceKey:"b"}]})).sites;
+  const cmd=identityCommand.parse({action:"set",relation:"same_place",siteId:a,otherId:b,siteVersion:1,otherVersion:1,
+    expectedRevision:0,reason:"Compared the premises."});
+  await reviewIdentity(sql,"reviewer",cmd);
+  assert.equal((await identityHistory(sql,a))[0].needsReconfirmation,false);
+  await sql.exec(await readFile("db/migrations/054_acquisition_property_research.sql","utf8"));
+  assert.equal((await identityHistory(sql,a))[0].needsReconfirmation,true);
+  const current=new Map((await researchReferralIdentities(sql,[a,b])).map(r=>[r.id,r.digest]));
+  await assert.rejects(reviewIdentity(sql,"reviewer",{...cmd,expectedRevision:1,
+    fingerprints:{site:"0".repeat(64),other:current.get(b)!}}),/premises changed/);
+  await reviewIdentity(sql,"reviewer",{...cmd,expectedRevision:1,fingerprints:{site:current.get(a)!,other:current.get(b)!}});
+  assert.equal((await identityHistory(sql,a))[0].needsReconfirmation,false);
+});
+
+test("physical fingerprints include inline premises and parcel references while ignoring offer edits",async t=>{
+  const sql=await memorySql(t);
+  await applyResearchSchema(sql);
+  const src={sourceSystem:"gmail",sourceKey:"offer",sourceUrl:"https://example.test/listing",address:"41 Example Road",
+    siteName:"Example yard",market:"Phoenix"};
+  async function read(day:number, sourceText:string, reference:string) {
+    const {sites:[id]}=await importAcquisitionRecords(sql,"fixture","r"+day,{records:[{...src,revision:"r"+day,
+      observedAt:new Date(Date.UTC(2026,0,day)).toISOString(),sourceText,facts:{"Property reference":reference}}]});
+    return (await researchReferralIdentities(sql,[id]))[0].digest;
+  }
+  const text="The offered unit B-14 has a grade-level entrance.";
+  const original=await read(1,text,"AZ-343");
+  assert.equal(await read(2,text+" The quoted monthly rent changed.","AZ-343"),original);
+  const suite=await read(3,text.replace("B-14","B-15"),"AZ-343");
+  assert.notEqual(suite,original);
+  const parcel=await read(4,text.replace("B-14","B-15"),"AZ-344");
+  assert.notEqual(parcel,suite);
+  const written=await read(5,"The offered property is at 45 Example Road, Phoenix, AZ 85001.","AZ-344");
+  assert.notEqual(written,await read(6,"The offered property is at 49 Example Road, Phoenix, AZ 85001.","AZ-344"));
 });

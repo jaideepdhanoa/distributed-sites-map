@@ -95,9 +95,9 @@ test("project reads keep their own cached facts and timestamp across changes to 
   }
   const common={address:"20 Example Access Road",siteName:"Example campus",market:"Example market",recordKind:"lead",uses:["Service center"],observedAt:"2030-01-01T12:00:00Z"};
   const asana={...common,sourceSystem:"asana",sourceKey:"303",sourceUrl:"https://app.asana.com/1/101/project/202/task/303",revision:"one",
-    visibility:"workspace",facts:{"Power availability":"Project source service reading"}};
+    visibility:"workspace",facts:{"Power availability":"Project source service reading","Flyer / Links":"https://example.test/project-drawing"}};
   const sheet={...common,sourceSystem:"sheets",sourceKey:"sample-peer",sourceUrl:"https://example.test/facility",revision:"one",
-    visibility:"restricted",facts:{"Power availability":"Private peer reading"}};
+    visibility:"restricted",facts:{"Power availability":"Private peer reading","Flyer / Links":"https://example.test/private-annex"}};
   const a=(await importAcquisitionRecords(db,"fixture","project",{records:[asana]})).sites[0];
   const b=(await importAcquisitionRecords(db,"fixture","peer",{records:[sheet]})).sites[0];
   await reviewIdentity(db,"reviewer",{siteId:a,otherId:b,siteVersion:1,otherVersion:1,action:"set",expectedRevision:0,relation:"same_place",reason:"Reviewed premises identity."});
@@ -106,7 +106,9 @@ test("project reads keep their own cached facts and timestamp across changes to 
   const first=await readProjectResearchPacket(db,a,scope);
   assert.equal(first.state,"ready");
   assert.match(JSON.stringify(first.report),/Project source service reading/);
-  assert.doesNotMatch(JSON.stringify(first.report),/Private peer/);
+  assert.doesNotMatch(JSON.stringify(first.report),/Private peer|private-annex/);
+  assert.match(JSON.stringify(first.report?.sourceDocuments),/project-drawing/);
+  assert.match(JSON.stringify((await readPropertyResearch(db,a,catalog)).report?.sourceDocuments),/private-annex/);
   await assert.rejects(readProjectResearchPacket(db,b,scope),/not found/);
   await importAcquisitionRecords(db,"fixture","peer-refresh",{records:[{...sheet,revision:"two",facts:{"Power availability":"Updated private peer reading"},observedAt:"2030-01-02T12:00:00Z"}]});
   assert.equal((await readPropertyResearch(db,a,catalog)).state,"pending");

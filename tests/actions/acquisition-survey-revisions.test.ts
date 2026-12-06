@@ -3,6 +3,8 @@ import { createHash } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
 import test, { type TestContext } from "node:test";
 import type { Sql } from "../../lib/actions/db";
+import { readVerifications,saveVerification } from "../../lib/acquisition/verificationStore";
+import { compareResearchReferrals, researchReferralIdentities } from "../../lib/acquisition/propertyLink";
 import { scopedObservations } from "../../lib/acquisition/continuousIntake";
 import { queueLocation, readLocation, runLocationJobs } from "../../lib/acquisition/locationStore";
 import { addAcquisitionEvidence, decideAcquisition, importAcquisitionRecords, listAcquisitionSites, withAcquisitionReceipt } from "../../lib/acquisition/serverStore";
@@ -433,4 +435,50 @@ test("survey cursors bound the serialized response and detect a change to a late
   assert.ok(Buffer.byteLength(JSON.stringify(compact))<768*1024);
   assert.deepEqual(compact.candidates[0].changes,pair.changes);
   assert.equal(compact.incoming.sourceUrl,row.incoming.sourceUrl);
+});
+
+test("a corrected survey pin reopens physical verification and new inspections cover the corrected premises",async t=>{
+  const sql=await database(t);
+  const geo=(day:number,pin:string,rent="18")=>{const o=option(day,1,{rent});return {...o,sourceText:o.sourceText+"\nCoordinates: "+pin};};
+  const [original]=await seed(sql,"original",[geo(1,"33.5,-112.1")]);
+  const [repeat]=await seed(sql,"repeat",[geo(2,"33.5,-112.1")]);
+  const [price]=await seed(sql,"new-rent",[geo(3,"33.5,-112.1","20")]);
+  const [incoming]=await seed(sql,"incoming",[geo(4,"33.6,-112.2","20")]);
+  const identity=async()=>(await researchReferralIdentities(sql,[original.id]))[0];
+  const finding={state:"verified" as const,asOf:"2026-01-03",note:"Measured bay width at the offered building.",
+    source:"Site visit",sourceUrl:null,method:"site-inspection" as const,nextSource:null};
+  const save=async (key:string,expectedRevision:number)=>{
+    const {rows:[{version}]}=await sql.query<{version:number}>("SELECT version FROM acq_sites WHERE id=$1",[original.id]);
+    return saveVerification(sql,"reviewer",key,{siteId:original.id,siteVersion:version,use:"service",criterion:"service-bays",expectedRevision,finding},null);
+  };
+  const fresh=async()=>(await readVerifications(sql,original.id,"service",null,null,null)).rows[0].currentSource;
+  await save("inspection",0);
+  const first=await identity();
+  assert.equal(await fresh(),true);
+  assert.equal((await review(sql,"review-repeat",await command(sql,original,repeat))).kind,"repeat");
+  assert.equal((await identity()).digest,first.digest);
+  assert.equal(await fresh(),true);
+  assert.equal((await review(sql,"new-price",await command(sql,original,price,repeat))).kind,"correction");
+  assert.equal((await identity()).digest,first.digest);
+  assert.equal(await fresh(),true);
+  assert.equal((await review(sql,"review-pin",await command(sql,original,incoming,price))).kind,"correction");
+  const comparison=(await compareResearchReferrals(sql,original.id,repeat.id)).find(row=>row.id===original.id)!;
+  assert.equal(comparison.sources[0].url,incoming.row.sourceUrl);
+  assert.deepEqual(comparison.sources[0].fields.find(f=>f.field==="coordinates")?.value,"33.6,-112.2");
+  assert.notEqual((await identity()).digest,first.digest);
+  assert.equal(await fresh(),false);
+  await save("reinspect",1);
+  assert.equal(await fresh(),true);
+  await addCase(sql,incoming.id);
+  assert.equal((await identity()).eligible,false);
+  assert.equal(await fresh(),false);
+  const history=await surveyOptionHistory(sql,original.id);
+  const entry=history.entries.find(row=>row.siteId===incoming.id)!;
+  const withdraw={primaryId:original.id,incomingId:incoming.id,reviewId:entry.reviewId!,primaryVersion:history.primaryVersion,
+    incomingVersion:entry.version,reason:"Reopened as an independent offer."};
+  await withAcquisitionReceipt(sql,"reviewer","survey-withdrawal","undo",withdraw,tx=>withdrawSurveyReview(tx,"reviewer",withdraw));
+  assert.equal((await identity()).digest,first.digest);
+  assert.equal(await fresh(),false);
+  await save("inspect-restored-premises",2);
+  assert.equal(await fresh(),true);
 });

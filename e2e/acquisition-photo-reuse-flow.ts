@@ -93,8 +93,9 @@ test("a custodian shares one photo with Distributed Sites and withdrawing it clo
     expect((await viewer.request.get(bytes)).status()).toBe(404);
 
     await page.goto("/properties/" + siteId);
-    await page.getByRole("group",{name:"Physical evidence"}).getByRole("button",{name:"Imagery",exact:true}).click();
-    const photos = page.getByRole("region", { name: "Property photos" });
+    await page.getByRole("button",{name:"Source history",exact:true}).click();
+    await page.getByText("Referral photo history",{exact:true}).click();
+    const photos = page.getByRole("region", { name: "Referral photo history" });
     const figure = photos.locator("figure").filter({ has: page.getByRole("img", { name: privateCaption, exact: true }) });
     await figure.getByRole("button", { name: "Manage photo sharing" }).click();
     await figure.getByLabel("Reuse rights").selectOption("permitted");
@@ -135,6 +136,7 @@ test("a custodian shares one photo with Distributed Sites and withdrawing it clo
 
     // Reopen from a fresh read before withdrawing. The Distributed Sites user keeps the same login and original byte URL.
     await page.reload();
+    await page.getByText("Referral photo history",{exact:true}).click();
     await figure.getByRole("button", { name: "Manage photo sharing" }).click();
     await figure.getByRole("button", { name: "Withdraw shared photo" }).click();
     await expect(figure.getByText("Shared photo withdrawn.")).toBeVisible();

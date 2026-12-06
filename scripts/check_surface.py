@@ -41,6 +41,7 @@ PANEL_FILES = {
     "app/acquisition/PropertyResearch.tsx",
     "app/acquisition/SharedPropertyResearch.tsx",
     "lib/acquisition/propertyResearchEngine.ts",
+    "lib/acquisition/depotEvidenceChecks.ts",
     "lib/acquisition/useAssessment.ts",
     "lib/acquisition/marketPack.ts",
     "lib/acquisition/marketPackStore.ts",

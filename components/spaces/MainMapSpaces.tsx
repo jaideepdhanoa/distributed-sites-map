@@ -38,7 +38,8 @@ import { bestRow, sketchCase, sketchRow, type Angle } from "@/lib/spaces/parcelL
 import { areaCounts, assessedCases, layoutRights, rightsSummary } from "@/lib/spaces/assessedMix";
 import OutlineTools from "./OutlineTools";
 import ParcelInventory from "./ParcelInventory";
-import PhotoFitChecks, {BrowserReviewLink} from "./PhotoFitChecks";
+import PhotoFitChecks from "./PhotoFitChecks";
+import {BrowserReviewLink} from "./BrowserReviewLink";
 import SpaceGeography from "./SpaceGeography";
 
 const cohorts = { active: "Open sites for layout review", "off-market": "Off market", dropped: "Dropped" } as const;

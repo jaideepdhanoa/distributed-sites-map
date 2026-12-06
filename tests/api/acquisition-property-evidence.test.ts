@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { propertyEvidence } from "../../lib/acquisition/propertyEvidence";
+import { catalogEvidence } from "../../lib/acquisition/catalogEvidence";
+import type { PropertyLinkTarget } from "../../lib/acquisition/propertyLinkCatalog";
 import type { DealProps, SiteProps } from "../../lib/types";
 
 test("a shared property projects scoped physical observations and eligible photographs only",()=>{
@@ -20,6 +22,19 @@ test("a shared property projects scoped physical observations and eligible photo
 test("a missing physical record carries no manufactured reading",()=>{
   const view=propertyEvidence("SYNTHETIC-PLACE",null,null);
   assert.equal(view.parcel.length,0);assert.equal(view.power.length,0);assert.equal(view.photos.photos.length,0);
+});
+
+test("a linked property cannot reopen a deferred pipeline's photographs through its Universe card",()=>{
+  const target:PropertyLinkTarget={siteId:"PHX-U96544",universeId:"PHX-U96544",name:"Fixture",address:"",market:"PHX",version:1,latitude:33,longitude:-112};
+  const site={site_id:target.siteId,linked_deal_ids:["PIPE-PHX-96544"],photo_status:"Complete",zoning:"Fixture industrial",
+    street_view_url:"https://www.google.com/maps/@?api=1&map_action=pano&pano=fixture",photos:[{role:"electrical",view_url:"/api/data/photos/aaaaaaaaaaaaaaaaaaaa.jpg"}]} as SiteProps;
+  const deal={kind:"pipeline",deal_id:"PIPE-PHX-96544",photo_status:"Deferred"} as DealProps;
+  const feature={type:"Feature" as const,geometry:null};
+  const result=catalogEvidence({targets:new Map(),deals:[{...feature,properties:deal}],sites:[{...feature,properties:site}]},target);
+  assert.equal(result?.photos.status,"Deferred");
+  assert.equal(result?.photos.frontageUrl,"");
+  assert.deepEqual(result?.photos.photos,[]);
+  assert.equal(result?.parcel.find(row=>row.label==="Recorded zoning")?.value,"Fixture industrial");
 });
 
 test("a county outline requires the linked site, exact APN and a unique parcel-number match",async()=>{

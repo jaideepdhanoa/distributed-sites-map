@@ -6,6 +6,8 @@ import type { DealProps, SiteProps } from "@/lib/types";
 import { actionsEnabled, withSql } from "@/lib/actions/db";
 import { createHash } from "node:crypto";
 import { resolveSpaceAssessments } from "@/lib/spaces/portfolioLoad";
+import { photoReviewDeferred } from "@/lib/spaces/groundLocation";
+import { withDeferredPhotos } from "@/lib/photos";
 import type { Assessment } from "@/lib/spaces/options";
 import type { SpaceAssessment } from "@/lib/spaces/spacePortfolio";
 import { triage } from "@/lib/spaces/triage";
@@ -77,6 +79,7 @@ export async function loadMapDeals(role: ActionRole, includePurchase = true, rev
   // Use the reviewed outlines, including edits made on the main map. A changed
   // shape invalidates the scenario that referred to the previous footprint.
   const resolved = await resolveSpaceAssessments(features);
+  const photoHolds = new Set(resolved.entries.filter(photoReviewDeferred).map(site=>site.id));
   const assessments = new Map<string,Assessment>(resolved.entries.flatMap(site => site.assessment && site.kind === "pipeline" ? [[site.id,site.assessment.row]] : []));
   if (allowed && reviewedForVisits) {
     for (const site of resolved.entries) {
@@ -95,7 +98,8 @@ export async function loadMapDeals(role: ActionRole, includePurchase = true, rev
   const universe=allowed ? readGeneratedOptional("sites.geojson") as {features:{properties:SiteProps}[]}|undefined : undefined;
   const powerLinks=universe && catalogPowerRecords(omitProtectedSites(universe.features).map(f=>f.properties),features.map(f=>f.properties as DealProps));
   const enriched = features.map(feature => {
-    const d = feature.properties as DealProps;
+    const raw = feature.properties as DealProps;
+    const d = photoHolds.has(raw.deal_id) ? withDeferredPhotos(raw) : raw;
     const inputs = purchase?.sites[d.deal_id];
     if (d.kind !== "pipeline") return feature;
     const row = assessments.get(d.deal_id);

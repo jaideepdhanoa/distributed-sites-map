@@ -2,11 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { isSession, privateHeaders, readGenerated, requireUser } from "@/lib/guard";
 import { overlayHeldStages } from "@/lib/changes/heldStage";
 import { overlayUniverseMedia } from "@/lib/universeMedia";
-import { overlayQuickLubeCensus } from "@/lib/changes/read";
+import { overlayQuickLubeCensus, readDeals } from "@/lib/changes/read";
 import { overlayStageFile } from "@/lib/stageOverlayLoad";
 import { omitProtectedSites } from "@/lib/protectedSite";
 import type { SiteFeature } from "@/lib/types";
 import { redactGmailPayload } from "@/lib/displayText";
+import { effectivePhotoHolds } from "@/lib/spaces/groundLocationLoad";
+import { withDeferredPhotos } from "@/lib/photos";
 
 const KEEP = [
   "site_id",
@@ -140,7 +142,10 @@ export async function GET(request: NextRequest) {
   if (!isSession(session)) return session;
   const city = request.nextUrl.searchParams.get("city");
   console.info(JSON.stringify({ event: "data", user: session.u, part: "sites" }));
-  return NextResponse.json(await loadMapSites(city), { headers: privateHeaders });
+  const [data,deals] = await Promise.all([loadMapSites(city),readDeals()]);
+  const held=effectivePhotoHolds(deals.features ?? [],data.features);
+  return NextResponse.json({...data,features:data.features.map(feature=>held.has(feature.properties.site_id)
+    ? {...feature,properties:withDeferredPhotos(feature.properties)} : feature)}, { headers: privateHeaders });
 }
 
 export async function loadMapSites(city: string | null) {

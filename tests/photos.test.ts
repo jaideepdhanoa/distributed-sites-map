@@ -10,6 +10,7 @@ import {
   photoSetSummary,
   photoStatusLine,
   streetViewEmbedSrc,
+  withCardFrontage,
 } from "../lib/photos.ts";
 import type { SitePhoto } from "../lib/types.ts";
 
@@ -17,6 +18,16 @@ const FILE = "1Ut6cymlK5at0_Cte8awd109tRnBBzcOM";
 const PANO = "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=33.306,-111.841";
 const THUMB = `https://drive.google.com/thumbnail?id=${FILE}&sz=w1600`;
 const STILL = "https://maps.googleapis.com/maps/api/streetview?size=600x400&location=33.3,-111.8";
+
+test("a deferred linked photo set cannot open a filed or coordinate panorama from the site card", () => {
+  const primary={photo_status:"Complete",street_view_url:PANO,photos:[{role:"street_frontage",view_url:PANO}]};
+  const held=cardPhotos(primary,{photo_status:" deferred "});
+  assert.equal(held.status,"Deferred");
+  assert.deepEqual(held.photos,[]);
+  assert.equal(withCardFrontage(held,33,-112,PANO).frontageUrl,"");
+  assert.equal(withCardFrontage(held,33,-112).frontageUrl,"");
+  assert.equal(withCardFrontage(cardPhotos(primary),33,-112).frontageUrl,PANO);
+});
 
 function photo(partial: SitePhoto): SitePhoto {
   return { visibility: "map", ...partial };

@@ -1,3 +1,5 @@
+import {effectivePhotoHolds} from "./groundLocationLoad";
+import {photoReviewDeferred} from "./groundLocation";
 import {createHash} from "node:crypto";
 import {readGroundScreenReceipts} from "./automatedGround";
 import {readBrowserGroundSummaries} from "./browserGroundLoad";
@@ -28,7 +30,8 @@ export async function readSpaceInventory(features?: DealFeature[]) {
   ]);
   const filed = assessedLayouts();
   const selection = readGeneratedOptional("selection-inputs.json") as Record<string,Inputs> | undefined;
-  return inventorySpaceSites(deals, sites.features ?? [], filed,selection);
+  const universe=sites.features ?? [];
+  return inventorySpaceSites(deals,universe,filed,selection,effectivePhotoHolds(deals,universe));
 }
 
 export async function readSpaceDrafts(sources: Source[]) {
@@ -59,7 +62,7 @@ export function prepareSpaceSource(site: SpaceSite) {
   const linked = site.inheritedFrom ? layoutAssessment(site.inheritedFrom) : null;
   const promotion = promotedAssessment(site,original,linked);
   const filed = promotion.assessment;
-  const candidate = site.source ? generationSource(site.source, filed?.row) : null;
+  const candidate = site.source && !photoReviewDeferred(site) ? generationSource(site.source, filed?.row) : null;
   // Preserve a reviewed cadastral or dimensioned plan. Re-open it only for newly eligible ground evidence.
   const generation = candidate && (!filed || filed.row.status === "needs-image" || candidate.ground.length) ? candidate : null;
   return {...site,linkCheck:promotion.check ?? site.linkCheck,original,filed,generation};

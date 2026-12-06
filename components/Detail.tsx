@@ -20,8 +20,8 @@ import { MeritCard } from "./SiteMerit";
 import { PendingFigure, usePnlTiles, type PnlTiles } from "./FinancialsEntry";
 import { basisBadge } from "@/lib/pricing";
 import { nearestSheetSnap, stepSheet, type SheetSnap } from "@/lib/sheetSnap";
-import { cardPhotos, isPanoUrl, type PhotoCard } from "@/lib/photos";
-import { aerialTile, streetViewHref } from "@/lib/aerial";
+import { cardPhotos, isPanoUrl, withCardFrontage } from "@/lib/photos";
+import { aerialTile } from "@/lib/aerial";
 import KeyStrip, { CapacityFacts, SitePacket } from "./KeyStrip";
 import SiteVisit from "./SiteVisit";
 import PanelSections, { RecordNavigation } from "./PanelSections";
@@ -350,18 +350,6 @@ function mapHref(lat?: number | null, lng?: number | null) {
   return `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
 }
 
-function streetHref(lat?: number | null, lng?: number | null, streetViewUrl?: string | null) {
-  if (streetViewUrl && isPanoUrl(streetViewUrl)) return streetViewUrl;
-  if (lat == null || lng == null || Number.isNaN(lat) || Number.isNaN(lng)) return "";
-  return `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${lat},${lng}`;
-}
-
-function withPano(card: PhotoCard, lat?: number | null, lng?: number | null, streetViewUrl?: string | null): PhotoCard {
-  if (card.frontageUrl) return card;
-  const frontage = streetHref(lat, lng, streetViewUrl);
-  return frontage ? { ...card, frontageUrl: frontage } : card;
-}
-
 function mapsLinks(
   lat?: number | null,
   lng?: number | null,
@@ -511,11 +499,9 @@ export default function Detail({
   const pnl = usePnlTiles(signedIn && linkedDeal && linkedDeal.kind !== "land" ? linkedDeal.deal_id : "");
   const figuresPending = !pnl.settled;
   if (!site) return null;
-  const photos = cardPhotos(site, linkedDeal);
-  const storedPano = photos.frontageUrl || (isPanoUrl(site.street_view_url || "") ? site.street_view_url : "");
-  const pano = storedPano || streetViewHref(lat, lng);
-  const card = pano && pano !== photos.frontageUrl ? { ...photos, frontageUrl: pano } : photos;
-  const aerial = aerialTile(lat, lng);
+  const card = withCardFrontage(cardPhotos(site, linkedDeal), lat, lng, site.street_view_url);
+  const pano = card.frontageUrl;
+  const aerial = card.status === "Deferred" ? null : aerialTile(lat, lng);
   const price = site.asking_price_display;
   const why = site.summary_why || "Not screened yet.";
   const next = nextStepText(site);
@@ -553,7 +539,7 @@ export default function Detail({
         economics={<>{signedIn && linkedDeal?.charging && (linkedDeal.kind !== "pipeline" || site.land_only) && <MeritCard deal={linkedDeal}/>}<Economics pnl={pnl} deal={linkedDeal} site={site} signedIn={signedIn} /></>}
         overview={
           <>
-            <SitePhotos layout="frame" card={withPano(card, lat, lng, site.street_view_url)} siteKey={site.site_id} />
+            <SitePhotos layout="frame" card={card} siteKey={site.site_id} />
             {acquisitionLinks}
             <RecordBrief power={power} target={{ kind: "site", id: site.site_id }} pnl={pnl} site={site} deal={linkedDeal} signedIn={signedIn}
               snapshot={figuresReady ? <SiteSnapshot site={site} deal={linkedDeal} signedIn={signedIn} tiles={pnl.tiles} pending={figuresPending} /> : <FigureSkeleton />} />
@@ -564,8 +550,6 @@ export default function Detail({
                 folder={folderHref(site.folder_url || linkedDeal?.folder_url)}
                 packageHref={packageHref}
                 map={mapHref(lat, lng)}
-                street={pano ? "" : streetViewHref(lat, lng)}
-                streetLabel="Open Street View"
                 hideEmptyStreet
                 signedIn={signedIn}
                 listingTitle={linkedDeal?.listing_removed ? "May be removed" : undefined}
@@ -831,7 +815,8 @@ export function DealDetail({
   const figuresPending = !pnl.settled;
   const hasPin = lat != null && lng != null;
   const photos = cardPhotos(deal, universeSite);
-  const aerial = aerialTile(lat, lng);
+  const overviewPhotos = withCardFrontage(photos, lat, lng, deal.street_view_url);
+  const aerial = photos.status === "Deferred" ? null : aerialTile(lat, lng);
   const cash = cashTile(deal);
   const revenue = revenueTile(deal);
   const cue = listingCue(deal);
@@ -869,7 +854,7 @@ export function DealDetail({
         economics={<>{signedIn && deal.kind !== "pipeline" && deal.charging && <MeritCard deal={deal}/>}<Economics pnl={pnl} deal={deal} site={universeSite} signedIn={signedIn} /></>}
         overview={
           <>
-            <SitePhotos layout="frame" card={withPano(photos, lat, lng, deal.street_view_url)} siteKey={deal.deal_id} />
+            <SitePhotos layout="frame" card={overviewPhotos} siteKey={deal.deal_id} />
             {acquisitionLinks}
             <RecordBrief power={power} target={{ kind: "deal", id: deal.deal_id }} pnl={pnl} deal={deal} site={universeSite} signedIn={signedIn}
               snapshot={figuresReady ? <SiteSnapshot site={universeSite} deal={deal} signedIn={signedIn} tiles={pnl.tiles} pending={figuresPending} /> : <FigureSkeleton />} />
@@ -880,7 +865,8 @@ export function DealDetail({
                 folder={folderHref(deal.folder_url)}
                 packageHref={packageHref}
                 map={mapHref(lat, lng)}
-                street={streetHref(lat, lng, photos.frontageUrl || deal.street_view_url)}
+                street={overviewPhotos.frontageUrl}
+                hideEmptyStreet={photos.status === "Deferred"}
                 signedIn={signedIn}
                 listingTitle={deal.listing_removed ? "May be removed" : undefined}
               />

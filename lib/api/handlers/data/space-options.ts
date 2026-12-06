@@ -18,8 +18,7 @@ import { groundInventory, screenCoverage } from "@/lib/spaces/screenCoverage";
 import { groundImages } from "@/lib/spaces/visualEvidence";
 import { readReviewTracking } from "@/lib/spaces/reviewTracking";
 import { summarizeAngleCoverage } from "@/lib/spaces/angleCoverage";
-import { frontageOrientation } from "@/lib/spaces/frontage";
-import { credibleStreetPoint } from "@/lib/spaces/groundLocation";
+import { siteFrontageOrientation } from "@/lib/spaces/frontage";
 import { browserAngleChecks, browserAngleFindings, browserGroundSummary } from "@/lib/spaces/browserGround";
 import { browserGroundReadback, readBrowserQueueAttempt, readBrowserGroundReview } from "@/lib/spaces/browserGroundLoad";
 import { browserQueueOptions, browserQueuePage, browserWorkRow, browserQueueState } from "@/lib/spaces/browserQueue";
@@ -107,8 +106,7 @@ export async function GET(request: Request) {
     siteGroundScreen(site),
     site ? readReviewTracking([id]).catch(() => null) : null
   ]);
-  const point = site && credibleStreetPoint(site);
-  const viewer = site && frontageOrientation(site.source, point && [point.lng, point.lat]);
+  const viewer = siteFrontageOrientation(site);
   const browserReview = site ? readBrowserGroundReview(id,site) : null;
   return json({assessment:detail ? {...detail,row:{...detail.row,photoChecks:photoChecks.map(c=>{
     const binding=detail.row.photoChecks?.find(b=>b.sourceUrl===c.sourceUrl && b.date===c.date && b.observation===c.observation && b.nextCheck===c.nextCheck);

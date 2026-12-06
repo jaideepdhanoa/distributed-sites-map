@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { LISTING_THUMB_CAP, esriCredit, galleryModel, imageCandidates, photoSetSummary, roleLabel, streetViewEmbedSrc, type PhotoCard } from "@/lib/photos";
+import { LISTING_THUMB_CAP, esriCredit, galleryModel, imageCandidates, isPhotoDeferred, photoSetSummary, roleLabel, streetViewEmbedSrc, type PhotoCard } from "@/lib/photos";
 import type { SitePhoto } from "@/lib/types";
 
 function altFor(photo: SitePhoto) {
@@ -97,7 +97,8 @@ export default function SitePhotos({ card, between, allowStreetEmbed = true, emp
   const frame = layout === "frame";
   const model = galleryModel(card);
   const embed = allowStreetEmbed && model.frontageUrl ? streetViewEmbedSrc(model.frontageUrl) : "";
-  const shownAerial = frame ? "" : aerialUrl;
+  const deferred = isPhotoDeferred(card.status);
+  const shownAerial = frame || deferred ? "" : aerialUrl;
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
   const [missed, setMissed] = useState<ReadonlySet<string>>(() => new Set());
   const slideKey = model.slides.map((photo, index) => photoKey(photo, index)).join("|");
@@ -252,6 +253,7 @@ export default function SitePhotos({ card, between, allowStreetEmbed = true, emp
     openLead();
   }
 
+  if (deferred) return <section className="site-photos"><p className="note" data-testid="photo-empty">Photo review is deferred on this record.</p>{between}</section>;
   if (!frame && streetFailed && !slides.length && !shownAerial) return (
     <section className="site-photos"><p className="note">Street View unavailable. <a className="text-link" href={model.frontageUrl} target="_blank" rel="noopener noreferrer">Open in Maps</a></p>{between}</section>
   );

@@ -3,6 +3,8 @@ import { currentSnapshotMeta, readGeneratedOptional } from "../snapshot/read";
 import { parcelOutline } from "./parcelOutline";
 import { propertyEvidence } from "./propertyEvidence";
 import type { PropertyLinkCatalog, PropertyLinkTarget } from "./propertyLinkCatalog";
+import { effectivePhotoHolds } from "../spaces/groundLocationLoad";
+import { withDeferredPhotos } from "../photos";
 
 export function catalogEvidence(catalog:PropertyLinkCatalog, target:PropertyLinkTarget) {
   if (isProtectedId(target.siteId) || isProtectedId(target.universeId)) return null;
@@ -14,5 +16,7 @@ export function catalogEvidence(catalog:PropertyLinkCatalog, target:PropertyLink
     ...(site?.apn ? [{id:site.site_id,apn:site.apn}] : []),
   ];
   const outline=parcels.length ? parcelOutline(readGeneratedOptional("parcels.geojson"),parcels,currentSnapshotMeta()?.createdAt || null) : null;
-  return propertyEvidence(target.siteId,deal || null,site || null,outline);
+  const held=effectivePhotoHolds(catalog.deals,catalog.sites).has(target.siteId);
+  return propertyEvidence(target.siteId,deal && held ? withDeferredPhotos(deal) : deal ?? null,
+    site && held ? withDeferredPhotos(site) : site ?? null,outline);
 }

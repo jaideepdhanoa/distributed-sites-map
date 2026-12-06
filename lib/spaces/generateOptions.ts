@@ -16,7 +16,7 @@ import { usableOutline, type Assessment, type Aerial } from "./options";
 import { applyGroundObstructions, authorizedPhoto, groundImages, groundReport, visualFinding, type FiledPhoto } from "./visualEvidence";
 
 export type GenerationDeal = {
-  deal_id: string; kind: string; parcel_match?: string; photos?: SitePhoto[]; photo_status?: string;
+  deal_id: string; kind: string; parcel_match?: string; photos?: SitePhoto[]; photo_status?: string; street_view_url?: string;
   bays_that_fit?: number | null; stage_group?: string; stage?: string; business_type?: string;
 };
 type Source = FiledPhoto & { key: string; deal: GenerationDeal; ground: FiledPhoto[]; registered?: Aerial };

@@ -1,4 +1,5 @@
 import type { SitePhoto } from "./types";
+import { streetViewHref } from "./aerial";
 
 export const LISTING_THUMB_CAP = 6;
 
@@ -55,6 +56,14 @@ export type GalleryModel = {
 
 function text(value: unknown) {
   return typeof value === "string" ? value.trim() : "";
+}
+
+export function isPhotoDeferred(status: unknown) {
+  return text(status).toLowerCase() === "deferred";
+}
+
+export function withDeferredPhotos<T>(properties: T) {
+  return {...properties, photos: [], photo_status: "Deferred", street_view_url: ""};
 }
 
 export function isPanoUrl(url: string) {
@@ -158,7 +167,7 @@ function photoCount(count: number, kind: "site" | "listing") {
 /** Photo-set status: whether the expected photos are on file, then site photos and listing photos. */
 export function photoStatusLine(status: string, diligenceCount: number | null, listingCount: number | null) {
   const label = text(status);
-  if (label === "Deferred") return "Photo set: deferred";
+  if (isPhotoDeferred(label)) return "Photo set: deferred";
   const known = label === "Complete" || label === "Partial";
   const bits: string[] = [];
   if (diligenceCount != null && (diligenceCount > 0 || known)) bits.push(photoCount(diligenceCount, "site"));
@@ -185,10 +194,10 @@ export function photoSetSummary(status: string, slides: { role: string }[]) {
 export function cardPhotos(primary?: PhotoCarrier | null, secondary?: PhotoCarrier | null): PhotoCard {
   const primaryPhotos = primary?.photos || [];
   const photos = primaryPhotos.length ? primaryPhotos : secondary?.photos || [];
-  const status = text(primary?.photo_status) || text(secondary?.photo_status);
+  const deferred = isPhotoDeferred(primary?.photo_status) || isPhotoDeferred(secondary?.photo_status);
+  const status = deferred ? "Deferred" : text(primary?.photo_status) || text(secondary?.photo_status);
   const diligenceCount = countOf(primary?.photo_diligence_count) ?? countOf(secondary?.photo_diligence_count);
   const listingCount = countOf(primary?.photo_listing_count) ?? countOf(secondary?.photo_listing_count);
-  const deferred = status === "Deferred";
   return {
     photos: deferred ? [] : photos,
     status,
@@ -198,8 +207,15 @@ export function cardPhotos(primary?: PhotoCarrier | null, secondary?: PhotoCarri
   };
 }
 
+export function withCardFrontage(card: PhotoCard, lat?:number|null, lng?:number|null, filed?:string|null):PhotoCard {
+  if (isPhotoDeferred(card.status)) return {...card, frontageUrl:""};
+  if (card.frontageUrl) return card;
+  const frontageUrl=filed && isPanoUrl(filed) ? filed : streetViewHref(lat,lng);
+  return frontageUrl ? {...card,frontageUrl} : card;
+}
+
 export function galleryModel(card: PhotoCard): GalleryModel {
-  const deferred = card.status === "Deferred";
+  const deferred = isPhotoDeferred(card.status);
   const slides = deferred ? [] : orderedImages(card.photos);
   const statusLine = photoSetSummary(card.status, slides);
   const diligence = slides.filter((photo) => photo.role !== "listing");

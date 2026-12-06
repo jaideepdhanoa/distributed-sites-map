@@ -1,0 +1,158 @@
+"""Synthetic network, extraction, geometry and source binding regression checks."""
+import json
+import os
+from pathlib import Path
+import socket
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from PIL import Image
+
+import depot_document_extract as extract
+import depot_document_register as register
+import depot_document_worker as worker
+
+
+def pdf_bytes(pages):
+    streams = []
+    for lines in pages:
+        text = "BT /F1 13 Tf 40 740 Td 18 TL "
+        for line in lines:
+            safe = line.replace("\\","\\\\").replace("(","\\(").replace(")","\\)")
+            text += "(" + safe + ") Tj T* "
+        streams.append((text + "ET").encode())
+    ids = [4+i*2 for i in range(len(streams))]
+    kids = " ".join(f"{i} 0 R" for i in ids)
+    objects = [b"<< /Type /Catalog /Pages 2 0 R >>",
+               f"<< /Type /Pages /Count {len(ids)} /Kids [{kids}] >>".encode(),
+               b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    for n,stream in zip(ids,streams):
+        objects.extend([f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents {n+1} 0 R >>".encode(),
+                        f"<< /Length {len(stream)} >>\nstream\n".encode()+stream+b"\nendstream"])
+    output=bytearray(b"%PDF-1.4\n")
+    offsets=[0]
+    for n,obj in enumerate(objects,1):
+        offsets.append(len(output))
+        output.extend(f"{n} 0 obj\n".encode()+obj+b"\nendobj\n")
+    xref=len(output)
+    output.extend(f"xref\n0 {len(offsets)}\n0000000000 65535 f \n".encode())
+    for off in offsets[1:]:
+        output.extend(f"{off:010d} 00000 n \n".encode())
+    output.extend(f"trailer << /Root 1 0 R /Size {len(offsets)} >>\nstartxref\n{xref}\n%%EOF\n".encode())
+    return bytes(output)
+
+
+JOB = dict(address="123 Example Road, Sample City, ZZ 00000", market="Sample City", premises="123 Example Rd",
+           rightsBasis="Internal sample review", allowPageImages=False)
+IDENTITY = ["123 Example Rd", "Sample City", "Source-reported property information"]
+SAMPLE = pdf_bytes([IDENTITY + ["Parking: 17 spaces","Power: 480 V"], IDENTITY + ["40 Other Street","Docks: 4"]])
+
+
+class Documents(unittest.TestCase):
+    def test_pdf_same_page_scope_and_reproduction_rights(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base/"original").write_bytes(SAMPLE)
+            result = extract.extract(base,"application/pdf",JOB)
+            self.assertEqual(result["status"],"extracted")
+            self.assertEqual(result["pageCount"],2)
+            self.assertEqual([p["page"] for p in result["pages"]],[1])
+            page = result["pages"][0]
+            self.assertEqual({r["kind"] for r in page["regions"]},{"identity","parking","power"})
+            self.assertNotIn("image",page)
+            for item in page["regions"]:
+                x0,y0,x1,y1 = item["box"]
+                self.assertTrue(0 <= x0 < x1 <= 1 and 0 <= y0 < y1 <= 1)
+            pg = extract.extract(base,"application/pdf",{**JOB,"allowPageImages":True})["pages"][0]
+            self.assertEqual(pg["image"]["mimeType"],"image/jpeg")
+
+    def test_geometry_internal_only_and_relevant_plan(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base/"original").write_bytes(pdf_bytes([
+                IDENTITY + ["Site plan"],
+                IDENTITY + ["Site plan","Regional map"],
+                ["Site plan","Unrelated property","Sample City"]]))
+            region={"kind":"parking","text":"Striped row candidate","box":[.1,.2,.4,.5]}
+            with patch.object(extract,"geometry",return_value=[region]) as detect:
+                pages = extract.extract(base,"application/pdf",JOB)["pages"]
+            self.assertEqual(detect.call_count,1)
+            pdf_page,img = detect.call_args.args
+            self.assertIsNotNone(pdf_page)
+            self.assertIsInstance(img,Image.Image)
+            self.assertEqual(pages[0]["regions"][1],region)
+            self.assertTrue(all("image" not in p for p in pages))
+            self.assertEqual([p["page"] for p in pages],[1,2])
+
+    def test_image_and_formfeed_text_matching(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base=Path(tmp)
+            Image.new("RGB",(700,500),"white").save(base/"original",format="PNG")
+            receipt=[(t,[0,i*.1,1,(i+1)*.1]) for i,t in enumerate(IDENTITY+["Floor plan"])]
+            with patch.object(extract,"ocr",return_value=receipt),patch.object(extract,"geometry",return_value=[]) as geometry:
+                p=extract.extract(base,"image/png",JOB)["pages"][0]
+            self.assertEqual(p["source"],"ocr")
+            self.assertIsNone(geometry.call_args.args[0])
+            (base/"original").write_text("123 Example Rd\nSample City\nSuite 14\nDrive-in doors\f123 Example Rd\nSample City\nSuite 16")
+            res=extract.extract(base,"text/plain",{**JOB,"premises":"123 Example Rd · Suite 14"})
+            self.assertEqual([p["page"] for p in res["pages"]],[1])
+            self.assertFalse(extract.scope([("123 Example Road",[0,0,1,1])],JOB) is not None)
+
+    def test_untrusted_parser_has_no_credentials(self):
+        job={**JOB,"accessMode":"public-source","allowPageImages":True}
+        def child(args, **kwargs):
+            self.assertNotIn("DEPOT_DOCUMENT_TOKEN",kwargs["env"])
+            self.assertNotIn("GOOGLE_SERVICE_ACCOUNT_JSON",kwargs["env"])
+            self.assertNotIn("HTTPS_PROXY",kwargs["env"])
+            root=Path(args[-2])
+            meta=json.loads((root/"meta").read_text())
+            self.assertFalse(meta["allowPageImages"])
+            (root/"result").write_text('{"status":"extracted","pages":[],"pageCount":1}')
+            return type("Result",(),{"returncode":0})()
+        with patch.dict(os.environ,{"DEPOT_DOCUMENT_TOKEN":"fiction","GOOGLE_SERVICE_ACCOUNT_JSON":"fiction"}), \
+                patch.object(worker,"download",return_value=(SAMPLE,"application/pdf")), \
+                patch.object(worker.subprocess,"run",side_effect=child):
+            result=worker.analyze(job)
+        self.assertFalse(result["allowPageImages"])
+        self.assertEqual(len(result["sha256"]),64)
+
+    def test_source_network_boundaries(self):
+        for url in ("http://example.org/a", "https://example.org:444/a", "https://u:p@example.org/a",
+                    "https://127.0.0.1/a","https://example.org:bogus/a","https://example.org/a\nb"):
+            with self.subTest(url=url),self.assertRaises(worker.Receipt):
+                worker.split_target(url)
+        with patch.object(socket,"getaddrinfo",return_value=[(2,1,6,"",("127.0.0.1",443))]),self.assertRaises(worker.Receipt):
+            worker.public_request("https://example.org/p",{"example.org"})
+        with patch.object(worker,"drive_token",side_effect=AssertionError("Credential issued to public job")):
+            for mode in ("public-source","unknown"):
+                with self.assertRaises(worker.Receipt):
+                    worker.download({**JOB,"accessMode":mode,"locator":"https://drive.google.com/open?id=syntheticfile"})
+        with self.assertRaises(worker.Receipt):
+            worker.sniff(b"<!doctype html><form>login</form>","text/plain")
+        with self.assertRaises(worker.Receipt):
+            worker.sniff(b"fake","application/pdf")
+        self.assertEqual(worker.sniff(SAMPLE,"application/octet-stream"),"application/pdf")
+
+    def test_registered_drive_checks_capability(self):
+        job={**JOB,"accessMode":"registered","locator":"https://drive.google.com/open?id=syntheticfile"}
+        with patch.object(worker,"drive_token",return_value="fiction"),patch.object(worker,"public_request",return_value=(b'{"id":"syntheticfile","capabilities":{"canDownload":false}}',"application/json")) as http:
+            with self.assertRaises(worker.Receipt):
+                worker.download(job)
+        self.assertEqual(http.call_count,1)
+        self.assertFalse(http.call_args.kwargs["redirect"])
+        self.assertEqual(http.call_args.args[1],{"www.googleapis.com"})
+
+    def test_reuse_rights_bound_to_exact_revision_and_file(self):
+        r={"sourceSystem":"sheets","sourceKey":"fiction:tab:ref","revision":"one","locator":"https://example.org/file"}
+        common={"sourceSystem":"sheets","rightsBasis":"Synthetic internal grant","allowPageImages":True}
+        a={**common,"worksheet":"fiction:tab"}
+        b={**common,"sourceKey":r["sourceKey"],"revision":"one","locatorHash":register.url_hash(r["locator"])}
+        self.assertFalse(register.rights_for(r,{"extractionGrants":[a]})["allowPageImages"])
+        self.assertTrue(register.rights_for(r,{"extractionGrants":[a,b]})["allowPageImages"])
+        self.assertEqual(register.rights_for({**r,"revision":"two"},{"extractionGrants":[b]}),{})
+        self.assertEqual(list(register.field_urls({"chipRuns":[{"chip":{"richLinkProperties":{"uri":"https://example.org/f"}}}]})),["https://example.org/f"])
+
+
+if __name__=="__main__":
+    unittest.main()

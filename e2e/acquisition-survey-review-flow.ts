@@ -1,7 +1,11 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 
-const digest = (value: string) => createHash("sha256").update(value).digest("hex");
+import { withConnectionString } from "../lib/actions/db";
+import { project } from "../scripts/acquisition/gmail_seal.mjs";
+
+const mailbox = "survey@example.test";
+const database = "postgres://postgres:postgres@127.0.0.1:" + Number(process.env.E2E_DATABASE_PORT || 55433) + "/postgres";
 
 for (const width of [1360, 390]) {
   test("review a corrected broker survey in the property dossier at " + width + "px", async ({ page }) => {
@@ -11,15 +15,20 @@ for (const width of [1360, 390]) {
     const originalDay = "2026-01-02T16:00:00.000Z", correctedDay = "2026-01-03T16:00:00.000Z";
     const ids: string[] = [], keys: string[] = [];
     for (const [index, day] of [originalDay, correctedDay].entries()) {
-      const mail = digest(batch + day), rent = index ? "19" : "18";
-      const row = { sourceSystem: "gmail", recordKind: "lead", visibility: "restricted", sourceKey: mail + "/option/" + digest(address).slice(0, 24),
-        revision: digest(mail + rent), sourceUrl: "https://mail.google.com/mail/u/fixture%40example.test/#all/" + batch,
-        observedAt: day, sourceUpdatedAt: day, market: "Example market", siteName: address, address,
-        sourceText: address + "\nRent: " + rent + " per square foot.", facts: { "Submission date": day, "Intake channel": "Forwarded acquisition submission" } };
-      const response = await page.request.post("/api/acquisition/import", { headers: { Authorization: "Bearer e2e-acquisition-import",
-        "Idempotency-Key": randomUUID() }, data: { records: [row] } });
-      expect(response.status()).toBe(200);
-      ids.push((await response.json()).sites[0]); keys.push(row.sourceKey);
+      const rent = index ? "19" : "18";
+      const [, payload] = project({ profileEmail: mailbox, classification: "confirmed", labelIds: ["accepted"],
+        messageId: batch + "-" + index, threadId: batch, receivedAt: day,
+        items: [{ kind: "lead", location: "survey.pdf / page 1", address, market: "Example market",
+          evidence: address + "\nRent: " + rent + " per square foot." }] }, { mailbox, label: "accepted" });
+      if (typeof payload === "string") throw Error("Expected an accepted survey projection.");
+      const response = await page.request.post("/api/acquisition/import", { headers: { Authorization: "Bearer e2e-survey-relay",
+        "Idempotency-Key": randomUUID() }, data: { records: payload.records } });
+      expect(await response.json()).toMatchObject({ imported: 1, unchanged: 0 });
+      const key = payload.records[0].sourceKey;
+      const seeded = await withConnectionString(database, sql => sql.query<{ site_id: string }>(
+        "SELECT site_id FROM acq_sources WHERE source_system='gmail' AND source_key=$1", [key]));
+      expect(seeded.rows).toHaveLength(1);
+      keys.push(key); ids.push(seeded.rows[0].site_id);
     }
     const signed = await page.request.post("/api/login", { data: { username: "acqreviewer", password: process.env.E2E_PASSWORD || "e2e-pass-actions" } });
     expect(signed.ok()).toBeTruthy();

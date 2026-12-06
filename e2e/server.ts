@@ -20,9 +20,16 @@ const users = [
 ];
 
 async function main() {
-  const db = new PGlite();
-  const database = new PGLiteSocketServer({ db, host: "127.0.0.1", port: databasePort, maxConnections: 10 });
-  await database.start();
+  const hostedService = process.env.E2E_POSTGRES_SERVICE === "1";
+  if (hostedService && (process.env.GITHUB_ACTIONS !== "true" || databasePort !== 55433)) {
+    throw new Error("The Actions PostgreSQL service is restricted to the job's loopback port 55433.");
+  }
+  // A real PostgreSQL service gives concurrent browser requests separate SQL sessions in CI.
+  // Local Playwright runs continue to own and clean up their disposable in-memory database.
+  const database = hostedService ? null : new PGLiteSocketServer({
+    db: new PGlite(), host: "127.0.0.1", port: databasePort, maxConnections: 10,
+  });
+  await database?.start();
 
   const child: ChildProcess = spawn("npx", ["next", "dev", ...(process.env.E2E_WEBPACK === "1" ? ["--webpack"] : []), "-H", "127.0.0.1", "-p", String(port)], {
     stdio: "inherit",
@@ -53,7 +60,7 @@ async function main() {
 
   async function shutdown() {
     child.kill("SIGTERM");
-    await database.stop();
+    await database?.stop();
   }
 
   process.on("SIGTERM", () => {
@@ -63,7 +70,7 @@ async function main() {
     void shutdown().finally(() => process.exit(0));
   });
   child.on("exit", () => {
-    void database.stop().finally(() => process.exit(0));
+    void Promise.resolve(database?.stop()).finally(() => process.exit(0));
   });
 }
 

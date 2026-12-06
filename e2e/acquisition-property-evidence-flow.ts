@@ -70,7 +70,8 @@ for (const width of [390, 1280]) {
 
     await login("projectreviewer");
     await page.goto("/acquisition?section=evidence&site="+siteId);
-    await expect(page.getByRole("heading",{name:"Location and imagery"})).toBeVisible();
+    await expect(page.getByRole("heading",{name:"Source summary"})).toBeVisible();
+    await expect(page.getByRole("button",{name:"Property evidence",exact:true})).toHaveCount(0);
     await expect(heading).toHaveCount(0);
     await expect(page.locator('a[href*="mail.google.com"]')).toHaveCount(0);
     await login("acqreader");

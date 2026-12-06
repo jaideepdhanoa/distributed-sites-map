@@ -56,6 +56,20 @@ test("backfills the source, leases once, retains an immutable reviewed result an
   await importAcquisitionRecords(sql,"source","sample-b",{records:[{...row,revision:"r2",observedAt:"2030-01-02T00:00:00Z",facts:{"Flyer":"Example-v2.pdf"}}]});
   assert.equal((await list())[0].revision,"r2");
   assert.equal((await list())[0].status,"needs_review");
+  const publisher={sourceSystem:"sheets",sourceKey:"example",revision:"r2",sourceCell:"Offer row",
+    locator:"https://example.org/publisher.pdf",title:"Independently sourced plan",origin:"publisher",sourceDate:"2030-01-03",
+    matchBasis:"Matching offered suite, building and lane",rightsBasis:"Internal original-document review",allowPageImages:false};
+  const registered=await run({action:"register",records:[publisher]}) as {ids:string[]};
+  const repeat=await run({action:"register",records:[publisher]}) as {ids:string[]};
+  assert.deepEqual(registered.ids,repeat.ids);
+  const docs=await list();
+  assert.equal(docs.find(d=>d.id===registered.ids[0])?.origin,"publisher");
+  assert.equal(docs.find(d=>d.id===registered.ids[0])?.matchBasis,publisher.matchBasis);
+  await run({action:"observeLinks",records:[{sourceSystem:"sheets",sourceKey:"example",revision:"r2",sourceCell:"Offer row",locator:publisher.locator}]});
+  assert.equal((await list()).find(d=>d.id===registered.ids[0])?.rightsBasis,publisher.rightsBasis);
+  const resolved=await run({action:"resolve",sources:[{sourceSystem:"sheets",sourceKey:"example"}]}) as {sources:{revision:string;siteId:string}[]};
+  assert.equal(resolved.sources[0].revision,"r2");assert.equal(resolved.sources[0].siteId,siteId);
+  await run({action:"revoke",jobId:registered.ids[0],revision:"r2"});
   await assert.rejects(()=>run(complete));
   const attachment="https://app.asana.com/app/asana/-/get_asset?asset_id=123";
   const fixture={...row,sourceSystem:"asana",sourceKey:"987",siteName:"Fabricated garage",

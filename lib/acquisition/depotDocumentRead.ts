@@ -19,7 +19,9 @@ const missing=()=>new InputError("The property or page was not found.",404);
 async function nativeSites(sql:Sql,selection:DepotSelection,scope:ProjectReview|null,catalog:PropertyLinkCatalog|null) {
   if(selection.siteId) {
     if(scope && await projectSiteVersion(sql,selection.siteId,scope)===undefined) throw missing();
-    return scope ? [selection.siteId] : (await resolveResearchProperty(sql,selection.siteId,catalog)).memberIds;
+    if(scope) return [selection.siteId];
+    const place=await resolveResearchProperty(sql,selection.siteId,catalog);
+    return place.needsReview?[selection.siteId]:place.memberIds;
   }
   const target=selection.distributedSiteId;
   if(!target || scope || !catalog || !catalog.targets.has(target) || isProtectedId(target) || isProtectedId(catalog.targets.get(target)?.target.universeId)) throw missing();
@@ -28,7 +30,7 @@ async function nativeSites(sql:Sql,selection:DepotSelection,scope:ProjectReview|
   for(const row of rows) {
     if((await readConfirmedLink(sql,row.site_id,catalog))?.target.siteId!==target) continue;
     const place=await resolveResearchProperty(sql,row.site_id,catalog);
-    if(place.distributedSiteId===target) ids.push(...place.memberIds);
+    if(!place.needsReview && place.distributedSiteId===target) ids.push(...place.memberIds);
   }
   return [...new Set(ids)];
 }

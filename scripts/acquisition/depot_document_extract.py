@@ -67,8 +67,8 @@ def rights_restricted(text):
     return False
 
 
-def enforce_rights(lines,count):
-    if rights_restricted(" ".join(t for t,_ in lines)):
+def enforce_rights(lines,count,job):
+    if job.get("allowRestrictedFacts") is not True and rights_restricted(" ".join(t for t,_ in lines)):
         raise SourceRightsHold(count)
 
 
@@ -345,9 +345,9 @@ def pdf_pages(path, job, tmp):
             words = page.extract_words() or []
             lines = lines_from_words([(v["x0"],v["top"],v["x1"],v["bottom"],v["text"]) for v in words],w,h)
             # Native PDF word order and visual reading order may differ.
-            if rights_restricted(" ".join(v["text"] for v in words)):
+            if job.get("allowRestrictedFacts") is not True and rights_restricted(" ".join(v["text"] for v in words)):
                 raise SourceRightsHold(count)
-            enforce_rights(lines,count)
+            enforce_rights(lines,count,job)
             source = "text"
             needs_ocr = (ocr_count<15 and time.monotonic()<ocr_deadline and drawing_needs_ocr(page,words,lines))
             eligible = scope(lines,job) is not None
@@ -366,9 +366,9 @@ def pdf_pages(path, job, tmp):
             if needs_ocr and img is not None:
                 ocr_count+=1
                 scanned=ocr(img,tmp)
-                enforce_rights(scanned,count)
+                enforce_rights(scanned,count,job)
                 lines,added=combine_ocr(lines,scanned)
-                enforce_rights(lines,count)
+                enforce_rights(lines,count,job)
                 if added:
                     source="ocr"
                 elif not words:
@@ -394,7 +394,7 @@ def extract_source(tmp, mime, job):
             img.load()
             img.thumbnail((2200,2200))
             lines = ocr(img,tmp)
-            enforce_rights(lines,1)
+            enforce_rights(lines,1,job)
             pg = page_result(1,img.size,"ocr" if lines else "image",lines,job,img=img,image_budget=MAX_PREVIEWS)
         count,pages = 1,[pg] if pg else []
     else:
@@ -402,7 +402,7 @@ def extract_source(tmp, mime, job):
         count,pages = len(raw),[]
         if count>MAX_PAGES:
             raise ValueError("Page count outside bounds")
-        if any(rights_restricted(text) for text in raw):
+        if job.get("allowRestrictedFacts") is not True and any(rights_restricted(text) for text in raw):
             raise SourceRightsHold(count)
         for n,page in enumerate(raw):
             rows = page.splitlines()

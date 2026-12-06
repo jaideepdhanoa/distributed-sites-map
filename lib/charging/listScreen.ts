@@ -1,3 +1,4 @@
+import { decisionEstimate } from "./headlineLayout";
 import { layoutGroundBasis } from "../spaces/groundFitDisplay";
 import { costPerCompletedCharge } from "./costPerCharge";
 import type { DealProps } from "../types";
@@ -29,19 +30,20 @@ export function listScreen(d: DealProps, assumptions = defaultListAssumptions) {
   if (!c || (c.stale && !assessed) || (!assessed && !c.stale && c.selected && c.result.siteCost != null)) return result(original, originalGroup, c && !c.stale && c.result.siteCost == null ? c.preliminary : undefined);
   const a = d.purchase?.assumptions ?? c.screenAssumptions;
   if (!a) {
-    const estimate = c.preliminary;
+    const estimate = decisionEstimate(c.preliminary,c.decisionFootprint);
     const layout = estimate && "layouts" in estimate ? estimate.layouts[0] : undefined;
     return result(original, layout && (layout.ledger?.validation || layoutGroundBasis(layout) === "conditional") ? "conditional" : originalGroup, layout ? estimate : undefined, layout?.ledger?.proxy);
   }
   if(!assessed) return result(original,originalGroup);
   const custom = hasListChanges(assumptions);
-  const estimate = assessed && !custom ? c.preliminary! :
+  const candidate = assessed && !custom ? c.preliminary :
     preliminaryCost(d, a, c.screenTenure, {assumptions, hypothetical:false});
-  if (!("layouts" in estimate)) return result(original, originalGroup);
+  const estimate = decisionEstimate(candidate,c.decisionFootprint);
+  if (!estimate || !("layouts" in estimate)) return result(original, originalGroup);
   const layout = estimate.layouts[0];
   const proxy = a.hub != null && a.charging?.charges ? costPerCompletedCharge(a.hub, a.charging.charges) : null;
   const detail = layout.ledger?.validation ? "Conditional estimate · "+counted(layout.stalls,"stall","stalls")+" · "+layout.condition+" · "+layout.ledger.priceBasis+" · "+layout.ledger.validation :
-    (layoutGroundBasis(layout) === "conditional" ? (custom ? "Conditional fit trial" : "Conditional fit") : custom ? "Trial" : c.stale ? "System estimate · selected case needs recalculation" : "Lowest base cost") + " · " + counted(layout.stalls, "space", "spaces") + " · " + layout.condition;
+    (layoutGroundBasis(layout) === "conditional" ? (custom ? "Conditional fit trial" : "Conditional fit") : custom ? "Trial" : c.stale ? "System estimate · selected case needs recalculation" : c.decisionFootprint ? "Selected footprint" : "Lowest base cost") + " · " + counted(layout.stalls, "space", "spaces") + " · " + layout.condition;
   return result({amount:layout.base.perCharge, value:costRange(layout), basis:detail + " · excludes electricity"}, layout.ledger?.validation || layoutGroundBasis(layout) === "conditional" ? "conditional" : "priced", estimate, proxy);
 }
 

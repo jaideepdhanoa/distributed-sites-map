@@ -5,11 +5,11 @@ import { offerPointAtUtility, purchaseTermsAtUtility, utilityBudgetAtPrice } fro
 import { annualCostWithUpgrade } from "@/lib/charging/costPerCharge";
 import type { PricedLayout } from "@/lib/charging/utility";
 import { amounts, type SavedCase } from "@/lib/charging/model";
-import { compareUtility, currentUtilityRates, defaultUtilityTrial, legacyUtilityRates, profiles, type CostEvidence, type LayoutTrial, type Profile, type UtilityTrial } from "@/lib/charging/utility";
+import { compareUtility, currentUtilityRates, defaultUtilityTrial, legacyUtilityRates, profiles, utilityWinners, type CostEvidence, type LayoutTrial, type Profile, type UtilityTrial } from "@/lib/charging/utility";
 import type { SavedUtility, UtilitySnapshot } from "@/lib/charging/utilityStore";
 
 type Props={snapshot:UtilitySnapshot; site:string; title:string; source:string; canWrite:boolean; saved?:SavedUtility;
-  selectedCase?:SavedCase; history:Omit<SavedUtility,"inputs">[]; asking?:number|null; initialOfferKey?:string|null;initialLayoutKey?:string|null; initialLayout?:string|null; lowerUtilityOffer?:boolean; reason?:string; next?:string};
+  selectedCase?:SavedCase; history:Omit<SavedUtility,"inputs">[]; asking?:number|null; initialOfferKey?:string|null;initialLayoutKey?:string|null; initialLayout?:string|null; lowerUtilityOffer?:boolean; footprintReview?:string; reason?:string; next?:string};
 const mw=(kw:number)=>(kw/1000).toLocaleString("en-US",{maximumFractionDigits:3})+" MW";
 const num=(n:number)=>n.toLocaleString("en-US",{maximumFractionDigits:0});
 const money=(n:number)=>amounts(n,2);
@@ -64,7 +64,7 @@ function viewUrl(site:string,basis:string,extra:Record<string,string>={}) {
   return "/charging?"+params;
 }
 
-export function UtilityComparison({snapshot,site,title,source,canWrite,saved,history,selectedCase,reason,next,asking=null,initialOfferKey=null,initialLayoutKey=null,initialLayout=null,lowerUtilityOffer=false}:Props) {
+export function UtilityComparison({snapshot,site,title,source,canWrite,saved,history,selectedCase,footprintReview,reason,next,asking=null,initialOfferKey=null,initialLayoutKey=null,initialLayout=null,lowerUtilityOffer=false}:Props) {
   const {layouts,evidence}=saved?.inputs??snapshot;
   const rates=saved ? saved.inputs.rates??legacyUtilityRates : snapshot.rates??currentUtilityRates;
   const initial=saved?.inputs.trial??defaultUtilityTrial;
@@ -104,7 +104,7 @@ export function UtilityComparison({snapshot,site,title,source,canWrite,saved,his
   if(!row)return <section className="utility-inspect">{header}<h3>Layout estimate pending</h3><p>{reason||"A usable footprint and property terms are needed."}</p>
     <p>A priced layout pairs a stall count and usable approach with a cost per completed charge.</p>{next && <p><b>Next check</b> · {next}</p>}{savedLinks}
     {operatingCase}</section>;
-  const target=row.layout.target, chosen=current.central, high=current.higher, old=original.central;
+  const target=row.layout.target, chosen=current.central, high=selected == null ? current.higher : utilityWinners([row]).higher, old=original.central;
   const titleOf=(r:typeof row)=>r.layout.stalls+" stalls · "+r.layout.name;
   const baseline=original.rows.find(r=>r.layout.key===row.layout.key)!;
   const delta=row.priceCentral-baseline.priceCentral;
@@ -123,6 +123,7 @@ export function UtilityComparison({snapshot,site,title,source,canWrite,saved,his
   const rateNote=planningBand || row.basis==="Routed estimate";
 
   return <section className="utility-inspect" aria-label="Charging layout comparison">{header}
+    {footprintReview && <p className="purchase-check">Alternative layouts for comparison. {footprintReview}</p>}
     {saved && <p><b>{saved.name}</b> · Saved by {saved.author} on {new Date(saved.at).toLocaleDateString()}.
       {source!==saved.sourceRevision && " The site evidence has changed since this trial was saved."} <a className="text-link" href={viewUrl(site,"utility")}>Open current estimate</a></p>}
     {terms && terms.atOffer && terms.offerPrice != null && target!=null ? <section className="utility-result" aria-label="Purchase terms comparison" aria-live="polite">
@@ -134,7 +135,7 @@ export function UtilityComparison({snapshot,site,title,source,canWrite,saved,his
       </dl>
     </section> : <div className="utility-result" aria-live="polite"><span className="eyebrow">{atAskingPrice?"At asking price":"Modeled property terms"}</span>
       <h3>{headlineRow.layout.stalls} stalls{headlineRow.layout.groundBasis === "conditional" && " if confirmed"} · {money(headlineRow.priceCentral)}/charge</h3>
-      <p>{headlineRow.layout.name}. {target==null ? "Depot benchmark needed." : "Depot benchmark "+money(target)+"/charge."} {high?"At the higher utility estimate, "+high.layout.stalls+" stalls qualify at "+money(high.priceHigh)+"/charge.":layouts.some(l=>l.groundBasis === "conditional") ? "No supported layout reaches depot cost at the higher utility estimate." : layouts.some(l=>l.drawn) ? "No drawn layout reaches depot cost at the higher utility estimate." : "Footprint needs confirmation."}</p></div>}
+      <p>{headlineRow.layout.name}. {target==null ? "Depot benchmark needed." : "Depot benchmark "+money(target)+"/charge."} {high?"At the higher utility estimate, "+high.layout.stalls+" stalls qualify at "+money(high.priceHigh)+"/charge.":selected != null ? "This layout has not qualified at the higher utility estimate." : layouts.some(l=>l.groundBasis === "conditional") ? "No supported layout reaches depot cost at the higher utility estimate." : layouts.some(l=>l.drawn) ? "No drawn layout reaches depot cost at the higher utility estimate." : "Footprint needs confirmation."}</p></div>}
     <PurchaseUtilityTrial key={row.layout.key} row={row} asking={asking} expanded={offerSelected}
       lower={lowerUtilityOffer && offerSelected}/>
     <label>Site charging profile<select className="secondary" value={trial.profile} onChange={e=>edit({profile:e.target.value as Profile})}>{profileOptions()}</select></label>

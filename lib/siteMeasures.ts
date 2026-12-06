@@ -1,3 +1,4 @@
+import { headlineLayout as pricedLayout } from "./charging/headlineLayout";
 import { amounts } from "./charging/model";
 import { counted, displayedDepot, displayedFit, displayedPriceDelta, pipelineCost } from "./charging/pipelineCost";
 import type { LayoutCost } from "./charging/preliminary";
@@ -54,10 +55,7 @@ export function readMapMeasure(params: { get(name: string): string | null }, sig
 }
 
 function headlineLayout(charging?: ChargingSummary): LayoutCost | undefined {
-  const estimate = charging?.preliminary;
-  if (!estimate || !("layouts" in estimate) || !estimate.layouts.length) return;
-  const index = Number(charging?.utility?.key);
-  return estimate.layouts[Number.isInteger(index) ? index : 0] ?? estimate.layouts[0];
+  return pricedLayout(charging?.preliminary,charging?.utility?.key,charging?.decisionFootprint);
 }
 
 type StallKind = "missing" | "assumed" | "system" | "workbook" | "outline" | "map" | "verified" | "estimate";

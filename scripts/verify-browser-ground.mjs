@@ -25,7 +25,8 @@ export function decisionProjectionMatches(review, portfolioRow) {
 /** Compare the exact detail bytes for every site, including any change of parcel since inspection. */
 export async function compareBrowserGround(read,records) {
   const [coverage,portfolio]=await Promise.all([
-    read("/api/data/space-options?view=browser-ground-coverage"),read("/api/data/space-options?view=portfolio"),
+    read("/api/data/space-options?view=browser-ground-coverage"),
+    read("/api/data/space-options?view=portfolio&verifyReviewCoverage=1"),
   ]);
   if (!coverage.ok || !portfolio.ok) return false;
   const locations=(await coverage.json()).rows;

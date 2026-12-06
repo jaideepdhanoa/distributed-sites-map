@@ -1,3 +1,4 @@
+import { decisionEstimate } from "@/lib/charging/headlineLayout";
 import { diligenceLayout } from "@/lib/charging/diligenceLayout";
 import type { ChargingSummary } from "@/lib/charging/summary";
 import { amounts } from "@/lib/charging/model";
@@ -11,7 +12,8 @@ export function DiligenceLayout({site,charging}:{site:string;charging?:ChargingS
     return <p className="layer-meta">{u.qualifying} {u.qualifying === 1 ? "drawn stall meets" : "drawn stalls meet"} depot cost at the central utility estimate. {" "}
       <a className="text-link" href={"/charging?"+new URLSearchParams({site,view:"explain",basis:"utility"})}>Compare layouts</a></p>;
   }
-  const layout=diligenceLayout(charging?.preliminary);
+  if (charging?.fitReview) return null;
+  const layout=diligenceLayout(decisionEstimate(charging?.preliminary,charging?.decisionFootprint));
   if(!layout) return null;
   const query=new URLSearchParams({site,view:"explain",basis:"screen"});
   if(layout.mixId) query.set("layout",layout.mixId);

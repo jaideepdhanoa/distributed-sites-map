@@ -1,6 +1,6 @@
 import { acquisitionPrice } from "./acquisitionPrice";
 import type { DealProps } from "../types";
-import { headlineLayout } from "../charging/headlineLayout";
+import { decisionEstimate, headlineLayout } from "../charging/headlineLayout";
 import { diligenceLayout } from "../charging/diligenceLayout";
 import type { ChargingSummary } from "../charging/summary";
 import type { OpportunitySite } from "./opportunity";
@@ -26,8 +26,8 @@ export function acquisitionReview(review: OpportunitySite | undefined, site: Sit
     return {...review, primary:{...review.primary, disposition:"Suggest drop", rank:null, dropReason:"Lot too small",
       next:site.charging.fitReview.next, rationale:site.charging.fitReview.next}};
   }
-  if (purchaseRoutes.has(review.primary.route) && site.charging?.fitReview?.status === "unmeasured" &&
-      ["Shortlist","Investigate"].includes(review.primary.disposition)) {
+  if (purchaseRoutes.has(review.primary.route) && site.charging?.fitReview?.status === "unmeasured") {
+    if (!["Shortlist","Investigate"].includes(review.primary.disposition)) return review;
     return {...review, primary:{...review.primary, disposition:"Investigate", rank:null, next:site.charging.fitReview.next}};
   }
   const prices = acquisitionPrice({...site, opportunityReview:review});
@@ -40,7 +40,7 @@ export function acquisitionReview(review: OpportunitySite | undefined, site: Sit
   const preliminary = site.charging?.preliminary;
   const priorLayout = screened
     ? screened.terms === "purchase" && screened.qualifying >= 4 && headlineLayout(preliminary, screened.key)
-    : diligenceLayout(preliminary, true);
+    : diligenceLayout(decisionEstimate(preliminary,site.charging?.decisionFootprint), true);
   // Older records can still qualify at their filed price, without a seller discount.
   const priorScreen = priorLayout && (prices.comparable == null || priorLayout.ledger.inputs?.price === prices.comparable);
   const qualifies = available && purchaseRoutes.has(review.primary.route) &&

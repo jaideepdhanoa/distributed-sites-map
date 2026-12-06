@@ -1,3 +1,5 @@
+import { isGooglePanoramaSource } from "./photos/googlePanoramaSource";
+
 const HEX = "[0-9a-f]{16}";
 const GMAIL_PAREN = new RegExp(`\\([^)]*\\b${HEX}\\b[^)]*\\)`, "gi");
 const GMAIL_PHRASE = new RegExp(`\\bgmail(?:\\s+(?:message|id|thread))?\\s+${HEX}\\b`, "gi");
@@ -38,7 +40,9 @@ function walkGmail(value: unknown, key = ""): unknown {
   if (typeof value === "string") {
     if (ID_KEYS.has(key.toLowerCase())) return "";
     if (!/[0-9a-f]{16}/i.test(value)) return value;
-    // A numeric Mapillary capture key can look exactly like a Gmail ID.
+    // Preserve validated imagery citations and geometry identifiers that can contain 16 hex digits.
+    if (key === "footprint" && /^geo-[a-f0-9]{16}$/.test(value)) return value;
+    if (key === "sourceUrl" && isGooglePanoramaSource(value)) return value;
     if (key === "sourceUrl" && /^https:\/\/www\.mapillary\.com\/app\/\?pKey=\d{1,24}$/.test(value)) return value;
     return stripGmailIds(value);
   }

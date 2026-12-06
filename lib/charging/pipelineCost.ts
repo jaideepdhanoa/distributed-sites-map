@@ -1,3 +1,4 @@
+import { decisionEstimate } from "./headlineLayout";
 import { groundFitBasis, groundFitLabel, layoutGroundBasis } from "../spaces/groundFitDisplay";
 import { higherUpgradeCase,screenLedger } from "./screenLedger";
 import type { PipelineFit } from "../spaces/pipelineFit";
@@ -73,7 +74,8 @@ export function screenBasis(c?:ChargingSummary) {
 
 export function displayedDepot(c:ChargingSummary) {
   if(c.utility)return {amount:c.utility.target,label:"Workbook depot proxy"};
-  const screen=screenBasis(c) && c.preliminary && "layouts" in c.preliminary ? c.preliminary.layouts[0] : undefined;
+  const estimate=decisionEstimate(c.preliminary,c.decisionFootprint);
+  const screen=screenBasis(c) && estimate && "layouts" in estimate ? estimate.layouts[0] : undefined;
   return screen ? {amount:screen.ledger?.proxy??c.screenDepot??null,label:"Workbook depot proxy"} :
     {amount:c.stale?null:c.result.depot,label:c.comparator==="local"?"Local depot":"Workbook depot proxy"};
 }
@@ -90,13 +92,14 @@ export function pipelineCost(charging?: ChargingSummary) {
     const scope = charging.energyScope === "excluded" ? " · excludes electricity" : charging.energyScope==="included" ? " · includes electricity" : "";
     return { value: amounts(amount, 2), basis: (charging.selected ? "Selected case" + (charging.selectedStalls != null ? " · " + counted(charging.selectedStalls, "stall", "stalls") : "") : "Planning estimate") + scope, amount };
   }
-  if (charging.preliminary) {
-    if ("layouts" in charging.preliminary) {
-      const layout = charging.preliminary.layouts[0];
+  const estimate=decisionEstimate(charging.preliminary,charging.decisionFootprint);
+  if (estimate) {
+    if ("layouts" in estimate) {
+      const layout = estimate.layouts[0];
       return {value:costRange(layout), amount:layout.base.perCharge,
-        basis:(layoutGroundBasis(layout) === "conditional" ? "Conditional fit · " : layout.ledger?.validation ? "Conditional estimate · " : charging.stale ? "System estimate · selected case needs recalculation · " : "Lowest base cost · ") + counted(layout.stalls, "space", "spaces") + " · " + layout.condition + (layout.ledger?.validation ? " · "+layout.ledger.priceBasis+" · "+layout.ledger.validation : "") + " · excludes electricity"};
+        basis:(layoutGroundBasis(layout) === "conditional" ? "Conditional fit · " : layout.ledger?.validation ? "Conditional estimate · " : charging.stale ? "System estimate · selected case needs recalculation · " : charging.decisionFootprint ? "Selected footprint · " : "Lowest base cost · ") + counted(layout.stalls, "space", "spaces") + " · " + layout.condition + (layout.ledger?.validation ? " · "+layout.ledger.priceBasis+" · "+layout.ledger.validation : "") + " · excludes electricity"};
     }
-    return {value:"Not estimated", basis:charging.preliminary.reason, amount:null};
+    return {value:"Not estimated", basis:estimate.reason, amount:null};
   }
   const missing = charging.result.missing?.[0];
   return { value: "Not calculated", basis: missing ? "Needed: " + missing : "Check site inputs and completed charges", amount: null };
@@ -132,7 +135,11 @@ export function pricedCaseContext(c?: ChargingSummary, purpose: "headline"|"offe
     const exact=row?.mixId && u.mix===row.mixId && row.stalls===u.stalls && row.ledger.terms===u.terms;
     return context("utility","Utility estimate",u.stalls,exact ? row : undefined);
   }
-  if (screenBasis(c) && priced.length) return context("workbook","Workbook layout estimate",priced[0].stalls,priced[0]);
+  const decision=decisionEstimate(c.preliminary,c.decisionFootprint);
+  if (screenBasis(c) && decision && "layouts" in decision) {
+    const layout=decision.layouts[0];
+    return context("workbook","Workbook layout estimate",layout.stalls,layout);
+  }
   if (c.selected && !c.stale) return context("saved","Saved operating case",c.selectedStalls ?? null);
   return context("planning","Operating model",null);
 }

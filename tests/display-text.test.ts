@@ -75,3 +75,22 @@ test("public Mapillary citations survive deal projection while message reference
   assert.equal(projected.messageId, "");
   assert.equal(projected.extra.sourceUrl, "https://example.org/?pKey=");
 });
+
+test("Google panorama citations and footprint keys survive charging projection without exposing message references", () => {
+  const sourceUrl = `https://www.google.com/maps/@33,-110,3a,75y/data=!3m4!1e1!3m2!1simage-${HEX}!2e0`;
+  assert.notEqual(stripGmailIds(sourceUrl),sourceUrl);
+  const footprint = "geo-" + HEX;
+  const citation = {sourceUrl, footprint, observation:`Check the ramp (Gmail ${HEX}).`};
+  const projected = redactGmailPayload({
+    chargingSpace: {photoChecks: [citation]},
+    dealNote: {footprint: `Gmail ${HEX}`},
+    invalid: {sourceUrl: `https://www.google.com/maps/?q=${HEX}`},
+    external: {sourceUrl: `https://maps.example.org/maps/@?api=1&map_action=pano&pano=${HEX}`},
+    messageId: sourceUrl,
+  });
+  assert.deepEqual(projected.chargingSpace.photoChecks, [{sourceUrl,footprint,observation:"Check the ramp."}]);
+  assert.equal(projected.dealNote.footprint, "Gmail");
+  assert.ok(!projected.invalid.sourceUrl.includes(HEX));
+  assert.ok(!projected.external.sourceUrl.includes(HEX));
+  assert.equal(projected.messageId, "");
+});

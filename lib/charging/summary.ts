@@ -1,10 +1,10 @@
 import { groundPrices, type GroundPrices } from "./groundPrices";
 import { costPerCompletedCharge } from "./costPerCharge";
 import { caseWithSpaceEvidence, pricingFitReview, type FitReview } from "./fitEvidence";
-import { headlineLayout } from "./headlineLayout";
+import { headlineLayout, type DecisionFootprint } from "./headlineLayout";
 import { acquisitionPrice } from "../selection/acquisitionPrice";
 import { acquisitionOffer, workbookOfferRows, type AcquisitionOfferCase } from "./acquisitionOffer";
-import { compareUtility, utilityLayouts, utilityEvidence, utilityHeadline, parcelGap, type UtilityEvidence, type UtilityHeadline } from "./utility";
+import { compareUtility, utilityLayouts, utilityEvidence, utilityHeadline, utilityWinners, parcelGap, type UtilityEvidence, type UtilityHeadline } from "./utility";
 import type { SiteProps } from "../types";
 import { preliminaryCost, type PreliminaryCost, type ScreenTenure } from "./preliminary";
 import type { PurchaseAssumptions } from "../purchaseReview";
@@ -14,7 +14,7 @@ import { paidScreen } from "./reference";
 import type { DealProps } from "../types";
 import { amounts,calculate,initialCase,modelVersion,type Result,type SavedCase } from "./model";
 
-export type ChargingSummary = {groundPrices?:GroundPrices;fitReview?:FitReview;offerCase?:AcquisitionOfferCase; utility?:UtilityHeadline; grid?:UtilityEvidence; parcelGap?:ReturnType<typeof parcelGap>;selectedMix?:string;selectedSiteCost?:number|null;selectedStalls?:number|null;screenTenure?:ScreenTenure;screenAssumptions?: PurchaseAssumptions;preliminary?: PreliminaryCost;energyScope?:ReturnType<typeof initialCase>["energyScope"];merit:Merit;screen:ReturnType<typeof paidScreen>;screenDepot:number|null;name:string;sourceRevision:string;stale:boolean;result:Result;selected:string|null;term:"purchase"|"lease";comparator:"workbook"|"local"};
+export type ChargingSummary = {decisionFootprint?:DecisionFootprint;groundPrices?:GroundPrices;fitReview?:FitReview;offerCase?:AcquisitionOfferCase; utility?:UtilityHeadline; grid?:UtilityEvidence; parcelGap?:ReturnType<typeof parcelGap>;selectedMix?:string;selectedSiteCost?:number|null;selectedStalls?:number|null;screenTenure?:ScreenTenure;screenAssumptions?: PurchaseAssumptions;preliminary?: PreliminaryCost;energyScope?:ReturnType<typeof initialCase>["energyScope"];merit:Merit;screen:ReturnType<typeof paidScreen>;screenDepot:number|null;name:string;sourceRevision:string;stale:boolean;result:Result;selected:string|null;term:"purchase"|"lease";comparator:"workbook"|"local"};
 export function summarize(deal:DealProps,sourceRevision:string,active?:SavedCase, assumptions: PurchaseAssumptions | undefined = deal.purchase?.assumptions, linked?:SiteProps):ChargingSummary {
   const stale=!!active && (active.sourceRevision!==sourceRevision || active.model!==modelVersion);
   const fitReview = deal.kind === "pipeline" && !/dropped|off[ -]?market/i.test(deal.stage ?? "") && !["Dropped","Outside mandate","Off-market prospect","Archive listing","Service diligence"].includes(deal.opportunityReview?.primary.disposition ?? "") ? pricingFitReview(deal, stale ? undefined : active?.inputs) : undefined;
@@ -25,9 +25,18 @@ export function summarize(deal:DealProps,sourceRevision:string,active?:SavedCase
   const acquisition=deal.opportunityReview && ["Operating acquisition","Offered acquisition","Property only","Site lead"].includes(deal.opportunityReview.primary.route);
   const grid=acquisition?utilityEvidence(deal,linked):undefined;
   const comparison=grid ? compareUtility(utilityLayouts(preliminary),grid) : undefined;
-  const utility=grid && comparison ? utilityHeadline(preliminary,grid,comparison) : undefined;
+  // Unselected alternative footprints stay available in the scenario comparison.
+  // They cannot supply a site-wide headline or offer while the recommended footprint needs verification.
+  const needsFootprintSelection=fitReview?.status==="unmeasured" && deal.chargingSpace?.photoRecommendationLimited;
+  const picked=active?.inputs;
+  const decisionFootprint = !stale && !fitReview && deal.chargingSpace?.photoRecommendationLimited &&
+    picked?.mixId && picked.values.stalls != null ? {mixId:picked.mixId, stalls:picked.values.stalls, terms:picked.terms} : undefined;
+  const matchesDecision = ({layout}: {layout:{mix?:string; stalls:number; terms:string}}) => !decisionFootprint ||
+    (layout.mix===decisionFootprint.mixId && layout.stalls===decisionFootprint.stalls && layout.terms===decisionFootprint.terms);
+  const headline = decisionFootprint && comparison ? utilityWinners(comparison.rows.filter(matchesDecision)) : comparison;
+  const utility=grid && headline && !needsFootprintSelection ? utilityHeadline(preliminary,grid,headline) : undefined;
   const ask=acquisitionPrice(deal).comparable;
-  const offerCase=acquisitionOffer(comparison?.rows ?? workbookOfferRows(preliminary),ask);
+  const offerCase=fitReview ? undefined : acquisitionOffer(headline?.rows ?? workbookOfferRows(preliminary).filter(matchesDecision),ask);
   const inputs=active?.inputs ?? initialCase(deal,headlineLayout(preliminary,utility?.key));
   const a=deal.purchase?.assumptions;
   const screenDepot = a?.hub && a.charging?.charges ? costPerCompletedCharge(a.hub, a.charging.charges) : null;
@@ -44,7 +53,7 @@ export function summarize(deal:DealProps,sourceRevision:string,active?:SavedCase
   }
   const workingResult = pricedInputs === inputs && active ? active.result : calculate(pricedInputs);
   const result = fitReview ? {...workingResult,decision:fitReview.status === "insufficient" ? "Suggest drop" as const : "Evidence needed" as const,next:fitReview.next} : workingResult;
-  return {groundPrices:groundPrices(deal.chargingSpace,preliminary,comparison?.rows),fitReview,grid,utility,offerCase,parcelGap:acquisition?parcelGap(deal,preliminary):undefined,selectedMix:active?.inputs.mixId,selectedSiteCost:active?.result.siteCost,selectedStalls:active?.inputs.values.stalls,screenTenure:active && !stale ? {rights:inputs.rights, terms:inputs.terms, values:{rent:inputs.values.rent}} : undefined,screenAssumptions:deal.purchase ? undefined : assumptions,preliminary,energyScope:inputs.energyScope,merit,screen,screenDepot,name:active?.name??"Moove staffed · planning",sourceRevision,selected:active?active.id+":"+active.revision:null,
+  return {decisionFootprint,groundPrices:groundPrices(deal.chargingSpace,preliminary,comparison?.rows),fitReview,grid,utility,offerCase,parcelGap:acquisition?parcelGap(deal,preliminary):undefined,selectedMix:active?.inputs.mixId,selectedSiteCost:active?.result.siteCost,selectedStalls:active?.inputs.values.stalls,screenTenure:active && !stale ? {rights:inputs.rights, terms:inputs.terms, values:{rent:inputs.values.rent}} : undefined,screenAssumptions:deal.purchase ? undefined : assumptions,preliminary,energyScope:inputs.energyScope,merit,screen,screenDepot,name:active?.name??"Moove staffed · planning",sourceRevision,selected:active?active.id+":"+active.revision:null,
     stale,result,term:inputs.terms,comparator:inputs.comparator};
 }
 export function filedScreenLabel(screen:ReturnType<typeof paidScreen>) {

@@ -13,6 +13,9 @@ type CoverageRow = {
   disputed: number;
   open: number;
   candidateCountyParcel: number;
+  withDocuments: number;
+  withDirectDocument: number;
+  withTextReference: number;
 };
 
 /** Count properties once per category and basis, including only complete, currently bound runs.
@@ -32,6 +35,13 @@ async function researchCoverage(sql: Sql) {
         SELECT 1 FROM acq_research_eligible_referrals e WHERE e.site_id=ANY(r.member_ids)
       )
       ORDER BY r.place_id,r.checked_at DESC,r.id DESC
+    ), document_coverage AS (
+      SELECT c.place_id,
+        bool_or(d->>'documentHref' IS NOT NULL) AS direct_document,
+        bool_or(d->>'documentHref' IS NULL) AS text_reference
+      FROM completed c
+      CROSS JOIN LATERAL jsonb_array_elements(c.report->'sourceDocuments') d
+      GROUP BY c.place_id
     ), evidence AS (
       SELECT c.place_id,g->>'key' AS category,
         bool_or(f->>'basis'='reported') AS reported, bool_or(f->>'basis'='mapped') AS mapped,
@@ -45,6 +55,9 @@ async function researchCoverage(sql: Sql) {
     )
     SELECT d.category,
       (SELECT count(*) FROM completed)::int AS completed,
+      (SELECT count(*) FROM document_coverage)::int AS "withDocuments",
+      (SELECT count(*) FROM document_coverage WHERE direct_document)::int AS "withDirectDocument",
+      (SELECT count(*) FROM document_coverage WHERE text_reference)::int AS "withTextReference",
       count(e.place_id)::int AS "withFindings",
       ((SELECT count(*) FROM completed)-count(e.place_id))::int AS absent,
       count(*) FILTER(WHERE e.reported)::int AS reported, count(*) FILTER(WHERE e.mapped)::int AS mapped,
@@ -57,6 +70,11 @@ async function researchCoverage(sql: Sql) {
     ({ category, withFindings, absent, reported, mapped, verified, disputed, open }));
   return {
     completedProperties: rows[0].completed,
+    sourceDocuments: {
+      properties: rows[0].withDocuments,
+      withDirectDocument: rows[0].withDirectDocument,
+      withTextReference: rows[0].withTextReference,
+    },
     candidateCountyParcels: rows.find(r => r.category === "parcel")!.candidateCountyParcel,
     categories,
   };

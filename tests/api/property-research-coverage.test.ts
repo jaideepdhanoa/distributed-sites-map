@@ -30,6 +30,9 @@ test("operator coverage counts complete active physical reports once per kind of
     const checked = { value:"private example", label:"a reading", source:"private evidence",
       date:"2030-01-02", href:null, premises:"10 Example Street" };
     if (members.includes(a)) {
+      const document = { field:"Flyer / Links", text:"private file", documentHref:null,
+        source:"source", sourceHref:null, date:null, revision:"first", premises:"private premises" };
+      report.sourceDocuments = [document,document,{...document,documentHref:"https://example.test/private"}];
       report.categories.find(c=>c.key==="power")!.findings.push(
         {...checked,basis:"open"}, {...checked,basis:"open"}, {...checked,basis:"reported"});
       report.categories.find(c=>c.key==="parcel")!.findings.push(
@@ -50,6 +53,7 @@ test("operator coverage counts complete active physical reports once per kind of
   const summary = await coverage();
   assert.equal(summary.completedProperties,2);
   assert.equal(summary.candidateCountyParcels,1);
+  assert.deepEqual(summary.sourceDocuments,{properties:1,withDirectDocument:1,withTextReference:1});
   assert.deepEqual(summary.categories.find(c=>c.category==="power"),{
     category:"power",withFindings:1,absent:1,reported:1,mapped:0,verified:0,disputed:0,open:1,
   });
@@ -60,5 +64,6 @@ test("operator coverage counts complete active physical reports once per kind of
   const dirty = await coverage();
   assert.equal(dirty.completedProperties,1);
   assert.equal(dirty.candidateCountyParcels,0);
+  assert.deepEqual(dirty.sourceDocuments,{properties:0,withDirectDocument:0,withTextReference:0});
   assert.equal(dirty.categories.find(c=>c.category==="power")?.withFindings,0);
 });

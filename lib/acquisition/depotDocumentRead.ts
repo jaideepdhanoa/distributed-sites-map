@@ -1,6 +1,7 @@
 import type { Sql } from "../actions/db";
 import { InputError } from "../actions/text";
 import { isProtectedId } from "../protectedSite";
+import { resolveResearchProperty } from "./researchIdentity";
 import { readConfirmedLink } from "./propertyLink";
 import type { PropertyLinkCatalog } from "./propertyLinkCatalog";
 import { projectSiteVersion,type ProjectReview } from "./serverProjectReview";
@@ -18,14 +19,18 @@ const missing=()=>new InputError("The property or page was not found.",404);
 async function nativeSites(sql:Sql,selection:DepotSelection,scope:ProjectReview|null,catalog:PropertyLinkCatalog|null) {
   if(selection.siteId) {
     if(scope && await projectSiteVersion(sql,selection.siteId,scope)===undefined) throw missing();
-    return [selection.siteId];
+    return scope ? [selection.siteId] : (await resolveResearchProperty(sql,selection.siteId,catalog)).memberIds;
   }
   const target=selection.distributedSiteId;
   if(!target || scope || !catalog || !catalog.targets.has(target) || isProtectedId(target) || isProtectedId(catalog.targets.get(target)?.target.universeId)) throw missing();
   const {rows}=await sql.query<{site_id:string}>("SELECT site_id FROM acq_research_current_targets WHERE distributed_site_id=$1",[target]);
   const ids=[];
-  for(const row of rows) if((await readConfirmedLink(sql,row.site_id,catalog))?.target.siteId===target) ids.push(row.site_id);
-  return ids;
+  for(const row of rows) {
+    if((await readConfirmedLink(sql,row.site_id,catalog))?.target.siteId!==target) continue;
+    const place=await resolveResearchProperty(sql,row.site_id,catalog);
+    if(place.distributedSiteId===target) ids.push(...place.memberIds);
+  }
+  return [...new Set(ids)];
 }
 export const depotDocumentsInstalled=async(sql:Sql)=>(await sql.query<{installed:boolean}>("SELECT to_regclass('acq_depot_documents') IS NOT NULL AS installed")).rows[0].installed;
 export async function depotDocumentRead(sql:Sql,selection:DepotSelection,scope:ProjectReview|null,catalog:PropertyLinkCatalog|null,
@@ -39,11 +44,11 @@ export async function depotDocumentRead(sql:Sql,selection:DepotSelection,scope:P
     const ids=await nativeSites(sql,selection,scope,catalog);
     const base=`FROM acq_current_depot_documents d LEFT JOIN acq_depot_document_results r ON (r.document_id,r.id)=(d.id,d.active_result)
       WHERE d.site_id=ANY($1::uuid[]) AND d.status<>'revoked'
-        AND (NOT $2::boolean OR d.allow_shared_property AND d.status='extracted' AND d.due_at>now())
+        AND (d.site_id=$2::uuid OR d.allow_shared_property AND d.status='extracted' AND d.due_at>now())
         AND (NOT $3::boolean OR d.source_system='asana' AND d.allow_project)
         AND (d.registered OR NOT EXISTS (SELECT 1 FROM acq_depot_documents b WHERE b.site_id=d.site_id AND b.source_system=d.source_system
           AND b.source_key=d.source_key AND b.source_epoch=d.source_epoch AND b.registered AND (b.locator_hash=d.locator_hash OR b.source_value=d.locator)))`;
-    const params=[ids,!!selection.distributedSiteId,!!scope];
+    const params=[ids,selection.siteId??null,!!scope];
     if(asset) {
       const {rows}=await sql.query<{jpeg:Buffer}>(`SELECT (SELECT i.jpeg FROM acq_depot_document_images i WHERE i.result_id=r.id AND i.page=$6) AS jpeg
         ${base} AND d.id=$4 AND d.active_result=$5 AND d.status='extracted' AND d.due_at>now() AND d.allow_page_images
@@ -57,13 +62,14 @@ export async function depotDocumentRead(sql:Sql,selection:DepotSelection,scope:P
       d.archive_cell,d.locator,d.source_system,d.allow_page_images,d.rights_basis,d.active_result,d.payload,
       CASE WHEN d.status='extracted' AND d.due_at>now() THEN r.pages END AS pages ${base} ORDER BY d.id`,params);
     const documents=rows.flatMap((r):DepotDocumentView[]=>{
-      const pages=(r.pages??[]).filter(p=>!selection.distributedSiteId || p.match==="matched");
-      if(selection.distributedSiteId && !pages.length) return [];
+      const shared=r.site_id!==selection.siteId;
+      const pages=(r.pages??[]).filter(p=>!shared || p.match==="matched");
+      if(shared && !pages.length) return [];
       const origin=r.origin==="publisher"?"Independent publisher":r.origin==="archive"?"Archived reference":sourceLabels[r.source_system];
       return [{id:r.id,siteId:r.site_id,resultId:r.status==="extracted"?r.active_result:null,title:r.title,origin:r.origin,matchBasis:r.match_basis,
         status:r.status,reason:r.reason,revision:r.source_revision,premises:offeredDocumentPremises(r.payload),
         sourceLabel:[origin,r.source_cell,r.archive_cell].filter(Boolean).join(" · "),sourceDate:r.source_date??r.payload.sourceUpdatedAt??r.payload.observedAt??null,
-        sourceHref:researchSourceUrl(r.payload.sourceUrl),documentHref:selection.distributedSiteId?null:researchSourceUrl(r.locator),rightsBasis:r.rights_basis,
+        sourceHref:researchSourceUrl(r.payload.sourceUrl),documentHref:shared?null:researchSourceUrl(r.locator),rightsBasis:r.rights_basis,
         pages:pages.map(({hasImage,...p})=>({...p,imageHref:hasImage && r.allow_page_images && r.active_result?"/api/acquisition/depot-document-page?"+
           new URLSearchParams([[selection.siteId?"siteId":"distributedSiteId",selection.siteId??selection.distributedSiteId!],["jobId",r.id],["version",r.active_result],["page",String(p.page)]]):null}))}];
     });

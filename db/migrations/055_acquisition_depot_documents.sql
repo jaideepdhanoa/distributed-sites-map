@@ -75,6 +75,27 @@ CREATE FUNCTION acq_depot_document_locators(raw text) RETURNS TABLE(locator text
   )
   SELECT value FROM urls UNION ALL SELECT trim(raw) WHERE NOT EXISTS(SELECT FROM urls);
 $$;
+-- Historical cells enter privately under the offer selected by the same identity test used on reads.
+CREATE FUNCTION stage_acq_depot_archive_refs(system_name text,native_key text) RETURNS void LANGUAGE sql AS $$
+  INSERT INTO acq_depot_documents(site_id,source_system,source_key,source_revision,source_epoch,source_cell,archive_cell,archive_evidence_id,
+    origin,source_date,source_value,locator,locator_hash,title,status,rights_basis,reason)
+  SELECT s.site_id,s.source_system,s.source_key,s.current_revision,s.photo_binding_epoch,
+    concat('Archive ',h.evidence_id,' · ',field.key),field.key,h.evidence_id,'archive',(h.observed_at AT TIME ZONE 'UTC')::date,trim(field.value),
+    link.locator,encode(sha256(convert_to(link.locator,'UTF8')),'hex'),left(trim(field.value),320),
+    CASE WHEN link.locator ~* '^https://' THEN 'queued' ELSE 'needs_review' END,
+    CASE WHEN link.locator ~* '^https://' THEN 'Public source screening only' END,
+    CASE WHEN link.locator !~* '^https://' THEN 'Resolve the archived document reference.' END
+  FROM acq_depot_archive_members m JOIN acq_sheet_history h USING(evidence_id)
+    JOIN acq_sources s ON (s.source_system,s.source_key)=(m.source_system,m.source_key)
+    JOIN acq_observations o ON (o.source_system,o.source_key,o.revision)=(s.source_system,s.source_key,s.current_revision)
+    CROSS JOIN LATERAL jsonb_each_text(h.fields) field CROSS JOIN LATERAL acq_depot_document_locators(field.value) link
+  WHERE m.source_system=system_name AND m.source_key=native_key AND o.payload->>'recordKind' IN ('lead','unresolved')
+    AND field.key ~* '(^|[^[:alnum:]])(flyers?|brochures?|attachments?|floor[ -]?plans?|site[ -]?plans?|offering memorandum|property documents?)([^[:alnum:]]|$)'
+    AND trim(field.value)<>'' AND trim(field.value) !~* '^(n/?a|null|none|tbd|[-–—]+)$'
+    AND NOT EXISTS(SELECT FROM acq_depot_documents d WHERE d.site_id=s.site_id AND d.source_system=s.source_system AND d.source_key=s.source_key
+      AND d.source_epoch=s.photo_binding_epoch AND d.origin='source' AND d.locator=link.locator)
+  ON CONFLICT DO NOTHING;
+$$;
 CREATE FUNCTION stage_acq_depot_document_refs(system_name text,native_key text) RETURNS void LANGUAGE sql AS $$
   INSERT INTO acq_depot_documents(site_id,source_system,source_key,source_revision,source_epoch,source_cell,source_value,
     locator,locator_hash,title,status,rights_basis,reason,access_mode)
@@ -97,8 +118,10 @@ $$;
 CREATE FUNCTION stage_acq_changed_depot_source() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   PERFORM stage_acq_depot_document_refs(NEW.source_system,NEW.source_key);
+  PERFORM stage_acq_depot_archive_refs(NEW.source_system,NEW.source_key);
   RETURN NEW;
 END $$;
+CREATE TRIGGER acq_stage_depot_history_link AFTER INSERT ON acq_sheet_history_links FOR EACH ROW EXECUTE FUNCTION stage_acq_changed_depot_source();
 CREATE TRIGGER acq_stage_depot_source_insert AFTER INSERT ON acq_sources FOR EACH ROW
   WHEN (NEW.current_revision IS NOT NULL) EXECUTE FUNCTION stage_acq_changed_depot_source();
 CREATE TRIGGER acq_stage_depot_source_update AFTER UPDATE OF current_revision,site_id ON acq_sources FOR EACH ROW
@@ -106,5 +129,6 @@ CREATE TRIGGER acq_stage_depot_source_update AFTER UPDATE OF current_revision,si
 DO $$ DECLARE r record; BEGIN
   FOR r IN SELECT source_system,source_key FROM acq_sources WHERE current_revision IS NOT NULL LOOP
     PERFORM stage_acq_depot_document_refs(r.source_system,r.source_key);
+    PERFORM stage_acq_depot_archive_refs(r.source_system,r.source_key);
   END LOOP;
 END $$;

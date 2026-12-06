@@ -31,6 +31,8 @@ async function signIn(request: APIRequestContext, username: string) {
 
 for (const width of [1360, 390]) {
   test("the property map preserves filters, pin provenance and access at " + width + "px", async ({ page }) => {
+    page.setDefaultTimeout(15_000);
+    page.setDefaultNavigationTimeout(20_000);
     const market = "Example map market " + randomUUID().slice(0, 8);
     const names = ["Example mapped property", "Example unlocated property"];
     const records = names.map((siteName, index) => {
@@ -48,12 +50,8 @@ for (const width of [1360, 390]) {
     });
     expect(seeded.status()).toBe(200);
     await page.setViewportSize({ width, height: 850 });
-    if (width === 390) {
-      // A basemap outage must preserve the filtered property list.
-      await page.route("https://tiles.openfreemap.org/styles/positron", route => route.abort());
-    } else {
-      await useLocalActionMap(page);
-    }
+    // A simulated basemap outage leaves all app requests and the browser cache intact.
+    await useLocalActionMap(page, width === 390 ? "offline" : "available");
     await signIn(page.request, "projectreviewer");
     await page.goto("/acquisition");
     await page.getByLabel("Market", { exact: true }).selectOption(market);
@@ -105,7 +103,7 @@ for (const width of [1360, 390]) {
     await expect(map.getByRole("link", { name: names[0], exact: true })).toBeVisible();
 
     await signIn(page.request, "acqreader");
-    await page.reload();
+    await page.reload({ waitUntil: "domcontentloaded" });
     const status = map.getByRole("combobox", { name: "Status", exact: true });
     await expect(status).toHaveValue("source-open");
     await expect(map).toContainText("0 mapped · 1 without a visible pin");

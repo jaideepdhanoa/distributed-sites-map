@@ -140,12 +140,14 @@ def apply(root, mapping, key, provider, retry_unapplied=False):
     journal_path = root / "receipts.json"
     with lock(root):
         manifest = load(root / "manifests" / (key + ".json"))
-        require(digest(manifest) == key and manifest.get("mapping") == mapping, "The approved manifest or mapping changed.")
+        require(digest(manifest) == key and manifest.get("mapping") == mapping and "operation" not in manifest,
+                "The approved forward manifest or mapping changed.")
         entries = read_or(journal_path, {})
         target_key = digest([mapping["projectId"], mapping["taskId"]])
         require(not any(k != key and e["target"] == target_key and e["state"] == "pending"
                         for k, e in entries.items()), "Another attempt requires reconciliation.")
         prior = entries.get(key)
+        require(not prior or not prior.get("restoredBy"), "This forward handoff was restored. Reconcile again.")
         expected = manifest["review"]
         desired = expected["desired"]
         # Check again on every replay, including a previously acknowledged receipt.
@@ -186,15 +188,112 @@ def apply(root, mapping, key, provider, retry_unapplied=False):
         return "verified"
 
 
+def approved_manifest(root, mapping, key):
+    require(isinstance(key, str) and re.fullmatch(r"[0-9a-f]{64}", key), "Invalid handoff digest.")
+    path = root / "manifests" / (key + ".json")
+    require(path.is_file(), "The reviewed manifest is unavailable.")
+    manifest = load(path)
+    require(digest(manifest) == key and manifest.get("mapping") == mapping, "The manifest or mapping changed.")
+    return manifest
+
+
+def restore_evidence(root, mapping, original, entries):
+    """The before and after values come only from a verified forward write."""
+    manifest = approved_manifest(root, mapping, original)
+    receipt = entries.get(original, {})
+    target = digest([mapping["projectId"], mapping["taskId"]])
+    require("operation" not in manifest and receipt.get("target") == target and receipt.get("state") == "verified"
+            and receipt.get("delivery") == "write-read-back", "A verified forward write and its readback are required.")
+    expected = manifest["review"]
+    field = mapping["fields"]["disposition"]
+    previous = manifest["observed"]["values"][field["id"]]
+    require(previous != expected["desired"][field["id"]] and
+            (previous is None or previous in {opt["id"] for opt in field["options"].values()}),
+            "There is no changed disposition with a verified, restorable option.")
+    require(receipt.get("remoteVersion") and receipt.get("readbackHash") == digest(expected["desired"]),
+            "The forward receipt does not verify the expected task values.")
+    return receipt, expected, {field["id"]: previous}
+
+
+def plan_restore(root, mapping, original, provider):
+    mapping_valid(mapping)
+    with lock(root):
+        entries = read_or(root / "receipts.json", {})
+        receipt, review, restore = restore_evidence(root, mapping, original, entries)
+        pending = any(e["target"] == receipt["target"] and e["state"] == "pending" for e in entries.values())
+        require(not receipt.get("restoredBy") and not pending, "This task already has a restore or unsettled handoff.")
+        account = provider.identity()
+        require(reviewed(mapping, provider.site(mapping)) == review, "The platform source or review changed.")
+        current = task_state(mapping, provider.task(mapping), review["desired"])
+        require(current["version"] == receipt["remoteVersion"] and current["values"] == review["desired"]
+                and current["notificationsOff"], "The task changed or quiet field settings are unverified.")
+        preview = {"schema": 1, "operation": "restore-disposition", "original": original, "mapping": mapping,
+                   "account": account, "afterForward": current, "restore": restore}
+        key = digest(preview)
+        save(root / "manifests" / (key + ".json"), preview)
+        return key
+
+
+def apply_restore(root, mapping, key, provider, retry_unapplied=False):
+    mapping_valid(mapping)
+    with lock(root):
+        preview = approved_manifest(root, mapping, key)
+        require(preview.get("operation") == "restore-disposition", "Approve a disposition restore manifest.")
+        account = provider.identity()
+        require(account == preview["account"], "The account used to review the restore changed.")
+        journal = root / "receipts.json"
+        entries = read_or(journal, {})
+        original = preview["original"]
+        forward, review, restore = restore_evidence(root, mapping, original, entries)
+        after = preview["afterForward"]
+        require(restore == preview["restore"] and after["version"] == forward["remoteVersion"]
+                and after["values"] == review["desired"] and after["notificationsOff"],
+                "The restore no longer matches the verified forward receipt.")
+        require(not forward.get("restoredBy") or forward["restoredBy"] == key, "Another restore superseded this operation.")
+        prior = entries.get(key)
+        require(not prior or prior["state"] in ("pending", "restored"), "The restore intent was retired.")
+        require(not forward.get("restoredBy") or (prior and prior["state"] == "restored"),
+                "The original handoff and restore receipt disagree.")
+        require(not any(k != key and e["target"] == forward["target"] and e["state"] == "pending" for k, e in entries.items()),
+                "Another attempt requires reconciliation.")
+        require(reviewed(mapping, provider.site(mapping)) == review, "The platform source or review changed.")
+        current = task_state(mapping, provider.task(mapping), review["desired"])
+        restored = {**after["values"], **restore}
+        if prior and prior["state"] == "restored":
+            require(current["values"] == restored and current["version"] == prior["remoteVersion"],
+                    "The restored task changed. Reconcile again.")
+            return "restored"
+        require(current["notificationsOff"], "Field notifications are enabled or unverified.")
+        if prior and current["values"] == restored:
+            delivery = "matched-after-pending"
+        else:
+            require(current == after, "The task no longer matches the approved after-state. Reconcile again.")
+            require(not prior or retry_unapplied, "Confirm the earlier request has settled before retrying.")
+            entries[key] = {"target": forward["target"], "operation": "restore-disposition", "state": "pending",
+                            "attemptedAt": now(), "attempts": (prior or {}).get("attempts", 0) + 1}
+            save(journal, entries)
+            provider.update(mapping, restore)
+            current = task_state(mapping, provider.task(mapping), review["desired"])
+            require(current["values"] == restored, "The restored values were not verified. Retain the pending intent.")
+            delivery = "write-read-back"
+        entries[key].update(state="restored", delivery=delivery, verifiedAt=now(), remoteVersion=current["version"],
+                            readbackHash=digest(restored))
+        forward["restoredBy"] = key
+        save(journal, entries)
+        require(reviewed(mapping, provider.site(mapping)) == review, "The platform review changed during restoration.")
+        return "restored"
+
+
 def retire_pending(root, mapping, old, replacement, provider):
     """Record an operator-reviewed supersession; this path never calls PUT."""
     require(old != replacement and all(re.fullmatch(r"[0-9a-f]{64}", v) for v in [old, replacement]),
             "Provide distinct prior and replacement manifest digests.")
     with lock(root):
-        manifests = [load(root / "manifests" / (key + ".json")) for key in (old, replacement)]
-        require(all(digest(m) == key and m["mapping"] == mapping for m, key in zip(manifests, (old, replacement))),
-                "The private manifests do not match this task mapping.")
-        updated = manifests[1]
+        previous = approved_manifest(root, mapping, old)
+        updated = approved_manifest(root, mapping, replacement)
+        require("operation" not in updated, "Review a fresh forward reconciliation before retiring this intent.")
+        if previous.get("operation") == "restore-disposition":
+            require(provider.identity() == previous["account"], "The account used to review the restore changed.")
         require(reviewed(mapping, provider.site(mapping)) == updated["review"], "The replacement review has changed.")
         require(task_state(mapping, provider.task(mapping), updated["review"]["desired"]) == updated["observed"],
                 "The replacement remote snapshot has changed.")
@@ -225,6 +324,25 @@ class Provider:
                       data=data, method="GET" if data is None else "PUT")
         with build_opener(NoRedirect).open(req, timeout=45) as response:
             return json.load(response)
+
+    def identity(self):
+        headers = {"Cookie": self.cookie}
+        account = self.fetch(self.workspace.rsplit("/", 1)[0] + "/me", headers).get("u")
+        require(isinstance(account, str) and account, "The signed-in platform account could not be verified.")
+        access = self.fetch(self.workspace + "?pageSize=1", headers)
+        require(access.get("canReadPrivateSources") is True and access.get("canDecide") is True,
+                "A current full-source acquisition reviewer is required to restore a decision.")
+
+        def asana_account(token):
+            result = self.fetch(ASANA + "users/me?opt_fields=gid", {"Authorization": "Bearer " + token})
+            gid = result.get("data", {}).get("gid")
+            require(isinstance(gid, str) and re.fullmatch(r"[0-9]+", gid), "The Asana identity could not be verified.")
+            return gid
+
+        reader = asana_account(self.read_token)
+        if self.write_token:
+            require(asana_account(self.write_token) == reader, "The Asana reader and writer identify different accounts.")
+        return {"platform": account, "asana": reader}
 
     def site(self, mapping):
         headers = {"Cookie": self.cookie}
@@ -280,6 +398,8 @@ def main():
     parser.add_argument("--mapping", type=protected_path, required=True)
     parser.add_argument("--offline", type=protected_path, help="Private {site,task} snapshot for read-only planning.")
     parser.add_argument("--apply", metavar="APPROVED_MANIFEST_SHA256")
+    parser.add_argument("--plan-restore", metavar="VERIFIED_FORWARD_SHA256")
+    parser.add_argument("--restore", metavar="APPROVED_RESTORE_SHA256")
     parser.add_argument("--retry-unapplied", action="store_true")
     parser.add_argument("--retire-pending", nargs=2, metavar=("PRIOR_DIGEST", "REPLACEMENT_DIGEST"))
     parser.add_argument("--confirmed-quiet-window", action="store_true",
@@ -287,13 +407,18 @@ def main():
     args = parser.parse_args()
     try:
         os.umask(0o077)
-        require(sum(bool(x) for x in (args.offline, args.apply, args.retire_pending)) <= 1 and
-                (not args.retry_unapplied or args.apply), "Choose one handoff mode.")
-        require(not args.apply or args.confirmed_quiet_window,
+        require(sum(bool(x) for x in (args.offline, args.apply, args.retire_pending, args.plan_restore, args.restore)) <= 1 and
+                (not args.retry_unapplied or args.apply or args.restore), "Choose one handoff mode.")
+        require(not (args.apply or args.restore) or args.confirmed_quiet_window,
                 "Apply requires a verified single-writer window without notifying rules or integrations.")
         mapping = load(args.mapping)
         mapping_valid(mapping)
-        if args.retire_pending:
+        if args.plan_restore:
+            key = plan_restore(args.private_dir, mapping, args.plan_restore, Provider(False))
+            print("review restore " + key)
+        elif args.restore:
+            print(apply_restore(args.private_dir, mapping, args.restore, Provider(True), args.retry_unapplied))
+        elif args.retire_pending:
             retire_pending(args.private_dir, mapping, *args.retire_pending, Provider(False))
             print("retired")
         elif args.apply:

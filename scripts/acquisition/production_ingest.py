@@ -212,6 +212,41 @@ def native_document_grant(row,policy):
     return fields
 
 
+def worksheet_policy_bindings(workspace,policy):
+    """Bind explicit whole-worksheet grants to live, revision-matched intake rows."""
+    scopes={}
+    for grant in policy.get("extractionGrants",[]):
+        name=grant.get("worksheet")
+        basis=grant.get("rightsBasis")
+        if grant.get("sourceSystem")!="sheets" or grant.get("sourceKey") or not name:
+            continue
+        if not isinstance(basis,str) or not 0<len(basis.strip())<=600 or name in scopes:
+            raise ValueError("Invalid or duplicate standing worksheet policy.")
+        scopes[name]=basis.strip()
+    if not scopes:
+        return [],0
+    root=workspace/"sheets"
+    selected=(root/"CURRENT").read_text().strip()
+    if not re.fullmatch("[a-f0-9]{64}",selected):
+        raise ValueError("Invalid selected Sheets generation.")
+    run=root/"runs"/selected
+    current={r["sourceKey"]:r["revision"] for r in rows(run/"import-records.jsonl")
+             if r.get("sourceSystem")=="sheets" and r.get("recordKind") in ("lead","unresolved")}
+    bound={}
+    for evidence in sorted(rows(run/"row-evidence.jsonl"),key=lambda x:(x["sourceKey"],x["revision"])):
+        if evidence.get("role")!="candidate" or current.get(evidence["sourceKey"])!=evidence["revision"]:
+            continue
+        row={"sourceSystem":"sheets","sourceKey":evidence["sourceKey"],"revision":evidence["revision"],"sourceCell":evidence["sourceUrl"]}
+        name=native_worksheet(row)
+        if name not in scopes or name in bound:
+            continue
+        coordinate=parse_qs(urlsplit(row["sourceCell"]).fragment)["range"][0]
+        if int(re.search(r"[0-9]+$",coordinate)[0])!=evidence["row"]:
+            continue
+        bound[name]=dict(row,action="setWorksheetPolicy",nativeWorksheet=name,rightsBasis=scopes[name])
+    return [bound[k] for k in sorted(bound)],len(scopes)-len(bound)
+
+
 def observe_document_links(workspace, head, *, observe=None, collect=None, policy_path=None):
     """Reconcile native document metadata after verifying the current intake capture."""
     if collect is None:
@@ -228,6 +263,16 @@ def observe_document_links(workspace, head, *, observe=None, collect=None, polic
     allowed = ("sourceSystem", "sourceKey", "revision", "sourceCell", "locator",
                "sourceValue", "archiveCell", "archiveEvidenceId", "title", "origin", "matchBasis", "sourceDate")
     totals = dict(counts, submitted=0, held=0)
+    standing,missing=worksheet_policy_bindings(workspace,policy)
+    if standing or missing:
+        totals.update(worksheetPoliciesConfigured=0,worksheetPoliciesHeld=missing)
+    for command in standing:
+        receipt=observe(token,head,command)
+        configured,held=receipt.get("configured"),receipt.get("held")
+        if type(configured) is not int or type(held) is not int or min(configured,held)<0 or configured+held!=1:
+            raise ValueError("Standing worksheet scope did not reconcile with its source.")
+        totals["worksheetPoliciesConfigured"]+=configured
+        totals["worksheetPoliciesHeld"]+=held
     by_policy={False:[],True:[]}
     for record in records:
         row={k:record[k] for k in allowed if k in record}

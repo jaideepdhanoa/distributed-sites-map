@@ -1,0 +1,26 @@
+.depot-documents { scroll-margin-top: 5rem; overflow-wrap: anywhere; }
+.depot-documents h3, .depot-documents h4, .depot-documents h5 { margin: 0 0 .5rem; }
+.depot-documents h5 { font-size: 1rem; }
+.depot-documents label, .depot-review-fields label { display: grid; gap: .35rem; }
+.depot-documents label { max-width: 100%; }
+.depot-documents select { max-width: 100%; min-width: 0; }
+.depot-doc-detail { margin-top: .8rem; }
+.depot-doc-detail > p, .depot-doc-status p, .depot-source-page > p { margin: .4rem 0; }
+.depot-doc-title, .depot-doc-links { display: flex; gap: .65rem; flex-wrap: wrap; align-items: baseline; }
+.depot-doc-links { margin: .6rem 0; }
+.depot-source-page { padding-top: .5rem; }
+.depot-page-sheet { position: relative; margin: .8rem 0; background: #f4f2ed; outline: 1px solid #b2b1ab; }
+.depot-page-sheet img { width: 100%; height: auto; display: block; }
+.depot-page-drawing { cursor: crosshair; touch-action: none; user-select: none; }
+.depot-page-area { position: absolute; pointer-events: none; border: 2px solid #0f6973; background: #21a7a337; box-sizing: border-box; box-shadow: 0 0 0 1px white; }
+.depot-passages { padding: 0; list-style: none; display: grid; gap: .4rem; max-height: 17rem; overflow: auto; margin: .8rem 0; }
+.depot-passage { display: grid; gap: .2rem; width: 100%; padding: .6rem; background: transparent; border: 1px solid #c7c8bf; border-radius: .3rem; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.depot-passage[aria-pressed=true] { border-color: #0f6973; box-shadow: inset 3px 0 0 #0f6973; }
+.depot-coordinates { margin: .7rem 0; }
+.depot-coordinates summary { cursor: pointer; }
+.depot-coordinates > div { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .5rem; }
+.depot-coordinates input { width: 5.5rem; max-width: 100%; }
+.depot-finding, .depot-review-fields, .depot-review-context { margin: .65rem 0; padding: .65rem; border: 1px solid #b7c5be; border-radius: .3rem; }
+.depot-finding p { margin: .3rem 0; }
+.depot-review-fields { min-width: 0; }
+.depot-review-fields label { margin-bottom: .5rem; }

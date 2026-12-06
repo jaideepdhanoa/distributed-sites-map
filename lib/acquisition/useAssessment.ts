@@ -24,6 +24,24 @@ const circulation: UseCheck = {
   fields:["Vehicle circulation","Circulation plan","Turning radius","Swept path","Swept-path analysis","Vehicle path","Truck circulation"],
 };
 
+const parking: UseCheck = {id:"parking-fit",label:"Usable spaces",question:"How many spaces can the fleet use after aisles and other users are allowed for?",
+      nextSource:"A striped parking plan or site count identifying the spaces allocated to the fleet",
+      fields:["Parking Stall Qty","Parking Qty","Parking spaces","Available parking spaces","Parking capacity","Number of stalls","Parking Space","Available stalls","Parking stalls","Usable parking spaces","Allocated spaces"]};
+
+const physicalChecks: UseCheck[] = [
+  {id:"access",label:"Gates and entrances",question:"Which entrance can the fleet use and what limits its width or hours?",
+    nextSource:"Measured gate clearance and written access terms for the proposed use",
+    fields:["Gate width","Gate access","Entrance width","Site access","Ingress/egress","Access rights"]},
+  circulation,
+  {id:"loading-area",label:"Loading and active operations",question:"Which loading areas and working routes must stay clear?",
+    nextSource:"A measured loading plan and operator confirmation of the hours and routes to preserve",
+    fields:["Loading area","Loading dock","Loading hours","Truck routing","Loading circulation"]},
+  parking,
+  {id:"power",label:"Power at the premises",question:"What electrical supply is available for this use?",
+    nextSource:"An electrical reading and utility confirmation for the offered premises and load",
+    fields:["Power availability","Utility capacity letter","Existing service","Electrical service","Grid capacity"]},
+];
+
 export const useChecks: Record<AssessmentUse, UseCheck[]> = {
   charging:[
     {id:"stall-fit",label:"Stall fit",question:"How many charging stalls fit, and which are conditional?",
@@ -32,7 +50,7 @@ export const useChecks: Record<AssessmentUse, UseCheck[]> = {
     {id:"charge-cost",label:"Cost per charge",question:"Which layout and operating assumptions support the price per charge?",
       nextSource:"A priced layout with site costs, power assumptions and retained income",
       fields:["Cost per charge","Base cost per charge","Modeled cost per charge","Modelled cost per charge","Cost per charging session"]},
-    circulation,
+    ...physicalChecks,
   ],
   service:[
     {id:"service-bays",label:"Service bays",question:"How many service bays fit the fleet and its working clearances?",
@@ -41,12 +59,10 @@ export const useChecks: Record<AssessmentUse, UseCheck[]> = {
     {id:"service-lifts",label:"Lifts",question:"Which installed lifts can support the vehicles and planned work?",
       nextSource:"A lift inventory with ratings, clear height and inspection dates",
       fields:["Lifts","Service lifts","Lift count","Lift qty","Vehicle lifts","Lift capacity","Lift ratings"]},
-    circulation,
+    ...physicalChecks,
   ],
   parking:[
-    {id:"parking-fit",label:"Usable spaces",question:"How many spaces can the fleet use after aisles and other users are allowed for?",
-      nextSource:"A striped parking plan or site count identifying the spaces allocated to the fleet",
-      fields:["Parking Stall Qty","Parking Qty","Parking spaces","Available parking spaces","Parking capacity","Number of stalls","Parking Space","Available stalls","Parking stalls","Usable parking spaces","Allocated spaces"]},
+    ...physicalChecks,
     {id:"parking-hours",label:"Access hours",question:"When can the fleet enter, park and leave?",
       nextSource:"Written gate hours including overnight, weekend and blackout restrictions",
       fields:["Shift access","Operating hours","Access hours","Hours of access","Hours of operation","24/7 access","Available hours","Parking hours","Gate hours","Blackout dates"]},

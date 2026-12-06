@@ -37,7 +37,7 @@ for (const width of [1360, 390]) {
     expect(publication.ok()).toBeTruthy();
     const original = await publication.json();
     const grant = await page.request.post("/api/acquisition/publication", { headers: { "idempotency-key": randomUUID(),
-      Origin: new URL(publication.url()).origin }, data: { ...reference, revision: original.revision,
+      "Sec-Fetch-Site": "same-origin" }, data: { ...reference, revision: original.revision,
       expectedSummaryVersion: original.summaryVersion, action: "publish", summary: original.suggested } });
     expect(grant.status()).toBe(200);
     await page.goto("/properties/" + ids[1] + "?section=history");

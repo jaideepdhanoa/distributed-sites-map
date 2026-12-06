@@ -2,6 +2,10 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ListFilter, Search, X } from "lucide-react";
+import MapListSwitch from "@/components/MapListSwitch";
+import CandidateResults from "./CandidateResults";
+import type { MapLocation } from "@/lib/acquisition/locationPortfolio";
 import type { AcquisitionSite } from "@/lib/acquisition/serverTypes";
 import { screenAcquisition, screeningUseLabels, screeningUses } from "@/lib/acquisition/screening";
 import SiteWorkspaceNav from "@/components/SiteWorkspaceNav";
@@ -12,11 +16,12 @@ import CapacityWorkspace from "./CapacityWorkspace";
 import PortfolioMap from "./PortfolioMap";
 import AcquisitionPropertySearch from "./AcquisitionPropertySearch";
 import "./acquisitionWorkbench.css";
+import "./candidateExplorer.css";
 import SiteDetail from "./SiteDetail";
 import EvidenceForm from "./EvidenceForm";
-import { decisions, displayDate, isFirstPass, siteStatus, type Mutate } from "./presentation";
+import { decisions, isFirstPass, type Mutate } from "./presentation";
 
-interface WorkspaceData { nativeDetail?: AcquisitionSite; sites: AcquisitionSite[]; canDecide: boolean; canAddEvidence: boolean; canReadPrivateSources: boolean; }
+interface WorkspaceData { sites: AcquisitionSite[]; canDecide: boolean; canAddEvidence: boolean; canReadPrivateSources: boolean; }
 
 function reviewedSources(site: AcquisitionSite, native: AcquisitionSite["sources"]) {
   const group = site.surveyPrimary;
@@ -71,23 +76,13 @@ export default function AcquisitionWorkspace({ property }: { property?:PropertyC
         if (cursor && cursors.has(cursor)) throw Error("The next page could not be verified. Retry loading the records.");
         if (cursor) cursors.add(cursor);
       } while (cursor);
-      // A reviewed submission still opens at its native URL after it leaves the actionable list.
-      let nativeDetail: AcquisitionSite | undefined;
-      if (!singleSite && first?.canReadPrivateSources && siteId && !sites.has(siteId)) {
-        const direct = await loadAcquisitionPage(null, control.signal, siteId);
-        if (!direct.canReadPrivateSources || first.canDecide !== direct.canDecide || first.canAddEvidence !== direct.canAddEvidence) {
-          setData(null);
-          throw Error("Your acquisition access changed. Reload to see the current records.");
-        }
-        nativeDetail = direct.sites.find(site => site.id === siteId);
-      }
-      if (!control.signal.aborted) { setData({...first!,sites:[...sites.values()],nativeDetail}); setError(""); }
+      if (!control.signal.aborted) { setData({...first!,sites:[...sites.values()]}); setError(""); }
     } catch(err) {
       if (control.signal.aborted) return;
       if (err instanceof Error && err.name === "AccessError") {setData(null);setLoadedHistory(null);}
       throw err;
     }
-  }, [singleSite,siteId]);
+  }, [singleSite]);
   const reload = useCallback(() => {
     read().catch((err: Error) => setError(err.message));
   }, [read]);
@@ -114,20 +109,54 @@ export default function AcquisitionWorkspace({ property }: { property?:PropertyC
     return next.size ? "/acquisition?" + next : "/acquisition";
   }
   function filter(key: string, value: string) {
-    router.replace(href({ [key]: value, site: null, page:null }), { scroll: false });
+    router.replace(href({ [key]: value, site: null, section:null, page:null }), { scroll: false });
   }
   const pageNumber = Math.max(1, Number.parseInt(params.get("page") || "1",10) || 1);
   const projectReviewer = Boolean(data?.sites.some(s=>s.projectReview));
-  const defaultState = data?.canReadPrivateSources ? "active" : projectReviewer ? "project" : "leads";
+  const defaultState = data?.canReadPrivateSources ? "active" : projectReviewer ? "project" : "source-open";
   const market = params.get("market") || "", state = params.get("state") || defaultState;
   const view = params.get("view") || "inbox";
+  const browsing = !property && !["new","capacity","rag-history","reports"].includes(view);
+  const mapView = view !== "list";
+  const pinScope = data?.canReadPrivateSources ? "full" : projectReviewer ? "project" : "summary";
+  const [mapRead,setMapRead] = useState<{scope:string;locations:MapLocation[]|null}|null>(null);
+  const setPins=useCallback((locations:MapLocation[]|null)=>setMapRead({scope:pinScope,locations}),[pinScope]);
+  const pins=mapRead?.scope===pinScope ? mapRead.locations : null;
+  const inspector = useRef<HTMLElement>(null);
+  const lastResult = useRef<HTMLElement|null>(null);
+  useEffect(()=>{
+    if (!browsing || !siteId) return;
+    if (!inspector.current?.contains(document.activeElement)) lastResult.current = document.activeElement as HTMLElement;
+    inspector.current?.focus({preventScroll:true});
+    return ()=>{
+      if (lastResult.current?.isConnected) lastResult.current.focus({preventScroll:true});
+    };
+  },[browsing,siteId]);
   const query = params.get("q") || "", use = params.get("use") || "", sort = params.get("sort") || "review";
   const all = data?.sites ?? [];
   const flagged = useMemo(() => new Map((data?.sites || []).filter(s => data?.canReadPrivateSources && (state === "conflicts" || state === "overdue" || isFirstPass(s))).map(s => {
     const screen = screenAcquisition(s);
     return [s.id, { late: screen.sla.status === "overdue", conflict: screen.criteria.some(c => c.state === "conflicting") }];
   })), [data,state]);
-  const selected = all.find(s => s.id === siteId) ?? (data?.nativeDetail?.id === siteId ? data?.nativeDetail : undefined);
+  const listed = all.find(s => s.id === siteId);
+  // A corrected broker option can be retained outside the current intake queue.
+  // Fetch that one authorized receipt without re-reading every page on each pin click.
+  const [direct,setDirect] = useState<{scope:WorkspaceData;id:string;site?:AcquisitionSite;problem?:string}|null>(null);
+  const needsDirect = Boolean(data?.canReadPrivateSources && !listed && siteId && !singleSite);
+  useEffect(()=>{
+    if (!needsDirect || !data || !siteId) return;
+    const control=new AbortController();
+    loadAcquisitionPage(null,control.signal,siteId).then(result=>{
+      if (control.signal.aborted) return;
+      if (result.canReadPrivateSources !== data.canReadPrivateSources || result.canDecide !== data.canDecide || result.canAddEvidence !== data.canAddEvidence) {reload();return;}
+      setDirect({scope:data,id:siteId,site:result.sites.find(site=>site.id===siteId)});
+    }).catch((err:Error)=>{
+      if (!control.signal.aborted) setDirect({scope:data,id:siteId,problem:err.message});
+    });
+    return ()=>control.abort();
+  },[needsDirect,data,siteId,reload]);
+  const native = direct?.scope===data && direct.id===siteId ? direct : null;
+  const selected = listed || native?.site;
   const selectedVersion = selected?.version;
   const privateDetail = Boolean(siteId && selected && (data?.canReadPrivateSources || selected.projectReview));
   const [historyEpoch, setHistoryEpoch] = useState(0);
@@ -157,7 +186,7 @@ export default function AcquisitionWorkspace({ property }: { property?:PropertyC
   const leads = all.filter(s => s.recordKind === "lead");
   const markets = Array.from(new Set(all.map(s => s.market).filter(Boolean))).sort();
   const today = new Date().toISOString().slice(0,10);
-  const scoped = all.filter(s => {
+  const scoped = useMemo(()=>(data?.sites || []).filter(s => {
     if (market && s.market !== market) return false;
     if (use) {
       const categories: string[] = screeningUses(s.uses);
@@ -169,6 +198,9 @@ export default function AcquisitionWorkspace({ property }: { property?:PropertyC
       if (s.recordKind !== state) return false;
     } else {
       if (s.recordKind !== "lead") return false;
+      if (state === "source-open") {
+        if (s.sourceLifecycle === "closed" || s.sourceLifecycle === "advanced") return false;
+      } else if (state.startsWith("source-") && state !== "source-"+s.sourceLifecycle) return false;
       const open = s.decision === "pursue" || s.decision === "hold" || (!s.decision && s.sourceLifecycle !== "closed" && s.sourceLifecycle !== "advanced");
       if (state === "active" && !open) return false;
       if (state === "owner" && (!open || s.owner)) return false;
@@ -188,20 +220,33 @@ export default function AcquisitionWorkspace({ property }: { property?:PropertyC
       if (order) return order;
     }
     return (sort === "review" ? Number(Boolean(a.decision)) - Number(Boolean(b.decision)) : 0) || b.updatedAt.localeCompare(a.updatedAt) || a.name.localeCompare(b.name);
-  });
+  }),[data,market,use,state,query,flagged,sort,today]);
 
-  const pageCount = Math.max(1,Math.ceil(scoped.length / 50)), currentPage = Math.min(pageCount,pageNumber);
-  const visibleRows = scoped.slice((currentPage-1)*50,currentPage*50);
   function showAfterEvidence(id?: string) {
     setNotice("Evidence saved.");
     router.push(id ? "/properties/"+id+"?section=review" : "/acquisition");
   }
   const canPlanCapacity = Boolean(data?.canDecide && data.canReadPrivateSources);
-  return <main className="acq-page"><div className="acq-wrap">
+  const record = siteId && data ? (detail ? privateDetail && historyIssue ? <div role="alert" className="acq-alert">{historyIssue} <button type="button" className="text-link" onClick={()=>setHistoryEpoch(n=>n+1)}>Retry history</button> · <Link className="text-link" href={href({site:null})}>Return to intake</Link></div>
+      : privateDetail && !readyHistory ? <p role="status">Loading this property's evidence…</p>
+      : <SiteDetail propertyPage={!!property} key={detail.id} site={detail} nativeSources={readyHistory && loadedHistory ? loadedHistory.sources : []} sites={all} reload={reload} canDecide={Boolean((data.canDecide || detail.projectReview) && readyHistory)}
+      canReadSources={Boolean(data.canReadPrivateSources || detail.projectReview)} canReadPrivateSources={data.canReadPrivateSources} canAddEvidence={data.canAddEvidence && Boolean(readyHistory)} mutate={mutate} back={href({site:null,section:null})} backLabel={view==="map"?"Property map":"Intake results"} /> :
+      needsDirect && !native ? <p role="status">Loading candidate record…</p> :
+      <p>{native?.problem || "Record unavailable."} <Link className="text-link" href={href({site:null,section:null})}>Return to intake</Link></p>
+) : null;
+  function closeRecord() {
+    router.replace(href({site:null,section:null}),{scroll:false});
+  }
+  function openRecord(id:string,section:string|null=null) {
+    router.push(href({site:id,section}),{scroll:false});
+  }
+  return <main className={"acq-page"+(browsing?" candidate-explorer":"")}><div className="acq-wrap">
+    <div className="candidate-program-bar">
     <SiteWorkspaceNav current="acquisition" both/>
-    <header className="acq-header"><h1>{property ? "Property workspace":"Site acquisition"}</h1>
+    <header className="acq-header"><h1 className={browsing ? "sr" : undefined}>{property ? "Property workspace":"Site acquisition"}</h1>
       <div className="acq-tools acq-workbench-tools">
       <AcquisitionPropertySearch/>
+      {browsing && <MapListSwitch value={mapView?"map":"list"} onChange={next=>router.push(href({view:next}),{scroll:false})}/>}
       {data?.canAddEvidence && <Link className="paper-btn" href={href({view: "new", site: null})}>Add referral</Link>}
       <button type="button" className="text-link" onClick={async()=>{
         try {
@@ -209,35 +254,25 @@ export default function AcquisitionWorkspace({ property }: { property?:PropertyC
           if (!response.ok) throw Error(); window.location.assign("/login");
         } catch { setError("Could not sign out. Please retry."); }
       }}>Sign out</button></div>
-    </header>
+    </header></div>
     <nav className="acq-tabs" aria-label="Acquisition workspace">
-      <Link className="text-link" aria-current={view === "inbox" && !siteId ? "page" : undefined} href={href({view: null,site: null,section:null})}>Intake</Link>
-      <Link className="text-link" aria-current={view === "map" && !siteId ? "page" : undefined} href={href({view:"map",site:null,section:null,page:null})}>Property map</Link>
+      <Link className="text-link" aria-current={browsing ? "page" : undefined} href={href({view:null,site:null,section:null})}>Depot candidates</Link>
       <Link className="text-link" aria-current={view === "reports" || view === "rag-history" ? "page" : undefined} href={href({view: "reports",site: null,section:null})}>Market overview</Link>
       {canPlanCapacity && <Link className="text-link" aria-current={view === "capacity" ? "page" : undefined} href={href({ view:"capacity", site:null, pursuit:null, section:null })}>Capacity plan</Link>}
     </nav>
     {property && property.referrals.length>1 && <nav className="acq-tabs" aria-label="Referrals at this property">{property.referrals.map(item=>
       <Link key={item.siteId} className="text-link" aria-current={item.siteId===siteId ? "page":undefined}
         href={"/properties/"+property.placeId+"?"+new URLSearchParams({referral:item.siteId})}>{item.name}</Link>)}</nav>}
-    {data && !data.canReadPrivateSources && <p className="acq-meta">{projectReviewer ? "Project review access · Open a project referral to see its source and record a first decision." : "Summary access · Source documents, private evidence and decision entry require additional access."}</p>}
+    {data && !data.canReadPrivateSources && !browsing && <p className="acq-meta">{projectReviewer ? "Project review access · Open a project referral to see its source and record a first decision." : "Summary access · Source documents, private evidence and decision entry require additional access."}</p>}
     {error && <div className="acq-alert" role="alert">{error} <button className="text-link" type="button" onClick={reload}>Retry</button></div>}
     {notice && <p className="acq-notice" role="status">{notice}</p>}
     {!data && !error && <p role="status">Loading intake records…</p>}
-    {data && (siteId ? detail ? privateDetail && historyIssue ? <div role="alert" className="acq-alert">{historyIssue} <button type="button" className="text-link" onClick={()=>setHistoryEpoch(n=>n+1)}>Retry history</button> · <Link className="text-link" href={href({site:null})}>Return to intake</Link></div>
-      : privateDetail && !readyHistory && loadedHistory?.id !== siteId ? <p role="status">Loading this property's evidence…</p>
-      : <SiteDetail propertyPage={!!property} key={detail.id} site={detail} nativeSources={readyHistory && loadedHistory ? loadedHistory.sources : []} sites={all} reload={reload} canDecide={Boolean((data.canDecide || detail.projectReview) && readyHistory)}
-      canReadSources={Boolean(data.canReadPrivateSources || detail.projectReview)} canReadPrivateSources={data.canReadPrivateSources} canAddEvidence={data.canAddEvidence && Boolean(readyHistory)} mutate={mutate} back={href({site:null,section:null})} backLabel={view==="map"?"Property map":"Intake results"} /> :
-      <p>Record unavailable. <Link className="text-link" href={href({site:null})}>Return to intake</Link></p>
-      : view === "new" ? data.canAddEvidence ? <EvidenceForm mutate={mutate} onSaved={showAfterEvidence} existingSites={all}/> : <p>Only authorized contributors can add referrals.</p>
-      : view === "capacity" ? canPlanCapacity ? <CapacityWorkspace initialPursuit={params.get("pursuit")}/> : <p>This view requires acquisition reviewer access.</p>
-      : view === "rag-history" ? canPlanCapacity ? <RagHistory /> : <p>This view requires full acquisition reviewer access.</p>
-      : view === "reports" ? <MarketOverview historyAccess={canPlanCapacity} detailed={data.canReadPrivateSources} leads={leads} href={href} />
-      : <section className="acq-inbox" aria-label={view==="map"?"Property map":"Intake"}>
-        <div className="acq-heading"><h2>{view==="map"?"Property map":"Intake"}</h2><span>{scoped.length} matching</span></div>
-        <div className="acq-filters">
+    {data && (browsing ? <section className="candidate-workbench" aria-label={view==="map"?"Property map":"Intake"}>
+      <div className="candidate-filter-bar"><ListFilter size={18} aria-hidden="true"/>
+        <div className="candidate-filters">
           <form className="acq-search" key={query} onSubmit={e=>{ e.preventDefault(); filter("q", String(new FormData(e.currentTarget).get("q")||"")); }}>
             <label>Find a site<input type="search" name="q" className="field" defaultValue={query} placeholder="Name, address or owner" /></label>
-            <button className="paper-btn" type="submit">Search</button>
+            <button className="icon-btn candidate-search-submit" type="submit" aria-label="Search"><Search size={16} aria-hidden="true"/></button>
           </form>
           <label>Market<select aria-label="Market" className="secondary" value={market} onChange={e=>filter("market",e.target.value)}>
             <option value="">All markets</option>{markets.map(m=><option key={m}>{m}</option>)}</select></label>
@@ -245,33 +280,46 @@ export default function AcquisitionWorkspace({ property }: { property?:PropertyC
             <option value="">All uses</option>{Object.entries(screeningUseLabels).map(([key,label])=><option key={key} value={key}>{label}</option>)}<option value="other">Other or unspecified</option>
           </select></label>
           <label>Status<select aria-label="Status" className="secondary" value={state} onChange={e=>filter("state",e.target.value)}>
-            <option value="leads">All leads</option>{projectReviewer && <option value="project">Project referrals</option>}{data.canReadPrivateSources && <><option value="active">Open intake and pursuits</option><option value="pending">New referrals</option><option value="owner">Open without an owner</option><option value="due">Next action due</option><option value="missing-address">Street address needed</option><option value="tracked">Tracked opportunities</option><option value="overdue">First decision past due</option><option value="conflicts">Conflicting evidence</option></>}
+            <option value="leads">All leads</option>
+            <optgroup label="Source status"><option value="source-open">Open and unclassified</option><option value="source-active">Active in source</option><option value="source-advanced">Advanced in source</option>
+              <option value="source-closed">Closed in source</option><option value="source-unknown">Unclassified in source</option></optgroup>{projectReviewer && <option value="project">Project referrals</option>}{data.canReadPrivateSources && <><option value="active">Open intake and pursuits</option><option value="pending">New referrals</option><option value="owner">Open without an owner</option><option value="due">Next action due</option><option value="missing-address">Street address needed</option><option value="tracked">Tracked opportunities</option><option value="overdue">First decision past due</option><option value="conflicts">Conflicting evidence</option></>}
             {data.canReadPrivateSources && Object.entries(decisions).map(([k,v])=><option value={k} key={k}>{v}</option>)}
             <option value="unresolved">Needs identification</option><option value="example">Examples</option>
           </select></label>
-        </div>
-        <div className="acq-heading">
+
           <label>Order by<select className="secondary" value={sort} onChange={e=>filter("sort",e.target.value)}>
             <option value="review">Review status, then recent</option><option value="recent">Recently updated</option>
             {data.canReadPrivateSources && <option value="due">Next action date</option>}<option value="name">Property name</option>
           </select></label>
-          {(market || state !== defaultState || query || use || sort !== "review") && <Link className="text-link" href={view==="map"?"/acquisition?view=map":"/acquisition"}>Clear filters</Link>}
+          {(market || state !== defaultState || query || use || sort !== "review") && <Link className="text-link candidate-clear" href={href({market:null,use:null,state:null,sort:null,q:null,page:null,site:null,section:null})}>Clear filters</Link>}
         </div>
-        {view==="map" ? <PortfolioMap sites={scoped}/> : <>{scoped.length ? <ul className="acq-rows">{visibleRows.map(s=>
-          <li key={s.id}><div><Link className="acq-record-link" href={href({site:s.id,section:null})}>{s.name}</Link>
-            <p>{[s.market, s.address !== s.name && s.address, s.uses.join(", ")].filter(Boolean).join(" · ")}</p>
-            {(data.canReadPrivateSources || s.projectReview) && <Link className="text-link" aria-label={"Property evidence for "+s.name} href={"/properties/"+s.id}>Property evidence</Link>}
+      </div>
+      <div className={"candidate-stage-layout"+(mapView?" is-map":" is-list")+(siteId?" has-candidate":"")}>
+        <CandidateResults key={[view,market,use,state,query,sort,data.canReadPrivateSources,projectReviewer].join("|")} sites={scoped} map={mapView}
+          selectedId={siteId} page={pageNumber} pins={pins} canReadPrivate={data.canReadPrivateSources} flags={flagged}
+          sourceScope={data.canReadPrivateSources?"Full-source access":projectReviewer?"Project review access":"Summary access"}
+          recordSection={view==="map"?"evidence":null}
+          href={href} open={openRecord} close={closeRecord}/>
+        {mapView && <div className="candidate-map-stage"><PortfolioMap key={data.canReadPrivateSources?"full":projectReviewer?"project":"shared"}
+          sites={scoped} selectedId={siteId} onSelect={id=>openRecord(id,"evidence")} onMarket={value=>filter("market",value)}
+          adjacentList onLocations={setPins}/></div>}
+        {siteId && <aside ref={inspector} tabIndex={-1} aria-label="Candidate record" className="candidate-inspector"
+          onKeyDown={e=>{
+            if (e.key==="Escape"&&!e.defaultPrevented && !(e.target as HTMLElement).closest("input, select, textarea, [role=dialog], [role=combobox]")) {
+              e.stopPropagation();closeRecord();
+            }
+          }}>
+          <div className="candidate-inspector-bar"><span>Candidate record</span>
+            <button type="button" className="icon-btn candidate-close" aria-label="Close candidate record" onClick={closeRecord}><X size={18} aria-hidden="true"/></button>
           </div>
-            <div className="acq-row-state"><b>{siteStatus(s)}</b>{flagged.get(s.id)?.late && <small>First decision past due</small>}{flagged.get(s.id)?.conflict && <small>Conflicting evidence</small>}{data.canReadPrivateSources && <span>{s.owner || "Unassigned"}</span>}</div>
-            {data.canReadPrivateSources && <div className="acq-row-next"><span>{s.nextStep || "Next step open"}</span>{s.dueDate && <small>Due {displayDate(s.dueDate)}</small>}</div>}
-          </li>)}</ul> : <div className="acq-empty"><h3>{all.length ? "No matching records" : "No referrals yet"}</h3>
-            <p>{all.length ? "Change the market, intended use, status or search." : "Referrals appear here when a source is imported or a team member adds one."}</p></div>}
-        {pageCount>1 && <nav className="acq-pagination" aria-label="Intake pages">
-          {currentPage>1 && <Link className="paper-btn" href={href({page:String(currentPage-1)})}>Previous</Link>}
-          <span>Page {currentPage} of {pageCount}</span>
-          {currentPage<pageCount && <Link className="paper-btn" href={href({page:String(currentPage+1)})}>Next</Link>}
-        </nav>}</>}
-      </section>)}
+          <div className="candidate-inspector-content" key={siteId}>{record}</div>
+        </aside>}
+      </div>
+    </section> : siteId ? record : view === "new" ? data.canAddEvidence ? <EvidenceForm mutate={mutate} onSaved={showAfterEvidence} existingSites={all}/> : <p>Only authorized contributors can add referrals.</p>
+      : view === "capacity" ? canPlanCapacity ? <CapacityWorkspace initialPursuit={params.get("pursuit")}/> : <p>This view requires acquisition reviewer access.</p>
+      : view === "rag-history" ? canPlanCapacity ? <RagHistory /> : <p>This view requires full acquisition reviewer access.</p>
+      : view === "reports" ? <MarketOverview historyAccess={canPlanCapacity} detailed={data.canReadPrivateSources} leads={leads} href={href} />
+      : null)}
   </div></main>;
 }
 function matchesSearch(site: AcquisitionSite, query: string) {

@@ -10,6 +10,7 @@ import { AREA_LABELS, AREA_PAINT, areaRole } from "@/lib/areas";
 import type { NearbyWash } from "@/lib/nearbyWashes";
 import { areaTip, dealTip, depotTip, ringTip, siteTip, tipHtml, washTip, type TipModel } from "@/lib/markerTip";
 import { CLUSTER_SOURCE, PHONE_BUBBLE_PX, PIN_SPLIT_ZOOM, clusterBubbleLabel, countedPins, leafBounds, phoneBubbleRadius, takeSolo, type PinFeature } from "@/lib/mapClusters";
+import { satelliteSources } from "@/lib/mapBasemaps";
 import { watchFirstBasemapTile } from "@/lib/basemapLoad";
 import { mutedPositronStyle } from "@/lib/mutedStyle";
 import { AREA_TIP_DWELL_MS, mapChromeBoxes, placeReadableTip } from "@/lib/tipPlace";
@@ -381,20 +382,7 @@ export default function MapView(props: Props) {
         version: 8,
         glyphs: "https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf",
         sources: {
-          imagery: {
-            type: "raster",
-            tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"],
-            // At parcel zoom, overzoom the available imagery instead of requesting no-data tiles.
-            maxzoom: 19,
-            tileSize: 256,
-            attribution: "Powered by Esri",
-          },
-          labels: {
-            type: "raster",
-            tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"],
-            maxzoom: 19,
-            tileSize: 256,
-          },
+          ...satelliteSources,
           areas: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
           parcels: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
           "area-labels": { type: "geojson", data: { type: "FeatureCollection", features: [] } },

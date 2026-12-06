@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { measureVisitFrameArea, measureVisitServiceArea, type VisitGeometryLayer } from "../../lib/selection/visitServiceArea";
+import { measureOperatingAreaAtPin, measureVisitFrameArea, measureVisitServiceArea, type VisitGeometryLayer } from "../../lib/selection/visitServiceArea";
 import type { GeoFeature } from "../../lib/types";
 
 const ring = (west:number, south:number, east:number, north:number) => [[west,south],[east,south],[east,north],[west,north],[west,south]];
@@ -29,6 +29,16 @@ test("Miami measures current operating coverage independently of acquisition, la
   assert.equal(extendedOnly?.serviceArea,"outside");
   assert.ok(extendedOnly!.serviceAreaDistanceMi>10);
   assert.equal(measureVisitServiceArea({features:layer.features.slice(1)},"MIA",pin(-80.2,26.05)),undefined);
+});
+
+test("a mapped referral pin uses the current boundary without qualifying as a reviewed visit location",()=>{
+  const areas={features:[area("PHX","phx-service",shape(ring(-112.6,32.8,-112.3,33.2)))]};
+  const point:[number,number]=[-112.5,33];
+  assert.equal(measureOperatingAreaAtPin(areas,"PHX",point)?.serviceArea,"inside");
+  assert.equal(measureVisitServiceArea(areas,"PHX",pin(...point,"geocoded")),undefined);
+  assert.equal(measureOperatingAreaAtPin(areas,"LAS",point),undefined);
+  assert.equal(measureOperatingAreaAtPin(areas,"PHX",[NaN,33]),undefined);
+  assert.equal(measureOperatingAreaAtPin(undefined,"PHX",point),undefined);
 });
 
 test("Las Vegas includes its explicit current core and ring 100, excluding rings 200 and 300", () => {

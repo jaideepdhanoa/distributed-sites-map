@@ -1,0 +1,70 @@
+.candidate-evidence {
+  margin: 12px 0;
+  padding: clamp(14px, 2vw, 22px);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper-card);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.candidate-evidence-heading, .candidate-coverage label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.candidate-source-fact, .candidate-platform-checks, .candidate-next-check, .candidate-use-guidance {
+  margin-top: 15px;
+}
+.candidate-evidence h4 { margin: 0 0 6px; font: 650 14px/1.35 var(--font-sans), sans-serif; }
+.candidate-source-fact { padding-left: 12px; border-left: 3px solid var(--line); }
+.candidate-source-fact p, .candidate-next-check p, .candidate-use-guidance dd { color: var(--ink-2); }
+.candidate-source-fact small, .candidate-location-checks small { color: var(--ink-3); }
+.candidate-evidence .candidate-coverage label { display: flex; }
+.candidate-coverage progress {
+  flex: 0 0 100%; width: 100%; height: 6px; margin: 3px 0; border: 0; border-radius: 6px;
+  appearance: none; background: var(--line); color: var(--pine); accent-color: var(--pine);
+}
+.candidate-coverage progress::-webkit-progress-bar { background: var(--line); border-radius: 6px; }
+.candidate-coverage progress::-webkit-progress-value { background: var(--pine); border-radius: 6px; }
+.candidate-coverage progress::-moz-progress-bar { background: var(--pine); border-radius: 6px; }
+.candidate-conflict { color: var(--rust, #83462e); font-size: 13px; }
+.candidate-location-checks, .candidate-use-guidance dl { margin: 8px 0 0; }
+.candidate-location-checks > div, .candidate-use-guidance dl > div {
+  display: grid; grid-template-columns: minmax(70px, 1fr) minmax(0, 2fr);
+  gap: 9px; border-top: 1px solid var(--line); padding: 8px 0; font-size: 13px;
+}
+.candidate-location-checks dt, .candidate-use-guidance dt { font-weight: 600; }
+.candidate-location-checks dd, .candidate-use-guidance dd { margin: 0; }
+.candidate-location-checks small { display: block; line-height: 1.4; }
+.candidate-next-check { border-left: 3px solid var(--pine); padding-left: 12px; }
+.candidate-next-check button { margin-top: 6px; }
+.candidate-summary-facts {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 12px; margin: 14px 0; padding: 14px; border-radius: 8px;
+  background: var(--paper, #f5f2e9);
+}
+.candidate-summary-facts dt { color: var(--ink-3); font-size: 12px; }
+.candidate-summary-facts dd { margin: 2px 0 0; font-size: 15px; font-weight: 650; }
+.acq-grid.candidate-review-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 305px), 1fr)); align-items: start; }
+.candidate-market-comparison { padding-block: 12px; border-block: 1px solid var(--line); }
+.candidate-market-comparison > p { font-size: 13px; color: var(--ink-2); }
+.candidate-market-comparison ul { display: grid; gap: 6px; margin: 10px 0 0; padding: 0; list-style: none; }
+.candidate-market-comparison li {
+  display: grid; grid-template-columns: minmax(70px, 1.2fr) minmax(35px, 1fr) 3ch;
+  gap: 10px; align-items: center; font-size: 13px;
+}
+.candidate-market-comparison li > span { text-transform: capitalize; }
+.candidate-market-comparison li > b { text-align: right; font-variant-numeric: tabular-nums; }
+.candidate-market-comparison progress {
+  width: 100%; height: 7px; border: 0; border-radius: 6px;
+  appearance: none; background: var(--line); color: var(--pine); accent-color: var(--pine);
+}
+.candidate-market-comparison progress::-webkit-progress-bar { background: var(--line); border-radius: 6px; }
+.candidate-market-comparison progress::-webkit-progress-value { background: var(--pine); border-radius: 6px; }
+.candidate-market-comparison progress::-moz-progress-bar { background: var(--pine); border-radius: 6px; }
+.candidate-photo-preview { margin-top: 14px; }
+.candidate-photo-preview .acq-property-photos { display: block; margin-block: 8px 0; }
+.candidate-photo-preview .acq-property-photos img { max-height: 210px; }
+.candidate-photo-preview .acq-property-photos figcaption { font-size: 12px; line-height: 1.4; }

@@ -31,10 +31,27 @@ for(const width of [390,1280]) {
     expect(external).toEqual([]);
     await expect(page.getByRole("heading",{name:"Distributed Sites research"})).toHaveCount(0);
     expect((await page.request.get("/api/acquisition/property-evidence?siteId="+siteId)).status()).toBe(403);
+    await page.getByRole("button",{name:"First review",exact:true}).click();
+    const evidence=page.getByRole("region",{name:"Candidate evidence",exact:true});
+    await expect(evidence.getByRole("heading",{name:"Platform checks"})).toBeVisible();
+    await expect(evidence.getByText("Coordinates reported by source")).toBeVisible();
+    await expect(evidence.getByText("T-200",{exact:true})).toBeVisible();
+    await expect(evidence.getByRole("progressbar",{name:"Criteria with source evidence"})).toBeVisible();
+    await expect(evidence.getByRole("heading",{name:"Next check"})).toBeVisible();
+    expect(external).toEqual([]);
+
     await login("acqreader");
+    const restrictedReads:string[]=[];
+    page.on("request",request=>{
+      const path=new URL(request.url()).pathname;
+      if (/^\/api\/acquisition\/(location|photos|verification|property-evidence)$/.test(path)) restrictedReads.push(path);
+    });
     await page.reload();
     await expect(page.getByRole("heading",{name:"Source summary"})).toBeVisible();
     await expect(page.getByRole("button",{name:"Property evidence",exact:true})).toHaveCount(0);
+    await expect(page.getByRole("heading",{name:"Platform checks"})).toHaveCount(0);
+    await expect(page.getByText("T-200",{exact:true})).toHaveCount(0);
+    expect(restrictedReads).toEqual([]);
     expect((await page.request.get("/api/acquisition/location?siteId="+siteId)).status()).toBe(403);
   });
 }

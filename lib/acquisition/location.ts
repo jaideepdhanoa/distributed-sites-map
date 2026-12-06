@@ -15,10 +15,16 @@ export type LocationDossier = {
   confirmMunicipality?: string;
   conflictingSources?: true;
   grid?: import("./locationGrid").LocalGrid;
+  operatingMarket?: string;
+  operatingArea?: {
+    status: "inside" | "outside"; distanceMiles: number; boundary: string;
+    snapshotAt: string | null; pointBasis: "address-range" | "source-pin" | "reviewed-link";
+  };
 };
 export type LocationObservation = Pick<AcquisitionSource, "sourceSystem"|"address"|"recordKind"|"market"|"facts"|"observedAt"|"sourceUrl"|"sourceUpdatedAt"> & Partial<Pick<AcquisitionSource,"siteName"|"sourceText">>;
 export type StreetQuery = { street: string; city: string; state: string; zip: string; municipalityFromMarket?: true };
 const sourceNames = {sheets: "Regional tracker", asana: "Asana referral", gmail: "Accepted property forward", manual: "Submitted evidence"};
+const operatingMarketCodes = new Map([["phoenix","PHX"], ["phx","PHX"], ["las vegas","LAS"], ["las","LAS"], ["miami","MIA"], ["mia","MIA"]]);
 const clean = (s: string) => s.trim().toLowerCase().replaceAll(".", "").replace(/\s+/g," ");
 const factKey = (key: string) => clean(key).replace(/[_-]/g, " ");
 const cityPattern = "[A-Za-z][A-Za-z.' -]{0,42}";
@@ -115,6 +121,10 @@ function reportedPoints(facts: Record<string,string>) {
 
 export function locationInputs(rows: LocationObservation[]): {dossier:LocationDossier; query: StreetQuery|null} {
   const base:LocationDossier = {status:"no-address", address:null, point:null, source:null, parcels:[], message:"Add a street address or source coordinates to locate this property.", canRequest:false};
+  // A project reader can only match the market reported by their own visible sources.
+  const markets = new Set(rows.filter(row => row.recordKind === "lead" && row.market.trim())
+    .map(row => operatingMarketCodes.get(clean(row.market)) ?? "unknown"));
+  if (markets.size === 1 && !markets.has("unknown")) base.operatingMarket = [...markets][0];
   const addresses = new Map<string,{address:string; source:LocationSource; query:StreetQuery|null}>();
   let unresolvedAddress: {address:string;source:LocationSource;query:null}|null=null;
   const points: {point:LocationPoint; source:LocationSource}[] = [];

@@ -116,9 +116,13 @@ try {
   }
 
   stage = "property-map";
-  await page.getByRole("navigation",{name:"Acquisition workspace"}).getByRole("link",{name:"Property map",exact:true}).click();
+  await page.getByRole("navigation",{name:"Acquisition workspace"}).getByRole("link",{name:"Depot candidates",exact:true}).click();
+  const views = page.getByRole("group",{name:"Map or list"});
+  await views.getByRole("button",{name:"List",exact:true}).click();
+  await page.getByRole("heading",{name:"Candidate list",exact:true}).waitFor();
+  await views.getByRole("button",{name:"Map",exact:true}).click();
   const map = page.getByRole("region",{name:"Property map",exact:true});
-  await map.getByRole("heading",{name:"Property map",exact:true}).waitFor();
+  await map.getByRole("heading",{name:"Depot candidates",exact:true}).waitFor();
   await map.locator(".acq-map-sites li").first().waitFor();
   receipt.propertyMap = true;
   stage = "complete";

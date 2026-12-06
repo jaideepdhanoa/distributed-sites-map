@@ -124,7 +124,7 @@ function operatingShapes(areas: VisitGeometryLayer | undefined, city: string) {
   const shapes: Polygon[] = [];
   let hasArea = false;
   for (const f of areas.features) {
-    if (f.properties?.city !== city) continue;
+    if (f?.properties?.city !== city) continue;
     const main = f.properties.id === id;
     // Some Vegas exports split core and ring 100 into separate geometries.
     // The core alone cannot establish the full current operating extent.
@@ -141,7 +141,13 @@ function operatingShapes(areas: VisitGeometryLayer | undefined, city: string) {
 export function measureVisitServiceArea(areas: VisitGeometryLayer | undefined, city: string, feature: Pin | undefined,
   parcels?: VisitGeometryLayer): VisitAreaMeasurement | undefined {
   const point = reliablePoint(feature,city,parcels);
-  if (!point) return;
+  return point ? measureOperatingAreaAtPin(areas,city,point) : undefined;
+}
+
+/** Measures only the mapped coordinate against the current fleet boundary.
+ * Callers supply their own pin precision, evidence and operating decision. */
+export function measureOperatingAreaAtPin(areas: VisitGeometryLayer | undefined, city: string, point: Coordinate): VisitAreaMeasurement | undefined {
+  if (!coordinate(point) || !Array.isArray(areas?.features)) return;
   const shapes = operatingShapes(areas,city);
   if (!shapes) return;
   const inside = shapes.some(shape => covers(point,shape));

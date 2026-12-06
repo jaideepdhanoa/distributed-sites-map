@@ -4,8 +4,8 @@ import PhotoReuseControl from "./PhotoReuseControl";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { maxPropertyPhotoBytes, photoCategories, type PropertyPhotoPage } from "@/lib/acquisition/propertyPhotoTypes";
 
-export default function PropertyPhotos({siteId,siteVersion,canUpload,onChanged}:{
-  siteId:string;siteVersion:number;canUpload:boolean;onChanged?:()=>void
+export default function PropertyPhotos({siteId,siteVersion,canUpload,onChanged,preview=false}:{
+  siteId:string;siteVersion:number;canUpload:boolean;onChanged?:()=>void;preview?:boolean
 }) {
   const base="/api/acquisition/photos?siteId="+encodeURIComponent(siteId);
   const [page,setPage]=useState<PropertyPhotoPage|null>(null), [error,setError]=useState(""), [busy,setBusy]=useState(false);
@@ -49,8 +49,9 @@ export default function PropertyPhotos({siteId,siteVersion,canUpload,onChanged}:
     } catch(e){if (current.current===siteId)setError((e as Error).message);}
     finally {running.current=false;setBusy(false);}
   }
-  return <section className="acq-card" aria-label="Property photos">
-    <div className="acq-heading"><h3>Property photos</h3>{canUpload && page?.canUpload && page.sources.length>0 &&
+  const visiblePhotos=preview ? page?.photos.slice(0,1) : page?.photos;
+  return <section className={preview ? "candidate-photo-preview" : "acq-card"} aria-label="Property photos">
+    <div className="acq-heading">{preview ? <h4>Site photo</h4> : <h3>Property photos</h3>}{!preview && canUpload && page?.canUpload && page.sources.length>0 &&
       <button type="button" className="text-link" aria-expanded={opened} disabled={busy} onClick={()=>{setOpened(!opened);setError("");}}>
         {opened?"Close upload":"Add photo"}</button>}</div>
     {error && <p role="alert">{error} <button type="button" className="text-link" onClick={()=>setRefresh(n=>n+1)}>Reload photos</button></p>}
@@ -67,15 +68,15 @@ export default function PropertyPhotos({siteId,siteVersion,canUpload,onChanged}:
         <button className="paper-btn" type="submit">{busy?"Saving…":"Save photo"}</button>
       </fieldset></form>}
     {page && !page.photos.length && <p className="acq-meta">No photos recorded for your source access.</p>}
-    <div className="acq-property-photos">{page?.photos.map(photo=>{
+    <div className="acq-property-photos">{visiblePhotos?.map(photo=>{
       const href=base+"&photoId="+encodeURIComponent(photo.id);
       return <figure key={photo.id}><a href={href} target="_blank" rel="noreferrer">
         <img src={href} alt={photo.caption} width={photo.width} height={photo.height} loading="lazy"/>
       </a><figcaption><strong>{photo.category}</strong> · {photo.caption}<br/>{photo.attribution} · {photo.observedOn??"Capture date unknown"}<br/>
         <small>Added {new Date(photo.recordedAt).toLocaleDateString()} by {photo.recordedBy}</small></figcaption>
-        {page?.canManageReuse && <PhotoReuseControl key={siteId+":"+photo.id} siteId={siteId} photoId={photo.id}/>}
+        {!preview && page?.canManageReuse && <PhotoReuseControl key={siteId+":"+photo.id} siteId={siteId} photoId={photo.id}/>}
       </figure>;
     })}</div>
-    {page?.next && <button type="button" className="text-link" disabled={busy} onClick={more}>More photos</button>}
+    {!preview && page?.next && <button type="button" className="text-link" disabled={busy} onClick={more}>More photos</button>}
   </section>;
 }

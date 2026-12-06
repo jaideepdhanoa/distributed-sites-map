@@ -4,6 +4,7 @@ import { reviewBadge } from "@/lib/counts";
 type Props = {
   active: FunnelMode | "work" | "review";
   shortlistHref?: string;
+  canViewDepotCandidates: boolean;
   openReviews: number;
   allMarkets: boolean;
   onFunnel: (mode: FunnelMode) => void;
@@ -12,13 +13,14 @@ type Props = {
   onReview?: () => void;
 };
 
-export default function WorkspaceJobs({active, shortlistHref, openReviews, allMarkets, onFunnel, onCompare, onWork, onReview}: Props) {
+export default function WorkspaceJobs({active, shortlistHref, canViewDepotCandidates, openReviews, allMarkets, onFunnel, onCompare, onWork, onReview}: Props) {
   const badge = reviewBadge({count:openReviews, allMarkets});
   return <nav className="workspace-jobs" aria-label="Acquisition workspace">
     {(["universe","pipeline"] as const).map(mode => (
       <button key={mode} type="button" className={active === mode ? "chip on" : "chip"} aria-current={active === mode ? "page" : undefined}
         onClick={() => { if (active !== mode) onFunnel(mode); }}>{mode === "universe" ? "Explore" : "Pipeline"}</button>
     ))}
+    {canViewDepotCandidates && <a className="chip" href="/acquisition">Depot candidates</a>}
     {shortlistHref && <a className="chip workspace-shortlist" href={shortlistHref} aria-label="Acquisition shortlist"><span className="only-desktop">Acquisition </span>Shortlist</a>}
     <button type="button" className="chip" aria-label="Compare sites" onClick={onCompare}>Compare</button>
     {onWork && <button type="button" className={active === "work" ? "chip on" : "chip"} aria-current={active === "work" ? "page" : undefined} onClick={onWork}>My work</button>}

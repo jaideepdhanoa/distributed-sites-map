@@ -31,7 +31,11 @@ for (const width of [1360,390]) {
     const label = "Example service lot " + randomUUID().slice(0,8);
     await page.setViewportSize({width,height:850});
     await signIn(page.request,"acqreviewer");
-    await page.goto("/acquisition");
+    await page.goto("/");
+    const candidates = page.getByRole("link",{name:"Depot candidates",exact:true});
+    await expect(candidates).toBeInViewport();
+    await candidates.click();
+    await expect(page).toHaveURL(url => url.pathname === "/acquisition");
     await expect(page.getByRole("heading",{name:"Site acquisition",exact:true})).toBeVisible();
     await expect(page.getByRole("combobox",{name:"Site program",exact:true})).toHaveValue("acquisition");
     await page.getByRole("link",{name:"Add referral"}).click();

@@ -29,6 +29,7 @@ import Wordmark from "./Wordmark";
 import SiteWorkspaceNav from "./SiteWorkspaceNav";
 import LinkedAcquisitions from "./LinkedAcquisitions";
 import WorkspaceJobs from "./WorkspaceJobs";
+import MapListSwitch, { type WorkspaceView } from "./MapListSwitch";
 import {  } from "@/lib/charging/fitEvidence";
 import { dealListRow, siteListRow, unscreenedListRow } from "@/lib/listRows";
 import ListView, { LIST_COLUMNS, listCsv, type ListRow } from "./ListView";
@@ -698,6 +699,10 @@ export default function Explorer() {
     wantedReview.current = "";
     leaveSite.current = "";
     write({ review: null, view: null, i: null, rsite: null, nda: null, loops: null, ...(reviewChange ? { panel: null, note: null, msg: null } : {}), ...next });
+  }
+
+  function chooseWorkspaceView(view: WorkspaceView) {
+    stopReview(view === "list" ? { view: "list" } : {});
   }
 
   function replaceSearch(base: string, next: Record<string, string | null>, history = false) {
@@ -2154,10 +2159,7 @@ export default function Explorer() {
             <button type="button" className="search scope-search" data-testid="scope-search" aria-label="Search everything" onClick={() => setCommandOpen(true)}>Search</button>
             <kbd data-testid="command-search-open" aria-hidden="true">{appleShortcut ? "⌘K" : "Ctrl K"}</kbd>
           </div>
-          <div className="funnel-switch map-switch only-desktop" role="group" aria-label="Map or list">
-            <button className={!listView && !inReview ? "chip on" : "chip"} type="button" onClick={() => stopReview()}>Map</button>
-            <button className={listView && !inReview ? "chip on" : "chip"} type="button" onClick={() => stopReview({ view: "list" })}>List</button>
-          </div>
+          <MapListSwitch className="only-desktop" value={inReview ? null : listView ? "list" : "map"} onChange={chooseWorkspaceView} />
           {desktopFilters}
           {loopsAllowed ? (
             <button type="button" className={`paper-btn nda-launch ${ndaVisible ? "on" : ""}`} data-testid="nda-queue-tab" onClick={() => ndaVisible && restoreOrigin() ? undefined : write(ndaVisible ? { nda: null } : { nda: "1", loops: null, view: null, table: null, review: null, i: null })}>
@@ -2203,6 +2205,7 @@ export default function Explorer() {
           </div>
         </div>
         <WorkspaceJobs active={inReview ? "review" : loopsVisible || ndaVisible ? "work" : funnel}
+          canViewDepotCandidates={Boolean(me?.canViewAcquisition)}
           shortlistHref={me?.u ? acquisitionShortlist : undefined} allMarkets={inReview || allCities}
           openReviews={reviewQueueReady ? (inReview ? reviewList : feed).filter(item => item.status === "open").length : 0}
           onFunnel={mode => {setSelected(null); chooseFunnel(mode, true);}}
@@ -2226,10 +2229,7 @@ export default function Explorer() {
           <button className="phone-step workspace-scope only-mobile" type="button" aria-controls="workspace-scope" aria-expanded={stepsOpen} onClick={toggleScope}>
             {scopeLabel}
           </button>
-          <div className="funnel-switch map-switch" role="group" aria-label="Map or list">
-            <button className={!listView && !inReview ? "chip on" : "chip"} type="button" onClick={() => stopReview()}>Map</button>
-            <button className={listView && !inReview ? "chip on" : "chip"} type="button" onClick={() => stopReview({ view: "list" })}>List</button>
-          </div>
+          <MapListSwitch value={inReview ? null : listView ? "list" : "map"} onChange={chooseWorkspaceView} />
           <button type="button" className="search mobile-search" data-testid="scope-search" aria-label="Search sites" onClick={() => setCommandOpen(true)} />
           <button
             type="button"

@@ -41,6 +41,7 @@ jobs:
         env:
           CRON_KEY: ${{ secrets.DEPOT_DOCUMENT_TOKEN == '' && secrets.CRON_SECRET || '' }}
           DEPOT_DOCUMENT_TOKEN: ${{ secrets.DEPOT_DOCUMENT_TOKEN }}
+          DEPOT_DOCUMENT_ASANA_TOKEN: ${{ secrets.DEPOT_DOCUMENT_ASANA_TOKEN }}
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
           DEPOT_DOCUMENT_PUBLISHER_HOSTS: ${{ vars.DEPOT_DOCUMENT_PUBLISHER_HOSTS || 'images1.showcase.com,images1.loopnet.com,s3.amazonaws.com,s3.us-east-2.amazonaws.com,newmarketadvisors.com' }}
           RELEASE_SHA: ${{ github.sha }}

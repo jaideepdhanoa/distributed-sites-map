@@ -364,9 +364,10 @@ test("supported and conditional two-stall layouts display their own reconciled c
     const chargingSpace:DealProps["chargingSpace"]={count:groundFit.low,value:"Parking row",basis:"Example ground review",groundFit,layouts:[{
       mixId:"parking",stalls:2,condition:"Parking row",system:true,groundFit,
     }]};
-    const site={deal_id:"PIPE-PHX-9997",name:"Example parking row",kind:"pipeline",asking_price:500000,
+    // A fictional workbook property with intentionally above-target economics for either ground classification.
+    const site={deal_id:"EXAMPLE-TWO-STALL",name:"Example parking row",kind:"pipeline",asking_price:null,
       city:"PHX",stage:"1 Desk screen",stage_group:"desk",business_type:"Auto repair",
-      purchase:{inputs:{ownership:"Yes"},assumptions},chargingSpace} as DealProps;
+      purchase:{inputs:{ownership:"Yes",ask:500_000},assumptions},chargingSpace} as DealProps;
     const preliminary=preliminaryCost(site,assumptions),grid=utilityEvidence(site);
     const utility=utilityHeadline(preliminary,grid);
     expect(utility?.groundBasis).toBe(basis);

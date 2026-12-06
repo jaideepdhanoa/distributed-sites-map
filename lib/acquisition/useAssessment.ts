@@ -37,10 +37,15 @@ const physicalChecks: UseCheck[] = [
     nextSource:"A measured loading plan and operator confirmation of the hours and routes to preserve",
     fields:["Loading area","Loading dock","Loading hours","Truck routing","Loading circulation"]},
   parking,
-  {id:"power",label:"Power at the premises",question:"What electrical supply is available for this use?",
-    nextSource:"An electrical reading and utility confirmation for the offered premises and load",
-    fields:["Power availability","Utility capacity letter","Existing service","Electrical service","Grid capacity"]},
 ];
+
+const powerFields=["Power availability","Utility capacity letter","Existing service","Electrical service","Grid capacity"];
+const chargingPower: UseCheck={id:"power",label:"Power for charging",question:"What supply and utility capacity are available for the charging load?",
+  nextSource:"A utility confirmation for the offered premises and planned charging load",fields:powerFields};
+const servicePower: UseCheck={id:"shop-power",label:"Power for service equipment",question:"Can the electrical service operate the proposed lifts, tools and shop equipment?",
+  nextSource:"Equipment load schedule and an electrical inspection of the offered workshop",fields:powerFields};
+const parkingPower: UseCheck={id:"lot-power",label:"Power for parking operations",question:"What power serves this lot’s lighting, gates and access controls?",
+  nextSource:"Site inspection of lighting and gate supply for the proposed operating hours",fields:["Lot lighting","Gate power","Security lighting","Electrical service"]};
 
 export const useChecks: Record<AssessmentUse, UseCheck[]> = {
   charging:[
@@ -50,7 +55,7 @@ export const useChecks: Record<AssessmentUse, UseCheck[]> = {
     {id:"charge-cost",label:"Cost per charge",question:"Which layout and operating assumptions support the price per charge?",
       nextSource:"A priced layout with site costs, power assumptions and retained income",
       fields:["Cost per charge","Base cost per charge","Modeled cost per charge","Modelled cost per charge","Cost per charging session"]},
-    ...physicalChecks,
+    ...physicalChecks, chargingPower,
   ],
   service:[
     {id:"service-bays",label:"Service bays",question:"How many service bays fit the fleet and its working clearances?",
@@ -59,10 +64,10 @@ export const useChecks: Record<AssessmentUse, UseCheck[]> = {
     {id:"service-lifts",label:"Lifts",question:"Which installed lifts can support the vehicles and planned work?",
       nextSource:"A lift inventory with ratings, clear height and inspection dates",
       fields:["Lifts","Service lifts","Lift count","Lift qty","Vehicle lifts","Lift capacity","Lift ratings"]},
-    ...physicalChecks,
+    ...physicalChecks, servicePower,
   ],
   parking:[
-    ...physicalChecks,
+    ...physicalChecks, parkingPower,
     {id:"parking-hours",label:"Access hours",question:"When can the fleet enter, park and leave?",
       nextSource:"Written gate hours including overnight, weekend and blackout restrictions",
       fields:["Shift access","Operating hours","Access hours","Hours of access","Hours of operation","24/7 access","Available hours","Parking hours","Gate hours","Blackout dates"]},

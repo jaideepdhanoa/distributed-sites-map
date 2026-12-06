@@ -278,6 +278,8 @@ export function verificationChecklist(use: Use) {
   const original = requirements.filter(rule=>verificationSources[rule.id] && (!rule.uses || rule.uses.includes(use)))
     .map(rule=>({id:rule.id,label:rule.label,question:rule.question,nextSource:verificationSources[rule.id]}));
   const byId = new Map(original.map(check => [check.id, check]));
-  for (const {id,label,question,nextSource} of useChecks[assessmentUse(use)]) byId.set(id,{id,label,question,nextSource});
+  for (const {id,label,question,nextSource} of useChecks[assessmentUse(use)]) {
+    if (!byId.has(id)) byId.set(id,{id,label,question,nextSource});
+  }
   return [...byId.values()];
 }

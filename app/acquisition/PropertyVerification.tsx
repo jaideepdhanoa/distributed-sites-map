@@ -60,7 +60,8 @@ function Checklist({site,family,use,charging,chooseUse,onSaved,draft,onCloseDraf
   charging:PropertyResearchView["linkedCharging"];chooseUse:(use:ScreeningUse|"")=>void;onSaved:()=>void}) {
   const siteId=site.id,siteVersion=site.version;
   const checks=use ? verificationChecklist(use) : [];
-  const [criterion,setCriterion]=useState(checks.find(c => c.id === draft?.criterion)?.id ?? checks[0]?.id ?? "");
+  const suggestedCriterion = draft?.criterion === "power" ? ({charging:"power",service:"shop-power",parking:"lot-power"})[family] : draft?.criterion;
+  const [criterion,setCriterion]=useState(checks.find(c => c.id === suggestedCriterion)?.id ?? checks[0]?.id ?? "");
   const selectRef=useRef<HTMLSelectElement>(null);
   const [data,setData]=useState<VerificationPage|null>(null);
   const [epoch,refresh]=useState(0);

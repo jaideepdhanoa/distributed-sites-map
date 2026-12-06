@@ -61,7 +61,7 @@ export default function DocumentPage({item,page,initial,onReview,distributed}:{
   const [drawing,setDrawing]=useState(false);
   const [drag,setDrag]=useState<Box|null>(null);
   const start=useRef<Point|null>(null);
-  const href=page.imageHref?.startsWith("/api/acquisition/depot-document-page?") ? page.imageHref : null;
+  const href=page.match==="matched" && page.imageHref?.startsWith("/api/acquisition/depot-document-page?") ? page.imageHref : null;
   const aspect=page.width/page.height;
   const hasImage=imageState==="ready" && Boolean(href);
   const matched=page.match==="matched" && item.status==="extracted" && Boolean(item.resultId);

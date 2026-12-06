@@ -1,4 +1,5 @@
 """Synthetic network, extraction, geometry and source binding regression checks."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -47,6 +48,10 @@ JOB = dict(address="123 Example Road, Sample City, ZZ 00000", market="Sample Cit
            rightsBasis="Internal sample review", allowPageImages=False)
 IDENTITY = ["123 Example Rd", "Sample City", "Source-reported property information"]
 SAMPLE = pdf_bytes([IDENTITY + ["Parking: 17 spaces","Power: 480 V"], IDENTITY + ["40 Other Street","Docks: 4"]])
+
+
+def register_locator(job, url):
+    return dict(job,locator=url,locatorHash=hashlib.sha256(url.encode()).hexdigest())
 
 
 class Documents(unittest.TestCase):
@@ -127,15 +132,26 @@ class Documents(unittest.TestCase):
         with patch.object(worker,"drive_token",side_effect=AssertionError("Credential issued to public job")):
             for mode in ("public-source","unknown"):
                 with self.assertRaises(worker.Receipt):
-                    worker.download({**JOB,"accessMode":mode,"locator":"https://drive.google.com/open?id=syntheticfile"})
+                    worker.download(register_locator({**JOB,"accessMode":mode},"https://drive.google.com/open?id=syntheticfile"))
         with self.assertRaises(worker.Receipt):
             worker.sniff(b"<!doctype html><form>login</form>","text/plain")
         with self.assertRaises(worker.Receipt):
             worker.sniff(b"fake","application/pdf")
         self.assertEqual(worker.sniff(SAMPLE,"application/octet-stream"),"application/pdf")
 
+    def test_multitenant_paths_and_locator_integrity(self):
+        for path,expected in (("/realnex.production/ListingAttachment/f.pdf",True),("/other/f.pdf",False),
+                              ("/realnex.production/ListingAttachment/%2e%2e/%2e%2e/evil",False),
+                              ("/realnex.production/ListingAttachment/a?other=true",False)):
+            u,host=worker.split_target("https://s3.amazonaws.com"+path)
+            self.assertEqual(worker.tenant_path_ok(u,host),expected)
+        job=register_locator({**JOB,"accessMode":"registered"},"https://example.org/a")
+        job["locator"]="https://example.org/b"
+        with patch.object(worker,"public_request",side_effect=AssertionError("Network reached")),self.assertRaises(worker.Receipt):
+            worker.download(job)
+
     def test_registered_drive_checks_capability(self):
-        job={**JOB,"accessMode":"registered","locator":"https://drive.google.com/open?id=syntheticfile"}
+        job=register_locator({**JOB,"accessMode":"registered"},"https://drive.google.com/open?id=syntheticfile")
         with patch.object(worker,"drive_token",return_value="fiction"),patch.object(worker,"public_request",return_value=(b'{"id":"syntheticfile","capabilities":{"canDownload":false}}',"application/json")) as http:
             with self.assertRaises(worker.Receipt):
                 worker.download(job)

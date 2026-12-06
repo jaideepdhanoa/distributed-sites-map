@@ -20,6 +20,8 @@ CREATE TABLE acq_property_research_inputs (
   version bigint NOT NULL DEFAULT 1,
   processed_version bigint NOT NULL DEFAULT 0 CHECK (processed_version>=0 AND processed_version<=version),
   run_id bigint REFERENCES acq_property_research_runs(id),
+  project_run_id bigint REFERENCES acq_property_research_runs(id),
+  project_input_key text,
   survey_key text NOT NULL DEFAULT '',
   target_digest text,
   due_at timestamptz NOT NULL DEFAULT now(),
@@ -30,6 +32,10 @@ CREATE INDEX acq_research_previous_group ON acq_property_research_inputs(run_id)
 
 -- The safety view can change when a reviewed option gains independent work or loses
 -- its current binding. Capture that state at read and on every worker catch-up.
+CREATE VIEW acq_research_eligible_referrals AS
+  SELECT DISTINCT s.site_id FROM acq_sources s JOIN acq_observations o
+    ON (o.source_system,o.source_key,o.revision)=(s.source_system,s.source_key,s.current_revision)
+    WHERE o.payload->>'recordKind' IN ('lead','unresolved');
 CREATE VIEW acq_research_survey_state AS
   SELECT site_id, string_agg(id::text,',' ORDER BY id) AS key
     FROM acq_survey_safe_links s CROSS JOIN LATERAL
@@ -53,7 +59,9 @@ CREATE FUNCTION dirty_acq_property_research(changed uuid[]) RETURNS void LANGUAG
     SELECT peer.site_id FROM acq_property_research_inputs old
       JOIN acq_property_research_inputs peer ON peer.run_id=old.run_id
       WHERE old.site_id IN (SELECT site_id FROM sources)
-  ) affected WHERE affected.site_id IS NOT NULL ORDER BY affected.site_id
+  ) affected WHERE EXISTS(SELECT FROM acq_research_eligible_referrals e WHERE e.site_id=affected.site_id)
+    OR EXISTS(SELECT FROM acq_property_research_inputs q WHERE q.site_id=affected.site_id)
+    ORDER BY affected.site_id
   ON CONFLICT(site_id) DO UPDATE SET version=q.version+1,due_at=now(),attempts=0;
 $$;
 
@@ -103,4 +111,4 @@ CREATE TRIGGER acq_research_survey_undo AFTER INSERT ON acq_survey_withdrawals F
 
 -- Screen existing records through the same worker as future source revisions.
 INSERT INTO acq_property_research_inputs(site_id)
-  SELECT DISTINCT site_id FROM acq_sources WHERE current_revision IS NOT NULL;
+  SELECT site_id FROM acq_research_eligible_referrals;

@@ -1,8 +1,11 @@
 import { createHash } from "node:crypto";
 import type { Sql } from "../actions/db";
+import { InputError } from "../actions/text";
+import { configuredReviewProject, projectKey, projectSiteVersion, type ProjectReview } from "./serverProjectReview";
 import { currentSnapshotMeta, readGeneratedOptional } from "../snapshot/read";
 import type { PropertyLinkCatalog } from "./propertyLinkCatalog";
 import { buildPropertyResearch, type PropertyResearchResult } from "./propertyResearchEngine";
+import { emptyPropertyResearch } from "./propertyResearch";
 import { resolveResearchProperty } from "./researchIdentity";
 
 type QueueInput = { siteId:string; version:string; processed:string; runId:string|null; attempts:number; survey:string; savedSurvey:string; targetId:string|null; savedTarget:string|null };
@@ -24,15 +27,19 @@ const currentInputs = (sql:Sql, memberIds:string[]) => sql.query<QueueInput>(
 // Workbook sync frequently republishes an equivalent snapshot. Only physical
 // layer changes, or a changed algorithm, invalidate all research results.
 const algorithm = "property-research-v1";
-let cachedLayers:{ snapshotId:string; key:string }|undefined;
-function layerKey() {
+let cachedLayers:{ snapshotId:string; full:string; project:string }|undefined;
+function layerKey(projectOnly=false) {
+  const config=configuredReviewProject();
+  const scope=config ? projectKey(config) : "";
+
   const snapshotId=currentSnapshotMeta()?.id;
-  if (snapshotId && cachedLayers?.snapshotId===snapshotId) return cachedLayers.key;
+  if (snapshotId && cachedLayers?.snapshotId===snapshotId) return (projectOnly ? cachedLayers.project : cachedLayers.full)+":"+scope;
   const hash=createHash("sha256").update(algorithm);
-  for (const layer of ["areas.geojson","grid.geojson","parcels.geojson"]) hash.update(JSON.stringify(readGeneratedOptional(layer) ?? null));
-  const key=hash.digest("hex");
-  if (snapshotId) cachedLayers={snapshotId,key};
-  return key;
+  for (const layer of ["areas.geojson","grid.geojson"]) hash.update(JSON.stringify(readGeneratedOptional(layer) ?? null));
+  const project=hash.copy().digest("hex");
+  const full=hash.update(JSON.stringify(readGeneratedOptional("parcels.geojson") ?? null)).digest("hex");
+  if (snapshotId) cachedLayers={snapshotId,full,project};
+  return (projectOnly ? project : full)+":"+scope;
 }
 
 const sameMembers = (left:string[],right:string[]) =>
@@ -40,6 +47,8 @@ const sameMembers = (left:string[],right:string[]) =>
 
 /** Caller must hold all full-source grants. Project and summary routes never read this cache. */
 export async function readPropertyResearch(sql:Sql,siteId:string,catalog:PropertyLinkCatalog): Promise<ResearchRead> {
+  if (!(await sql.query("SELECT 1 FROM acq_research_eligible_referrals WHERE site_id=$1",[siteId])).rows.length)
+    return {placeId:siteId,distributedSiteId:null,state:"ready",checkedAt:null,report:emptyPropertyResearch()};
   const place=await resolveResearchProperty(sql,siteId,catalog);
   const members=[...place.memberIds].sort();
   const {rows}=await currentInputs(sql,members);
@@ -52,6 +61,36 @@ export async function readPropertyResearch(sql:Sql,siteId:string,catalog:Propert
        checked_at AS "checkedAt",report FROM acq_property_research_runs WHERE id=$1`,[runId]);
   if (!run || run.placeId!==place.placeId || !sameMembers(members,run.members) || run.snapshotKey!==layerKey()) return waiting;
   return {placeId:place.placeId,distributedSiteId:place.distributedSiteId,state:"ready",checkedAt:new Date(run.checkedAt).toISOString(),report:run.report};
+}
+
+// Only the native Asana source revisions and independently permitted materials
+// participate in this binding. A private peer correction must not move the
+// project's visible timestamp or temporarily hide an unchanged project report.
+async function projectBindings(sql:Sql,ids:string[],scope:ProjectReview) {
+  const key=projectKey(scope), mapVersion=layerKey(true);
+  const {rows}=await sql.query<{id:string;digest:string}>(`SELECT p.id,
+    encode(sha256(convert_to(jsonb_build_array($2::text,$3::text,
+      (SELECT jsonb_agg(jsonb_build_array(s.source_key,s.current_revision,s.photo_binding_epoch) ORDER BY s.source_key)
+        FROM acq_sources s WHERE s.site_id=p.id AND s.source_system='asana'),
+      (SELECT max(v.id) FROM acq_property_verifications v WHERE v.site_id=p.id AND v.audience=$2),
+      (SELECT jsonb_agg(i.id ORDER BY i.id) FROM acq_property_photos i WHERE i.site_id=p.id AND i.scope_key=$2),
+      (SELECT jsonb_agg(jsonb_build_array(l.address_hash,l.state,l.latitude,l.longitude,l.checked_at) ORDER BY l.address_hash)
+        FROM acq_location_lookups l WHERE l.site_id=p.id))::text,'UTF8')),'hex') AS digest
+    FROM acq_sites p WHERE p.id=ANY($1::uuid[])`,[ids,key,mapVersion]);
+  return new Map(rows.map(row=>[row.id,row.digest]));
+}
+
+export async function readProjectResearchPacket(sql:Sql,siteId:string,scope:ProjectReview):
+  Promise<Pick<ResearchRead,"state"|"checkedAt"|"report">> {
+  if (await projectSiteVersion(sql,siteId,scope)===undefined) throw new InputError("Acquisition property was not found.",404);
+  const bindings=await projectBindings(sql,[siteId],scope);
+  const {rows:[saved]}=await sql.query<{checkedAt:Date|string;categories:PropertyResearchResult["categories"]}>(`
+    SELECT r.checked_at AS "checkedAt",r.report->'projectPackets'->$1::text->'categories' AS categories
+    FROM acq_property_research_inputs q JOIN acq_property_research_runs r ON r.id=q.project_run_id
+    WHERE q.site_id=$1::uuid AND q.project_input_key=$2 AND r.report->'projectPackets'->$1::text->>'scopeKey'=$3
+  `,[siteId,bindings.get(siteId),projectKey(scope)]);
+  return saved && Array.isArray(saved.categories) ? {state:"ready",checkedAt:new Date(saved.checkedAt).toISOString(),report:{categories:saved.categories}} :
+    {state:"pending",checkedAt:null,report:null};
 }
 
 function targetDigest(row:QueueInput,catalog:PropertyLinkCatalog) {
@@ -72,7 +111,7 @@ export async function runPropertyResearchJobs(sql:Sql,catalog:PropertyLinkCatalo
     (r.snapshot_key<>$1 OR q.survey_key<>COALESCE((SELECT key FROM acq_research_survey_state s WHERE s.site_id=q.site_id),'')
      OR q.target_digest IS DISTINCT FROM (SELECT COALESCE($2::jsonb->>t.distributed_site_id,'unavailable')
        FROM acq_research_current_targets t WHERE t.site_id=q.site_id))`,[snapshot,JSON.stringify(targets)]);
-  const tally={completed:0,referrals:0,retried:0,busy:0,pending:0,delayed:0};
+  const tally={completed:0,referrals:0,retried:0,busy:0,pending:0,delayed:0,skipped:0};
   const batch=Math.min(40,Math.max(1,Math.trunc(limit)||1));
   for(let i=0;i<batch;i++){
     await sql.exec("BEGIN ISOLATION LEVEL REPEATABLE READ");
@@ -86,6 +125,15 @@ export async function runPropertyResearchJobs(sql:Sql,catalog:PropertyLinkCatalo
         WHERE processed_version<version AND due_at<=now() ORDER BY due_at,site_id LIMIT 1 FOR UPDATE SKIP LOCKED`);
       selected=waiting.rows[0];
       if (!selected){ await sql.exec("COMMIT"); break; }
+      if (!(await sql.query("SELECT 1 FROM acq_research_eligible_referrals WHERE site_id=$1",[selected.siteId])).rows.length) {
+        // A formerly real referral was reclassified as an example. Keep its native
+        // source history, clear its research pointers and never count it as a result.
+        await sql.query(`UPDATE acq_property_research_inputs SET processed_version=version,run_id=NULL,
+          project_input_key=NULL,project_run_id=NULL,attempts=0 WHERE site_id=$1`,[selected.siteId]);
+        await sql.exec("COMMIT");
+        tally.skipped++;
+        continue;
+      }
       const place=await resolveResearchProperty(sql,selected.siteId,catalog);
       const members=[...place.memberIds].sort();
       const {rows}=await currentInputs(sql,members);
@@ -95,9 +143,15 @@ export async function runPropertyResearchJobs(sql:Sql,catalog:PropertyLinkCatalo
       const report=await build(sql,members,catalog,place.distributedSiteId);
       const result=await sql.query<{id:string}>(`INSERT INTO acq_property_research_runs(place_id,member_ids,input_key,snapshot_key,report)
         VALUES($1,$2::uuid[],$3,$4,$5::jsonb) RETURNING id::text`,[place.placeId,members,inputKey,snapshot,JSON.stringify(report)]);
-      const bindings=rows.map(row=>({id:row.siteId,survey:row.survey,digest:targetDigest(row,catalog)}));
+      const project=configuredReviewProject();
+      const packets=(report as {projectPackets?:Record<string,{scopeKey:string}>}).projectPackets;
+      const projected=project ? members.filter(id=>packets?.[id]?.scopeKey===projectKey(project)) : [];
+      const nativeKeys=project && projected.length ? await projectBindings(sql,projected,project) : new Map<string,string>();
+      const bindings=rows.map(row=>({id:row.siteId,survey:row.survey,digest:targetDigest(row,catalog),project_key:nativeKeys.get(row.siteId) ?? null}));
       await sql.query(`UPDATE acq_property_research_inputs q SET processed_version=version,run_id=$2,attempts=0,
-        survey_key=b.survey,target_digest=b.digest FROM jsonb_to_recordset($1::jsonb) b(id uuid,survey text,digest text)
+        project_run_id=CASE WHEN b.project_key IS NULL THEN NULL WHEN q.project_input_key=b.project_key THEN q.project_run_id ELSE $2::bigint END,
+        project_input_key=b.project_key,survey_key=b.survey,target_digest=b.digest
+        FROM jsonb_to_recordset($1::jsonb) b(id uuid,survey text,digest text,project_key text)
         WHERE q.site_id=b.id`,[JSON.stringify(bindings),result.rows[0].id]);
       await sql.exec("COMMIT");
       tally.completed++; tally.referrals+=members.length;

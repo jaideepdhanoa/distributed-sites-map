@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { withConnectionString } from "../lib/actions/db";
 
-const origin = "http://127.0.0.1:3456";
+const origin = "http://127.0.0.1:" + Number(process.env.E2E_SERVER_PORT || 3456);
 const database = "postgres://postgres:postgres@127.0.0.1:" + Number(process.env.E2E_DATABASE_PORT || 55433) + "/postgres";
 
 function referral(sourceKey: string, siteName: string, uses: string[], facts: Record<string,string>) {
@@ -89,7 +89,7 @@ test("a reviewed property shares one research run and refreshes it after a sourc
       return (await detail.json()).version;
     };
     const res = await request.post("/api/acquisition/identity",{
-      headers: { Origin: origin, "Idempotency-Key": randomUUID() },
+      headers: { Origin: origin, "Sec-Fetch-Site":"same-origin", "Idempotency-Key": randomUUID() },
       data: {
         action, siteId:a, otherId:b, siteVersion:await version(a), otherVersion:await version(b),
         expectedRevision, reason:"Fixture reviewer compared both offered footprints.",

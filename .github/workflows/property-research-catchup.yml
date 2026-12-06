@@ -26,7 +26,7 @@ jobs:
           import os
           import time
 
-          keys = ("completed", "referrals", "retried", "busy", "pending", "delayed")
+          keys = ("completed", "referrals", "retried", "busy", "pending", "delayed", "skipped")
           totals = {"completed": 0, "referrals": 0}
           for index in range(1, 121):
               conn = http.client.HTTPSConnection("distributedsites.com", timeout=95)

@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { memorySql } from "../helpers/sql";
 import { importAcquisitionRecords } from "../../lib/acquisition/serverStore";
-import { readPropertyResearch, runPropertyResearchJobs } from "../../lib/acquisition/propertyResearchStore";
+import { readProjectResearchPacket, readPropertyResearch, runPropertyResearchJobs } from "../../lib/acquisition/propertyResearchStore";
 import { reviewIdentity } from "../../lib/acquisition/identityReview";
 import { emptyPropertyResearch } from "../../lib/acquisition/propertyResearch";
 import { acquisitionPropertyStatus } from "../../lib/acquisition/propertyStatus";
@@ -25,7 +25,9 @@ test("identical deliveries, changed current premises and verified shared researc
   const second=source("incoming","a",1,"12 Example Yard Lane");
   const ingest=async (row:ReturnType<typeof source>)=>(await importAcquisitionRecords(db,"test",randomUUID(),{records:[row]})).sites[0];
   const a=await ingest(first);
+  const sample=await ingest({...source("example","one",1,"42 Example Way"),recordKind:"example"});
   await migration("054_acquisition_property_research.sql");
+  assert.equal((await db.query("SELECT 1 FROM acq_property_research_inputs WHERE site_id=$1",[sample])).rows.length,0);
   const b=await ingest(second);
   const builds:string[][]=[];
   async function build(_db:typeof db,members:string[]){
@@ -71,4 +73,50 @@ test("identical deliveries, changed current premises and verified shared researc
   assert.equal((await run()).completed,1);
   const status=await acquisitionPropertyStatus(db,false);
   assert.ok("research" in status && status.research.currentCompletedPlaces===2 && status.research.pendingReferrals===0);
+  await ingest({...source("example","two",4,"42 Example Way"),recordKind:"lead"});
+  assert.equal((await run()).completed,1);
+  assert.equal((await readPropertyResearch(db,sample,catalog)).state,"ready");
+  await ingest({...source("example","three",5,"42 Example Way"),recordKind:"example"});
+  assert.equal((await readPropertyResearch(db,sample,catalog)).checkedAt,null);
+  const retired=await run();
+  assert.equal(retired.completed,0);
+  assert.equal(retired.skipped,1);
+  assert.equal((await db.query("SELECT run_id FROM acq_property_research_inputs WHERE site_id=$1",[sample])).rows[0].run_id,null);
+});
+
+test("project reads keep their own cached facts and timestamp across changes to a confirmed private peer",async t=>{
+  const db=await memorySql(t);
+  const env=process.env.ACQUISITION_ASANA_PROJECT_REVIEW;
+  const scope={workspaceId:"101",projectId:"202"};
+  process.env.ACQUISITION_ASANA_PROJECT_REVIEW=JSON.stringify({...scope,reviewers:["operator"]});
+  t.after(()=>{if(env===undefined) delete process.env.ACQUISITION_ASANA_PROJECT_REVIEW; else process.env.ACQUISITION_ASANA_PROJECT_REVIEW=env;});
+  for(const file of readdirSync("db/migrations").filter(f=>/^0(?:4[0-9]|5[0-4])_/.test(f)).sort()){
+    await db.exec(readFileSync("db/migrations/"+file,"utf8"));
+  }
+  const common={address:"20 Example Access Road",siteName:"Example campus",market:"Example market",recordKind:"lead",uses:["Service center"],observedAt:"2030-01-01T12:00:00Z"};
+  const asana={...common,sourceSystem:"asana",sourceKey:"303",sourceUrl:"https://app.asana.com/1/101/project/202/task/303",revision:"one",
+    visibility:"workspace",facts:{"Power availability":"Project source service reading"}};
+  const sheet={...common,sourceSystem:"sheets",sourceKey:"sample-peer",sourceUrl:"https://example.test/facility",revision:"one",
+    visibility:"restricted",facts:{"Power availability":"Private peer reading"}};
+  const a=(await importAcquisitionRecords(db,"fixture","project",{records:[asana]})).sites[0];
+  const b=(await importAcquisitionRecords(db,"fixture","peer",{records:[sheet]})).sites[0];
+  await reviewIdentity(db,"reviewer",{siteId:a,otherId:b,siteVersion:1,otherVersion:1,action:"set",expectedRevision:0,relation:"same_place",reason:"Reviewed premises identity."});
+  const run=()=>runPropertyResearchJobs(db,catalog);
+  assert.equal((await run()).completed,1);
+  const first=await readProjectResearchPacket(db,a,scope);
+  assert.equal(first.state,"ready");
+  assert.match(JSON.stringify(first.report),/Project source service reading/);
+  assert.doesNotMatch(JSON.stringify(first.report),/Private peer/);
+  await assert.rejects(readProjectResearchPacket(db,b,scope),/not found/);
+  await importAcquisitionRecords(db,"fixture","peer-refresh",{records:[{...sheet,revision:"two",facts:{"Power availability":"Updated private peer reading"},observedAt:"2030-01-02T12:00:00Z"}]});
+  assert.equal((await readPropertyResearch(db,a,catalog)).state,"pending");
+  assert.deepEqual(await readProjectResearchPacket(db,a,scope),first);
+  assert.equal((await run()).completed,1);
+  assert.deepEqual(await readProjectResearchPacket(db,a,scope),first);
+  await importAcquisitionRecords(db,"fixture","own-refresh",{records:[{...asana,revision:"two",facts:{"Power availability":"Updated project reading"},observedAt:"2030-01-03T12:00:00Z"}]});
+  assert.equal((await readProjectResearchPacket(db,a,scope)).state,"pending");
+  assert.equal((await run()).completed,1);
+  assert.match(JSON.stringify((await readProjectResearchPacket(db,a,scope)).report),/Updated project reading/);
+  await db.query("DELETE FROM acq_source_summaries WHERE site_id=$1",[a]);
+  await assert.rejects(readProjectResearchPacket(db,a,scope),/not found/);
 });

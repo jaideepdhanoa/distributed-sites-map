@@ -114,7 +114,7 @@ function Checklist({site,family,use,charging,chooseUse,onSaved}:{site:Acquisitio
       {edit && data.canEdit && <ReviewForm key={criterion+":"+(own?.revision??0)} siteId={siteId} siteVersion={data.siteVersion} use={use} criterion={criterion}
         previous={own} suggestedSource={check.nextSource} onCancel={()=>setEdit(false)} onChange={()=>{
           setEdit(false);historyRequest.current?.abort();setHistory(null);setLoadingHistory(false);
-          setNotice("Finding saved and verified.");refresh(n=>n+1);onSaved();
+          setNotice("Finding saved.");refresh(n=>n+1);onSaved();
         }}/>}
       {entries.length>0 && !history && <button type="button" className="text-link" disabled={loadingHistory} onClick={loadHistory}>Finding history</button>}
       {history && <><h4>Finding history</h4>{history.rows.map(row=><Finding key={row.id} row={row} currentVersion={data.siteVersion}/>)}{history.nextCursor && <button className="text-link" type="button" disabled={loadingHistory} onClick={loadHistory}>Earlier findings</button>}</>}

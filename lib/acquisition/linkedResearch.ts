@@ -1,24 +1,30 @@
-import { displayedFit, pipelineCost, pricedCaseContext, pricedCaseLabel } from "../charging/pipelineCost";
+import { canReadFinancials } from "../agent/access";
+import { layoutGroundBasis } from "../spaces/groundFitDisplay";
+import { pipelineCost, pricedCaseContext, pricedCaseLabel } from "../charging/pipelineCost";
 import type { DealProps } from "../types";
 import type { PropertyEvidence } from "./propertyEvidence";
 import { addResearchFinding, type LinkedCharging, type PropertyResearchResult } from "./propertyResearch";
 
+export function canReadLinkedCharging(fullSources:boolean,role:string) {
+  return fullSources && canReadFinancials(role);
+}
+
 export function linkedChargingResearch(site: DealProps | null): LinkedCharging | null {
   const charging = site?.charging;
   if (!site || !charging) return null;
-  const fit = displayedFit(site.chargingSpace,charging);
+  const fit = site.chargingSpace;
   const price = pipelineCost(charging);
   const context = pricedCaseContext(charging);
   // Publish an operating estimate only when its footprint is independently represented
   // in the current space model. Assumed, stale or hypothetical footprints stay in the simulator.
   const layout = context?.layout;
-  const footprint = layout && !layout.ledger.hypothetical && (layout.mixId || layout.parcel) ? layout : null;
+  const footprint = layout && !layout.ledger.hypothetical && layoutGroundBasis(layout)!=="hold" && (layout.mixId || layout.parcel) ? layout : null;
   const savedFit = context?.model === "saved" && !charging.stale && site.chargingSpace?.layouts?.find(option =>
     option.mixId && option.mixId === charging.selectedMix && option.stalls === context.stalls && option.groundFit?.status !== "hold");
-  const usable = !charging.parcelGap && !charging.fitReview && Boolean(footprint || savedFit);
+  const usable = !charging.stale && !charging.parcelGap && !charging.fitReview && Boolean(footprint || savedFit);
   const costPerCharge = usable ? price.amount : null;
   const stalls = costPerCharge !== null ? context?.stalls ?? null :
-    site.chargingSpace?.layouts?.length || site.chargingSpace?.groundFit || fit?.count===0 ? fit?.count ?? null : null;
+    fit?.layouts?.length || fit?.groundFit || fit?.count===0 ? fit?.count ?? null : null;
   const basis = [costPerCharge!==null ? pricedCaseLabel(context) : fit?.basis, costPerCharge!==null ? price.basis : "",
     footprint?.condition || (savedFit ? savedFit.condition : "")].filter(Boolean).join(" · ");
   return {stalls,costPerCharge,basis:basis || "Current site layout and price required.",

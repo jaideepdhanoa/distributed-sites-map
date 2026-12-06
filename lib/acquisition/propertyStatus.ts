@@ -1,5 +1,66 @@
 import type { Sql } from "../actions/db";
 import { automaticCensus } from "./locationStore";
+import type { ResearchCategory } from "./propertyResearch";
+
+type CoverageRow = {
+  category: ResearchCategory;
+  completed: number;
+  withFindings: number;
+  absent: number;
+  reported: number;
+  mapped: number;
+  verified: number;
+  disputed: number;
+  open: number;
+  candidateCountyParcel: number;
+};
+
+/** Count properties once per category and basis, including only complete, currently bound runs.
+ * A finding can be open while a different finding in the same category has been verified. */
+async function researchCoverage(sql: Sql) {
+  const { rows } = await sql.query<CoverageRow>(`
+    WITH fully_bound AS (
+      SELECT r.id
+      FROM acq_property_research_inputs q JOIN acq_property_research_runs r ON r.id=q.run_id
+      GROUP BY r.id
+      HAVING count(*)=cardinality(r.member_ids)
+        AND bool_and(q.version=q.processed_version AND q.site_id=ANY(r.member_ids))
+    ), completed AS (
+      SELECT DISTINCT ON (r.place_id) r.place_id, r.report
+      FROM fully_bound b JOIN acq_property_research_runs r ON r.id=b.id
+      WHERE EXISTS (
+        SELECT 1 FROM acq_research_eligible_referrals e WHERE e.site_id=ANY(r.member_ids)
+      )
+      ORDER BY r.place_id,r.checked_at DESC,r.id DESC
+    ), evidence AS (
+      SELECT c.place_id,g->>'key' AS category,
+        bool_or(f->>'basis'='reported') AS reported, bool_or(f->>'basis'='mapped') AS mapped,
+        bool_or(f->>'basis'='verified') AS verified, bool_or(f->>'basis'='disputed') AS disputed,
+        bool_or(f->>'basis'='open') AS open,
+        bool_or(f->>'kind'='county-parcel-candidate' AND f->>'basis'='mapped') AS county_candidate
+      FROM completed c
+      CROSS JOIN LATERAL jsonb_array_elements(c.report->'categories') g
+      CROSS JOIN LATERAL jsonb_array_elements(g->'findings') f
+      GROUP BY c.place_id,g->>'key'
+    )
+    SELECT d.category,
+      (SELECT count(*) FROM completed)::int AS completed,
+      count(e.place_id)::int AS "withFindings",
+      ((SELECT count(*) FROM completed)-count(e.place_id))::int AS absent,
+      count(*) FILTER(WHERE e.reported)::int AS reported, count(*) FILTER(WHERE e.mapped)::int AS mapped,
+      count(*) FILTER(WHERE e.verified)::int AS verified, count(*) FILTER(WHERE e.disputed)::int AS disputed,
+      count(*) FILTER(WHERE e.open)::int AS open,
+      count(*) FILTER(WHERE e.county_candidate)::int AS "candidateCountyParcel"
+    FROM (VALUES ('parcel'),('imagery'),('access'),('power')) d(category)
+    LEFT JOIN evidence e ON e.category=d.category GROUP BY d.category ORDER BY d.category`);
+  const categories = rows.map(({ category, withFindings, absent, reported, mapped, verified, disputed, open }) =>
+    ({ category, withFindings, absent, reported, mapped, verified, disputed, open }));
+  return {
+    completedProperties: rows[0].completed,
+    candidateCountyParcels: rows.find(r => r.category === "parcel")!.candidateCountyParcel,
+    categories,
+  };
+}
 
 /** Aggregate operator readback. Lookup counts are address revisions, not a census of current pins. */
 export async function acquisitionPropertyStatus(sql: Sql, automatic = automaticCensus()) {
@@ -37,5 +98,5 @@ export async function acquisitionPropertyStatus(sql: Sql, automatic = automaticC
     count(DISTINCT r.place_id) FILTER(WHERE q.version=q.processed_version)::int AS "currentCompletedPlaces",
     (SELECT count(*)::int FROM acq_property_research_runs) AS "totalRuns",max(r.checked_at) AS "lastCompletedAt"
     FROM acq_property_research_inputs q LEFT JOIN acq_property_research_runs r ON r.id=q.run_id`);
-  return { ready: true, automatic, ...counts, research };
+  return { ready: true, automatic, ...counts, research: { ...research, coverage: await researchCoverage(sql) } };
 }

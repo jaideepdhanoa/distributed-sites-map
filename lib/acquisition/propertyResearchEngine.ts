@@ -1,5 +1,4 @@
 import type { Sql } from "../actions/db";
-import { stamp } from "../actions/text";
 import { measureOperatingAreaAtPin, type VisitGeometryLayer } from "../selection/visitServiceArea";
 import { currentSnapshotMeta, readGeneratedOptional } from "../snapshot/read";
 import { locationInputs, type LocationDossier } from "./location";
@@ -28,7 +27,7 @@ export function addSourceResearch(report: PropertyResearchResult, source: Acquis
   if (!source.isCurrent || source.recordKind === "example") return;
   const premises = source.address || source.siteName;
   const context = { source: systems[source.sourceSystem], date: source.sourceUpdatedAt || source.observedAt,
-    href: researchSourceUrl(source.sourceUrl), premises };
+    href: researchSourceUrl(source.sourceUrl), revision:source.revision, premises };
   if (source.address) addResearchFinding(report, "parcel", { ...context, label:"Offered address", value:source.address, basis:"reported" });
   for (const [label, raw] of Object.entries(source.facts || {})) {
     const normalized = label.trim().replace(/[_-]+/g," ").replace(/\s+/g," ");
@@ -50,7 +49,7 @@ export function addLocationResearch(report: PropertyResearchResult, dossier: Loc
     source:dossier.source.label,date:dossier.source.observedAt,href:researchSourceUrl(dossier.source.url),premises});
   if (full) {
     const parcel = screenCachedParcels(dossier.point,dossier.operatingMarket,readGeneratedOptional("parcels.geojson"),stamp);
-    if (parcel.status==="candidate" && parcel.parcel) addResearchFinding(report,"parcel",{label:"Candidate county parcel",value:parcel.parcel.apn+" · "+parcel.parcel.county+" · "+pin.toLowerCase()+" inside mapped boundary; confirm offered premises and rights.",basis:"mapped",source:"Cached county parcel layer",date:parcel.snapshotAt,href:null,premises});
+    if (parcel.status==="candidate" && parcel.parcel) addResearchFinding(report,"parcel",{kind:"county-parcel-candidate",label:"Candidate county parcel",value:parcel.parcel.apn+" · "+parcel.parcel.county+" · "+pin.toLowerCase()+" inside mapped boundary; confirm offered premises and rights.",basis:"mapped",source:"Cached county parcel layer",date:parcel.snapshotAt,href:null,premises});
     if (parcel.status==="ambiguous") addResearchFinding(report,"parcel",{label:"County parcel needs review",value:"Multiple parcels or a shared edge at this "+pin.toLowerCase()+". Verify the parcel number.",basis:"open",source:"Cached county parcel layer",date:parcel.snapshotAt,href:null,premises});
   }
   const grid = nearbyGrid(dossier.point,readGeneratedOptional("grid.geojson"),stamp);
@@ -63,8 +62,30 @@ export function addLocationResearch(report: PropertyResearchResult, dossier: Loc
     check.serviceAreaDistanceMi.toLocaleString("en-US",{maximumFractionDigits:2})+" mi outside boundary")+" · "+pin.toLowerCase(),basis:"mapped",source:check.serviceAreaPolygon,date:stamp,href:null,premises});
 }
 
-// Caller verifies property membership or the source site grant under the same database snapshot.
-// Project calls may pass only their authorized native referral. Private cross-property link output is added live by the API.
+// Keep competing source measurements intact. Compare exact fields, offered premises and units only.
+export function markResearchConflicts(report:PropertyResearchResult) {
+  for (const group of report.categories) {
+    const readings = new Map<string,{value:string;source:string;finding:PropertyResearchFinding}>();
+    const warned = new Set<string>();
+    for (const row of [...group.findings]) {
+      if (row.basis!=="reported") continue;
+      const match = /^(\d[\d,]*(?:\.\d+)?)\s*(mw|kw|a|amps?|m²|sq\.?\s*ft|sf|acres?)$/i.exec(row.value.trim());
+      if (!match) continue;
+      const key = [row.premises,row.label,match[2]].join("|").trim().toLowerCase();
+      const value = String(Number(match[1].replaceAll(",","")));
+      const source = [row.source,row.href,row.revision].join("|");
+      const prior = readings.get(key);
+      if (prior && prior.source!==source && prior.value!==value && !warned.has(key)) {
+        group.findings.push({label:row.label+" · conflicting source values",value:prior.finding.value+" / "+row.value+" · verify the reading for these premises.",
+          basis:"disputed",source:"Current referral sources",date:null,href:null,premises:row.premises});
+        warned.add(key);
+      } else if (!prior) readings.set(key,{value,source,finding:row});
+    }
+  }
+}
+
+// Build the private property report plus strictly separate native project packets.
+// Live API reads authorize the input grant and project only that packet's categories.
 type ProjectPacket = PropertyResearchResult & {scopeKey:string};
 type StoredResearch = PropertyResearchResult & {projectPackets:Record<string,ProjectPacket>};
 export async function buildPropertyResearch(sql: Sql, memberIds: string[], _catalog: PropertyLinkCatalog | null, _distributedSiteId: string | null): Promise<PropertyResearchResult> {
@@ -73,9 +94,9 @@ export async function buildPropertyResearch(sql: Sql, memberIds: string[], _cata
   if (!memberIds.length) return report;
   const sources = await sql.query<{siteId:string; effectiveId:string; payload:AcquisitionSource}>(`
     SELECT s.site_id AS "siteId",coalesce(replacement.incoming_id,s.site_id) AS "effectiveId",
-      coalesce(replacement.payload,o.payload) || jsonb_build_object('isCurrent',true,'sourceSystem',s.source_system,'sourceKey',s.source_key,'revision',s.current_revision) AS payload
+      coalesce(replacement.payload,o.payload) || jsonb_build_object('isCurrent',true,'sourceSystem',s.source_system,'sourceKey',s.source_key,'revision',coalesce(replacement.incoming_revision,s.current_revision)) AS payload
     FROM acq_sources s JOIN acq_observations o ON (o.source_system,o.source_key,o.revision)=(s.source_system,s.source_key,s.current_revision)
-    LEFT JOIN LATERAL (SELECT l.incoming_id, n.payload FROM acq_survey_safe_links l JOIN acq_observations n ON
+    LEFT JOIN LATERAL (SELECT l.incoming_id,l.incoming_revision, n.payload FROM acq_survey_safe_links l JOIN acq_observations n ON
       (n.source_system,n.source_key,n.revision)=('gmail',l.incoming_key,l.incoming_revision)
       WHERE s.source_system='gmail' AND l.primary_id=s.site_id AND l.primary_key=s.source_key ORDER BY l.id DESC LIMIT 1) replacement ON true
     WHERE s.site_id=ANY($1::uuid[]) ORDER BY s.site_id,s.source_system,s.source_key`,[memberIds]);
@@ -137,6 +158,8 @@ export async function buildPropertyResearch(sql: Sql, memberIds: string[], _cata
       FROM acq_sources a JOIN acq_observations o ON (o.source_system,o.source_key,o.revision)=(a.source_system,a.source_key,a.current_revision) WHERE a.site_id=p.site_id)
     ORDER BY p.site_id,p.recorded_at,p.id`,[unreplaced]);
   for (const photo of photos.rows) scopedFinding(photo.siteId,photo.scope_key,"imagery",{label:photo.category+" photo",value:photo.caption,basis:"reported",source:photo.attribution,
-    date:photo.observed || stamp(photo.recorded),href:"/api/acquisition/photos?"+new URLSearchParams({siteId:photo.siteId,photoId:photo.id}),premises:place(photo.siteId)});
+    date:photo.observed,href:"/api/acquisition/photos?"+new URLSearchParams({siteId:photo.siteId,photoId:photo.id}),premises:place(photo.siteId)});
+  markResearchConflicts(report);
+  for (const packet of Object.values(report.projectPackets)) markResearchConflicts(packet);
   return report;
 }

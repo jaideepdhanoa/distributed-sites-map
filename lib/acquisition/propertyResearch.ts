@@ -10,6 +10,8 @@ export type PropertyResearchFinding = {
   href: string | null;
   premises: string;
   thumbnail?: string;
+  revision?: string;
+  kind?: "county-parcel-candidate";
 };
 
 export type ResearchGroup = { key: ResearchCategory; findings: PropertyResearchFinding[] };

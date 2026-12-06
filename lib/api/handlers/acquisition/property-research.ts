@@ -2,7 +2,6 @@ import { z } from "zod";
 import { withSql, type Sql } from "@/lib/actions/db";
 import { jsonError, jsonOk } from "@/lib/actions/http";
 import { InputError } from "@/lib/actions/text";
-import { canReadFinancials } from "@/lib/agent/access";
 import { isSession } from "@/lib/guard";
 import { canReadPrivateAcquisitionSources, requireAcquisitionUser } from "@/lib/acquisition/serverAccess";
 import { acquisitionProjectReview, projectSiteVersion, type ProjectReview } from "@/lib/acquisition/serverProjectReview";
@@ -14,7 +13,7 @@ import { readProjectResearchPacket, readPropertyResearch } from "@/lib/acquisiti
 
 import { addResearchFinding, emptyPropertyResearch, type PropertyResearchView } from "@/lib/acquisition/propertyResearch";
 import { catalogEvidence } from "@/lib/acquisition/catalogEvidence";
-import { addLinkedResearch, linkedChargingResearch } from "@/lib/acquisition/linkedResearch";
+import { addLinkedResearch, canReadLinkedCharging, linkedChargingResearch } from "@/lib/acquisition/linkedResearch";
 import { primeSnapshot } from "@/lib/snapshot/read";
 import { chargingSiteFor } from "../actions/charging";
 
@@ -34,13 +33,13 @@ async function scopedView(sql: Sql, siteId: string, scope: ProjectReview, catalo
     const { published } = await currentProjectReadings(sql,siteId,scope,false,catalog);
     for (const reading of published) for (const note of reading.observations) {
       addResearchFinding(report,reading.category==="flood" ? "parcel" : "power",{
-        label:reading.label,value:note.value,basis:reading.label.includes("conflict") ? "disputed" : reading.category==="service" ? "reported" : "mapped",
+        label:reading.label,value:note.value,basis:reading.label.includes("conflict") ? "disputed" : reading.category!=="service" ? "mapped" : ["Verified reading","Documented service"].includes(note.basis) ? "verified" : "reported",
         date:note.date,source:"Published reading · "+note.basis,href:null,premises:"Authorized project referral",
       });
     }
   }
   // Every observation above is sourced from this granted referral or its current explicit publication.
-  return { categories:report.categories,siteId,status:cache?.state==="ready"?"ready":"pending",checkedAt:null,linkedCharging:null };
+  return { categories:report.categories,siteId,status:cache?.state==="ready"?"ready":"pending",checkedAt:cache?.checkedAt || null,linkedCharging:null };
 }
 
 export async function GET(request: Request) {
@@ -61,7 +60,7 @@ export async function GET(request: Request) {
     });
     await primeSnapshot();
     const catalog = needCatalog ? await loadPropertyLinkCatalog() : emptyCatalog();
-    const linkedId = full && canReadFinancials(user.actionRole) ? await withSql(async sql =>
+    const linkedId = canReadLinkedCharging(full,user.actionRole) ? await withSql(async sql =>
       await available(sql) ? (await resolveResearchProperty(sql,siteId,catalog)).distributedSiteId : null) : null;
     const charging = linkedId ? await chargingSiteFor(linkedId,user.actionRole).then(linkedChargingResearch).catch(()=>null) : null;
 

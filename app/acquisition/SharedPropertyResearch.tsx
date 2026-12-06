@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Camera, Fence, Layers, Zap } from "lucide-react";
 import type { AcquisitionSite } from "@/lib/acquisition/serverTypes";
 import type { PropertyResearchView } from "@/lib/acquisition/propertyResearch";
+import { researchPhoto } from "@/lib/acquisition/researchPhotos";
 import PropertyVerification from "./PropertyVerification";
 import PropertyPhotos from "./PropertyPhotos";
 import { PropertyParcelOutline } from "./LinkedPropertyEvidence";
@@ -26,9 +27,6 @@ function ResearchCitation({href,source,date}:{href:string|null;source:string;dat
     {date && <> · <time dateTime={date}>{displayDate(date)}</time></>}
   </small>;
 }
-
-const uuid="[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
-const nativePhoto=new RegExp("^/api/acquisition/photos\\?siteId=("+uuid+")&photoId=("+uuid+")$","i");
 
 export default function SharedPropertyResearch({site,revision,canUpload,onPhoto,onMatch}:{
   site:AcquisitionSite;revision:number;canUpload:boolean;onPhoto:()=>void;onMatch?:()=>void
@@ -53,12 +51,24 @@ export default function SharedPropertyResearch({site,revision,canUpload,onPhoto,
     return ()=>controller.abort();
   },[site.id,site.version,site.projectReview,revision,refresh]);
 
+  // Re-read the current grants, identity and findings when a reviewer returns
+  // from a source. Also pick up a completed queued pass in an open dossier.
+  useEffect(()=>{
+    const check=()=>{ if (document.visibilityState==="visible") setRefresh(n=>n+1); };
+    document.addEventListener("visibilitychange",check);
+    const timer=data?.status==="pending" ? window.setTimeout(check,30000) : undefined;
+    return ()=>{
+      document.removeEventListener("visibilitychange",check);
+      window.clearTimeout(timer);
+    };
+  },[data]);
+
   const selected = domains.find(domain=>domain.key===active)!;
   const findings = data?.categories.find(group=>group.key===active)?.findings ?? [];
-  const visibleFindings = findings.filter(finding=>!(active==="imagery" && finding.href && nativePhoto.exec(finding.href)?.[1]===site.id));
+  const ownPhotos=active==="imagery" ? findings.filter(finding=>researchPhoto(finding)?.siteId===site.id) : [];
+  const visibleFindings=active==="imagery" ? findings.filter(finding=>researchPhoto(finding)?.siteId!==site.id) : findings;
   function renderFinding(finding:PropertyResearchView["categories"][number]["findings"][number], index:number) {
-    const photo = active==="imagery" && (finding.href && nativePhoto.test(finding.href) ? finding.href :
-      finding.thumbnail?.startsWith("/api/data/photos/") ? finding.thumbnail : null);
+    const photo = active==="imagery" ? researchPhoto(finding)?.href : null;
     return <li key={index}>
       <span className={"research-basis "+finding.basis}>{basisLabels[finding.basis]}</span>
       <div>{photo && <a href={photo} target="_blank" rel="noreferrer" className="research-image">
@@ -95,7 +105,7 @@ export default function SharedPropertyResearch({site,revision,canUpload,onPhoto,
           {visibleFindings.length ? <ul>{visibleFindings.map(renderFinding)}</ul> :
             data && !findings.length && active!=="imagery" && <p>{data.status==="pending" ? "This research is queued. " : ""}{selected.gap}</p>}
           {active==="imagery" && <>
-            <PropertyPhotos key={site.id} siteId={site.id} siteVersion={site.version} canUpload={canUpload} onChanged={onPhoto}/>
+            <PropertyPhotos key={site.id} siteId={site.id} siteVersion={site.version} canUpload={canUpload} currentPhotos={ownPhotos} onChanged={onPhoto}/>
             <a className="text-link" href="#property-location-imagery">Inspect location and aerial imagery</a>
           </>}
           {data && data.status!=="ready" && <button className="text-link" type="button" onClick={()=>setRefresh(n=>n+1)}>Refresh research status</button>}

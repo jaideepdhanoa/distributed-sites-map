@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import PropertyResearch, { LocationResearch } from "./PropertyResearch";
 import { CandidateEvidence, CandidateSummary } from "./CandidateEvidence";
 import ProjectReadings from "./ProjectReadings";
-import PropertyPhotos from "./PropertyPhotos";
+import PropertyPhotos, { CurrentPropertyPhotoPreview } from "./PropertyPhotos";
 import type { AcquisitionSite } from "@/lib/acquisition/serverTypes";
 import { rentExcerptsForReview, screenAcquisition } from "@/lib/acquisition/screening";
 import AcquisitionCaseReview from "./AcquisitionCaseReview";
@@ -72,6 +72,9 @@ export default function SiteDetail({notice,setNotice,propertyPage=false,site,nat
     : tab === "Source history" && canReadSources ? <>
       <div className="acq-heading"><h3>Source history</h3>{canAddEvidence && <button type="button" className="paper-btn" onClick={()=>setForm(form==="evidence" ? null : "evidence")}>{form==="evidence" ? "Cancel" : "Add evidence"}</button>}</div>
       {form==="evidence" && <EvidenceForm site={site} mutate={mutate} onSaved={()=>{setForm(null);setNotice("Evidence saved.");}}/>}
+      <details className="disclosure"><summary className="disclosure">Referral photo history</summary>
+        <PropertyPhotos key={site.id} siteId={site.id} siteVersion={site.version} canUpload={false} history/>
+      </details>
       {canReadPrivateSources && site.sources.some(source => source.sourceSystem === "gmail" && source.isCurrent) &&
         <SurveyRevisions key={site.id} site={site} sites={sites} canReview={canDecide} onChange={reload} />}
       {canReadPrivateSources && canDecide && <IdentityReview siteId={site.id} sites={sites} onChange={reload} />}
@@ -89,7 +92,7 @@ export default function SiteDetail({notice,setNotice,propertyPage=false,site,nat
     </> : !canReadSources ? <CandidateSummary site={site} portfolio={propertyPage ? undefined : sites}/> : <>
       <div className="acq-grid candidate-review-grid">
         <CandidateEvidence review={review} sources={currentSources}
-          photo={<PropertyPhotos key={site.id+"-"+canReadPrivateSources} siteId={site.id} siteVersion={site.version} canUpload={false} preview/>}
+          photo={<CurrentPropertyPhotoPreview key={site.id+"-"+canReadPrivateSources} siteId={site.id} siteVersion={site.version}/>}
           onSources={()=>setTab("Source history")} onResearch={()=>setTab("Property evidence")}>
           <LocationResearch key={site.id+"-"+site.version+"-"+canReadPrivateSources} site={site} compact/>
         </CandidateEvidence>

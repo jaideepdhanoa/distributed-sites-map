@@ -1,4 +1,4 @@
-import {mapChargingRangeMatches} from "../scripts/verify-ground-rollout.mjs";
+import {mapChargingRangeMatches} from "../scripts/map-charging-range.cjs";
 import {preliminaryCost} from "../lib/charging/preliminary";
 import type {DealProps} from "../lib/types";
 import type {PurchaseAssumptions} from "../lib/purchaseReview";

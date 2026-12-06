@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { automaticScreeningMatches, mapChargingRangeMatches, verifyPhotoDecisionProjection } from "../../scripts/verify-ground-rollout.mjs";
+import { mapChargingRangeMatches } from "../../scripts/map-charging-range.cjs";
+import { automaticScreeningMatches, verifyPhotoDecisionProjection } from "../../scripts/verify-ground-rollout.mjs";
 
 function views() {
   const constraint = {area:"South aisle",effect:"constraint",nextCheck:"Measure the bay exit.",

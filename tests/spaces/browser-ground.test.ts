@@ -114,7 +114,7 @@ test("private snapshot reads preserve inventory scoping and refresh when the pub
       requests++;
       const row=readBrowserGroundReview(id,moved);
       const data=url.endsWith("browser-ground-coverage") ? {rows:[changed]} :
-        url.endsWith("portfolio") ? {rows:[{id,browserGroundReview:browserGroundSummary(row)}]} : {browserGroundReview:row};
+        url.endsWith("view=portfolio&verifyReviewCoverage=1") ? {rows:[{id,browserGroundReview:browserGroundSummary(row)}]} : {browserGroundReview:row};
       return Response.json(data);
     };
     assert.equal(await compareBrowserGround(mismatch,[[id,parse(record)]]),true);

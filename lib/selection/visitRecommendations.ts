@@ -213,7 +213,9 @@ function evaluate(row: SelectionRow): Priority {
   const area = geography(facts);
   if (!area) return deferred("Locate the offered parcel against the current fleet operating polygon and record its distance.");
   const wash = /\b(?:car\s*wash|self[- ]serve wash|self[- ]service wash)\b/i.test(facts.businessType ?? "");
-  const eligible = alternatives.filter(a => a.stalls >= 4 && a.terms !== "lease");
+  const selected = row.charging?.decisionFootprint;
+  const eligible = alternatives.filter(a => a.stalls >= 4 && a.terms !== "lease" &&
+    (!selected || a.footprintId === selected.mixId && a.stalls === selected.stalls && a.terms === selected.terms));
   const ordered = eligible.map(option => ({option, tier:economics(row,option,facts.comparableAsk)}))
     .sort((a,b) => a.tier - b.tier || Number(a.option.support !== "conditional") - Number(b.option.support !== "conditional")
       || (a.option.baseCost ?? Infinity) - (b.option.baseCost ?? Infinity) || a.option.key.localeCompare(b.option.key));
@@ -229,6 +231,8 @@ function evaluate(row: SelectionRow): Priority {
   decision.status = "recommended";
   decision.reasons = [area.label, wash ? (facts.operating === true ? "Operating car wash" : "Car wash · verify operating status") : facts.businessType || "Business type unconfirmed", viability[tier]];
   const comparison = acquisitionAreaComparison(facts);
+  if (row.charging?.fitReview?.status==="unmeasured" && row.chargingSpace?.photoRecommendationLimited)
+    decision.reasons.push("This visit tests the "+option.stalls+"-stall alternative. The site's recommended footprint still needs verification.");
   if (comparison) decision.reasons.push(comparison);
   decision.nextCheck = fieldCheck(option, wash);
   decision.alternatives = [option, ...alternatives.filter(a => a !== option)];

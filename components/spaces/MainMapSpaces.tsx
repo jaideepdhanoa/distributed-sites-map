@@ -143,7 +143,7 @@ export default function MainMapSpaces({
     window.history.replaceState(null,"",url);
     rememberSearch(url.pathname + url.search);
   };
-  const headline = headlineLayout(estimate, charging?.utility?.key);
+  const headline = charging?.fitReview ? undefined : headlineLayout(estimate, charging?.utility?.key,charging?.decisionFootprint);
   const recommended = headline?.mixId;
   const preferred=recommended ?? (charging?.selected && !charging.stale ? charging.selectedMix : undefined);
   const namedIndex=cases.findIndex(c=>c.mixId===namedCase || c.name===namedCase);
@@ -167,7 +167,7 @@ export default function MainMapSpaces({
     return null;
   },[active,angle,draft,edge,rowTrial,filtered,site]);
   const siteCost = pipelineCost(charging);
-  const utilityLayoutsForSite = useMemo(() => charging?.utility && charging.grid ? utilityLayouts(estimate) : [], [charging, estimate]);
+  const utilityLayoutsForSite = useMemo(() => charging?.grid ? utilityLayouts(estimate) : [], [charging, estimate]);
   const costCase=matchingCase || selectedCase;
   const price=costCase && estimate && "layouts" in estimate ? estimate.layouts.find(l=>
     l.mixId ? l.mixId===costCase.mixId : l.condition===costCase.name+". "+costCase.condition && l.stalls===costCase.rows.reduce((n,r)=>n+r.count,0)) : undefined;

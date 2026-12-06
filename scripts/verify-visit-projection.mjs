@@ -86,11 +86,10 @@ export function alternativesMatch(visit, row) {
 export function fitProjectionMatches(row) {
   const charging = row.charging;
   if (!charging?.fitReview) return true;
-  if (charging.result.siteCost != null || charging.offerCase) return false;
+  if (charging.result.siteCost != null || charging.offerCase || row.review?.primary.disposition === "Shortlist") return false;
   if (!charging.utility) return true;
   return charging.fitReview.status === "unmeasured" && row.chargingSpace?.groundFit?.status === "conditional"
-    && charging.utility.groundBasis === "conditional" && !charging.utility.qualifying && !charging.utility.higherQualifying
-    && row.review?.primary.disposition !== "Shortlist";
+    && charging.utility.groundBasis === "conditional" && !charging.utility.qualifying && !charging.utility.higherQualifying;
 }
 
 // Ranked stops retain their full per-market order. A human choice never creates a rank.

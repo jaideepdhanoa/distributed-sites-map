@@ -95,7 +95,10 @@ export function priceLayout(layout:UtilityLayout,grid:Grid,trial:UtilityTrial,ra
 }
 export type PricedLayout=ReturnType<typeof priceLayout>;
 export function compareUtility(layouts:UtilityLayout[],grid:Grid,trial=defaultUtilityTrial,rates:UtilityRates=currentUtilityRates) {
-  const rows=layouts.map(l=>priceLayout(l,grid,trial,rates));
+  return utilityWinners(layouts.map(l=>priceLayout(l,grid,trial,rates)));
+}
+
+export function utilityWinners(rows: PricedLayout[]) {
   function winner(field:"priceCentral"|"priceHigh") {
     return rows.filter(r=>r.layout.drawn && r.layout.groundBasis !== "conditional" && r.layout.groundBasis !== "hold" && r.layout.target!=null && r[field]<=r.layout.target)
       .sort((a,b)=>b.layout.stalls-a.layout.stalls || a[field]-b[field])[0];

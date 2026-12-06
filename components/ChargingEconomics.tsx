@@ -1,5 +1,6 @@
 "use client";
 import { caseWithSpaceEvidence, verifiedStalls, pricingFitReview } from "@/lib/charging/fitEvidence";
+import { headlineLayout } from "@/lib/charging/headlineLayout";
 import { acquisitionPrice } from "@/lib/selection/acquisitionPrice";
 import { BrowserReviewLink } from "./spaces/BrowserReviewLink";
 import { UtilityComparison } from "./UtilityComparison";
@@ -73,7 +74,8 @@ export function ChargingEditor({site,revision,explain=false,screenId,basis:reque
   const browserReview = <BrowserReviewLink site={site} review={payload.site.chargingSpace?.browserReview}/>;
   if(utilityCase || basis==="utility" || (explain && !basis && !screenId && !revision && screenBasis(c)==="utility"))return <>{browserReview}<UtilityComparison
     key={[site,utilityCase,offerLayoutKey,layoutName,visitKey].join(":")} site={site}
-    initialLayoutKey={visitKey}
+    initialLayoutKey={visitKey ?? (!utilityCase && !layoutName && c?.decisionFootprint ? c.utility?.key : undefined)}
+    footprintReview={!utilityCase && payload.site.chargingSpace?.photoRecommendationLimited ? c?.fitReview?.next : undefined}
     initialLayout={!utilityCase && offerLayoutKey == null ? layoutName : undefined}
     asking={utilityCase ? null : acquisitionPrice(payload.site).comparable} initialOfferKey={offerLayoutKey}
     lowerUtilityOffer={offerLayoutKey!=null && c?.offerCase?.tier==="lower-utility"} title={payload.site.opportunityReview?.name||payload.site.name||site}
@@ -98,10 +100,12 @@ export function ChargingEditor({site,revision,explain=false,screenId,basis:reque
     const index=fromOffer ? Number(offerLayoutKey) : visitKey!=null ? Number(visitKey) : query.has("ledgerRow") ? Number(query.get("ledgerRow")) : undefined;
     if(index!=null && ((!fromOffer && visitKey==null && query.get("utilitySource")!==payload.utilitySource) || !Number.isInteger(index) || index<0 ||
       !estimate || !("layouts" in estimate) || !estimate.layouts[index]))return <p role="status">The layout inputs changed. {inspectLink}</p>;
+    const decisionLayout=!saved && !layoutName && c?.decisionFootprint && headlineLayout(estimate,undefined,c.decisionFootprint);
+    const decisionIndex=decisionLayout && estimate && "layouts" in estimate ? estimate.layouts.indexOf(decisionLayout) : undefined;
     const href=new URLSearchParams(window.location.search);href.delete("screen");href.set("basis","detail");if(!href.has("case") && c?.selected)href.set("case",c.selected);
     return <section className="charging-editor" aria-label="Charging economics editor"><p className="eyebrow">Charging economics</p><h2 className="charging-title">{payload.site.name??site}</h2>
       {inspectLink} {browserReview}
-      <PreliminaryChargingCost estimate={estimate??{reason:"Current site estimate unavailable"}} initial={saved} layoutIndex={index} layoutName={layoutName} omitted={omitted}
+      <PreliminaryChargingCost estimate={estimate??{reason:"Current site estimate unavailable"}} initial={saved} layoutIndex={index ?? decisionIndex} layoutName={layoutName} omitted={omitted}
         hypothetical={!!(estimate && "layouts" in estimate && estimate.layouts[0]?.ledger?.hypothetical)} saveContext={{site,source:payload.source,canWrite:payload.canWrite && !saved,listTrial}}/>
       {alternatives}
       <a className="text-link" href={"?"+href}>Open detailed operating case</a></section>;

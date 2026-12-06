@@ -2,11 +2,13 @@
 import argparse
 import collections
 import hashlib
+import hmac
 import http.client
 import ipaddress
 import json
 import os
 import re
+import posixpath
 import resource
 import socket
 import ssl
@@ -38,13 +40,20 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def private_token(path):
+def private_read(path, cap):
     fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
     with os.fdopen(fd, "r") as handle:
         meta = os.fstat(handle.fileno())
         if not stat.S_ISREG(meta.st_mode) or meta.st_mode & 0o077 or meta.st_uid != os.getuid():
             raise ValueError("Token file requires owner-only access.")
-        return handle.read(16_385).strip()
+        value = handle.read(cap + 1)
+        if len(value) > cap:
+            raise ValueError("Private input too large.")
+        return value
+
+
+def private_token(path):
+    return private_read(path, 16_384).strip()
 
 
 def split_target(url):
@@ -64,12 +73,25 @@ def split_target(url):
     raise Receipt("needs_review", "Source locator requires review.")
 
 
+TENANT_PATHS = {"s3.amazonaws.com": "/realnex.production/ListingAttachment/",
+                "s3.us-east-2.amazonaws.com": "/media.myelisting.com/listings/"}
+
+
+def tenant_path_ok(u, host):
+    prefix = TENANT_PATHS.get(host)
+    if prefix is None:
+        return True
+    path = urllib.parse.unquote(u.path)
+    return (path.startswith(prefix) and posixpath.normpath(path).startswith(prefix)
+            and "%" not in path and "\\" not in path and not u.query and len(path) > len(prefix))
+
+
 def public_request(url, allowed, *, bearer=None, limit=MAX_BYTES, redirect=True):
     """Connect TLS to a validated public IP, retaining the approved hostname for SNI."""
     deadline = time.monotonic() + 45
     for _ in range(5):
         u, host = split_target(url)
-        if host not in allowed or (bearer and (host != GOOGLE_API or redirect)):
+        if host not in allowed or not tenant_path_ok(u, host) or (bearer and (host != GOOGLE_API or redirect)):
             raise Receipt("needs_review", "Source host requires review.")
         results = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
         if not results or any(not ipaddress.ip_address(x[4][0]).is_global or
@@ -144,7 +166,10 @@ def drive_token():
 
 
 def download(job):
-    u, host = split_target(job["locator"])
+    locator = job.get("locator")
+    if not isinstance(locator, str) or not hmac.compare_digest(hashlib.sha256(locator.encode()).hexdigest(), str(job.get("locatorHash") or "")):
+        raise Receipt("needs_review", "Registered source locator failed integrity validation.")
+    u, host = split_target(locator)
     private = job.get("accessMode") == "registered"
     if not job.get("rightsBasis") or job.get("accessMode") not in ("public-source", "registered"):
         raise Receipt("needs_review", "A source access basis is required.")
@@ -217,9 +242,10 @@ def analyze(job):
             if child.returncode or not output.is_file() or output.stat().st_size > 3_000_000:
                 raise Receipt("needs_review", "Document parsing requires review.")
             result = json.loads(output.read_text())
+            if result.get("status") in ("extracted", "needs_review") and result.get("pageCount"):
+                result.update({"sha256": hashlib.sha256(data).hexdigest(), "mimeType": mime})
             if result.get("status") == "extracted":
-                result.update({"sha256": hashlib.sha256(data).hexdigest(), "mimeType": mime,
-                               "rightsBasis": safe["rightsBasis"], "allowPageImages": safe["allowPageImages"]})
+                result.update({"rightsBasis": safe["rightsBasis"], "allowPageImages": safe["allowPageImages"]})
             return result
     except Receipt as exc:
         return {"status": exc.status, "reason": exc.reason, "pages": []}
@@ -247,6 +273,7 @@ def api(token, release, payload):
 
 
 def main():
+    os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     run = sub.add_parser("run")
@@ -266,7 +293,7 @@ def main():
         parser.error("A scoped API token is required.")
     if args.command == "register":
         from depot_document_register import capture_records, rights_for
-        policy = json.loads(args.rights_policy.read_text()) if args.rights_policy else {}
+        policy = json.loads(private_read(args.rights_policy, 4_000_000)) if args.rights_policy else {}
         records, counts = capture_records(args.private_root)
         for record in records:
             record.update(rights_for(record, policy))

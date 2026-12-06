@@ -3,7 +3,7 @@ import path from "node:path";
 import { actionsEnabled, withSql } from "@/lib/actions/db";
 import { migrate } from "@/lib/actions/migrate";
 import { unpackFile } from "./pack";
-import { selectLiveBundle, type SnapshotBundle } from "./store";
+import { selectLiveIdentity, selectSnapshotBundle, type SnapshotBundle, type SnapshotIdentity } from "./store";
 
 export const SNAPSHOT_TAG = "snapshot";
 const REVALIDATE_SECONDS = 300;
@@ -18,7 +18,16 @@ let memory: Memory | null = null;
 let generation = 0;
 let installedForTests = false;
 let directUntil = 0;
-let directBundle: SnapshotBundle | null | undefined;
+let directIdentity: SnapshotIdentity | null | undefined;
+let readEpoch = 0;
+let inFlight: Promise<void> | null = null;
+
+function invalidatePendingRead(): void {
+  readEpoch += 1;
+  inFlight = null;
+  directIdentity = undefined;
+  directUntil = 0;
+}
 
 export function hostedSnapshotRequired(): boolean {
   return process.env.VERCEL_ENV === "production" || process.env.VERCEL_ENV === "preview";
@@ -46,6 +55,7 @@ function clearMemory(): void {
 }
 
 export function installSnapshotForTests(next: Memory | null): void {
+  invalidatePendingRead();
   installedForTests = next !== null;
   memory = next;
   generation += 1;
@@ -54,8 +64,7 @@ export function installSnapshotForTests(next: Memory | null): void {
 export function resetSnapshotForTests(): void {
   installedForTests = false;
   memory = null;
-  directBundle = undefined;
-  directUntil = 0;
+  invalidatePendingRead();
   generation += 1;
   parsedCache.clear();
 }
@@ -146,32 +155,53 @@ function remember(bundle: SnapshotBundle | null): void {
   generation += 1;
 }
 
-async function readLiveBundleFromPool(): Promise<SnapshotBundle | null> {
-  return withSql((sql) => selectLiveBundle(sql));
+async function readLiveIdentityFromPool(): Promise<SnapshotIdentity | null> {
+  return withSql(selectLiveIdentity);
 }
 
-let cachedLoad: (() => Promise<SnapshotBundle | null>) | null = null;
+let cachedLoad: (() => Promise<SnapshotIdentity | null>) | null = null;
 
-async function loadCachedBundle(): Promise<SnapshotBundle | null> {
-  if (directBundle !== undefined && directUntil > Date.now()) return directBundle;
+async function loadCachedIdentity(): Promise<SnapshotIdentity | null> {
+  if (directIdentity !== undefined && directUntil > Date.now()) return directIdentity;
+  const epoch = readEpoch;
   try {
     if (!cachedLoad) {
       const { unstable_cache } = await import("next/cache");
-      cachedLoad = unstable_cache(readLiveBundleFromPool, ["snapshot-live-bundle"], {
+      cachedLoad = unstable_cache(readLiveIdentityFromPool, ["snapshot-live-identity"], {
         revalidate: REVALIDATE_SECONDS,
         tags: [SNAPSHOT_TAG],
       });
     }
-    const bundle = await cachedLoad();
-    directBundle = undefined;
-    directUntil = 0;
-    return bundle;
+    return await cachedLoad();
   } catch {
     console.error(JSON.stringify({ event: "snapshot_cache_bypass" }));
-    const bundle = await readLiveBundleFromPool();
-    directBundle = bundle;
-    directUntil = Date.now() + REVALIDATE_SECONDS * 1000;
-    return bundle;
+    const identity = await readLiveIdentityFromPool();
+    if (epoch === readEpoch) {
+      directIdentity = identity;
+      directUntil = Date.now() + REVALIDATE_SECONDS * 1000;
+    }
+    return identity;
+  }
+}
+
+/** Keep the immutable payload in this process. Only its live identity enters the shared cache. */
+export async function refreshSnapshot(
+  loadIdentity: () => Promise<SnapshotIdentity | null>,
+  loadBundle: (identity: SnapshotIdentity) => Promise<SnapshotBundle>,
+): Promise<void> {
+  if (inFlight) return inFlight;
+  const epoch = readEpoch;
+  inFlight = (async () => {
+    const identity = await loadIdentity();
+    if (epoch !== readEpoch || (identity && memory?.id === identity.id)) return;
+    const bundle = identity ? await loadBundle(identity) : null;
+    // A request that started before an invalidation must never reinstate the old revision.
+    if (epoch === readEpoch) remember(bundle);
+  })();
+  try {
+    await inFlight;
+  } finally {
+    if (epoch === readEpoch) inFlight = null;
   }
 }
 
@@ -188,7 +218,7 @@ export async function primeSnapshot(): Promise<void> {
     await withSql(async (sql) => {
       await migrate(sql, { onPreview: "skip", onProduction: "skip" });
     });
-    remember(await loadCachedBundle());
+    await refreshSnapshot(loadCachedIdentity, identity => withSql(sql => selectSnapshotBundle(sql, identity)));
   } catch {
     console.error(JSON.stringify({ event: "snapshot_read_unavailable" }));
     // A warm process can keep serving its last verified private snapshot.
@@ -197,8 +227,7 @@ export async function primeSnapshot(): Promise<void> {
 }
 
 export async function revalidateSnapshotCache(): Promise<void> {
-  directBundle = undefined;
-  directUntil = 0;
+  invalidatePendingRead();
   if (!installedForTests) clearMemory();
   const { revalidateTag } = await import("next/cache");
   revalidateTag(SNAPSHOT_TAG, { expire: 0 });

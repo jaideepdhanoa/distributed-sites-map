@@ -3,6 +3,7 @@ import type { PropertyResearchView } from "@/lib/acquisition/propertyResearch";
 import { referralUseAssessment, type ScreeningFact } from "@/lib/acquisition/screening";
 import type { AssessmentUse } from "@/lib/acquisition/useAssessment";
 import { verificationStates, type VerificationRow } from "@/lib/acquisition/verification";
+import { DepotFinding } from "./DepotFinding";
 import { displayDate, externalSource, systemNames } from "./presentation";
 
 function SourceReading({fact}:{fact:ScreeningFact}) {
@@ -21,7 +22,8 @@ export default function UseAssessmentReadings({site,family,findings,charging,onR
 }) {
   return <ul className="assessment-readings">{referralUseAssessment(site,family).map(check=>{
     const entries=findings.filter(row=>row.criterion===check.id);
-    const reviewed=entries.filter(row=>row.currentSource);
+    const reviewed=entries.filter(row=>row.currentSource && !row.withheld);
+    const unavailable=entries.some(row=>row.withheld);
     const hasEarlier=entries.some(row=>!row.currentSource);
     const price=check.id==="charge-cost" ? charging?.costPerCharge : null;
     const stalls=check.id==="stall-fit" ? charging?.stalls : null;
@@ -41,7 +43,9 @@ export default function UseAssessmentReadings({site,family,findings,charging,onR
           {row.finding.sourceUrl ? <a className="text-link" href={row.finding.sourceUrl} target="_blank" rel="noreferrer">{row.finding.source} ↗</a> : row.finding.source}
           {" · "+displayDate(row.finding.asOf)}
         </small>
+        <DepotFinding siteId={site.id} finding={row.finding}/>
       </div>)}
+      {unavailable && <small className="research-citation">A previous finding is unavailable under current source access.</small>}
       {hasEarlier && <small className="research-citation">Earlier reviewer evidence is available in the finding history.</small>}
       {first && <SourceReading fact={first}/>}
       {others.length>0 && <details className="disclosure"><summary className="disclosure">{others.length} more {others.length===1?"source entry":"source entries"}</summary>

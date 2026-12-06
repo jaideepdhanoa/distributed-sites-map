@@ -66,7 +66,7 @@ export default function SiteDetail({notice,setNotice,propertyPage=false,site,nat
       <ul>{rentChecks.map(source => <li key={source.sourceKey}>{source.facts["Source location"] || source.siteName} · <SourceLink url={source.sourceUrl}/></li>)}</ul>
     </section>}
     {tab === "Property evidence" && canReadSources ? <><PropertyResearch key={site.id} site={site}
-      crossProgram={canReadPrivateSources} onMatch={canReadPrivateSources && canDecide && actionable ? ()=>setTab("Source history") : undefined} canUpload={canAddEvidence || Boolean(site.projectReview && canDecide)} onChange={()=>{setResearchEpoch(n=>n+1);reload();}}/>
+      canReview={canDecide && actionable} crossProgram={canReadPrivateSources} onMatch={canReadPrivateSources && canDecide && actionable ? ()=>setTab("Source history") : undefined} canUpload={canAddEvidence || Boolean(site.projectReview && canDecide)} onChange={()=>{setResearchEpoch(n=>n+1);reload();}}/>
       {(site.projectReview || (canReadPrivateSources && canDecide)) &&
         <ProjectReadings key={"readings:"+site.id} siteId={site.id} siteVersion={site.version} refresh={researchEpoch}/>}</>
     : tab === "Diligence & delivery" && canReadPrivateSources && canDecide ? actionable ? <AcquisitionCaseReview opportunityId={site.id} editable={canDecide}/> : <p>Case review requires an identified lead.</p>

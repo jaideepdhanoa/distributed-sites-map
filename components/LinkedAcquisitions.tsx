@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import DepotDocumentPanel from "@/app/acquisition/DepotDocumentPanel";
 
 type AcquisitionLink = {siteId: string; name: string; market: string};
 
@@ -26,5 +27,6 @@ export default function LinkedAcquisitions({ distributedSiteId,shared }: {distri
     <Link className="text-link" href={"/properties/"+encodeURIComponent(distributedSiteId)}>Open property evidence</Link>
     {shared && referrals.map(site => <Link key={site.siteId} className="text-link"
       href={"/properties/"+site.siteId}>{site.name}</Link>)}
+    {shared && <DepotDocumentPanel key={distributedSiteId} distributedSiteId={distributedSiteId} compact/>}
   </section>;
 }

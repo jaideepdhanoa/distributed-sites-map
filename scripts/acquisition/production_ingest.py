@@ -158,6 +158,33 @@ def execute(mode, workspace, head, packet, manifest, send=call):
     return audit
 
 
+def observe_document_links(workspace, head, *, observe=None, collect=None):
+    """Reconcile native document metadata after verifying the current intake capture."""
+    if collect is None:
+        from depot_document_register import capture_records
+        collect = capture_records
+    if observe is None:
+        from depot_document_worker import api
+        observe = api
+    token = credential(workspace/"production-ingest"/"runner.token")
+    records, counts = collect(workspace)
+    # Permission changes use the custodian path. Ordinary recaptures only
+    # observe locators and can safely be replayed after an interruption.
+    allowed = ("sourceSystem", "sourceKey", "revision", "sourceCell", "locator",
+               "sourceValue", "archiveCell", "archiveEvidenceId", "title")
+    totals = dict(counts, submitted=0, held=0)
+    for group in batches(records, 12):
+        rows = [{k:row[k] for k in allowed if k in row} for row in group]
+        receipt = observe(token, head, {"action":"observeLinks","records":rows})
+        observed = receipt.get("observed")
+        held = receipt.get("held")
+        if type(observed) is not int or type(held) is not int or min(observed,held)<0 or observed+held!=len(rows):
+            raise ValueError("The document locator reconciliation did not match its private capture.")
+        totals["submitted"] += observed
+        totals["held"] += held
+    return totals
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode",choices=["prepare","status","verify","apply"])
@@ -177,6 +204,9 @@ def main():
         else:
             packet,manifest=build_packet(root,revised_only=args.delta,grants=args.grants)
             result=manifest if args.mode=="prepare" else execute(args.mode,root,args.release,packet,manifest)
+            if args.mode=="apply":
+                result["documentLinks"] = observe_document_links(root, args.release)
+                save(folder/"runs"/f'{manifest["packetHash"]}-{args.release}-apply.json',result)
         print(json.dumps(result,sort_keys=True))
 
 

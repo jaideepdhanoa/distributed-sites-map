@@ -1,0 +1,38 @@
+import { z } from "zod";
+
+const label=(max:number)=>z.string().trim().min(1).max(max).refine(s=>!s.includes("\0"));
+const sha=z.string().regex(/^[a-f0-9]{64}$/);
+const registration=z.object({
+  sourceSystem:z.enum(["sheets","asana","manual","gmail"]),sourceKey:label(500),revision:label(500),locator:label(4000),sourceCell:label(500),
+  title:label(320).optional(),sourceValue:label(4000).optional(),archiveCell:label(500).optional(),archiveEvidenceId:label(500).optional(),
+  origin:z.enum(["publisher","archive","source"]).optional(),matchBasis:label(1200).optional(),sourceDate:z.iso.date().optional(),
+  rightsBasis:label(600).optional(),allowPageImages:z.boolean().default(false),allowProject:z.boolean().default(false),allowSharedProperty:z.boolean().default(false)
+}).strict().refine(r=>r.origin!=="publisher" || (!!r.matchBasis && !!r.sourceDate && r.locator.startsWith("https://")))
+.refine(r=>!!r.rightsBasis || !(r.allowPageImages || r.allowProject || r.allowSharedProperty));
+export type DepotRegistration=z.infer<typeof registration>;
+const coord=z.number().min(0).max(1);
+const region=z.object({kind:z.enum(["identity","plan","parking","service","power","access","charging"]),text:label(2200),
+  box:z.tuple([coord,coord,coord,coord]).refine(([x0,y0,x1,y1])=>x0<x1 && y0<y1)}).strict();
+const image=z.object({mimeType:z.enum(["image/jpeg","image/png"]),data:z.string().min(4).max(336000).regex(/^[A-Za-z0-9+/]+=*$/)}).strict();
+const page=z.object({page:z.number().int().min(1).max(5000),width:z.number().int().min(1).max(50000),height:z.number().int().min(1).max(50000),
+  source:z.enum(["text","ocr","image"]),match:z.enum(["matched","unresolved"]),regions:z.array(region).max(200),image:image.optional()}).strict();
+const extraction=z.object({status:z.enum(["extracted","needs_review","unavailable","unsupported"]),reason:label(1200).nullable().optional(),
+  sha256:sha.optional(),mimeType:label(128).optional(),pageCount:z.number().int().min(1).max(5000).optional(),
+  rightsBasis:label(600).optional(),allowPageImages:z.boolean().default(false),pages:z.array(page).max(120)
+}).strict().refine(r=>new Set(r.pages.map(p=>p.page)).size===r.pages.length && r.pages.every(p=>r.pageCount && p.page<=r.pageCount))
+.refine(r=>r.status==="extracted"?!!r.sha256 && !!r.rightsBasis && r.pages.length>0 :
+  r.pages.length===0 || r.status==="needs_review" && !!r.sha256 && r.pages.every(p=>p.match==="unresolved" && !p.image && !p.regions.length));
+export type DepotExtraction=z.infer<typeof extraction>;
+export const depotJobCommand=z.discriminatedUnion("action",[
+  z.object({action:z.literal("register"),records:z.array(registration).min(1).max(200)}).strict(),
+  z.object({action:z.literal("observeLinks"),records:z.array(registration).min(1).max(200)}).strict().refine(c=>c.records.every(r=>!r.rightsBasis && !r.allowPageImages && !r.allowSharedProperty && !r.allowProject && r.origin!=="publisher")),
+  z.object({action:z.literal("resolve"),sources:z.array(z.object({sourceSystem:z.enum(["sheets","asana","manual","gmail"]),sourceKey:label(500)}).strict()).min(1).max(200)}).strict(),
+  z.object({action:z.literal("inspect"),jobIds:z.array(z.uuid()).min(1).max(40)}).strict(),
+  z.object({action:z.literal("claim"),limit:z.number().int().min(1).max(8).default(1)}).strict(),
+  z.object({action:z.literal("complete"),jobId:z.uuid(),leaseToken:z.uuid(),revision:label(500),locatorHash:sha,result:extraction}).strict(),
+  z.object({action:z.literal("revoke"),jobId:z.uuid(),revision:label(500)}).strict(),
+  z.object({action:z.literal("reviewPages"),jobId:z.uuid(),revision:label(500),expectedResultId:z.uuid(),sha256:sha,reviewer:label(140),
+    pages:z.array(z.object({page:z.number().int().positive(),rationale:label(1200),width:z.number().int().min(1).max(50000).optional(),height:z.number().int().min(1).max(50000).optional(),regions:z.array(region).max(50)}).strict()).min(1).max(32)
+  }).strict().refine(r=>new Set(r.pages.map(p=>p.page)).size===r.pages.length)
+]);
+export type DepotJobCommand=z.infer<typeof depotJobCommand>;

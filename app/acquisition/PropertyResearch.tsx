@@ -139,14 +139,14 @@ export function LocationResearch({site,compact=false}:{site:AcquisitionSite;comp
   </section>;
 }
 
-export default function PropertyResearch({site,crossProgram,canUpload,onChange,onMatch}:{site:AcquisitionSite;crossProgram:boolean;canUpload:boolean;onChange:()=>void;onMatch?:()=>void}) {
+export default function PropertyResearch({site,crossProgram,canUpload,canReview,onChange,onMatch}:{site:AcquisitionSite;crossProgram:boolean;canUpload:boolean;canReview:boolean;onChange:()=>void;onMatch?:()=>void}) {
   const [revision,setRevision]=useState(0);
   function evidenceChanged() { setRevision(n=>n+1);onChange(); }
   const criteria=propertyResearchCriteria(site);
   const recorded=criteria.filter(c=>c.evidence.length>0);
   const outstanding=criteria.filter(c=>!c.evidence.length);
   return <div className="property-research">
-    <SharedPropertyResearch site={site} revision={revision} canUpload={canUpload} onPhoto={evidenceChanged} onMatch={onMatch}/>
+    <SharedPropertyResearch site={site} revision={revision} canReview={canReview} canUpload={canUpload} onPhoto={evidenceChanged} onMatch={onMatch}/>
     <LocationResearch site={site}/>
     <section className="property-referral-research"><h3>Referral evidence</h3>
       {recorded.length>0 && <dl className="property-facts">{recorded.map(c=><div key={c.id}>

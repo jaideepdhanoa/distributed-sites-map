@@ -13,7 +13,7 @@ import { configuredReviewProject, projectKey, projectUrlPrefix } from "./serverP
 import type { VerificationFinding } from "./verification";
 import { currentVerificationSql } from "./verificationStore";
 import { currentSurveyPhotoBinding } from "./nativeResearchPreview";
-import { physicalPremisesQualifiers } from "./sourceStreetAddresses";
+import { offeredDocumentPremises as sourcePremises } from "./depotDocumentPremises";
 
 export type { PropertyResearchResult } from "./propertyResearch";
 type NativeSource = AcquisitionSource & { siteId: string; effectiveId: string };
@@ -25,25 +25,6 @@ const fields: [ResearchCategory, RegExp][] = [
   ["power", /^(?:power(?: available| availability| capacity| status| supply| upgrade| requirement| estimate| needed| at site)?|available power|existing (?:power|service)|phase [12] power|interconnection date|utility (?:capacity(?: letter)?|timeline|service|upgrade|headroom)|electrical (?:capacity|service|supply)|on.site power|service (?:voltage|amperage)|grid (?:connection|capacity)|\d+\s*(?:kw|mw)\s*(?:available|power)\??)(?:\s*\([^)]*\))?$/i],
   ["imagery", /^(?:site photos?|property photos?|photo(?: link| url)|aerial(?: image| imagery)?|street view(?: link)?|imagery)$/i],
 ];
-
-// An address may cover many independently offered suites, buildings or lots.
-function sourcePremises(source: AcquisitionSource) {
-  const base = source.address || source.siteName || "Submitted premises";
-  const key = (label:string,value:string) => [label,value.trim().replace(/\s+/g," ")].join("|").toLowerCase();
-  const seen = new Set(physicalPremisesQualifiers(base).map(([label,value])=>key(label,value)));
-  const fields = Object.entries(source.facts || {}).flatMap(([label,value]):[string,string][]=>{
-    const field = label.trim().toLowerCase().replace(/[_-]+/g," ").replace(/\s+(?:number|no\.?|identifier|id)$/,"");
-    return /^(?:suite|unit|building|offered portion|offered premises|lot|parcel|apn|folio)$/.test(field) && value.trim() && !/^(?:n\/?a|tbc|tbd|unknown|-+)$/i.test(value.trim()) ? [[field,value.trim()]] : [];
-  });
-  const qualifiers = [...fields,...physicalPremisesQualifiers([source.siteName,source.sourceText].join("\n"))];
-  const labels = [base];
-  for (const [field,value] of qualifiers) {
-    if (field==="address" || seen.has(key(field,value))) continue;
-    seen.add(key(field,value));
-    labels.push(field[0].toUpperCase()+field.slice(1)+" "+value);
-  }
-  return labels.join(" · ");
-}
 
 function referralPremises(rows: AcquisitionSource[]) {
   const offered = [...new Set(rows.map(sourcePremises))];
@@ -212,6 +193,7 @@ export async function buildPropertyResearch(sql: Sql, memberIds: string[], _cata
     ORDER BY v.site_id,v.audience,v.intended_use,v.criterion,v.revision DESC`,[realSites,Object.keys(verificationCategory)]);
   for(const row of checks.rows) {
     const finding = row.finding;
+    if ("depotCitation" in finding && finding.depotCitation) continue;
     scopedFinding(row.siteId,row.audience,verificationCategory[row.criterion],{label:screeningUseLabels[row.intended_use]+" · "+row.criterion,value:finding.note,
       basis:finding.state,source:[finding.source,finding.method].filter(Boolean).join(" · "),date:finding.asOf,href:researchSourceUrl(finding.sourceUrl),premises:referralPremises(bySite.get(row.siteId) || [])});
   }

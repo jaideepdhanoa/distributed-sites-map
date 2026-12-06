@@ -126,6 +126,40 @@ class Documents(unittest.TestCase):
             self.assertTrue(any(r["kind"]=="parking" for r in result["pages"][0]["regions"]))
             self.assertNotIn("image",result["pages"][0])
 
+    def test_final_page_rights_hold_and_ordinary_copyright(self):
+        restriction=["This memorandum may not be used, disclosed, or copied", "without the prior written consent of the publisher."]
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            for final_page,held in ((restriction,True),(["Copyright 2026. All rights reserved. Original publication."],False),
+                                   (["Loading after midnight is prohibited without written permission from the landlord."],False)):
+                (root/"original").write_bytes(pdf_bytes([IDENTITY+["Parking 17 spaces"],final_page]))
+                result=extract.extract(root,"application/pdf",{**JOB,"allowPageImages":True})
+                if held:
+                    self.assertEqual(result,{"status":"needs_review","reason":extract.RIGHTS_HOLD,"pageCount":2,"pages":[]})
+                else:
+                    self.assertEqual(result["status"],"extracted")
+            (root/"original").write_bytes(pdf_bytes([IDENTITY+["Parking 17 spaces"],restriction]))
+            approved=extract.extract(root,"application/pdf",{**JOB,"allowRestrictedFacts":True,"allowPageImages":False})
+            self.assertEqual(approved["status"],"extracted")
+            self.assertNotIn("image",approved["pages"][0])
+            (root/"original").write_text("\n".join(IDENTITY)+"\f"+"\n".join(restriction))
+            self.assertEqual(extract.extract(root,"text/plain",JOB)["reason"],extract.RIGHTS_HOLD)
+
+    def test_written_consent_is_digest_bound_and_never_grants_previews(self):
+        good=hashlib.sha256(SAMPLE).hexdigest()
+        for grant,expected in (({},False),({"sha256":"0"*64,"basis":"Fixture","reference":"Attestation"},False),
+                               ({"sha256":good,"basis":"Fixture","reference":"Attestation"},True)):
+            def parser(args,**kwargs):
+                root=Path(args[-2])
+                meta=json.loads((root/"meta").read_text())
+                self.assertEqual(meta["allowRestrictedFacts"],expected)
+                self.assertEqual(meta["allowPageImages"],not expected)
+                (root/"result").write_text('{"status":"needs_review","pages":[],"pageCount":2}')
+                return type("Result",(),{"returncode":0})()
+            with patch.object(worker,"download",return_value=(SAMPLE,"application/pdf")),patch.object(worker.subprocess,"run",side_effect=parser):
+                result=worker.analyze({**JOB,"accessMode":"registered","allowPageImages":True,"writtenConsent":grant})
+                self.assertEqual(result.get("sha256"),good)
+
     def test_contact_block_cannot_prove_the_subject_address(self):
         box=lambda y:[.1,y,.6,y+.02]
         contact=[("Broker office",box(.59)),("123 Example Rd",box(.62)),("Sample City",box(.66))]

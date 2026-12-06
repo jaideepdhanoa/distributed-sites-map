@@ -93,7 +93,7 @@ test("existing Distributed Sites and legacy acquisition accounts can switch betw
   const directory = await page.request.get("/api/actions/accounts");
   expect(directory.status()).toBe(200);
   const {accounts} = await directory.json() as {accounts:{id:string}[]};
-  expect(accounts.map(user=>user.id).sort()).toEqual(["acqreader","acqreviewer","contributor","projectreviewer","reviewer","sharedreviewer","viewer"]);
+  expect(accounts.map(user=>user.id).sort()).toEqual(["acqreader","acqreviewer","acqsourceviewer","contributor","projectreviewer","reviewer","sharedreviewer","viewer"]);
   for (const user of ["reviewer","acqreader"]) {
     await signIn(page.request,user);
     expect((await page.request.get("/api/acquisition")).status()).toBe(200);

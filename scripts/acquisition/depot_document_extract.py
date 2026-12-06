@@ -21,6 +21,7 @@ MAX_RETURNED = 24
 MAX_REGIONS = 36
 MAX_WORDS = 22_000
 MAX_PREVIEWS = 1_400_000
+RIGHTS_HOLD = "Source restricts use or disclosure without written consent."
 STREETS = {
     "road":"rd", "street":"st", "avenue":"ave", "boulevard":"blvd", "lane":"ln", "drive":"dr",
     "highway":"hwy", "parkway":"pkwy", "place":"pl", "court":"ct", "circle":"cir", "terrace":"ter",
@@ -41,6 +42,34 @@ KINDS = (
     ("plan", PLAN.pattern),
 )
 PRIVATE = re.compile(r"[\w.+-]+@[\w.-]+|\b(?:\+1[ .-]?)?(?:\(\d{3}\)|\d{3})[ .-]\d{3}[ .-]\d{4}\b|\b(?:fax|broker|cell phone|contact us)\b", re.I)
+
+
+class SourceRightsHold(Exception):
+    def __init__(self, count):
+        self.count = count
+
+
+RIGHTS_VERB = re.compile(r"\b(?:cop(?:y|ied|ying)|duplicat\w*|disclos\w*|disseminat\w*|reproduc\w*|redistribut\w*|distribut(?:e|ed|ion)|publish(?:ing|ed)?|transmit(?:ted)?|shared?|us(?:e|ed))\b",re.I)
+RIGHTS_BAN = re.compile(r"\b(?:may not|must not|shall not|not (?:be|for)|prohibit(?:ed|s)?|forbid(?:den)?|unauthori[sz]ed|no (?:part|portion|use|disclosure|copying|reproduction)|without)\b",re.I)
+WRITTEN = re.compile(r"\b(?:written|in writing)\s+(?:(?:express|prior|explicit)\s+)?(?:permission|consent|approval|authori[sz]ation)\b|\b(?:permission|consent|approval|authori[sz]ation)\b.{0,30}\bin writing\b",re.I)
+DOCUMENT_NOUN = re.compile(r"\b(?:brochure|memorandum|document|material|information|publication|photographs?|images?|exhibit|presentation)s?\b",re.I)
+REPRODUCTION = re.compile(r"\b(?:cop(?:y|ied|ying)|duplicat\w*|disclos\w*|disseminat\w*|reproduc\w*|redistribut\w*)\b",re.I)
+
+
+def rights_restricted(text):
+    # Match the terms as a clause. Copyright, confidentiality, and property
+    # operating restrictions on their own do not establish a reproduction hold.
+    s=" ".join(text.casefold().replace("-\n","").split())
+    for stamp in WRITTEN.finditer(s):
+        clause=s[max(0,stamp.start()-360):stamp.end()+180]
+        if RIGHTS_VERB.search(clause) and RIGHTS_BAN.search(clause) and (DOCUMENT_NOUN.search(clause) or REPRODUCTION.search(clause)):
+            return True
+    return False
+
+
+def enforce_rights(lines,count):
+    if rights_restricted(" ".join(t for t,_ in lines)):
+        raise SourceRightsHold(count)
 
 
 def normal(value):
@@ -306,12 +335,19 @@ def pdf_pages(path, job, tmp):
         count = len(pdf.pages)
         if not count or count>MAX_PAGES or len(render)!=count:
             raise ValueError("Page count outside bounds")
-        for i, page in enumerate(pdf.pages):
+        # End sheets commonly carry usage and reproduction terms; inspect the last
+        # sheet first so a rasterized notice gets the same OCR budget as the cover.
+        for i in dict.fromkeys([count-1,*range(count)]):
+            page=pdf.pages[i]
             w,h = page.width,page.height
             if min(w,h)<=0 or max(w,h)>50000 or len(page.chars)>180_000:
                 continue
             words = page.extract_words() or []
             lines = lines_from_words([(v["x0"],v["top"],v["x1"],v["bottom"],v["text"]) for v in words],w,h)
+            # Native PDF word order and visual reading order may differ.
+            if rights_restricted(" ".join(v["text"] for v in words)):
+                raise SourceRightsHold(count)
+            enforce_rights(lines,count)
             source = "text"
             needs_ocr = (ocr_count<15 and time.monotonic()<ocr_deadline and drawing_needs_ocr(page,words,lines))
             eligible = scope(lines,job) is not None
@@ -329,7 +365,10 @@ def pdf_pages(path, job, tmp):
                     obj.close()
             if needs_ocr and img is not None:
                 ocr_count+=1
-                lines,added=combine_ocr(lines,ocr(img,tmp))
+                scanned=ocr(img,tmp)
+                enforce_rights(scanned,count)
+                lines,added=combine_ocr(lines,scanned)
+                enforce_rights(lines,count)
                 if added:
                     source="ocr"
                 elif not words:
@@ -344,7 +383,7 @@ def pdf_pages(path, job, tmp):
     return count,returned
 
 
-def extract(tmp, mime, job):
+def extract_source(tmp, mime, job):
     original = tmp / "original"
     if mime=="application/pdf":
         count, pages = pdf_pages(original,job,tmp)
@@ -355,6 +394,7 @@ def extract(tmp, mime, job):
             img.load()
             img.thumbnail((2200,2200))
             lines = ocr(img,tmp)
+            enforce_rights(lines,1)
             pg = page_result(1,img.size,"ocr" if lines else "image",lines,job,img=img,image_budget=MAX_PREVIEWS)
         count,pages = 1,[pg] if pg else []
     else:
@@ -362,6 +402,8 @@ def extract(tmp, mime, job):
         count,pages = len(raw),[]
         if count>MAX_PAGES:
             raise ValueError("Page count outside bounds")
+        if any(rights_restricted(text) for text in raw):
+            raise SourceRightsHold(count)
         for n,page in enumerate(raw):
             rows = page.splitlines()
             if len(rows)>5000:
@@ -377,6 +419,13 @@ def extract(tmp, mime, job):
     if not matched:
         return {"status":"needs_review","pageCount":count,"pages":retained,"reason":"No page independently confirmed the offered premises."}
     return {"status":"extracted","pageCount":count,"pages":retained}
+
+
+def extract(tmp,mime,job):
+    try:
+        return extract_source(tmp,mime,job)
+    except SourceRightsHold as held:
+        return {"status":"needs_review","reason":RIGHTS_HOLD,"pageCount":held.count,"pages":[]}
 
 
 if __name__=="__main__":

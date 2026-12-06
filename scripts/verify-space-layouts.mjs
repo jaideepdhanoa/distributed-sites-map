@@ -6,42 +6,74 @@ import { pathToFileURL } from "node:url";
 import { signedInReleaseReader } from "./signed-in-release-reader.mjs";
 export { signedInReleaseReader };
 
+// Only these fixed labels may leave the private verification step.
+const failureCodes = new Map([
+  ["authentication", 30], ["assessment source", 31], ["filed assessment", 32],
+  ["filed aerial", 33], ["multiple filed checks", 34], ["portfolio coverage", 35],
+  ["layout catalog", 36], ["recommendation count", 37], ["supported count", 38],
+  ["component total", 39], ["filed case fit", 40], ["pricing and geometry", 41],
+  ["utilization", 42],
+]);
+
+class LayoutReadbackError extends Error {
+  constructor(category, message) {
+    super(message);
+    this.exitCode = failureCodes.get(category) ?? 1;
+  }
+}
+
+function responseCategory(response, fallback) {
+  return response.status === 401 || response.status === 403 ? "authentication" : fallback;
+}
+
+function publicFailureLabel(code) {
+  for (const [label, value] of failureCodes) if (String(value) === code) return label;
+  return "unclassified failure";
+}
+
 export async function verifySpaceLayouts(origin, file, credentials) {
-  const read = await signedInReleaseReader(origin, credentials);
+  const read = await signedInReleaseReader(origin, credentials).catch(() => {
+    throw new LayoutReadbackError("authentication", "The release check could not establish a session.");
+  });
   const sites = Object.entries(file.sites);
-  if (!sites.length || file.version !== 1) throw Error("The assessment source is empty or unsupported.");
+  if (!sites.length || file.version !== 1) throw new LayoutReadbackError("assessment source", "The assessment source is empty or unsupported.");
   const check = async ([site, row]) => {
     const reply = await read("/api/data/space-options?" + new URLSearchParams({ site, view:"filed" }));
-    if (!reply.ok) return false;
+    if (!reply.ok) return responseCategory(reply, "filed assessment");
     const { assessment } = await reply.json();
-    if (assessment?.reviewedOn !== (row.reviewedOn ?? file.reviewedOn) || !isDeepStrictEqual(assessment.row, row)) return false;
+    if (assessment?.reviewedOn !== (row.reviewedOn ?? file.reviewedOn) || !isDeepStrictEqual(assessment.row, row)) return "filed assessment";
     const src = row.image?.src;
-    if (!src || src.startsWith("data:image/webp;base64,")) return true;
-    if (!/^\/api\/data\/photos\/[a-f0-9]{20}\.(jpeg|jpg|png|webp)$/.test(src)) return false;
+    if (!src || src.startsWith("data:image/webp;base64,")) return null;
+    if (!/^\/api\/data\/photos\/[a-f0-9]{20}\.(jpeg|jpg|png|webp)$/.test(src)) return "filed aerial";
     const image = await read(src);
     const valid = image.ok && (image.headers.get("content-type") || "").startsWith("image/") && (await image.arrayBuffer()).byteLength > 0;
-    return valid;
+    return valid ? null : responseCategory(image, "filed aerial");
   };
   // A cache refresh may briefly serve the previous snapshot. Retry only unresolved records.
   let remaining = sites;
   for (let attempt = 0; attempt < 4; attempt++) {
     if (attempt) await pause(15000 * attempt);
     const unresolved = [];
+    const failures = new Set();
     for (let i = 0; i < remaining.length; i += 4) {
       const group = remaining.slice(i, i + 4);
-      const passed = await Promise.all(group.map(entry => check(entry).catch(() => false)));
-      unresolved.push(...group.filter((_, j) => !passed[j]));
+      const results = await Promise.all(group.map(entry => check(entry).catch(() => "unclassified failure")));
+      results.forEach((category, index) => {
+        if (category === null) return;
+        unresolved.push(group[index]);
+        failures.add(category);
+      });
     }
     if (!unresolved.length) {
       const portfolioResponse = await read("/api/data/space-options?view=portfolio");
-      if (!portfolioResponse.ok) throw Error("Production portfolio readback failed.");
+      if (!portfolioResponse.ok) throw new LayoutReadbackError(responseCategory(portfolioResponse, "portfolio coverage"), "Production portfolio readback failed.");
       const portfolio = await portfolioResponse.json();
       const visible = new Set((portfolio.rows || []).map(row => row.id));
-      if (!sites.every(([site]) => visible.has(site))) throw Error("The portfolio is missing assessment records.");
+      if (!sites.every(([site]) => visible.has(site))) throw new LayoutReadbackError("portfolio coverage", "The portfolio is missing assessment records.");
       const [dealsReply,mapReply] = await Promise.all([read("/api/data/deals"),read("/api/data/space-options?view=map")]);
-      if (!dealsReply.ok || !mapReply.ok) throw Error("Could not read the published layout and cost screens.");
+      if (!dealsReply.ok || !mapReply.ok) throw new LayoutReadbackError(responseCategory(!dealsReply.ok ? dealsReply : mapReply, "layout catalog"), "Could not read the published layout and cost screens.");
       const [deals,catalog]=await Promise.all([dealsReply.json(),mapReply.json()]);
-      if (!catalog.reviewsAvailable) throw Error("The current map outlines are unavailable.");
+      if (!catalog.reviewsAvailable) throw new LayoutReadbackError("layout catalog", "The current map outlines are unavailable.");
       const records=new Map(deals.features.map(f=>[f.properties.deal_id,f.properties]));
       let recommendations=0, assessedSites=0, activeSites=0, activeAssessed=0;
       for (const site of catalog.sites) {
@@ -51,43 +83,59 @@ export async function verifySpaceLayouts(origin, file, credentials) {
         if (site.cohort==="active") { activeSites++; if (site.assessed) activeAssessed++; }
         const layouts=record.chargingSpace?.layouts || [];
         const system=layouts.filter(l=>l.system);
-        if (system.length!==(site.assessed?.combinations??0)) throw Error("The map and pipeline disagree on the number of recommendations.");
+        if (system.length!==(site.assessed?.combinations??0)) throw new LayoutReadbackError("recommendation count", "The map and pipeline disagree on the number of recommendations.");
         const assessed = site.assessed;
         const ground = record.chargingSpace?.groundFit;
         if (assessed && !ground && (assessed.stalls !== system[0]?.stalls || record.chargingSpace.count !== system[0]?.stalls ||
-            assessed.maximum !== Math.max(...system.map(l => l.stalls)))) throw Error("The pipeline and map disagree on the recommended count.");
+            assessed.maximum !== Math.max(...system.map(l => l.stalls)))) throw new LayoutReadbackError("recommendation count", "The pipeline and map disagree on the recommended count.");
         if (ground && (ground.low > ground.high || record.chargingSpace.count !== (ground.low || null) ||
             (assessed && (assessed.stalls !== ground.low || assessed.maximum !== ground.high))))
-          throw Error("The supported pipeline count disagrees with the evidence.");
+          throw new LayoutReadbackError("supported count", "The supported pipeline count disagrees with the evidence.");
         if (system.some(l => l.stalls !== l.parts.reduce((n,p) => n+p.stalls,0)))
-          throw Error("The component areas and total disagree.");
+          throw new LayoutReadbackError("component total", "The component areas and total disagree.");
         const filed=file.sites[site.id]?.parcelCases;
         if (!ground && filed?.length && !site.zones.some(z=>z.edited || z.useRight?.status==="unavailable")) {
           const original=layouts.filter(l=>l.parcel && !l.system);
           if (!isDeepStrictEqual(original.map(l=>l.stalls),filed.map(c=>c.rows.reduce((n,r)=>n+r.count,0))))
-            throw Error("The pipeline does not match its filed parcel layouts.");
+            throw new LayoutReadbackError("filed case fit", "The pipeline does not match its filed parcel layouts.");
         }
         const priced=record.charging?.preliminary;
         if (system.length && priced && "layouts" in priced) {
           if (!isDeepStrictEqual(priced.layouts.map(l=>[l.mixId,l.stalls,l.condition]).sort(),layouts.map(l=>[l.mixId,l.stalls,l.condition]).sort()))
-            throw Error("The charging explanation and parcel geometries disagree.");
+            throw new LayoutReadbackError("pricing and geometry", "The charging explanation and parcel geometries disagree.");
           const rate=priced.layouts[0].base.sessions/priced.layouts[0].stalls;
           if (priced.layouts.some(l=>Math.abs(l.base.sessions/l.stalls-rate)>1e-6))
-            throw Error("Utilization differs between the assessed combinations.");
+            throw new LayoutReadbackError("utilization", "Utilization differs between the assessed combinations.");
         }
       }
       console.log("Published layout readback:",recommendations,"system combinations across",assessedSites,"mapped assessments;",activeAssessed,"of",activeSites,"mapped active records with source outlines.");
       return sites.length;
     }
+    if (attempt === 3) {
+      const category = failures.size === 1 ? [...failures][0] : "multiple filed checks";
+      throw new LayoutReadbackError(category, "Production assessment or aerial readback unresolved for " + unresolved.length + " of " + sites.length + " records.");
+    }
     remaining = unresolved;
   }
-  throw Error("Production assessment or aerial readback unresolved for " + remaining.length + " of " + sites.length + " records.");
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+async function verifyPublishedLayouts() {
   const file = JSON.parse(await readFile("data/generated/space-layouts.json", "utf8"));
   const count = await verifySpaceLayouts("https://distributedsites.com", file, { username: process.env.E2E_USERNAME, password: process.env.E2E_PASSWORD });
   const message = "Verified " + count + " signed-in site assessments and their filed aerial images.";
   console.log(message);
   await writeFile(".space-layouts-readback", message + "\n");
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  if (process.argv[2] === "--failure-summary") {
+    console.log("Layout readback failed (" + publicFailureLabel(process.argv[3]) + ").");
+  } else {
+    try {
+      await verifyPublishedLayouts();
+    } catch (error) {
+      process.exitCode = error instanceof LayoutReadbackError ? error.exitCode : 1;
+      console.error("Layout readback failed (" + publicFailureLabel(String(process.exitCode)) + ").");
+    }
+  }
 }

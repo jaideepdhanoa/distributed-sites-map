@@ -127,7 +127,7 @@ try {
     stage = "depot-documents";
     const observed = await verifyDocumentRead(client,{siteId});
     Object.assign(receipt,observed);
-    if (observed.documents === "available") await page.getByRole("region",{name:"Flyer evidence",exact:true}).waitFor();
+    if (observed.documents === "available") await page.getByRole("region",{name:"Depot flyer evidence",exact:true}).locator(".depot-doc-detail h4").first().waitFor();
     if (canReadPrivateSources) {
       // A release operator may pin a privately configured pilot without including its identity in CI receipts.
       const pilotSite = process.env.DEPOT_DOCUMENT_QA_SITE_ID;
@@ -135,8 +135,8 @@ try {
         requireResult(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(pilotSite));
         const pilotRead = await verifyDocumentRead(client,{siteId:pilotSite});
         requireResult(pilotRead.documents === "available" && pilotRead.matchedEvidence === true);
-        await page.goto(origin+"/properties/"+pilotSite,{waitUntil:"domcontentloaded"});
-        await page.getByRole("region",{name:"Flyer evidence",exact:true}).waitFor();
+        await page.goto(origin+"/properties/"+pilotSite+"?section=evidence",{waitUntil:"domcontentloaded"});
+        await page.getByRole("region",{name:"Depot flyer evidence",exact:true}).locator(".depot-doc-detail h4").first().waitFor();
         receipt.pilotDocuments = "matched-page-observations";
         receipt.pilotPreview = pilotRead.preview;
       }

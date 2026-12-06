@@ -394,14 +394,16 @@ def main():
         for record in records:
             record.update(rights_for(record, policy))
         if args.apply:
-            for start in range(0, len(records), 25):
-                batch = records[start:start+25]
-                receipt = api(token, args.release, {"action":"register","records":batch})
-                registered, held = receipt.get("registered", -1), receipt.get("held", 0)
-                if registered + held != len(batch):
-                    raise ValueError("Unexpected register receipt.")
-                counts["registered"] = counts.get("registered", 0) + registered
-                counts["held"] = counts.get("held", 0) + held
+            for mode,receipt_key in (("observeLinks","observed"),("register","registered")):
+                selected=[r for r in records if bool(r.get("rightsBasis"))==(mode=="register")]
+                for start in range(0,len(selected),25):
+                    batch=selected[start:start+25]
+                    receipt=api(token,args.release,{"action":mode,"records":batch})
+                    saved,held=receipt.get(receipt_key),receipt.get("held")
+                    if type(saved) is not int or type(held) is not int or min(saved,held)<0 or saved+held!=len(batch):
+                        raise ValueError("Unexpected registration receipt.")
+                    counts[receipt_key]=counts.get(receipt_key,0)+saved
+                    counts["held"]=counts.get("held",0)+held
         print(json.dumps(counts, sort_keys=True))
         return
     counts = collections.Counter()

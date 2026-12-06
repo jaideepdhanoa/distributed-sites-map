@@ -1,3 +1,4 @@
+import { isPhotoDeferred } from "./photos";
 import { actionsEnabled, withSql } from "@/lib/actions/db";
 import { photosFromCanonical, type PhotoRef } from "@/lib/changes/site";
 
@@ -55,6 +56,7 @@ export function paintUniverseMedia<T extends FeatureFile>(file: T, rows: MediaRo
         for (const [key, value] of Object.entries(photo)) if (value) item[key] = value;
         return item;
       });
+      const deferred=isPhotoDeferred(props.photo_status) || isPhotoDeferred(row.photo_status);
       const facts = factsOf(row.facts);
       const evidence = typeof facts.evidence === "string" ? facts.evidence : "";
       const count = (value: string) => {
@@ -66,8 +68,8 @@ export function paintUniverseMedia<T extends FeatureFile>(file: T, rows: MediaRo
         ...feature,
         properties: {
           ...props,
-          ...(photos.length ? { photos } : {}),
-          photo_status: row.photo_status,
+          ...(deferred ? {photos:[],street_view_url:""} : photos.length ? { photos } : {}),
+          photo_status: deferred ? "Deferred" : row.photo_status,
           photo_diligence_count: count(row.photo_diligence_count),
           photo_listing_count: count(row.photo_listing_count),
           photos_checked: row.photos_checked,

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readGeneratedOptional } from "../snapshot/read";
 import { browserGroundFile, browserGroundForLocation, browserGroundSummary,
   type BrowserGroundReview, type BrowserGroundSummary } from "./browserGround";
+import { photoReviewDeferred } from "./groundLocation";
 import type { SpaceSite } from "./spacePortfolio";
 
 const fileName="browser-ground-reviews.json";
@@ -17,13 +18,13 @@ function browserGroundRecords() {
 
 /** The caller must resolve the site from the permitted inventory before reading a review. */
 export function readBrowserGroundReview(id:string,site:SpaceSite|undefined):BrowserGroundReview|null {
-  if (!site || id!==site.id) return null;
+  if (!site || id!==site.id || photoReviewDeferred(site)) return null;
   const record=browserGroundRecords()[id];
   return record ? browserGroundForLocation(record,site) : null;
 }
 
 export function readBrowserQueueAttempt(site:SpaceSite) {
-  const raw=browserGroundRecords()[site.id];
+  const raw=photoReviewDeferred(site) ? undefined : browserGroundRecords()[site.id];
   if (!raw) return {review:null,locationChanged:false};
   const review=browserGroundForLocation(raw,site);
   return {review,locationChanged:review!==raw || raw.locationChanged===true};
@@ -33,7 +34,7 @@ export async function readBrowserGroundSummaries(sites:SpaceSite[]) {
   const result=new Map<string,BrowserGroundSummary>();
   const records=browserGroundRecords();
   for (const site of sites) {
-    const record=records[site.id];
+    const record=photoReviewDeferred(site) ? undefined : records[site.id];
     if (!record) continue;
     const row=browserGroundSummary(browserGroundForLocation(record,site));
     if (row) result.set(site.id,row);
@@ -45,7 +46,7 @@ export async function readBrowserGroundSummaries(sites:SpaceSite[]) {
 export function browserGroundReadback(sites:SpaceSite[]) {
   const records=browserGroundRecords();
   return sites.flatMap(site=>{
-    const record=records[site.id];
+    const record=photoReviewDeferred(site) ? undefined : records[site.id];
     if (!record) return [];
     const effective=browserGroundForLocation(record,site);
     return [{id:site.id,streetAddress:site.streetAddress,geometry:site.geometry,

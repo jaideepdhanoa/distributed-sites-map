@@ -2,6 +2,7 @@ import { appendFile, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import browser from "../lib/spaces/browserGround.ts";
+import groundLocation from "../lib/spaces/groundLocation.ts";
 import protectedSites from "../lib/protectedSite.ts";
 
 const name="browser-ground-reviews.json";
@@ -9,7 +10,7 @@ const {isProtectedId,omitProtectedSites}=protectedSites;
 
 /** A raw workbook feature can disappear from the normal card inventory because it is protected. */
 export function withheldBrowserSites(deals,sites,selection) {
-  const held=new Set();
+  const held=groundLocation.deferredPhotoSiteIds(deals,sites);
   const visible=new Set(omitProtectedSites(sites));
   for (const feature of sites) {
     const p=feature.properties;
@@ -27,10 +28,12 @@ export function projectBrowserGround(source,inventory,withheld) {
   if (!source?.sites || typeof source.sites!=="object" || Array.isArray(source.sites)) throw Error("Invalid browser-ground source.");
   const keys=Object.keys(source.sites);
   const eligible=new Map(inventory.map(site=>[site.id,site]));
+  const blocked=new Set(withheld);
+  for (const site of inventory) if (groundLocation.photoReviewDeferred(site)) blocked.add(site.id);
   const published={};
   const counts={input:keys.length,published:0,withheld:0,unknown:0,locationChanged:0};
   const rows=Object.entries(source.sites).filter(([id])=>{
-    if (!withheld.has(id) && !isProtectedId(id)) return true;
+    if (!blocked.has(id) && !isProtectedId(id)) return true;
     counts.withheld++;return false;
   });
   // Invalid provenance or malformed unknown IDs still fail the build.

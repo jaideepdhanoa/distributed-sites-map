@@ -1,3 +1,4 @@
+import { photoReviewDeferred } from "./groundLocation";
 import type { SitePhoto } from "@/lib/types";
 import type { SpaceAssessment, SpaceSite } from "./spacePortfolio";
 
@@ -33,7 +34,7 @@ export function linkSpaceSources(entries: Map<string,SpaceSite>) {
     deal.operating ||= origin.operating;
     deal.serviceArea ||= origin.serviceArea;
     deal.businessType ||= origin.businessType;
-    if (!deal.source || deal.source.photo_status === "Deferred" || origin.source?.photo_status === "Deferred") continue;
+    if (!deal.source || photoReviewDeferred(deal) || photoReviewDeferred(origin)) continue;
     // Direct records, including a rights withdrawal for the same photo, take precedence.
     const own = deal.source.photos ?? [];
     const seen = new Set(own.map(photoKey));

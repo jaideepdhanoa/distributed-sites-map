@@ -1,3 +1,4 @@
+import { isPhotoDeferred } from "../photos";
 import { actionsEnabled, withSql } from "@/lib/actions/db";
 import { UNIVERSE_CREATE_CATEGORIES, mergeQuickLubeCensus, type CensusRow } from "@/lib/quickLube";
 import type { SiteFeature } from "@/lib/types";
@@ -169,6 +170,12 @@ function paintDeal<T extends DealFile["features"] extends (infer Feature)[] | un
         if (painted === undefined) continue;
         next[key] = painted;
       }
+    }
+    // A partial database overlay must not release an active workbook photography hold.
+    if ([props.photo_status,row.photo_status,cells["Photo status"],next.photo_status].some(isPhotoDeferred)) {
+      next.photo_status = "Deferred";
+      next.photos = [];
+      delete next.street_view_url;
     }
     if (row.coord_status) next.coord_status = row.coord_status;
     const gate = passingClass(row.service_area_class);

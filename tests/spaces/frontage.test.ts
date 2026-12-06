@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { frontageOrientation, resolveFrontageMetadata } from "../../lib/spaces/frontage";
+import { frontageOrientation, resolveFrontageMetadata, siteFrontageOrientation } from "../../lib/spaces/frontage";
+import type {SpaceSite} from "../../lib/spaces/spacePortfolio";
 
 import { streetViewEmbedSrc } from "../../lib/photos";
 
@@ -20,6 +21,18 @@ test("coverage distinguishes filed, lookup, missing and unavailable frontage", a
   assert.equal(missing.status,"unavailable");
   assert.ok(missing.url);
   assert.ok(!("stalls" in missing));
+});
+
+test("a direct or linked photo hold blocks the metadata lookup as well as the viewer",async () => {
+  const site:SpaceSite={id:"PHX-U9123",kind:"universe",cohort:"active",name:"Fixture yard",city:"PHX",stage:"Active",mapped:true,
+    linkedSiteIds:[],geometry:{type:"Point",coordinates:[-112,33]},source:{deal_id:"PHX-U9123",kind:"universe",
+      street_view_url:"https://www.google.com/maps/@?api=1&map_action=pano&pano=filed"}};
+  assert.equal(siteFrontageOrientation(site).status,"filed");
+  for(const held of [{...site,imageryDeferred:true},{...site,source:{...site.source!,photo_status:" deferred "}}]) {
+    const orientation=siteFrontageOrientation(held);
+    assert.equal(orientation.url,null);
+    assert.deepEqual(await resolveFrontageMetadata(orientation,[-112,33],async ()=>assert.fail("Deferred lookup")),orientation);
+  }
 });
 
 test("refresh an expired panorama at the frontage; preserve capture date precision",async () => {

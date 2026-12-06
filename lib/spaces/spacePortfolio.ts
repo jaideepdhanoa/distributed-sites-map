@@ -6,12 +6,13 @@ import type { GenerationDeal } from "./generateOptions";
 import type { Inputs } from "../selection/screen";
 import type { GroundObservation } from "./groundEvidence";
 import { spaceIdentity } from "./spaceIdentity";
+import { deferredPhotoSiteIds } from "./groundLocation";
 import { linkSpaceSources } from "./spacePromotion";
 
 export type SpaceAssessment = { row: Assessment; reviewedOn: string };
 export type SpaceSite = {
   id: string; name: string; city: string; stage: string; cohort: Assessment["cohort"];
-  streetAddress?:string; yearBuilt?:string; coordStatus?:string;
+  imageryDeferred?:boolean; streetAddress?:string; yearBuilt?:string; coordStatus?:string;
   apn?: string; serviceArea?:string; operating?:string; businessType?:string; physicalSiteId?:string; linkCheck?:string; inheritedFrom?:string;
   kind: "pipeline" | "universe"; mapped: boolean; geometry?: {type?:string; coordinates?:unknown}|null; linkedSiteIds: string[]; source?: GenerationDeal;
 };
@@ -22,7 +23,8 @@ function cohort(stage: string, dropped: boolean): Assessment["cohort"] {
   return dropped || /^dropped/i.test(stage) ? "dropped" : /off[ -]?market/i.test(stage) ? "off-market" : "active";
 }
 
-export function inventorySpaceSites(deals: DealFeature[], universe: SiteFeature[], filed: [string, Assessment][], selection: Record<string,Inputs> = {}): SpaceSite[] {
+export function inventorySpaceSites(deals: DealFeature[], universe: SiteFeature[], filed: [string, Assessment][], selection: Record<string,Inputs> = {},
+  heldImagery:ReadonlySet<string> = deferredPhotoSiteIds(deals,universe)): SpaceSite[] {
   const entries = new Map<string, SpaceSite>();
   const blocked = new Set(Object.entries(selection).filter(([,input]) => input.land).map(([id]) => id));
   const links: [string, string][] = [];
@@ -44,7 +46,7 @@ export function inventorySpaceSites(deals: DealFeature[], universe: SiteFeature[
     if (!safeSites.has(feature) || site.quarantine || site.land_only) { blocked.add(id); continue; }
     if (spaceIdentity(id)?.kind !== "universe") continue;
     const stage = site.pipeline_stage || "Off-market";
-    const source: GenerationDeal = {deal_id:id, kind:"universe", stage, photos:site.photos, photo_status:site.photo_status,
+    const source: GenerationDeal = {deal_id:id, kind:"universe", stage, photos:site.photos, photo_status:site.photo_status, street_view_url:site.street_view_url,
       parcel_match:site.parcel_match, business_type:site.business_type || site.site_class,
       stage_group:/^dropped/i.test(stage) ? "dropped" : undefined};
     entries.set(id, {id, kind:"universe", city:site.city, name:site.name || site.address || id,
@@ -78,6 +80,10 @@ export function inventorySpaceSites(deals: DealFeature[], universe: SiteFeature[
     if (deal?.kind !== "pipeline" || site?.kind !== "universe" || deal.city !== site.city) continue;
     if (!deal.linkedSiteIds.includes(siteId)) deal.linkedSiteIds.push(siteId);
     if (!site.linkedSiteIds.includes(dealId)) site.linkedSiteIds.push(dealId);
+  }
+  for (const id of heldImagery) {
+    const site=entries.get(id);
+    if (site) site.imageryDeferred=true;
   }
   linkSpaceSources(entries);
   return [...entries.values()].map(entry => ({...entry,linkedSiteIds:entry.linkedSiteIds.sort()}))

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { summarizeAngleCoverage, type AngleFinding } from "./angleCoverage";
 import { browserAngleChecks, browserAngleFindings, type BrowserGroundReview } from "./browserGround";
-import { credibleStreetPoint, groundLocationBlocker } from "./groundLocation";
+import { credibleStreetPoint, groundLocationBlocker, photoReviewDeferred } from "./groundLocation";
 import { frontageOrientation } from "./frontage";
 import { priorityWash } from "./groundQueue";
 import { spaceIdentity } from "./spaceIdentity";
@@ -18,7 +18,7 @@ function browseLocation(site:SpaceSite) {
   const reason=groundLocationBlocker(site);
   if(/\b(?:confidential|withheld|undisclosed)\b/i.test([site.streetAddress,site.coordStatus].join(" ")) ||
     /(?:confidential|undisclosed|withheld) (?:location|site)|(?:address|location) (?:after|subject to|pending) (?:an? )?NDA/i.test(site.name)) return {reason:"The street address is withheld."};
-  if(site.source?.photo_status==="Deferred") return {reason:"Site imagery review is deferred."};
+  if(photoReviewDeferred(site)) return {reason:"Site imagery review is deferred."};
   if(reason==="The street address is withheld." || reason==="The site location needs confirmation.") return {reason};
   const point=credibleStreetPoint(site);
   const street=site.streetAddress?.trim();

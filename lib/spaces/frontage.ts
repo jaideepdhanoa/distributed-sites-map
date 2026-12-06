@@ -1,4 +1,6 @@
-import { frontageUrl, isPanoUrl, viewpoint, type PhotoCarrier } from "../photos";
+import { frontageUrl, isPanoUrl, isPhotoDeferred, viewpoint, type PhotoCarrier } from "../photos";
+import { credibleStreetPoint, photoReviewDeferred } from "./groundLocation";
+import type { SpaceSite } from "./spacePortfolio";
 
 export type FrontageOrientation = {
   status: "filed" | "available" | "lookup" | "unavailable" | "unknown";
@@ -24,12 +26,21 @@ function fallbackUrl(coords: [number, number]) {
 }
 
 export function frontageOrientation(site?: PhotoCarrier, coordinates?: unknown): FrontageOrientation {
+  if (isPhotoDeferred(site?.photo_status))
+    return {status:"unknown", url:null, captured:null, label:"Photo review is deferred on the site record."};
   const link = site?.street_view_url?.trim();
   const filed = (link && isPanoUrl(link) && link) || frontageUrl(site?.photos);
   if (filed) return {status:"filed", url:filed, captured:null, label:"Filed Street View link · capture date unverified"};
   const point = coordinatePair(coordinates);
   if (point) return {status:"lookup", url:fallbackUrl(point), captured:null, label:"Look up street imagery at the site"};
   return {status:"unknown", url:null, captured:null, label:"Street View location unavailable"};
+}
+
+export function siteFrontageOrientation(site?: SpaceSite) {
+  if (!site) return frontageOrientation();
+  if (photoReviewDeferred(site)) return frontageOrientation({photo_status:"Deferred"});
+  const point = credibleStreetPoint(site);
+  return frontageOrientation(site.source, point && [point.lng, point.lat]);
 }
 
 type Metadata = {status?: string; pano_id?: string; date?: string; location?: {lat?: number; lng?: number}};

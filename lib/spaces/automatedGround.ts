@@ -10,7 +10,7 @@ import { GroundModelAccessError, GroundResponseError, groundModelConfig, groundS
 import { discoverKartaViewCoverage, readKartaViewImage } from "./kartaView";
 import { discoverMapillaryCoverage, readMapillaryImage } from "./mapillaryCoverage";
 import { nextPhotoReviews } from "./groundQueue";
-import { credibleStreetPoint, groundLocationBlocker } from "./groundLocation";
+import { credibleStreetPoint, groundLocationBlocker, photoReviewDeferred } from "./groundLocation";
 import { saveReviewTracking, type ReviewObservation } from "./reviewTracking";
 import { readBrowserGroundSummaries } from "./browserGroundLoad";
 import { alternateAngles, isHistoricalCapture, photoAngles } from "./angleCoverage";
@@ -59,7 +59,7 @@ export function filedAttribution(file:FiledPhoto): Meta | null {
 }
 
 export function groundScreenSource(site:SpaceSite) {
-  if (!spaceIdentity(site.id) || site.source?.photo_status==="Deferred") return null;
+  if (!spaceIdentity(site.id) || photoReviewDeferred(site)) return null;
   const files=groundImages(site.source?.photos?.filter(p=>dated(p.as_of)), "all")
     .flatMap(file=>{const meta=filedAttribution(file);return meta?[{file,meta}]:[]});
   const point=process.env.SPACE_PUBLIC_GROUND_DISCOVERY!=="0" ? credibleStreetPoint(site) : null;
@@ -69,7 +69,7 @@ export function groundScreenSource(site:SpaceSite) {
 function trackingObservation(site: SpaceSite, sourceKey?: string): ReviewObservation {
   let blocked: string | undefined;
   if (!sourceKey) {
-    if (site.source?.photo_status === "Deferred") blocked = "Photo review is deferred on the site record.";
+    if (photoReviewDeferred(site)) blocked = "Photo review is deferred on the site record.";
     else blocked = groundLocationBlocker(site) ||
       (process.env.SPACE_PUBLIC_GROUND_DISCOVERY === "0" ? "Public photo search is disabled and there is no eligible filed photo." :
         "A dated photo approved for analysis or a verified location is needed.");

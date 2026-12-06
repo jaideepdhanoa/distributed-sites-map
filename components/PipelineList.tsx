@@ -4,7 +4,7 @@ import { acquisitionPrice, askingView } from "@/lib/selection/acquisitionPrice";
 import { compareAttention, matchingOption } from "@/lib/selection/opportunity";
 import { recommendation } from "@/lib/selection/opportunityDisplay";
 import { layoutGroundBasis } from "@/lib/spaces/groundFitDisplay";
-import { browserReviewLabel } from "./spaces/PhotoFitChecks";
+import { browserReviewLabel } from "./spaces/BrowserReviewLink";
 import { reviewedSpaceHref } from "@/lib/spaces/reviewLink";
 import { listScreen, listSpace, hasListChanges, listCostLabel, listCostFigures } from "@/lib/charging/listScreen";
 import { defaultListAssumptions, type ListAssumptions } from "@/lib/charging/preliminary";

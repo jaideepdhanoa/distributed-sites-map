@@ -1,4 +1,5 @@
-import PhotoFitChecks, {BrowserReviewLink} from "./spaces/PhotoFitChecks";
+import PhotoFitChecks from "./spaces/PhotoFitChecks";
+import {BrowserReviewLink} from "./spaces/BrowserReviewLink";
 import { GroundFitPrices } from "./GroundFitPrices";
 import { reviewedSpaceHref } from "@/lib/spaces/reviewLink";
 import { DiligenceLayout } from "./DiligenceLayout";

@@ -1,4 +1,5 @@
-import PhotoFitChecks, {BrowserReviewLink} from "./spaces/PhotoFitChecks";
+import PhotoFitChecks from "./spaces/PhotoFitChecks";
+import {BrowserReviewLink} from "./spaces/BrowserReviewLink";
 import { GroundFitPrices } from "./GroundFitPrices";
 import { currentUtilityRates } from "@/lib/charging/utility";
 import { chargingActionLabel } from "@/lib/charging/merit";

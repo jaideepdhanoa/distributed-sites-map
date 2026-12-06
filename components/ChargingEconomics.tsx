@@ -1,7 +1,7 @@
 "use client";
 import { caseWithSpaceEvidence, verifiedStalls, pricingFitReview } from "@/lib/charging/fitEvidence";
 import { acquisitionPrice } from "@/lib/selection/acquisitionPrice";
-import { BrowserReviewLink } from "./spaces/PhotoFitChecks";
+import { BrowserReviewLink } from "./spaces/BrowserReviewLink";
 import { UtilityComparison } from "./UtilityComparison";
 import { currentUtilityRates,legacyUtilityRates,utilityEvidence,utilityLayouts } from "@/lib/charging/utility";
 import type { SavedUtility } from "@/lib/charging/utilityStore";

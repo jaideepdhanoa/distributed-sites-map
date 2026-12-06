@@ -2,7 +2,7 @@ import { currentPhotoChecks } from "@/lib/spaces/photoChecks";
 import { NextResponse } from "next/server";
 import { roleAllows } from "@/lib/actions/roles";
 import { canReadFinancials } from "@/lib/agent/access";
-import { groundScreenInventory, siteGroundScreen } from "@/lib/spaces/automatedGround";
+import { groundScreenInventory, readGroundScreenReceipts, siteGroundScreen } from "@/lib/spaces/automatedGround";
 import { isSession, privateHeaders, requireUser } from "@/lib/guard";
 import { mapCatalog } from "@/lib/spaces/mapCatalogLoad";
 import { layoutAssessment } from "@/lib/spaces/assessmentLoad";
@@ -16,6 +16,14 @@ import { spaceCoverage } from "@/lib/spaces/groundQueue";
 import { spaceIdentity } from "@/lib/spaces/spaceIdentity";
 import { groundInventory, screenCoverage } from "@/lib/spaces/screenCoverage";
 import { groundImages } from "@/lib/spaces/visualEvidence";
+import { readReviewTracking } from "@/lib/spaces/reviewTracking";
+import { summarizeAngleCoverage } from "@/lib/spaces/angleCoverage";
+import { frontageOrientation } from "@/lib/spaces/frontage";
+import { credibleStreetPoint } from "@/lib/spaces/groundLocation";
+import { browserAngleFindings, browserGroundSummary } from "@/lib/spaces/browserGround";
+import { browserGroundReadback, readBrowserQueueAttempt, readBrowserGroundReview } from "@/lib/spaces/browserGroundLoad";
+import { browserQueueOptions, browserQueuePage, browserWorkRow, browserQueueState } from "@/lib/spaces/browserQueue";
+import { logReviewCoverage } from "@/lib/spaces/reviewCoverageLog";
 import type { Assessment } from "@/lib/spaces/options";
 
 function spatialOnly(data: SpaceAssessment | null,role:string) {
@@ -36,12 +44,27 @@ export async function GET(request: Request) {
   }
   if (view === "filed") return json({assessment:spatialOnly(layoutAssessment(id),session.actionRole)});
   if (view === "frontage") return json(await publicFrontageForSite(id));
+  if (view === "browser-queue") {
+    const options=browserQueueOptions(params);
+    if (!options) return json({error:"Invalid queue page, scope or cursor."},400);
+    const now=new Date();
+    const {page,...summary}=browserQueuePage(await readSpaceInventory(),readBrowserQueueAttempt,options,now);
+    const receipts=await readGroundScreenReceipts(page.filter(c=>c.work.state!=="held").map(c=>c.site));
+    return json({...summary,rows:page.map(c=>browserWorkRow(c,receipts.get(c.site.id)?.findings ?? [],receipts.available,now))});
+  }
+  if (view === "browser-ground-coverage") return json({rows:browserGroundReadback(await readSpaceInventory())});
+  if (view === "browser-ground") {
+    if (!spaceIdentity(id)) return json({browserGroundReview:null});
+    const site = (await readSpaceInventory()).find(entry => entry.id === id);
+    return json({browserGroundReview:site ? readBrowserGroundReview(id,site) : null});
+  }
   if (view === "portfolio" || view === "map") {
-    const {entries, observationsAvailable,draftsAvailable} = await resolveSpaceAssessments();
+    const {entries, groundReceipts,observationsAvailable,draftsAvailable} = await resolveSpaceAssessments();
     const rows: [string, Assessment][] = entries.flatMap(site => site.assessment ? [[site.id,site.assessment.row]] : []);
     const features = entries.map(site => ({geometry:site.geometry,properties:{deal_id:site.id, name:site.name,stage:site.stage}}));
     const catalog = await mapCatalog(features,rows,view === "map");
     if (view === "map") return json(catalog);
+    const tracking = await readReviewTracking(entries.map(site => site.id)).catch(() => null);
     const byId = new Map(catalog.sites.map(site => [site.id,site]));
     const eligibleGroundSources = new Map(entries.map(site => [site.id,groundImages(site.source?.photos ?? []).length]));
     const portfolioRows = entries.map(site => {
@@ -49,28 +72,47 @@ export async function GET(request: Request) {
       const current = byId.get(id), assessment = site.assessment?.row;
       const fit = pipelineFit(current,assessment,catalog.reviewsAvailable && observationsAvailable,site.source?.bays_that_fit);
       const finding = triage(assessment && current ? {...assessment,zones:current.zones} : assessment);
-      return {id,mapped,kind,name,city,stage,cohort,linkedSiteIds,physicalSiteId:site.physicalSiteId,linkCheck:site.linkCheck,
+      const browser = readBrowserGroundReview(id,site);
+      const angles = summarizeAngleCoverage(site,[...(groundReceipts.get(id)?.findings ?? []),...browserAngleFindings(browser)]);
+      return {id,mapped,kind,name,city,stage,cohort,linkedSiteIds,browserQueueState:browserQueueState(site,readBrowserQueueAttempt(site)).state,physicalSiteId:site.physicalSiteId,linkCheck:site.linkCheck,
+        reviewTracking:tracking?.get(id) ?? null,
+        browserGroundReview:browserGroundSummary(browser),viewCoverage:groundReceipts.available ? {
+          recent:angles.views.filter(view => view.status === "recent").length,required:angles.views.length,
+          nextView:angles.nextView ? {label:angles.nextView.label,status:angles.nextView.status} : null} : null,
         businessType:site.businessType,serviceArea:site.serviceArea,operating:site.operating,...finding,groundFit:fit.groundFit,photoChecks:fit.photoChecks ?? [],
         groundSourceCount:eligibleGroundSources.get(site.id) ?? 0,
         screenCoverage:screenCoverage(assessment,site.businessType || site.source?.business_type,eligibleGroundSources.get(site.id) ?? 0)};
     });
     const coverage = {...spaceCoverage(entries), eligibleSource:entries.filter(site => site.generation).length,
       withEligibleGroundImages:entries.filter(site => eligibleGroundSources.get(site.id)).length};
-    return json({rows:portfolioRows, coverage, groundInventory:groundInventory(portfolioRows), observationsAvailable, draftsAvailable});
+    if (tracking && params.get("verifyReviewCoverage") === "1") logReviewCoverage(portfolioRows);
+    return json({rows:portfolioRows, coverage, groundInventory:groundInventory(portfolioRows), observationsAvailable, draftsAvailable,
+      reviewTrackingAvailable:tracking !== null,groundReviewsAvailable:groundReceipts.available});
   }
   if (!spaceIdentity(id)) return json({assessment:null,canDraft:false});
-  const {entries,observationsAvailable,draftsAvailable} = await resolveSpaceAssessments(undefined,id);
+  const {entries,groundReceipts,observationsAvailable,draftsAvailable} = await resolveSpaceAssessments(undefined,id);
   const site = entries[0];
   const selected=site?.assessment;
   const edited=selected?.row.image && selected.row.photoChecks?.length
     ? (await mapCatalog([],[[id,selected.row]])).sites.find(s=>s.id===id)?.zones : undefined;
   const photoChecks=currentPhotoChecks(selected?.row,edited);
   const detail=spatialOnly(selected ?? null,session.actionRole);
+  const [review, tracking] = await Promise.all([
+    siteGroundScreen(site),
+    site ? readReviewTracking([id]).catch(() => null) : null
+  ]);
+  const point = site && credibleStreetPoint(site);
+  const viewer = site && frontageOrientation(site.source, point && [point.lng, point.lat]);
+  const browserReview = site ? readBrowserGroundReview(id,site) : null;
   return json({assessment:detail ? {...detail,row:{...detail.row,photoChecks:photoChecks.map(c=>{
     const binding=detail.row.photoChecks?.find(b=>b.sourceUrl===c.sourceUrl && b.date===c.date && b.observation===c.observation && b.nextCheck===c.nextCheck);
     return {...c,observedArea:binding?.observedArea ?? c.area,...(c.anchored && binding?.footprint ? {footprint:binding.footprint} : {})};
   })}} : null,photoChecks,
-    automatedGroundReview:await siteGroundScreen(site),
+    browserGroundReview:browserReview,
+    automatedGroundReview:site ? {...review,tracking:{available:tracking !== null,record:tracking?.get(id) ?? null},
+      angles:groundReceipts.available ? summarizeAngleCoverage(site,[...review.findings,...browserAngleFindings(browserReview)]) : undefined,
+      angleCoverageAvailable:groundReceipts.available,
+      viewerUrl:viewer?.url ?? null} : review,
     // Keep the alternative visible when a new aerial cannot be registered to an existing, reviewed frame.
     alternative:site?.draft && site.filed?.row.image && site.filed.row.image.id !== site.draft.row.image?.id
       ? spatialOnly(site.draft,session.actionRole) : undefined,

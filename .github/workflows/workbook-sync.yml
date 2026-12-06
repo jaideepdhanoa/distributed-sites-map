@@ -48,6 +48,8 @@ on:
       - scripts/opportunity_reviews.py
       - scripts/verify-opportunities.mjs
       - scripts/verify-visit-projection.mjs
+      - scripts/verify-browser-ground.mjs
+      - lib/spaces/browserGround*.ts
       - lib/displayText.ts
       - lib/selection/visitRecommendations.ts
       - lib/selection/visitServiceArea.ts
@@ -110,6 +112,9 @@ jobs:
           fi
           if [ -f data/source/space-layouts.json ]; then
             cp data/source/space-layouts.json data/generated/space-layouts.json
+          fi
+          if [ -f data/source/browser-ground-reviews.json ]; then
+            cp data/source/browser-ground-reviews.json data/generated/browser-ground-reviews.json
           fi
       - name: Hash the generated data
         id: hash
@@ -175,6 +180,7 @@ jobs:
         run: |
           python scripts/run_sync_checks.py /tmp/sync-test-results.md
           bash scripts/private_sync_step.sh node --import tsx scripts/verify-selection-evidence.mjs
+          bash scripts/private_sync_step.sh node --import tsx scripts/verify-browser-ground.mjs
           bash scripts/private_sync_step.sh node --import tsx scripts/verify-opportunities.mjs
       - name: Report failed data checks
         if: steps.checks.outcome == 'failure'
@@ -344,6 +350,19 @@ jobs:
         run: |
           if [ ! -d node_modules/tsx ]; then npm ci; fi
           bash scripts/private_sync_step.sh node --import tsx scripts/verify-opportunities.mjs --live
+      - name: Check whether browser observations have passed signed-in readback
+        id: browser-ground
+        if: github.ref == 'refs/heads/main' && hashFiles('data/generated/browser-ground-reviews.json') != '' && (steps.publish.outputs.published == 'true' || steps.same.outputs.unchanged == 'true' || steps.live.outputs.unchanged == 'true')
+        uses: actions/cache@v4
+        with:
+          path: .browser-ground-readback
+          key: browser-ground-v1-${{ hashFiles('data/generated/browser-ground-reviews.json','lib/spaces/browserGround*.ts','lib/api/handlers/data/space-options.ts','scripts/verify-browser-ground.mjs') }}
+      - name: Verify each published browser inspection and blocked attempt
+        if: steps.browser-ground.outcome == 'success' && steps.browser-ground.outputs.cache-hit != 'true'
+        env:
+          E2E_USERNAME: ${{ secrets.E2E_USERNAME }}
+          E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+        run: bash scripts/private_sync_step.sh node --import tsx scripts/verify-browser-ground.mjs --live
       - name: Fail when the data checks failed
         if: steps.checks.outcome == 'failure' || steps.gap.outcome == 'failure'
         run: exit 1

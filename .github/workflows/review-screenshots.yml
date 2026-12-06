@@ -35,6 +35,10 @@ on:
       - lib/api/handlers/data/selection-review.ts
       - scripts/selection_inputs.py
       - lib/displayText.ts
+      - e2e/ground-observations.spec.ts
+      - lib/spaces/**
+      - lib/api/handlers/data/space-options.ts
+      - lib/api/handlers/cron/space-review.ts
       - scripts/verify-ground-rollout.mjs
       - components/spaces/**
   workflow_dispatch:
@@ -130,7 +134,7 @@ jobs:
           done
           bash scripts/private_sync_step.sh npx playwright test \
             e2e/acquisition-navigation.spec.ts e2e/charging-parity.spec.ts \
-            e2e/layout-options.spec.ts e2e/map-journey.spec.ts \
+            e2e/layout-options.spec.ts e2e/map-journey.spec.ts e2e/ground-observations.spec.ts \
             e2e/purchase-review.spec.ts e2e/selection-review.spec.ts e2e/visit-shortlist.spec.ts --grep "released"
       - name: Verify released portfolio coverage and ground evidence
         env:

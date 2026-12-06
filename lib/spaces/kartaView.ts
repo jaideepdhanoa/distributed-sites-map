@@ -129,7 +129,6 @@ function framesAt(site: Location, rows: RecordData[]) {
     if (selected.some(other=>other.sequenceId===frame.sequenceId && Math.abs(other.distanceM-frame.distanceM)<20 &&
         Math.abs((other.bearingToSite-frame.bearingToSite+540)%360-180)<25)) continue;
     selected.push(frame);
-    if (selected.length===3) break;
   }
   return selected;
 }

@@ -110,5 +110,5 @@ export async function resolveSpaceAssessments(features?: DealFeature[], only?: s
       segment:site.businessType ?? "",cohort:site.cohort,baseline:"unconfirmed" as const,recorded:null,zones:[]}};
     return {...site,assessment:{...source,row:{...source.row,zones:[...source.row.zones,...(photos.added.get(site.id) ?? [])],photoChecks:checks}}};
   });
-  return {entries:enriched,photoWork:photos,observationsAvailable:observations !== null,draftsAvailable:drafts.available};
+  return {entries:enriched,groundReceipts:receipts,photoWork:photos,observationsAvailable:observations !== null,draftsAvailable:drafts.available};
 }

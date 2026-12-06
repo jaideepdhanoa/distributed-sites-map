@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isPanoUrl } from "../photos";
 import { outlineId } from "./outlineAnchor";
 import type { Assessment, Zone } from "./options";
 import type { ParcelCase } from "./parcelLayout";
@@ -8,14 +9,27 @@ const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {
   const time = Date.parse(value + "T00:00:00Z");
   return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value;
 }, "Enter a valid calendar date.");
+const imageDate = z.union([date, z.string().regex(/^\d{4}(?:-(?:0[1-9]|1[0-2]))?$/)]);
 function navigationSource(source: {kind:string; reference:string}) {
   return source.kind === "street-view" || /(?:maps\.app\.goo\.gl|goo\.gl\/maps|maps\.google\.[a-z.]+|(?:www\.)?google\.[a-z.]+\/maps)(?:[/?#\s]|$)/i.test(source.reference);
 }
+function licensedViewReference(reference:string) {
+  try {
+    const url = new URL(reference);
+    if (url.protocol !== "https:" || url.username || url.password) return false;
+    if (url.hostname === "maps.app.goo.gl") return /^\/[\w-]+$/.test(url.pathname);
+    return navigationSource({kind:"other",reference}) ? isPanoUrl(reference) : true;
+  } catch { return false; }
+}
 const sourceSchema = z.object({
   kind: z.enum(["street-view", "site-photo", "field-measurement", "site-plan", "operator", "lease", "other"]),
-  reference: text(1200), date, permission: z.enum(["permitted", "reference-only"]),
+  reference: text(1200), date:imageDate, permission: z.enum(["permitted", "reference-only"]),
   permissionBasis: text(600).optional(),
-}).refine(source => !navigationSource(source) || source.permission === "reference-only", "Store Google Maps as a navigation reference.")
+}).refine(source => source.kind === "street-view" || date.safeParse(source.date).success, "Enter a valid calendar date.")
+  .refine(source => !navigationSource(source) || source.kind === "street-view" || source.permission === "reference-only",
+    "Use the licensed street imagery source type to record a permitted Google observation.")
+  .refine(source => source.kind !== "street-view" || source.permission !== "permitted" || licensedViewReference(source.reference),
+    "Provide an HTTPS link to the observed image or panorama.")
   .refine(source => source.permission !== "permitted" || !["street-view", "site-photo"].includes(source.kind)
   || !!source.permissionBasis, "Record the permission basis for image use.");
 const count = z.number().int().min(0).max(1000);
@@ -30,6 +44,9 @@ export const groundObservationSchema = z.object({
   operations: z.enum(["released", "conditional", "retained"]).optional(),
   approach: text(240).optional(), edge:z.number().int().min(0).max(39).optional(), period: text(160).optional(), supersedes: z.array(text(160)).max(100).optional(),
 }).refine(row => row.edge === undefined || !!row.approach, "Name the shared approach attached to this edge.")
+  .refine(row => row.source.kind !== "street-view" || row.source.permission !== "permitted" ||
+    !(row.stalls || row.access || row.control || row.operations || row.period || row.approach || row.edge !== undefined),
+    "Record the visible condition. Measurements, access rights and operating commitments require a supporting source.")
   .refine(row => row.revision !== "unassessed" || row.finding === "candidate", "Trace the area before reporting a conclusion.");
 export const groundEvidenceSchema = z.object({ observations: z.array(groundObservationSchema).max(2000) });
 export type GroundObservation = z.infer<typeof groundObservationSchema>;
@@ -105,9 +122,11 @@ export function hasGroundCoverage(assessment: Assessment, zone: Zone): boolean {
   if (zone.kind === "clear" || !assessment.image || changedOutline(zone,assessment)) return false;
   const direct = activeEvidence(assessment).some(note =>
     matches(note,zone) && live(note,assessment,assessment.zones) && note.source.permission === "permitted"
-    && !navigationSource(note.source) && date.safeParse(note.source.date).success
-    && (note.source.kind === "field-measurement" || note.source.kind === "operator"
-      || (note.source.kind === "site-photo" && !!note.source.permissionBasis)));
+    && ((!navigationSource(note.source) && date.safeParse(note.source.date).success &&
+      (note.source.kind === "field-measurement" || note.source.kind === "operator" ||
+       (note.source.kind === "site-photo" && !!note.source.permissionBasis))) ||
+      (note.source.kind === "street-view" && !!note.source.permissionBasis && note.finding !== "unavailable" &&
+       imageDate.safeParse(note.source.date).success)));
   if (direct) return true;
   const exact = assessment.zones.filter(z => z.label === zone.label);
   if (exact.length !== 1) return false;

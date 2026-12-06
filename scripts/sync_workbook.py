@@ -131,7 +131,7 @@ def _target_for(name: str, mime: str) -> str | None:
         return None
     if mime == SHEET:
         return _STEM.get(name)
-    if name in {BUNDLE, "space-layouts.json", "selection-evidence.json", "opportunity-reviews.xlsx"} or name in _REQUIRED or name.lower().endswith(".kmz"):
+    if name in {BUNDLE, "space-layouts.json", "browser-ground-reviews.json", "selection-evidence.json", "opportunity-reviews.xlsx"} or name in _REQUIRED or name.lower().endswith(".kmz"):
         return name
     return None
 

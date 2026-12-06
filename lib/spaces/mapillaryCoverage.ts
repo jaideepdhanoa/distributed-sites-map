@@ -72,7 +72,6 @@ export async function discoverMapillaryCoverage(site: Location, signal?: AbortSi
     if (frames.some(other=>other.sourceUrl===frame.sourceUrl || (other.sequence && other.sequence===frame.sequence &&
       Math.abs(other.distance-frame.distance)<20 && Math.abs((other.bearing-frame.bearing+540)%360-180)<25))) continue;
     frames.push(frame);
-    if (frames.length===3) break;
   }
   return {frames,limited:payload.exceededTransferLimit === true || payload.features.length >= limit};
 }

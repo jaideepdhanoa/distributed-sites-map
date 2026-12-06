@@ -54,6 +54,7 @@ export default function MapSitePreview(props: PreviewProps) {
   const { figures, status, review, origin, evidence, missing } = screeningEvidence({ site, deal: deal || props.linkedDeal, listing, signedIn: props.signedIn });
   const fact = previewFitFigure(figures);
   const powerDeal = deal || props.linkedDeal;
+  const spaceId = site && !site.quarantine ? site.site_id : powerDeal?.kind === "pipeline" ? powerDeal.deal_id : undefined;
   const commercial = props.signedIn && !listing ? powerDeal?.opportunityReview : undefined;
   const asking = commercial && figures.find(figure => figure.label === "Asking price");
   const fit = props.signedIn && !listing ? displayedFit(powerDeal?.chargingSpace,powerDeal?.charging) : undefined;
@@ -84,7 +85,7 @@ export default function MapSitePreview(props: PreviewProps) {
         {fit ? <div><dt>{fit.groundFit ? "Site-wide stall evidence" : "Charging spaces"}</dt><dd><button type="button" className="text-link" onClick={()=>onOpen("space-options")}>{fit.value}</button><small className="preview-missing">{fit.basis}</small></dd></div> : fact ? <div><dt>{fact.label}</dt><dd>{fact.value}{fact.date && ` · ${fact.date}`}{fact.source && <small className="preview-missing">{fact.source}</small>}</dd></div> : <div><dt>Site fit</dt><dd>{props.loading ? "Checking…" : "No site-fit figure on file"}</dd></div>}
         <div><dt>Next check</dt><dd>{commercial ? nextDecision(commercial) : powerDeal?.charging?.merit.next ?? review}<small className="preview-missing">{commercial ? [commercial.primary.owner || "Decision owner unassigned", commercial.primary.revisitOn].filter(Boolean).join(" · ") : powerDeal?.charging ? "Charging case" : origin}</small>{!commercial && missing && !props.loading && <small className="preview-missing">{missing}</small>}</dd></div>
       </dl>}
-      {!showingPower && evidence?.kind !== "layout" && props.signedIn && !listing && !site?.land_only && powerDeal?.kind === "pipeline" && <SpaceOptions key={powerDeal.deal_id} site={powerDeal.deal_id} compact onOpen={() => onOpen("space-options")} />}
+      {!showingPower && evidence?.kind !== "layout" && props.signedIn && !listing && !site?.land_only && spaceId && <SpaceOptions key={spaceId} site={spaceId} compact onOpen={() => onOpen("space-options")} />}
       {!showingPower && props.signedIn && powerDeal?.charging && !site?.land_only && <section className="charging-preview">
         <strong>Charging economics</strong><span>{chargingActionLabel(powerDeal.charging.merit.action)}</span>
         <p>{powerDeal.charging.utility ? <ChargingLink site={powerDeal.deal_id} basis="utility">{cost.value} / charge</ChargingLink> : cost.amount == null ? cost.value : cost.value + " / charge"}

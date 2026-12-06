@@ -103,6 +103,19 @@ test("navigation references cannot change geometry, supersede a field check or c
   assert.equal(reconcileGroundEvidence(evidence([field,link,release]),[west],[drawn])?.summary.low,4);
 });
 
+test("a licensed panorama can document a visible area without certifying a stall or a property right", () => {
+  const source:GroundObservation["source"] = {kind:"street-view",reference:"https://www.google.com/maps/@?api=1&map_action=pano&pano=example",
+    date:"2026-03",permission:"permitted",permissionBasis:"Project imagery agreement"};
+  const view = note({source, finding:"candidate",detail:"The photographed frontage includes the marked outside bay."});
+  assert.ok(groundObservationSchema.safeParse(view).success);
+  assert.equal(hasGroundCoverage(evidence([view]),west),true);
+  assert.equal(reconcileGroundEvidence(evidence([view]),[west],[drawn]),undefined);
+  assert.equal(groundObservationSchema.safeParse({...view,control:"confirmed"}).success,false);
+  assert.equal(groundObservationSchema.safeParse({...view,stalls:[4,4]}).success,false);
+  assert.equal(groundObservationSchema.safeParse({...view,source:{...source,permissionBasis:undefined}}).success,false);
+  assert.equal(groundObservationSchema.safeParse({...view,source:{...source,reference:"Reference pending"}}).success,false);
+});
+
 test("two distinct parking areas can share an expressly identified approach", () => {
   const westA:Zone = {...west,approaches:[{edge:0,id:"delivery-aisle"}]};
   const east:Zone = {...west,id:"east",label:"East",approaches:[{edge:1,id:"delivery-aisle"}],points:[[60,10],[90,10],[90,40],[60,40]]};

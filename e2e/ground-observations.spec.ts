@@ -12,7 +12,7 @@ const row = {status:"reviewed", summary:"Parcel drawing", recorded:null, baselin
     findings:[{area,observation:"Check the turning clearance behind the door.",effect:"candidate",photo:"/api/data/photos/0123456789abcdef0102.jpg"},
       {area:"Other side of building",observation:"Find the return lane on the plan.",effect:"unlocated",photo:"/api/data/photos/0123456789abcdef0102.jpg"}]}};
 
-async function setup(page: Page, assessed: boolean, contributor: boolean, automatedGroundReview?: unknown) {
+async function setup(page: Page, assessed: boolean, contributor: boolean, automatedGroundReview?: unknown, browserGroundReview?: unknown) {
   const notes: {id: string; targetId: string; body: string; deleted: boolean}[] = [];
   await page.route("**/test-ground-aerial", route => route.fulfill({contentType:"image/svg+xml", body:'<svg xmlns="http://www.w3.org/2000/svg" width="400" height="260"><rect width="400" height="260" fill="gray"/></svg>'}));
   await page.route("**/api/data/space-options?*", route => {
@@ -21,7 +21,7 @@ async function setup(page: Page, assessed: boolean, contributor: boolean, automa
     if (view === "frontage") return route.fulfill({json:assessed
       ? {status:"available",url:"https://www.google.com/maps/@?api=1&map_action=pano&pano=example&viewpoint=39.997,-100",captured:"2026-01",label:"Provider panorama"}
       : {status:"lookup",url:"https://www.google.com/maps/search/?api=1&query=39,-100",captured:null,label:"Parcel coordinates"}});
-    return route.fulfill({json:{assessment: assessed ? {row,reviewedOn:"2026-01-04"} : null, automatedGroundReview,
+    return route.fulfill({json:{assessment: assessed ? {row,reviewedOn:"2026-01-04"} : null, automatedGroundReview, browserGroundReview,
       screenCoverage:{basis:assessed ? "parcel-aerial" : "pending",areas:assessed ? 1 : 0,areasWithEvidence:0,
         questions:[{area:"Side and rear ground",check:"Walk the land behind the building."}]}}});
   });
@@ -160,4 +160,69 @@ test("shortlist and portfolio show what the photos change and what still needs c
     await expect(findings.getByText("Map location unconfirmed", {exact:false})).toBeVisible();
     expect(await findings.evaluate(el=>el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   }
+});
+
+test("review dates, historical views and missing angles survive an unavailable aerial", async ({page}) => {
+  const sourceUrl = "https://www.google.com/maps/@?api=1&map_action=pano&pano=example";
+  const views = [
+    {angle:"entrance",label:"Entrance and gate",status:"historical",newestCapture:"2018-07",sourceUrl,nextCheck:"Recheck the gate today."},
+    {angle:"tow-loading",label:"Tow and loading access",status:"missing",newestCapture:null,sourceUrl:null,nextCheck:"Trace the rear turn."},
+  ];
+  await setup(page,false,false,{
+    status:"waiting",findings:[],viewerUrl:sourceUrl,
+    tracking:{available:true,record:{status:"queued",overdue:true,queuedAt:"2026-11-01",reviewedAt:"2026-09-12"}},
+    angles:{views,nextView:views[0],frames:1},
+  },{
+    status:"inspected",reviewedAt:"2026-09-12",note:"The camera sees the front gate.",
+    views:[{area:"Front gate",observation:"The gate faces the street.",nextCheck:"Recheck the gate today.",
+      viewpoint:"From the public street",heading:55,captureDate:"2018-07",sourceUrl}],
+  });
+  const review = page.getByRole("region",{name:"ChatGPT photo review"});
+  await expect(review).toContainText("Queued · Overdue");
+  await expect(review).toContainText("Queued 2026-11-01");
+  await expect(review).toContainText("Last reviewed 2026-09-12");
+  await expect(review.getByRole("link",{name:"Explore Google Street View"})).toHaveAttribute("href",sourceUrl);
+  await expect(review).toContainText("0 of 2 relevant views have recent imagery.");
+  await review.getByText("Views to check",{exact:true}).click();
+  await expect(review.getByRole("row",{name:/Entrance and gate/})).toContainText("Historical view");
+  await expect(review.getByRole("row",{name:/Tow and loading access/})).toContainText("No verified view");
+  await review.getByText("Browser observations (1)",{exact:true}).click();
+  await expect(review).toContainText("Captured 2018-07");
+  await expect(review.getByRole("link",{name:"Source view"})).toHaveAttribute("href",sourceUrl);
+});
+
+test("the released site card shows the intake history and evidence for its own record", async ({page}) => {
+  test.skip(process.env.MAP_PRODUCTION_CHECK !== "1","Requires the signed-in release.");
+  const id = "PIPE-MIA-0080";
+  const response = await page.request.get("/api/data/space-options?site="+id);
+  expect(response.ok()).toBe(true);
+  const {automatedGroundReview: review,browserGroundReview: browser} = await response.json();
+  expect(review.tracking.available).toBe(true);
+  expect(review.angles.views.length).toBeGreaterThan(0);
+
+  await page.goto("/?"+new URLSearchParams({city:"MIA",funnel:"pipeline",site:id,sheet:"full"}));
+  const card = page.locator("aside.site-record");
+  await card.getByRole("tab",{name:"Site fit",exact:true}).click();
+  const panel = card.getByRole("region",{name:"ChatGPT photo review"});
+  await expect(panel).toBeVisible();
+  if (review.tracking.record) await expect(panel).toContainText("Queued "+review.tracking.record.queuedAt.slice(0,10));
+  if (review.viewerUrl) await expect(panel.getByRole("link",{name:"Explore Google Street View"})).toHaveAttribute("href",review.viewerUrl);
+  await panel.getByText("Views to check",{exact:true}).click();
+  const table = panel.getByRole("table",{name:"Evidence by area and approach"});
+  await expect(table.getByRole("row")).toHaveCount(review.angles.views.length+1);
+  if (browser) await expect(panel).toContainText("Google Street View browser review");
+});
+
+test("the all-sites photo filter distinguishes an overdue request from first intake", async ({page}) => {
+  const overdue = {...record,kind:"pipeline",mapped:true,reviewTracking:{overdue:true,status:"blocked",reason:"Address withheld."}};
+  const intake = {...record,id:"PHX-U0003",name:"New prospect",kind:"universe",cohort:"off-market",reviewTracking:null};
+  await page.route("**/api/data/space-options?view=portfolio", r=>r.fulfill({json:{rows:[overdue,intake],reviewTrackingAvailable:true}}));
+  await page.goto("/space-review?cohort=all&photo=overdue");
+  await expect(page.getByRole("link",{name:overdue.name})).toHaveAttribute("href",/funnel=pipeline/);
+  await expect(page.getByText("Photo review · Blocked · Overdue · Address withheld.")).toBeVisible();
+  await expect(page.getByRole("link",{name:intake.name})).toHaveCount(0);
+  await page.getByLabel("Photo review").selectOption("unregistered");
+  await expect(page).toHaveURL(/photo=unregistered/);
+  await expect(page.getByRole("link",{name:intake.name})).toBeVisible();
+  await expect(page.getByRole("link",{name:overdue.name})).toHaveCount(0);
 });

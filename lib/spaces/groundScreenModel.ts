@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { photoAngles } from "./angleCoverage";
 import { getVercelOidcTokenSync } from "@vercel/oidc";
 import { askCallsAllowed } from "@/lib/preview/safety";
 
@@ -60,7 +61,7 @@ export async function openAiImageText(instructions:string, parts:GroundModelPart
 }
 
 export const photoObservations = z.object({findings:z.array(z.object({
-  image:z.number().int().min(1).max(6), area:z.string().trim().min(1).max(100),
+  image:z.number().int().min(1).max(6), view:z.enum(photoAngles), area:z.string().trim().min(1).max(100),
   observation:z.string().trim().min(1).max(440),effect:z.enum(["candidate","constraint","unseen"]),
   alignment:z.enum(["matched","uncertain","different"]),visibility:z.enum(["clear","occluded","blurred","poor-light","historical"]),
   nextCheck:z.string().trim().min(1).max(300),
@@ -73,7 +74,7 @@ export const groundResponseFormat={type:"json_schema",json_schema:{name:"ground_
 
 export const groundScreenInstructions = [
   "Inspect the actual ground-level images provided. Return a JSON object with the required findings array. Answer even if the property is not visible.",
-  "For each image assess spare parking and side or rear pads, vacuums and bays, entrances, approaches, accessible routes, turning and queues, loading and tow paths.",
+  "Classify each finding with one view from the provided enum. Use other for a different property or unidentified roadway. Explicitly distinguish entrance from exit, frontage from the side/rear pad, and turning from working tow/loading or wash paths. A photogenic frontage cannot verify a rear or interior view. For each image assess spare parking and side or rear pads, vacuums and bays, entrances, approaches, accessible routes, turning and queues, loading and tow paths.",
   "Use the filed public location label, street address and known building year solely for matching. Confirm the frame faces the property. A sign alone cannot establish views of the forecourt. If a frame predates a known build or depicts a different operation, mark historical. Do not infer a construction date or parcel from a business sign.",
   "Use visible physical landmarks to localize a lead. If a nearby street image only shows the roadway or another property, mark it unseen and say what limits the view.",
   "Use only what is visible at capture time. A quiet frame cannot establish current operations, peak occupancy, rights, physical dimensions, parcel ownership or available stall counts.",

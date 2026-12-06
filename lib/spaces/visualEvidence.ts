@@ -58,7 +58,7 @@ export function authorizedPhoto(photo: SitePhoto): FiledPhoto | null {
   return name ? { name, photo } : null;
 }
 
-export function groundImages(photos: SitePhoto[] = []): FiledPhoto[] {
+export function groundImages(photos: SitePhoto[] = [], selection: "batch" | "all" = "batch"): FiledPhoto[] {
   const eligible = photos.flatMap(photo => {
     const allowed = authorizedPhoto(photo);
     if (!allowed || !groundSources.has(allowed.photo.source || "") ||
@@ -69,7 +69,7 @@ export function groundImages(photos: SitePhoto[] = []): FiledPhoto[] {
   const first = groundRoles.flatMap(role => eligible.filter(f => f.photo.role === role).slice(0, 1));
   const unique = new Map<string, FiledPhoto>();
   for (const file of [...first, ...eligible]) if (!unique.has(file.name)) unique.set(file.name, file);
-  return [...unique.values()].slice(0, 6);
+  return selection === "all" ? [...unique.values()] : [...unique.values()].slice(0, 6);
 }
 
 export const visualFinding = z.object({

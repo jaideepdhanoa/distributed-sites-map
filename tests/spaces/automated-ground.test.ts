@@ -29,7 +29,7 @@ test("public imagery requires a located market point while filed photos qualify 
 });
 test("source and capture attribution come from the selected photo; unseen remains a valid result",()=>{
   const meta={sourceUrl:url,date,attribution:"Example field team"};
-  const entry={image:1,area:"Front driveway",effect:"unseen",alignment:"uncertain",visibility:"occluded",observation:"A wall screens the rear.",nextCheck:"Check the rear access drawing."};
+  const entry={image:1,view:"entrance",area:"Front driveway",effect:"unseen",alignment:"uncertain",visibility:"occluded",observation:"A wall screens the rear.",nextCheck:"Check the rear access drawing."};
   const f=groundFindings({findings:[entry]},[meta]);
   assert.equal(f[0].effect,"unseen");
   assert.equal(f[0].sourceUrl,url);

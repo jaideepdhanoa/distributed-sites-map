@@ -24,7 +24,7 @@ export default function GroundObservationForm({site, row, zone, edge, newArea, o
   const busy = useRef(false);
   const receipt = useRef({signature: "", id: "", key: ""});
   const mapped = !!zone && !newArea;
-  const claims = mapped && permission === "permitted";
+  const claims = mapped && permission === "permitted" && kind !== "street-view";
   const photo = kind === "street-view" || kind === "site-photo";
   const routeSource = ["field-measurement", "site-plan", "lease", "operator"].includes(kind);
   const countSource = kind === "field-measurement" || kind === "site-plan";
@@ -70,12 +70,14 @@ export default function GroundObservationForm({site, row, zone, edge, newArea, o
       {!mapped && <label>Area or landmark<input className="field" name="area" required maxLength={160} placeholder="Where should the next reviewer look?" /></label>}
       <div className="layout-inputs">
         <label>Source type<select className="secondary" value={kind} onChange={event => setKind(event.target.value as typeof kind)}>{Object.entries(sourceKinds).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
-        <label>Source date<input className="field" type="date" name="date" required /></label>
+        {kind === "street-view" ? <label>Image capture date<input className="field" type="text" name="date" required
+          placeholder="YYYY, YYYY-MM or YYYY-MM-DD" /></label> : <label>Source date<input className="field" type="date" name="date" required /></label>}
       </div>
       <label>Source reference<input className="field" name="reference" required placeholder="Document, photo reference or field visit record" /></label>
       <label>Evidence permission<select className="secondary" value={permission} onChange={event => setPermission(event.target.value as typeof permission)}>
         <option value="reference-only">Reference only</option><option value="permitted">Permitted for assessment</option></select></label>
-      {photo && permission === "permitted" && <label>Permission basis<input className="field" name="basis" required placeholder="Team-owned image or documented license" /></label>}
+      {photo && permission === "permitted" && <label>Permission basis<input className="field" name="basis" required
+        placeholder={kind === "street-view" ? "Agreement or permission covering this imagery" : "Team-owned image or documented license"} /></label>}
       {mapped && <label>Finding<select name="finding" aria-label="Finding" className="secondary">{Object.entries(findingLabels).map(([key,label]) => <option key={key} value={key}>{label}</option>)}</select></label>}
       <label>What did the source establish?<textarea className="field" name="detail" required rows={3} placeholder="Identify the area, evidence and remaining field check." /></label>
       {claims && <details className="disclosure"><summary className="disclosure">Stalls, access and operating conditions</summary>

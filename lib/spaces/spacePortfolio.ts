@@ -24,12 +24,14 @@ function cohort(stage: string, dropped: boolean): Assessment["cohort"] {
 
 export function inventorySpaceSites(deals: DealFeature[], universe: SiteFeature[], filed: [string, Assessment][], selection: Record<string,Inputs> = {}): SpaceSite[] {
   const entries = new Map<string, SpaceSite>();
-  const blocked = new Set<string>();
+  const blocked = new Set(Object.entries(selection).filter(([,input]) => input.land).map(([id]) => id));
   const links: [string, string][] = [];
   for (const {properties: raw, geometry} of deals) {
     const deal = raw as DealProps | undefined;
     if (!deal || deal.kind !== "pipeline" || spaceIdentity(deal.deal_id)?.kind !== "pipeline") continue;
     const {deal_id: id, stage, city} = deal;
+    if (raw?.land_only === true || raw?.quarantine === true) blocked.add(id);
+    if (blocked.has(id)) continue;
     entries.set(id, {id, kind:"pipeline", city, name:deal.name || deal.address || id,
       stage, streetAddress:deal.address, coordStatus:deal.coord_status, apn:deal.apn, serviceArea:deal.service_area_class ?? (deal.in_area ? "inside-or-near" : undefined),businessType:deal.business_type,
       cohort:cohort(stage || "", deal.stage_group === "dropped"), mapped:Boolean(geometry), geometry, source:deal, linkedSiteIds:[]});

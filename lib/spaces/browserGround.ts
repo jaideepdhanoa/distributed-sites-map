@@ -1,0 +1,90 @@
+import { z } from "zod";
+import { samePlaceAddress } from "../universeMatch";
+import { photoAngles, type AngleFinding } from "./angleCoverage";
+import { distanceAndBearing } from "./publicGroundFrame";
+import { spaceIdentity } from "./spaceIdentity";
+import type { SpaceSite } from "./spacePortfolio";
+
+const label = (limit:number) => z.string().trim().min(1).max(limit);
+const sitePoint = z.tuple([z.number().min(-180).max(180),z.number().min(-90).max(90)])
+  .refine(([lng,lat]) => lng !== 0 || lat !== 0);
+
+function captureDate(value:string) {
+  const match=/^(\d{4})(?:-(0[1-9]|1[0-2])(?:-(0[1-9]|[12]\d|3[01]))?)?$/.exec(value);
+  if (!match) return false;
+  const day=match[1]+"-"+(match[2] || "01")+"-"+(match[3] || "01");
+  return new Date(day+"T00:00:00Z").toISOString().slice(0,10)===day;
+}
+
+function browserLink(value:string) {
+  try {
+    const url=new URL(value);
+    if (url.protocol!=="https:" || url.username || url.password || url.port) return false;
+    if (Array.from(url.searchParams.keys()).some(k=>/^(?:key|access_token|api_key|token|signature)$/i.test(k))) return false;
+    if (url.hostname==="maps.app.goo.gl") return /^\/[a-zA-Z0-9_-]+$/.test(url.pathname);
+    if (!["google.com","www.google.com","maps.google.com"].includes(url.hostname)) return false;
+    const path=url.pathname, params=url.searchParams;
+    const coordinate=/^-?\d+(?:\.\d+)?,-?\d+(?:\.\d+)?$/;
+    if (/^\/maps\/(?:place\/[^/]+\/)?@-?\d+(?:\.\d+)?,-?\d+(?:\.\d+)?,/.test(path)) {
+      if (/\/data=/.test(path) && /!1e1(?:!|$)/.test(path) && /!1s[^!/?]+/.test(path)) return true;
+      return path.startsWith("/maps/@") && /,3a(?:,|\/|$)/i.test(path);
+    }
+    if (!["/maps","/maps/","/maps/@"].includes(path) && !(url.hostname==="maps.google.com" && path==="/")) return false;
+    if (params.get("layer")==="c") return coordinate.test(params.get("cbll") ?? "");
+    return params.get("map_action")==="pano" && (/^[\w-]+$/.test(params.get("pano") ?? "") || coordinate.test(params.get("viewpoint") ?? ""));
+  } catch { return false; }
+}
+
+const viewSchema=z.object({
+  angle:z.enum(photoAngles), area:label(160), sourceUrl:label(2200).refine(browserLink),
+  captureDate:z.string().refine(captureDate).nullable(), viewpoint:label(240),
+  heading:z.number().min(0).lt(360).nullable(), visibility:z.enum(["clear","obscured","uncertain"]),
+  observation:label(1200),nextCheck:label(500),
+}).strict();
+
+const recordSchema=z.object({
+  status:z.enum(["inspected","no-panorama","needs-location","viewer-unavailable","identity-uncertain"]),
+  reviewedAt:z.string().datetime({offset:true}),note:label(700),queueFingerprint:z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  siteAddress:label(400).optional(),sitePoint:sitePoint.optional(),views:z.array(viewSchema).max(500),
+}).strict().refine(r=>(r.status==="inspected") === (r.views.length>0),"Only inspected records include observed views.")
+  .refine(r=>!["inspected","no-panorama"].includes(r.status) || !!r.siteAddress || !!r.sitePoint,
+    "Identify the reviewed site with its address or location.")
+  .refine(r=>r.views.every(v=>!v.captureDate || v.captureDate<=new Date(r.reviewedAt).toISOString().slice(0,10)),
+    "Capture dates must precede or match the review.");
+
+export const browserGroundFile=z.object({
+  version:z.literal(1),sites:z.record(z.string().refine(id=>!!spaceIdentity(id)),recordSchema),
+}).strict();
+export type BrowserGroundReview=z.infer<typeof recordSchema>;
+export type BrowserGroundSummary=NonNullable<ReturnType<typeof browserGroundSummary>>;
+
+export function browserGroundSummary(review:BrowserGroundReview|null) {
+  if (!review) return null;
+  return {status:review.status,reviewedAt:review.reviewedAt,note:review.note,viewCount:review.views.length};
+}
+
+/** A changed property identity invalidates old visual matches even if a deal kept its ID. */
+export function browserGroundForLocation(record:BrowserGroundReview,site:Pick<SpaceSite,"streetAddress"|"geometry">):BrowserGroundReview {
+  if (!["inspected","no-panorama"].includes(record.status)) return record;
+  const addressAvailable=Boolean(record.siteAddress && site.streetAddress);
+  const xy=site.geometry?.type==="Point" ? sitePoint.safeParse(site.geometry.coordinates) : null;
+  const point=xy?.success ? xy.data : null;
+  const pointAvailable=Boolean(record.sitePoint && point);
+  // Some intake labels append the state a second time after the ZIP.
+  const address=(value:string)=>value.trim().replace(/\b([A-Z]{2})(\s+\d{5}(?:-\d{4})?)\s*,\s*\1$/i,"$1$2");
+  const addressChanged=addressAvailable && !samePlaceAddress(address(record.siteAddress!),address(site.streetAddress!));
+  const pointChanged=record.sitePoint && point && distanceAndBearing(
+    {lng:record.sitePoint[0],lat:record.sitePoint[1]},{lng:point[0],lat:point[1]}).distance>50;
+  if (!addressChanged && !pointChanged && (addressAvailable || pointAvailable)) return record;
+  return {...record,status:"identity-uncertain",note:"Recheck the current site location against the earlier Google Street View review.",views:[]};
+}
+
+/** Only attributed text observations enter angle coverage. Imagery stays in its viewer. */
+export function browserAngleFindings(review:BrowserGroundReview|null):AngleFinding[] {
+  if (review?.status!=="inspected") return [];
+  return review.views.map(v=>({
+    sourceUrl:v.sourceUrl,date:v.captureDate ?? "",view:v.angle,alignment:"matched",
+    visibility:v.visibility==="obscured" ? "occluded" : v.visibility,
+    effect:v.visibility==="clear" ? "observation" : "unseen",nextCheck:v.nextCheck,
+  }));
+}

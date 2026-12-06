@@ -115,6 +115,43 @@ export function automaticScreeningMatches(summary) {
     (summary.reviewed > 0 ? typeof summary.sampleReviewedId === "string" && !!summary.sampleReviewedId : summary.sampleReviewedId === null);
 }
 
+/** Confirm every catalog record is accounted for, including sites still waiting for evidence. */
+export async function verifyIntakeCoverage(read) {
+  const deadline=Date.now()+20*60_000;
+  do {
+    const result=await read("/api/data/space-options?view=portfolio&verifyReviewCoverage=1");
+    if (!result.ok) throw Error("The signed-in review coverage inventory was unavailable.");
+    const {rows,reviewTrackingAvailable,groundReviewsAvailable}=await result.json();
+    if (!Array.isArray(rows) || !rows.length || !reviewTrackingAvailable || !groundReviewsAvailable)
+      throw Error("The review coverage providers were unavailable.");
+    let awaitingRegistration=false;
+    const byId=new Set();
+    for (const row of rows) {
+      if (typeof row.id!=="string" || !row.id || byId.has(row.id)) throw Error("Invalid review identity.");
+      byId.add(row.id);
+      const track=row.reviewTracking;
+      if (!track) { awaitingRegistration=true; continue; }
+      if (!["queued","reviewed","blocked","retry"].includes(track.status) ||
+          !Number.isFinite(Date.parse(track.firstSeenAt)) || !Number.isFinite(Date.parse(track.queuedAt)) ||
+          typeof track.overdue!=="boolean" ||
+          (track.status==="reviewed" && !Number.isFinite(Date.parse(track.reviewedAt))) ||
+          (["blocked","retry"].includes(track.status) && !track.reason?.trim()))
+        throw Error("Incomplete intake review receipt.");
+      const view=row.viewCoverage;
+      if (!view || !Number.isSafeInteger(view.required) || !Number.isSafeInteger(view.recent) ||
+          view.required<1 || view.recent<0 || view.recent>view.required)
+        throw Error("Invalid recent angle coverage.");
+      const browser=row.browserGroundReview;
+      if (browser && (!Number.isSafeInteger(browser.viewCount) || browser.viewCount<0 ||
+          ((browser.status==="inspected") !== (browser.viewCount>0)) || !Number.isFinite(Date.parse(browser.reviewedAt))))
+        throw Error("Invalid browser observation receipt.");
+    }
+    if (!awaitingRegistration) return;
+    await new Promise(resolve=>setTimeout(resolve,60_000));
+  } while (Date.now()<deadline);
+  throw Error("Some published sites still lack a review receipt after the scheduled inventory sweep.");
+}
+
 export async function verifySavedPhotoReview(read) {
   const deadline = Date.now() + 20 * 60_000;
   do {
@@ -143,5 +180,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     await verifySavedPhotoReview(read);
   } else {
     await verifyGroundRollout(read);
+    await verifyIntakeCoverage(read);
   }
 }

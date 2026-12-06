@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ListFilter, Search, X } from "lucide-react";
 import MapListSwitch from "@/components/MapListSwitch";
 import CandidateResults from "./CandidateResults";
@@ -32,6 +32,14 @@ function reviewedSources(site: AcquisitionSite, native: AcquisitionSite["sources
 }
 
 type PropertyContext={siteId:string;placeId:string;referrals:{siteId:string;name:string;market:string}[]};
+
+// Keep feedback for this candidate while a saved revision reloads its source history.
+function RecordFeedback({ children }: {
+  children: (notice: string, setNotice: (message: string) => void) => ReactNode;
+}) {
+  const [notice, setNotice] = useState("");
+  return children(notice, setNotice);
+}
 
 export default function AcquisitionWorkspace({ property }: { property?:PropertyContext }) {
   const params = useSearchParams();
@@ -227,13 +235,15 @@ export default function AcquisitionWorkspace({ property }: { property?:PropertyC
     router.push(id ? "/properties/"+id+"?section=review" : "/acquisition");
   }
   const canPlanCapacity = Boolean(data?.canDecide && data.canReadPrivateSources);
-  const record = siteId && data ? (detail ? privateDetail && historyIssue ? <div role="alert" className="acq-alert">{historyIssue} <button type="button" className="text-link" onClick={()=>setHistoryEpoch(n=>n+1)}>Retry history</button> · <Link className="text-link" href={href({site:null})}>Return to intake</Link></div>
+  const record = siteId && data ? <RecordFeedback key={siteId}>
+    {(recordNotice, setRecordNotice) => detail ? privateDetail && historyIssue ? <div role="alert" className="acq-alert">{historyIssue} <button type="button" className="text-link" onClick={()=>setHistoryEpoch(n=>n+1)}>Retry history</button> · <Link className="text-link" href={href({site:null})}>Return to intake</Link></div>
       : privateDetail && !readyHistory ? <p role="status">Loading this property's evidence…</p>
-      : <SiteDetail propertyPage={!!property} key={detail.id} site={detail} nativeSources={readyHistory && loadedHistory ? loadedHistory.sources : []} sites={all} reload={reload} canDecide={Boolean((data.canDecide || detail.projectReview) && readyHistory)}
+      : <SiteDetail notice={recordNotice} setNotice={setRecordNotice} propertyPage={!!property} key={detail.id} site={detail} nativeSources={readyHistory && loadedHistory ? loadedHistory.sources : []} sites={all} reload={reload} canDecide={Boolean((data.canDecide || detail.projectReview) && readyHistory)}
       canReadSources={Boolean(data.canReadPrivateSources || detail.projectReview)} canReadPrivateSources={data.canReadPrivateSources} canAddEvidence={data.canAddEvidence && Boolean(readyHistory)} mutate={mutate} back={href({site:null,section:null})} backLabel={view==="map"?"Property map":"Intake results"} /> :
       needsDirect && !native ? <p role="status">Loading candidate record…</p> :
       <p>{native?.problem || "Record unavailable."} <Link className="text-link" href={href({site:null,section:null})}>Return to intake</Link></p>
-) : null;
+    }
+  </RecordFeedback> : null;
   function closeRecord() {
     router.replace(href({site:null,section:null}),{scroll:false});
   }

@@ -26,7 +26,8 @@ function SourceLink({url}:{url:string}) {
   return href ? <a className="text-link" href={href} target="_blank" rel="noreferrer">Open source ↗</a> : null;
 }
 
-export default function SiteDetail({propertyPage=false,site,nativeSources,canDecide,canReadSources,canReadPrivateSources,canAddEvidence,mutate,back,backLabel="Intake results",sites,reload}:{
+export default function SiteDetail({notice,setNotice,propertyPage=false,site,nativeSources,canDecide,canReadSources,canReadPrivateSources,canAddEvidence,mutate,back,backLabel="Intake results",sites,reload}:{
+  notice:string;setNotice:(message:string)=>void;
   propertyPage?:boolean;site:AcquisitionSite; nativeSources:AcquisitionSite["sources"]; canDecide:boolean;canReadSources:boolean;canReadPrivateSources:boolean;canAddEvidence:boolean;mutate:Mutate;back:string;backLabel?:string;sites:AcquisitionSite[];reload:()=>void;
 }) {
   const router=useRouter();
@@ -43,7 +44,6 @@ export default function SiteDetail({propertyPage=false,site,nativeSources,canDec
     router.replace(pathname+"?"+query,{scroll:false});
   }
   const [form,setForm]=useState<"evidence"|"decision"|null>(null);
-  const [notice,setNotice]=useState("");
   const [researchEpoch,setResearchEpoch]=useState(0);
   const review = screenAcquisition(site);
   const currentSources = site.sources.filter(s=>s.isCurrent).length;

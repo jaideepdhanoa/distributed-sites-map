@@ -57,6 +57,7 @@ for (const width of [1360,390]) {
     await page.getByLabel("Fact name").fill("Charging stalls");
     await page.getByLabel("Observed value").fill("22");
     await page.getByRole("button",{name:"Save evidence"}).click();
+    await expect(page.getByText("Evidence saved.",{exact:true})).toBeVisible();
     await page.getByRole("button",{name:"First review",exact:true}).click();
     await expect(page.getByText("Conflicting",{exact:true})).toBeVisible();
     await page.getByRole("button",{name:"Record decision",exact:true}).click();

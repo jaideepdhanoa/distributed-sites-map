@@ -15,14 +15,18 @@ import depot_document_register as register
 import depot_document_worker as worker
 
 
-def pdf_bytes(pages):
+def pdf_bytes(pages, raster_pages=()):
     streams = []
-    for lines in pages:
+    for number,lines in enumerate(pages,1):
         text = "BT /F1 13 Tf 40 740 Td 18 TL "
         for line in lines:
             safe = line.replace("\\","\\\\").replace("(","\\(").replace(")","\\)")
             text += "(" + safe + ") Tj T* "
-        streams.append((text + "ET").encode())
+        graphic = ""
+        if number in raster_pages:
+            graphic = (" q 460 0 0 550 70 120 cm BI /W 2 /H 2 /CS /RGB /BPC 8 /F /AHx ID "
+                       "ffffff000000ffffff000000> EI Q ")
+        streams.append((text + "ET" + graphic).encode())
     ids = [4+i*2 for i in range(len(streams))]
     kids = " ".join(f"{i} 0 R" for i in ids)
     objects = [b"<< /Type /Catalog /Pages 2 0 R >>",
@@ -106,6 +110,32 @@ class Documents(unittest.TestCase):
             res=extract.extract(base,"text/plain",{**JOB,"premises":"123 Example Rd · Suite 14"})
             self.assertEqual([p["page"] for p in res["pages"] if p["match"]=="matched"],[1])
             self.assertFalse(extract.scope([("123 Example Road",[0,0,1,1])],JOB) is not None)
+
+    def test_hybrid_drawing_merges_same_page_ocr_despite_native_footer(self):
+        footer=["Prepared for the original property review and leasing inquiry"]
+        drawing=[("123 Example Rd",[.12,.20,.40,.24]),("Sample City",[.13,.26,.38,.29]),
+                 ("SITE PLAN",[.13,.32,.60,.36]),("Parking 17 spaces",[.20,.5,.70,.54])]
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            (root/"original").write_bytes(pdf_bytes([footer,footer+["Regional map"]],raster_pages=(1,2)))
+            with patch.object(extract,"ocr",return_value=drawing) as scan,patch.object(extract,"geometry",return_value=[]) as visual:
+                result=extract.extract(root,"application/pdf",JOB)
+            self.assertEqual(scan.call_count,1)
+            self.assertEqual(visual.call_count,1)
+            self.assertEqual([(p["match"],p["source"]) for p in result["pages"]],[("matched","ocr"),("unresolved","text")])
+            self.assertTrue(any(r["kind"]=="parking" for r in result["pages"][0]["regions"]))
+            self.assertNotIn("image",result["pages"][0])
+
+    def test_contact_block_cannot_prove_the_subject_address(self):
+        box=lambda y:[.1,y,.6,y+.02]
+        contact=[("Broker office",box(.59)),("123 Example Rd",box(.62)),("Sample City",box(.66))]
+        self.assertIsNone(extract.scope(contact,JOB))
+        subject=[("Property address",box(.10)),("123 Example Rd",box(.14)),("Sample City",box(.18))]
+        different=[("Broker office",box(.59)),("41 Another Road",box(.63))]
+        self.assertEqual(extract.scope(subject+different,JOB),1)
+        different[0]=("List of locations",box(.59))
+        self.assertIsNone(extract.scope(subject+different,JOB))
+        self.assertEqual(extract.scope(contact+[("Property address",box(.68)),("123 Example Rd",box(.71)),("Sample City",box(.74))],JOB),4)
 
     def test_untrusted_parser_has_no_credentials(self):
         job={**JOB,"accessMode":"public-source","allowPageImages":True}

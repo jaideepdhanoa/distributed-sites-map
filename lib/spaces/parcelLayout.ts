@@ -104,8 +104,8 @@ export function sketchCase(proposal: ParcelCase, zones: Zone[], frame?: Frame): 
   const blocked = zones.filter(z=>z.kind==="clear").map(z=>z.points);
   for (const row of proposal.rows) {
     const zone = zones.find(z=>z.label===row.area);
-    const drawn = zone && sketchRow(zone,frame,row.edge,row.angle,row.count,blocked,!!proposal.system && row.sharedAisle,adjacentObstacles(zone,zones),row.offset);
-    if (!drawn || drawn.stalls.length !== row.count ||
+    const drawn = zone && sketchRow(zone,frame,row.edge,row.angle,row.count,blocked,row.sharedAisle,adjacentObstacles(zone,zones),row.offset);
+    if (!drawn || drawn.stalls.length !== row.count || (row.offset !== undefined && drawn.firstSlot !== row.offset) ||
         !compatible(drawn,result)) return null;
     result.stalls.push(...drawn.stalls);
     result.aisles.push(...drawn.aisles);

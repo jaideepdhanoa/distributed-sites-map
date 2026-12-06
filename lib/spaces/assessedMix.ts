@@ -36,7 +36,8 @@ function choices(zone:Zone, frame:ScaleFrame, blocked:Zone["points"][], obstacle
     if ((row.sharedAisle || zone.driveAisle) && rule?.blockedEdges.has(row.edge)) return;
     const count = Math.min(row.count, rule?.limit ?? Infinity);
     const sketch=sketchRow(zone,frame,row.edge,row.angle,count,blocked,row.sharedAisle,obstacles,row.offset);
-    if (!sketch?.stalls.length || filed.length && sketch.stalls.length!==row.count) return;
+    if (!sketch?.stalls.length || filed.length && sketch.stalls.length!==row.count ||
+        row.offset!==undefined && sketch.firstSlot!==row.offset) return;
     picks.push({rows:[{...row,count:sketch.stalls.length}],sketch,flags:flags|(row.sharedAisle ? shared : 0)});
   }
   // A filed row records choices about usable edges and how much of a court is released.

@@ -77,13 +77,26 @@ function Checklist({site,family,use,charging,chooseUse,onSaved,draft,onCloseDraf
   useEffect(()=>{
     if(!use) return;
     const controller=new AbortController();
+    let sequence=0;
     setData(null);setError("");
-    fetch("/api/acquisition/verification?"+new URLSearchParams({siteId,use}),{cache:"no-store",signal:controller.signal}).then(async res=>{
-      if(!res.ok) throw Error("Could not load the verification checklist.");
-      const result:VerificationPage=await res.json();
-      if(!controller.signal.aborted) setData(result);
-    }).catch(err=>{if(!controller.signal.aborted)setError(err.message);});
-    return ()=>controller.abort();
+    async function read() {
+      const request=++sequence;
+      try {
+        const res=await fetch("/api/acquisition/verification?"+new URLSearchParams({siteId,use}),{cache:"no-store",signal:controller.signal});
+        if(!res.ok) throw Error("Could not load the verification checklist.");
+        const result:VerificationPage=await res.json();
+        if(!controller.signal.aborted && request===sequence) {setData(result);setError("");}
+      } catch(err) {
+        if(!controller.signal.aborted && request===sequence) {setData(null);setError(err instanceof Error?err.message:"The review is unavailable.");}
+      }
+    }
+    const onReturn=()=>{
+      if(document.visibilityState!=="visible") return;
+      historyRequest.current?.abort();setHistory(null);setLoadingHistory(false);
+      void read();
+    };
+    void read();document.addEventListener("visibilitychange",onReturn);
+    return ()=>{controller.abort();document.removeEventListener("visibilitychange",onReturn);};
   },[siteId,use,siteVersion,epoch]);
   useEffect(()=>()=>historyRequest.current?.abort(),[]);
   function changeCheck(id:string) {
@@ -121,7 +134,7 @@ function Checklist({site,family,use,charging,chooseUse,onSaved,draft,onCloseDraf
     {!data && !error && <p role="status">Loading recorded checks…</p>}
     {data && <>{entries.length ? entries.map(row=><Finding key={row.id} row={row} siteId={siteId}/>) : <p>No reviewer finding recorded for this check.</p>}
       {data.canEdit && !edit && <button type="button" className="paper-btn" onClick={()=>setEdit(true)}>{own?"Revise finding":"Record finding"}</button>}
-      {edit && data.canEdit && <ReviewForm key={criterion+":"+(own?.revision??0)} siteId={siteId} siteVersion={data.siteVersion} use={use} criterion={criterion}
+      {edit && data.canEdit && <ReviewForm key={[criterion,own?.revision??0,own?.withheld??false].join(":")} siteId={siteId} siteVersion={data.siteVersion} use={use} criterion={criterion}
         previous={own} draft={draft} suggestedSource={check.nextSource} onCancel={()=>{setEdit(false);if(draft)onCloseDraft();}} onChange={()=>{
           setEdit(false);historyRequest.current?.abort();setHistory(null);setLoadingHistory(false);
           setNotice("Finding saved.");refresh(n=>n+1);onSaved();if(draft)onCloseDraft();

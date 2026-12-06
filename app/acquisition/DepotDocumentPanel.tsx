@@ -3,12 +3,13 @@
 import { useEffect, useState } from "react";
 import type { DepotDocumentView } from "@/lib/acquisition/depotDocuments";
 import { researchSourceUrl } from "@/lib/acquisition/propertyResearch";
+import DepotEvidenceChecks from "./DepotEvidenceChecks";
 import DocumentPage, { validBox } from "./DepotDocumentPage";
 import type { DepotReviewDraft, PageSelection } from "./DepotFinding";
 import { displayDate } from "./presentation";
 import "./depotDocuments.css";
 
-type Props = {siteId?:string;distributedSiteId?:string;compact?:boolean;onReview?:(draft:DepotReviewDraft)=>void};
+type Props = {siteId?:string;distributedSiteId?:string;compact?:boolean;onReview?:(draft:DepotReviewDraft)=>void;draft?:DepotReviewDraft|null;onStaleDraft?:()=>void};
 type ResponseData = {documents:DepotDocumentView[];status:"ready"|"migration-pending"};
 const labels:Record<DepotDocumentView["status"],string> = {
   needs_review:"Needs source review",queued:"Queued for extraction",processing:"Reading pages",
@@ -28,6 +29,7 @@ function DocumentCollection({documents,distributed,onReview,reference}:{document
   const [activeId,setActiveId]=useState(reference?.documentId ?? documents[0]?.id);
   const [number,setNumber]=useState<number|null>(reference?.page ?? null);
   const [citing,setCiting]=useState(Boolean(reference));
+  const [jump,setJump]=useState<{ref:PageSelection;count:number}|null>(null);
   const item=documents.find(document=>document.id===activeId) ?? (!citing ? documents[0] : undefined);
   const page=item?.pages.find(p=>p.page===number) ?? (!citing ? item?.pages[0] : undefined);
   const invalidCitation=citing && reference && (!item || item.resultId!==reference.resultId || !page || page.match!=="matched" ||
@@ -41,9 +43,10 @@ function DocumentCollection({documents,distributed,onReview,reference}:{document
   const file=researchSourceUrl(item.documentHref);
   const filePage=file && page && /\.pdf$/i.test(new URL(file).pathname) ? file.replace(/#.*$/,"")+"#page="+page.page : file;
   const titleId="depot-source-"+item.id;
+  const target=jump?.ref.documentId===item.id && jump.ref.resultId===item.resultId && jump.ref.page===page?.page ? jump.ref : citing && reference ? reference : undefined;
   return <>
     {documents.length>1 && <label>Document and offered premises<select className="secondary" value={item.id} onChange={e=>{
-      setCiting(false);setActiveId(e.target.value);setNumber(null);
+      setCiting(false);setJump(null);setActiveId(e.target.value);setNumber(null);
     }}>{documents.map(doc=><option key={doc.id} value={doc.id}>{doc.title} · {doc.premises}</option>)}</select></label>}
     <section className="depot-doc-detail" aria-labelledby={titleId}>
       <div className="depot-doc-title"><h4 id={titleId}>{item.title}</h4><span className="research-basis">{labels[item.status]}</span></div>
@@ -54,21 +57,30 @@ function DocumentCollection({documents,distributed,onReview,reference}:{document
       <div className="depot-doc-links">{filePage && <a className="text-link" rel="noreferrer" target="_blank" href={filePage}>Open original document ↗</a>}
         {original && original!==file && <a className="text-link" rel="noreferrer" target="_blank" href={original}>Open source referral ↗</a>}</div>
       {item.reason && <p className="acq-meta">{item.reason}</p>}
+      {item.status==="extracted" && <DepotEvidenceChecks document={item} onSelect={(pageNumber,regionIndex)=>{
+        const selectedPage=item.pages.find(p=>p.page===pageNumber && p.match==="matched");
+        if(!item.resultId || !selectedPage?.regions[regionIndex]) return;
+        setCiting(false);setNumber(pageNumber);
+        const ref={documentId:item.id,resultId:item.resultId,page:pageNumber,region:regionIndex};
+        setJump(previous=>({ref,count:(previous?.count ?? 0)+1}));
+      }}/>}
+
       {item.status==="extracted" && item.pages.length===0 && <p className="acq-meta">No page evidence is available for this offer under your current access.</p>}
       {page && <>
-        {item.pages.length>1 ? <label>Source page<select className="secondary" value={page.page} onChange={event=>{setCiting(false);setNumber(Number(event.target.value));}}>
+        {item.pages.length>1 ? <label>Source page<select className="secondary" value={page.page} onChange={event=>{setCiting(false);setJump(null);setNumber(Number(event.target.value));}}>
           {item.pages.map(p=><option key={p.page} value={p.page}>Page {p.page} · {p.match==="matched"?"Matched":"Premises unresolved"}</option>)}
         </select></label> : <h5>Page {page.page}</h5>}
-        <DocumentPage key={[item.id,item.resultId,page.page,citing].join(":")} item={item} page={page} initial={citing && reference ? reference : undefined} onReview={onReview} distributed={distributed}/>
+        <DocumentPage key={[item.id,item.resultId,page.page,citing,jump?.count].join(":")} item={item} page={page} initial={target} onReview={onReview} distributed={distributed}/>
       </>}
     </section>
   </>;
 }
 
-export default function DepotDocumentPanel({siteId,distributedSiteId,compact=false,onReview}:Props) {
+export default function DepotDocumentPanel({siteId,distributedSiteId,compact=false,onReview,draft,onStaleDraft}:Props) {
   const query=siteId ? new URLSearchParams({siteId}).toString() : distributedSiteId ? new URLSearchParams({distributedSiteId}).toString() : "";
   const [read,setRead]=useState<{key:string;data:ResponseData}|null>(null);
   const [error,setError]=useState("");
+  const [denied,setDenied]=useState(false);
   const [epoch,setEpoch]=useState(0);
   const [reference,setReference]=useState<PageSelection|null>(null);
   const [open,setOpen]=useState(!compact);
@@ -81,15 +93,25 @@ export default function DepotDocumentPanel({siteId,distributedSiteId,compact=fal
   useEffect(()=>{
     if (!query || !open) return;
     const abort=new AbortController();
-    setRead(null);setError("");
+    setRead(null);setError("");setDenied(false);
     fetch("/api/acquisition/depot-documents?"+query,{cache:"no-store",credentials:"same-origin",signal:abort.signal})
       .then(async response=>{
-        if (!response.ok) throw Error(response.status===403 || response.status===404 ? "Document evidence is unavailable under current access." : "Could not load the document register.");
+        if (!response.ok) {
+          const lost=[401,403,404].includes(response.status);
+          if(!abort.signal.aborted) setDenied(lost);
+          throw Error(lost ? "Document evidence is unavailable under current access." : "Could not load the document register.");
+        }
         const result:ResponseData=await response.json();
         if (!abort.signal.aborted) setRead({key:query,data:result});
       }).catch((err:Error)=>{if (!abort.signal.aborted) setError(err.message);});
     return ()=>abort.abort();
   },[query,epoch,open]);
+  useEffect(()=>{
+    if(!draft || !onStaleDraft || (!data && !denied)) return;
+    const current=data?.documents.find(d=>d.id===draft.documentId && d.resultId===draft.resultId && d.status==="extracted");
+    const source=current?.pages.find(p=>p.page===draft.page && p.match==="matched");
+    if(!source || (draft.region===null ? !source.imageHref : !source.regions[draft.region])) onStaleDraft();
+  },[data,denied,draft,onStaleDraft]);
   const pending=data?.documents.some(doc=>doc.status==="processing" || doc.status==="queued");
   useEffect(()=>{
     if (!open) return;

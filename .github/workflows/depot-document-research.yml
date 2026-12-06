@@ -1,0 +1,65 @@
+name: Depot document research
+
+on:
+  workflow_dispatch:
+    inputs:
+      max_jobs:
+        description: Maximum documents to process
+        type: choice
+        options: ["4", "12", "32"]
+        default: "4"
+  schedule:
+    - cron: "9,39 * * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-depot-document-research
+  cancel-in-progress: false
+
+jobs:
+  research:
+    if: github.repository == 'jaideepdhanoa/distributed-sites-map' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.DEPOT_DOCUMENT_WORKER_ENABLED != '0')
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: scripts/acquisition
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install document readers
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get -qq install --no-install-recommends -y tesseract-ocr
+          python -m pip install --disable-pip-version-check -q -r scripts/acquisition/depot-document-requirements.txt
+      - name: Process source-scoped documents
+        env:
+          CRON_KEY: ${{ secrets.DEPOT_DOCUMENT_TOKEN == '' && secrets.CRON_SECRET || '' }}
+          DEPOT_DOCUMENT_TOKEN: ${{ secrets.DEPOT_DOCUMENT_TOKEN }}
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          DEPOT_DOCUMENT_PUBLISHER_HOSTS: ${{ vars.DEPOT_DOCUMENT_PUBLISHER_HOSTS || 'images1.showcase.com,images1.loopnet.com,s3.amazonaws.com,s3.us-east-2.amazonaws.com,newmarketadvisors.com' }}
+          RELEASE_SHA: ${{ github.sha }}
+          MAX_JOBS: ${{ inputs.max_jobs || '12' }}
+        run: |
+          python - <<'PY'
+          import hashlib
+          import hmac
+          import os
+          import sys
+          key = os.environ.pop("CRON_KEY", "")
+          if not os.environ.get("DEPOT_DOCUMENT_TOKEN"):
+              if not key:
+                  raise SystemExit("Document worker authentication is unavailable.")
+              os.environ["DEPOT_DOCUMENT_TOKEN"] = hmac.new(
+                  key.encode(), b"moove:depot-document-worker:v1", hashlib.sha256
+              ).hexdigest()
+          os.execv(sys.executable, [
+              sys.executable, "scripts/acquisition/depot_document_worker.py", "run",
+              "--release", os.environ["RELEASE_SHA"], "--max-jobs", os.environ["MAX_JOBS"],
+          ])
+          PY

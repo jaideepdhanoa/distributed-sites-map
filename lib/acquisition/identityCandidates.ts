@@ -1,6 +1,19 @@
 import type { AcquisitionSite } from "./serverTypes";
 
-type Property = Pick<AcquisitionSite, "id" | "market" | "name" | "address" | "recordKind">;
+type Property = Pick<AcquisitionSite, "id" | "market" | "name" | "address" | "recordKind"> & Partial<Pick<AcquisitionSite,"sources">>;
+const missingAddress = /^(?:unknown|unconfirmed|undisclosed|tbd|none|withheld|pending|n a)$/;
+function parcelRefs(site:Property) {
+  const parcels=new Set<string>();
+  for (const row of site.sources ?? []) {
+    if (!row.isCurrent || row.surveySourceSiteId) continue;
+    for (const [field,value] of Object.entries(row.facts)) {
+      if (!/^(?:apn|parcel (?:id|number)|assessor(?:'s)? parcel number|folio number)$/i.test(field.trim())) continue;
+      const id=value.toLowerCase().replace(/[ .-]/g,"");
+      if (/^[a-z0-9]{4,40}$/.test(id) && /[0-9]/.test(id)) parcels.add(id);
+    }
+  }
+  return parcels;
+}
 const abbreviations: Record<string,string> = { street:"st", road:"rd", avenue:"ave", boulevard:"blvd", drive:"dr", lane:"ln" };
 const separators = new RegExp("[^\\p{L}\\p{N}]+", "gu");
 const marketNames: Record<string,string> = {
@@ -25,8 +38,10 @@ export function matchHint(a: Property, b: Property) {
   if (b.id === a.id || b.recordKind === "example" || a.recordKind === "example") return null;
   const market = marketName(a.market);
   if (!market || market === "unassigned" || market !== marketName(b.market)) return null;
+  const parcels=parcelRefs(a);
+  if (parcels.size && [...parcelRefs(b)].some(parcel=>parcels.has(parcel))) return "Matching parcel reference; check offered premises";
   const address = comparable(a.address);
-  if (address && address === comparable(b.address)) return "Matching address";
+  if (address && !missingAddress.test(address) && address === comparable(b.address)) return "Matching address";
   const street = numberedStreet(address);
   if (street && street === numberedStreet(comparable(b.address))) return "Matching street; check unit or parcel";
   const name = comparable(a.name);

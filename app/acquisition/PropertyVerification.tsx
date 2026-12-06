@@ -1,5 +1,9 @@
 "use client";
 import { useEffect,useRef,useState, type FormEvent } from "react";
+import { PlugZap, Warehouse, SquareParking } from "lucide-react";
+import UseAssessmentReadings from "./UseAssessmentReadings";
+import type { PropertyResearchView } from "@/lib/acquisition/propertyResearch";
+import { assessmentUse, assessmentUses, type AssessmentUse } from "@/lib/acquisition/useAssessment";
 import type { AcquisitionSite } from "@/lib/acquisition/serverTypes";
 import { screeningUseLabels,screeningUses,verificationChecklist,type ScreeningUse } from "@/lib/acquisition/screening";
 import { verificationCommand,verificationStates,type VerificationFinding,type VerificationPage,type VerificationRow } from "@/lib/acquisition/verification";
@@ -16,19 +20,40 @@ function Finding({row,currentVersion}:{row:VerificationRow;currentVersion:number
   </div>;
 }
 
-export default function PropertyVerification({site}:{site:AcquisitionSite}) {
-  const suggested=screeningUses(site.uses);
+const useIcons = {charging:PlugZap,service:Warehouse,parking:SquareParking};
+export default function PropertyVerification({site,charging,onSaved}:{site:AcquisitionSite;charging:PropertyResearchView["linkedCharging"];onSaved:()=>void}) {
+  const labels=[...site.uses,...site.sources.filter(source=>source.isCurrent && source.recordKind==="lead").flatMap(source=>source.uses)];
+  const suggested=screeningUses(labels);
+  const reported=new Set(suggested.map(assessmentUse));
+  if (labels.some(label=>/\bparking\b/i.test(label))) reported.add("parking");
+  const [family,setFamily]=useState<AssessmentUse>(reported.values().next().value ?? "charging");
   const [use,setUse]=useState<ScreeningUse|"">(suggested[0]??"");
-  return <section aria-label="Verification checklist"><h3>Verification checklist</h3>
-    <label>Use to verify<select className="secondary" value={use} onChange={e=>setUse(e.target.value as ScreeningUse)}>
-      <option value="">Choose an intended use</option>{Object.entries(screeningUseLabels).map(([k,v])=><option value={k} key={k}>{v}</option>)}</select></label>
-    {use && <Checklist key={site.id+use} siteId={site.id} use={use} siteVersion={site.version}/>}
+  function chooseFamily(next:AssessmentUse) {
+    setFamily(next);
+    setUse(suggested.find(value=>assessmentUse(value)===next) ?? (next==="parking" ? "" : next));
+  }
+  function chooseUse(value:ScreeningUse|"") {
+    if(value) setFamily(assessmentUse(value));
+    setUse(value);
+  }
+  return <section aria-label="Use assessments">
+    <h3>Use assessments</h3>
+    <div className="segmented assessment-use-switch" role="group" aria-label="Assessment use">{(Object.keys(assessmentUses) as AssessmentUse[]).map(key=>{
+      const Icon=useIcons[key];
+      return <button key={key} type="button" className={key===family ? "segmented on" : "segmented"} aria-pressed={key===family}
+        onClick={()=>chooseFamily(key)}><Icon size={15} aria-hidden="true"/>{assessmentUses[key]}</button>;
+    })}</div>
+    <p className="assessment-intent">{reported.has(family) ? "Reported use on this referral" : "Exploring an additional use"} · {assessmentUses[family]}</p>
+    <Checklist key={site.id+":"+family+":"+use} site={site} family={family} use={use} charging={charging} chooseUse={chooseUse} onSaved={onSaved}/>
   </section>;
 }
 
-function Checklist({siteId,use,siteVersion}:{siteId:string;use:ScreeningUse;siteVersion:number}) {
-  const checks=verificationChecklist(use);
-  const [criterion,setCriterion]=useState(checks[0].id);
+function Checklist({site,family,use,charging,chooseUse,onSaved}:{site:AcquisitionSite;family:AssessmentUse;use:ScreeningUse|"";
+  charging:PropertyResearchView["linkedCharging"];chooseUse:(use:ScreeningUse|"")=>void;onSaved:()=>void}) {
+  const siteId=site.id,siteVersion=site.version;
+  const checks=use ? verificationChecklist(use) : [];
+  const [criterion,setCriterion]=useState(checks[0]?.id ?? "");
+  const selectRef=useRef<HTMLSelectElement>(null);
   const [data,setData]=useState<VerificationPage|null>(null);
   const [epoch,refresh]=useState(0);
   const [error,setError]=useState("");
@@ -37,10 +62,11 @@ function Checklist({siteId,use,siteVersion}:{siteId:string;use:ScreeningUse;site
   const [history,setHistory]=useState<{rows:VerificationRow[];nextCursor:string|null}|null>(null);
   const [loadingHistory,setLoadingHistory]=useState(false);
   const historyRequest=useRef<AbortController|null>(null);
-  const check=checks.find(c=>c.id===criterion)!;
+  const check=checks.find(c=>c.id===criterion);
   const entries=data?.rows.filter(row=>row.criterion===criterion)??[];
   const own=entries.find(row=>row.scope===data?.ownScope);
   useEffect(()=>{
+    if(!use) return;
     const controller=new AbortController();
     setData(null);setError("");
     fetch("/api/acquisition/verification?"+new URLSearchParams({siteId,use}),{cache:"no-store",signal:controller.signal}).then(async res=>{
@@ -70,7 +96,13 @@ function Checklist({siteId,use,siteVersion}:{siteId:string;use:ScreeningUse;site
     finally{if(!controller.signal.aborted)setLoadingHistory(false);}
   }
   return <>
-    <label>Property check<select className="secondary" value={criterion} onChange={e=>changeCheck(e.target.value)}>{checks.map(c=>{
+    <UseAssessmentReadings site={site} family={family} findings={data?.rows ?? []} charging={charging} onReview={use ? id=>{
+      changeCheck(id);selectRef.current?.focus();
+    } : undefined}/>
+    <section className="assessment-verification" aria-label="Verification checklist"><h3>Verification checklist</h3>
+    <label>Use to verify<select className="secondary" value={use} onChange={e=>chooseUse(e.target.value as ScreeningUse)}>
+      <option value="">Choose an intended use</option>{Object.entries(screeningUseLabels).map(([k,v])=><option value={k} key={k}>{v}</option>)}</select></label>
+    {use && check && <><label>Property check<select ref={selectRef} className="secondary" value={criterion} onChange={e=>changeCheck(e.target.value)}>{checks.map(c=>{
       const latest=data?.rows.find(r=>r.criterion===c.id);
       return <option key={c.id} value={c.id}>{c.label}{latest?" · "+verificationStates[latest.finding.state]:""}</option>;
     })}</select></label>
@@ -82,12 +114,12 @@ function Checklist({siteId,use,siteVersion}:{siteId:string;use:ScreeningUse;site
       {edit && data.canEdit && <ReviewForm key={criterion+":"+(own?.revision??0)} siteId={siteId} siteVersion={data.siteVersion} use={use} criterion={criterion}
         previous={own} suggestedSource={check.nextSource} onCancel={()=>setEdit(false)} onChange={()=>{
           setEdit(false);historyRequest.current?.abort();setHistory(null);setLoadingHistory(false);
-          setNotice("Finding saved and verified.");refresh(n=>n+1);
+          setNotice("Finding saved and verified.");refresh(n=>n+1);onSaved();
         }}/>}
       {entries.length>0 && !history && <button type="button" className="text-link" disabled={loadingHistory} onClick={loadHistory}>Finding history</button>}
       {history && <><h4>Finding history</h4>{history.rows.map(row=><Finding key={row.id} row={row} currentVersion={data.siteVersion}/>)}{history.nextCursor && <button className="text-link" type="button" disabled={loadingHistory} onClick={loadHistory}>Earlier findings</button>}</>}
     </>}
-    {notice && <p role="status">{notice}</p>}
+    {notice && <p role="status">{notice}</p>}</>}</section>
   </>;
 }
 

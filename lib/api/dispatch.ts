@@ -4,6 +4,7 @@ import * as propertySearch from "./handlers/acquisition/property-search";
 import * as propertyVerification from "./handlers/acquisition/verification";
 import * as propertyLink from "./handlers/acquisition/property-link";
 import * as projectReadings from "./handlers/acquisition/project-readings";
+import * as propertyResearch from "./handlers/acquisition/property-research";
 import * as propertyEvidence from "./handlers/acquisition/property-evidence";
 import * as acquisitionLocation from "./handlers/acquisition/location";
 import * as acquisitionPhotos from "./handlers/acquisition/photos";
@@ -41,6 +42,7 @@ import * as agentInbox from "@/lib/api/handlers/agent/inbox";
 import * as agentSearch from "@/lib/api/handlers/agent/search";
 import * as agentSite from "@/lib/api/handlers/agent/sites-id";
 import * as cronSpaceReview from "@/lib/api/handlers/cron/space-review";
+import * as cronPropertyResearch from "@/lib/api/handlers/cron/property-research";
 import * as cronSearch from "@/lib/api/handlers/cron/search";
 import * as cronAgentFeed from "@/lib/api/handlers/cron/agent-feed";
 import * as cronStale from "@/lib/api/handlers/cron/stale";
@@ -120,10 +122,12 @@ export const apiRoutes: ApiRoute[] = [
   route("/api/acquisition/verification", { GET: propertyVerification.GET, POST: propertyVerification.POST }),
   route("/api/acquisition/property-link", { GET: propertyLink.GET, POST: propertyLink.POST }),
   route("/api/acquisition/project-readings", { GET: projectReadings.GET, POST: projectReadings.POST }),
+  route("/api/acquisition/property-research", { GET: propertyResearch.GET }),
   route("/api/acquisition/property-evidence", { GET: propertyEvidence.GET }),
   route("/api/acquisition/location", { GET: acquisitionLocation.GET, POST: acquisitionLocation.POST }),
   route("/api/property-photos", { GET: propertyPhotos.GET, POST: propertyPhotos.POST }),
   route("/api/acquisition/photos", { GET: acquisitionPhotos.GET, POST: acquisitionPhotos.POST }),
+  route("/api/cron/property-research", { GET: cronPropertyResearch.GET }),
   route("/api/cron/acquisition-location", { GET: acquisitionLocation.cron }),
   route("/api/acquisition/detail", { GET: acquisition.detail }),
   route("/api/acquisition/import", { GET: acquisition.importStatus, POST: acquisition.importRecords }),

@@ -1,0 +1,58 @@
+name: Property research catch-up
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: production-property-research-catchup
+  cancel-in-progress: false
+
+jobs:
+  research:
+    if: github.ref == 'refs/heads/main' && github.repository == 'jaideepdhanoa/distributed-sites-map'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Process current property inputs on the approved release
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          RELEASE_SHA: ${{ github.sha }}
+        run: |
+          python3 - <<'PY'
+          import http.client
+          import json
+          import os
+          import time
+
+          keys = ("completed", "referrals", "retried", "busy", "pending", "delayed")
+          totals = {"completed": 0, "referrals": 0}
+          for index in range(1, 121):
+              conn = http.client.HTTPSConnection("distributedsites.com", timeout=95)
+              try:
+                  conn.request("GET", "/api/cron/property-research", headers={
+                      "Authorization": "Bearer " + os.environ["CRON_SECRET"],
+                      "X-Acquisition-Release": os.environ["RELEASE_SHA"],
+                      "Accept": "application/json",
+                  })
+                  res = conn.getresponse()
+                  if res.status not in (200, 503):
+                      raise SystemExit(f"Property research returned HTTP {res.status}.")
+                  result = json.loads(res.read(4097))
+              finally:
+                  conn.close()
+              if any(type(result.get(k)) is not int or result[k] < 0 for k in keys):
+                  raise SystemExit("Property research did not return aggregate counters.")
+              for key in totals:
+                  totals[key] += result[key]
+              print(f"Batch {index} " + " ".join(f"{k}={result[k]}" for k in keys), flush=True)
+              if result["pending"] == 0 and result["delayed"] == 0:
+                  print("Completed " + " ".join(f"{k}={totals[k]}" for k in totals))
+                  break
+              if result["retried"] >= 3 or (not result["pending"] and result["delayed"]):
+                  raise SystemExit("Inputs remain in retry backoff. The scheduled worker will resume.")
+              time.sleep(2)
+          else:
+              raise SystemExit("Reached bounded batch limit. The scheduled worker will continue.")
+          PY

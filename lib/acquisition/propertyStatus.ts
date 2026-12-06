@@ -28,5 +28,14 @@ export async function acquisitionPropertyStatus(sql: Sql, automatic = automaticC
            (SELECT count(*)::int FROM acq_property_places) AS places,
            (SELECT count(*)::int FROM last_link WHERE action='link') AS "latestRecordedLinks"
       FROM jobs CROSS JOIN lookups`, [automatic]);
-  return { ready: true, automatic, ...counts };
+  const installed=await sql.query<{ready:boolean}>("SELECT to_regclass('acq_property_research_inputs') IS NOT NULL AS ready");
+  if (!installed.rows[0].ready) return { ready: true, automatic, ...counts };
+  const {rows:[research]}=await sql.query(`SELECT count(*)::int AS "enrolledReferrals",
+    count(*) FILTER(WHERE q.version=q.processed_version AND q.run_id IS NOT NULL)::int AS "completedReferrals",
+    count(*) FILTER(WHERE q.version>q.processed_version)::int AS "pendingReferrals",
+    count(*) FILTER(WHERE q.version>q.processed_version AND q.attempts>0)::int AS "retryingReferrals",
+    count(DISTINCT r.place_id) FILTER(WHERE q.version=q.processed_version)::int AS "currentCompletedPlaces",
+    (SELECT count(*)::int FROM acq_property_research_runs) AS "totalRuns",max(r.checked_at) AS "lastCompletedAt"
+    FROM acq_property_research_inputs q LEFT JOIN acq_property_research_runs r ON r.id=q.run_id`);
+  return { ready: true, automatic, ...counts, research };
 }

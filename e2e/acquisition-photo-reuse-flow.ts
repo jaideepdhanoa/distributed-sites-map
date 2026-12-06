@@ -93,6 +93,7 @@ test("a custodian shares one photo with Distributed Sites and withdrawing it clo
     expect((await viewer.request.get(bytes)).status()).toBe(404);
 
     await page.goto("/properties/" + siteId);
+    await page.getByRole("group",{name:"Physical evidence"}).getByRole("button",{name:"Imagery",exact:true}).click();
     const photos = page.getByRole("region", { name: "Property photos" });
     const figure = photos.locator("figure").filter({ has: page.getByRole("img", { name: privateCaption, exact: true }) });
     await figure.getByRole("button", { name: "Manage photo sharing" }).click();

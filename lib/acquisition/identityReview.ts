@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { InputError } from "../actions/text";
 import type { Sql } from "../actions/db";
+import { researchReferralIdentities } from "./propertyLink";
 
 const id = z.uuid().transform(value => value.toLowerCase());
 const versions = z.number().int().min(0).max(2147483646);
@@ -18,7 +19,7 @@ export const identityCommand = z.discriminatedUnion("action", [
 
 export type IdentityRelation = z.infer<typeof relation>;
 export type IdentityChange = {
-  otherId: string; revision: number; action: "set" | "reverse"; previous: IdentityRelation | null;
+  needsReconfirmation?:boolean; otherId: string; revision: number; action: "set" | "reverse"; previous: IdentityRelation | null;
   relation: IdentityRelation | null; reason: string; actor: string; at: string;
 };
 
@@ -26,11 +27,19 @@ export async function identityHistory(sql: Sql, siteId: string): Promise<Identit
   if (!(await sql.query("SELECT id FROM acq_sites WHERE id=$1", [siteId])).rows.length) {
     throw new InputError("Property not found.", 404);
   }
-  const events = await sql.query<IdentityChange>(
+  const events = await sql.query<IdentityChange & {leftId:string;rightId:string;leftDigest:string|null;rightDigest:string|null}>(
     `SELECT CASE WHEN left_site=$1 THEN right_site ELSE left_site END AS "otherId", revision,action,
-       previous_relation AS previous,relation,reason,actor,recorded_at AS at FROM acq_identity_reviews
+       left_site AS "leftId",right_site AS "rightId",to_jsonb(r)->>'left_identity_digest' AS "leftDigest",
+       to_jsonb(r)->>'right_identity_digest' AS "rightDigest",
+       previous_relation AS previous,relation,reason,actor,recorded_at AS at FROM acq_identity_reviews r
      WHERE left_site=$1 OR right_site=$1 ORDER BY recorded_at DESC, revision DESC`, [siteId]);
-  return events.rows;
+  const grouped=events.rows.filter(row=>row.relation==="same_place");
+  const ids=[...new Set(grouped.flatMap(row=>[row.leftId,row.rightId]))];
+  const fingerprints=new Map((await researchReferralIdentities(sql,ids)).filter(row=>row.eligible).map(row=>[row.id,row.digest]));
+  return events.rows.map(({leftId,rightId,leftDigest,rightDigest,...change})=>({
+    ...change,needsReconfirmation:change.relation==="same_place" &&
+      (fingerprints.get(leftId)!==leftDigest || fingerprints.get(rightId)!==rightDigest),
+  }));
 }
 
 // The caller owns the receipt and transaction. The pair lock also serializes the very first review.
@@ -43,16 +52,36 @@ export async function reviewIdentity(sql: Sql, actor: string, cmd: z.infer<typeo
   if (rows.some(r => r.version !== (r.id === cmd.siteId ? cmd.siteVersion : cmd.otherVersion))) {
     throw new InputError("Property evidence changed. Refresh before reviewing the relationship.", 409);
   }
-  const current = (await sql.query<{revision:number; relation: IdentityRelation | null; previous_relation: IdentityRelation | null}>(
-    "SELECT revision,relation,previous_relation FROM acq_identity_reviews WHERE left_site=$1 AND right_site=$2 ORDER BY revision DESC LIMIT 1", pair)).rows[0];
+  type State = {revision:number; relation:IdentityRelation|null; previous_relation:IdentityRelation|null; leftDigest:string|null;rightDigest:string|null};
+  const [current,prior]=(await sql.query<State>(`SELECT revision,relation,previous_relation,
+    to_jsonb(r)->>'left_identity_digest' AS "leftDigest",to_jsonb(r)->>'right_identity_digest' AS "rightDigest"
+    FROM acq_identity_reviews r WHERE left_site=$1 AND right_site=$2 ORDER BY revision DESC LIMIT 2`,pair)).rows;
   const priorRevision = current?.revision ?? 0;
   if (cmd.expectedRevision !== priorRevision) throw new InputError("Another reviewer changed this relationship. Refresh to continue.", 409);
   if (!current && cmd.action === "reverse") throw new InputError("There is no change to reverse.", 409);
   const next = cmd.action === "set" ? cmd.relation : current.previous_relation;
   const previous = current?.relation ?? null;
-  if (next === previous) throw new InputError("This relationship is already recorded.", 409);
+  let leftDigest:string|null=null,rightDigest:string|null=null;
+  if (next==="same_place") {
+    if (cmd.action==="set") {
+      const sources=await researchReferralIdentities(sql,pair);
+      const fingerprints=new Map(sources.filter(row=>row.eligible).map(row=>[row.id,row.digest]));
+      leftDigest=fingerprints.get(pair[0]) ?? null;
+      rightDigest=fingerprints.get(pair[1]) ?? null;
+      if (!leftDigest || !rightDigest) throw new InputError("Both records must identify property referrals before sharing physical research.",409);
+    } else {
+      // Undo restores exactly the evidence the old approval covered. A source
+      // correction in the interim still requires explicit reconfirmation.
+      leftDigest=prior?.leftDigest ?? null;
+      rightDigest=prior?.rightDigest ?? null;
+    }
+  }
+  if (next === previous && leftDigest===(current?.leftDigest ?? null) && rightDigest===(current?.rightDigest ?? null)) {
+    throw new InputError("This relationship is already recorded.", 409);
+  }
   const revision = priorRevision + 1;
-  await sql.query(`INSERT INTO acq_identity_reviews(left_site,right_site,revision,action,previous_relation,relation,reason,actor)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, [...pair,revision,cmd.action,previous,next,cmd.reason,actor]);
+  await sql.query(`INSERT INTO acq_identity_reviews(left_site,right_site,revision,action,previous_relation,relation,reason,actor,
+    left_identity_digest,right_identity_digest) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+    [...pair,revision,cmd.action,previous,next,cmd.reason,actor,leftDigest,rightDigest]);
   return { revision, relation: next };
 }

@@ -5,8 +5,7 @@ import type { LocationDossier, LocationSource } from "@/lib/acquisition/location
 import type { AcquisitionSite } from "@/lib/acquisition/serverTypes";
 import { propertyResearchCriteria } from "@/lib/acquisition/screening";
 import PropertyMatch from "./PropertyMatch";
-import PropertyPhotos from "./PropertyPhotos";
-import PropertyVerification from "./PropertyVerification";
+import SharedPropertyResearch from "./SharedPropertyResearch";
 import { PropertyImagery } from "./LinkedPropertyEvidence";
 import { displayDate, externalSource, systemNames } from "./presentation";
 import FleetBoundaryDiagram from "./FleetBoundaryDiagram";
@@ -116,7 +115,7 @@ export function LocationResearch({site,compact=false}:{site:AcquisitionSite;comp
   });
   const mapPoint=data?.point;
   const mapQuery=mapPoint ? mapPoint.latitude+","+mapPoint.longitude : data?.address && data.status!=="needs-review" ? data.address : null;
-  return <section className="property-location">
+  return <section className="property-location" id="property-location-imagery">
     <h3>Location and imagery</h3>
     {data && <><div className="property-location-summary"><div>
       <p className="property-address">{data.address || "Address unconfirmed"}</p>
@@ -140,13 +139,15 @@ export function LocationResearch({site,compact=false}:{site:AcquisitionSite;comp
   </section>;
 }
 
-export default function PropertyResearch({site,crossProgram,canUpload,onChange}:{site:AcquisitionSite;crossProgram:boolean;canUpload:boolean;onChange:()=>void}) {
+export default function PropertyResearch({site,crossProgram,canUpload,onChange,onMatch}:{site:AcquisitionSite;crossProgram:boolean;canUpload:boolean;onChange:()=>void;onMatch?:()=>void}) {
+  const [revision,setRevision]=useState(0);
+  function evidenceChanged() { setRevision(n=>n+1);onChange(); }
   const criteria=propertyResearchCriteria(site);
   const recorded=criteria.filter(c=>c.evidence.length>0);
   const outstanding=criteria.filter(c=>!c.evidence.length);
   return <div className="property-research">
+    <SharedPropertyResearch site={site} revision={revision} canUpload={canUpload} onPhoto={evidenceChanged} onMatch={onMatch}/>
     <LocationResearch site={site}/>
-    <PropertyPhotos siteId={site.id} siteVersion={site.version} canUpload={canUpload} onChanged={onChange}/>
     <section className="property-referral-research"><h3>Referral evidence</h3>
       {recorded.length>0 && <dl className="property-facts">{recorded.map(c=><div key={c.id}>
         <dt>{c.label}{c.state==="conflicting" && <small>Sources disagree</small>}</dt>
@@ -156,7 +157,6 @@ export default function PropertyResearch({site,crossProgram,canUpload,onChange}:
         <ul>{outstanding.map(c=><li key={c.id}>{c.question}</li>)}</ul></details>}
       {!criteria.length && <p>Record the intended use to identify its site evidence requirements.</p>}
     </section>
-    <PropertyVerification site={site}/>
-    {crossProgram && site.recordKind==="lead" && <PropertyMatch siteId={site.id} siteVersion={site.version} onChange={onChange}/>}
+    {crossProgram && site.recordKind==="lead" && <PropertyMatch siteId={site.id} siteVersion={site.version} onChange={evidenceChanged}/>}
   </div>;
 }

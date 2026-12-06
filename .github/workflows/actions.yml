@@ -63,6 +63,14 @@ jobs:
       - run: npm run test:actions
         env:
           E2E_POSTGRES_SERVICE: "1"
+          PROPERTY_RESEARCH_SCREENSHOTS: "1"
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: shared-property-research
+          path: review-shots/property-research/*.png
+          if-no-files-found: error
+          retention-days: 14
 
   depot-mobile:
     runs-on: ubuntu-latest

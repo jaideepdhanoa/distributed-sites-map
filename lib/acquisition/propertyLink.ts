@@ -4,6 +4,7 @@ import type { Sql } from "../actions/db";
 import { InputError } from "../actions/text";
 import { matchHint } from "./identityCandidates";
 import { mapPin } from "./location";
+import { sourceStreetAddresses } from "./sourceStreetAddresses";
 import { isDistributedTargetId, type PropertyLinkCatalog, type PropertyLinkTarget } from "./propertyLinkCatalog";
 import { withAcquisitionReceipt } from "./serverStore";
 
@@ -20,7 +21,7 @@ export const propertyLinkCommand = z.discriminatedUnion("action",[
   z.strictObject({...reviewFields,action:z.literal("unlink"),distributedSiteId:distributedPropertyId.optional(),distributedVersion:version.optional()}),
 ]).refine(cmd=>Boolean(cmd.distributedSiteId)===Boolean(cmd.distributedVersion));
 type Command = z.infer<typeof propertyLinkCommand>;
-type Referral = { id: string; version: number; recordKind: "lead"|"unresolved"|"example"; name: string; address: string | null; market: string; identities:{address:string|null;market:string;name:string;sourceUrl:string|null;facts:Record<string,string>|null}[] };
+type Referral = { id: string; version: number; recordKind: "lead"|"unresolved"|"example"; name: string; address: string | null; market: string; identities:{address:string|null;market:string;name:string;sourceUrl:string|null;sourceText?:string;facts:Record<string,string>|null}[] };
 type Event = {
   distributedSiteId: string; distributedVersion: number; action: "link"|"unlink"; revision: number; placeId: string;
   identityDigest: string; referralDigest: string; reason: string; actor: string; at: string;
@@ -30,7 +31,7 @@ const eventColumns = `distributed_site_id AS "distributedSiteId", distributed_ve
 const sourceIdentity = `JOIN LATERAL (
   SELECT jsonb_agg(o.payload ORDER BY (s.source_system<>'manual') DESC,s.current_source_at DESC,o.site_version DESC)->0 AS primary,
     jsonb_agg(jsonb_build_object('address',o.payload->>'address','market',o.payload->>'market','name',o.payload->>'siteName',
-      'sourceUrl',o.payload->>'sourceUrl','facts',o.payload->'facts')
+      'sourceUrl',o.payload->>'sourceUrl','sourceText',o.payload->>'sourceText','facts',o.payload->'facts')
       ORDER BY s.source_system,s.source_key) AS identities
   FROM acq_sources s JOIN acq_observations o USING(source_system,source_key)
   WHERE s.site_id=p.id AND o.revision=s.current_revision
@@ -47,11 +48,14 @@ function referralDigest(site: Pick<Referral,"identities">) {
     const market = normal(row.market);
     labels.add(JSON.stringify([market,normal(row.name)]));
     if (row.address) locations.add(JSON.stringify([market,"address",normal(row.address)]));
+    for (const address of sourceStreetAddresses({siteName:row.name,sourceUrl:row.sourceUrl,sourceText:row.sourceText,facts:row.facts ?? {}})) {
+      locations.add(JSON.stringify([market,"address",normal(address)]));
+    }
     const pin = row.sourceUrl && mapPin(row.sourceUrl);
     if (pin) locations.add(JSON.stringify([market,"map pin",pin.latitude,pin.longitude]));
     for (const [key,value] of Object.entries(row.facts ?? {})) {
       const field = normal(key).replace(/[_-]+/g," ");
-      if (/parcel|assessor|folio|^apn|coordinate|^lat(?:itude|\/l[nog]+)?$|^lon(?:gitude)?$|^lng$|^(?:google )?maps?(?: link| url)?$|^suite$|^unit number$/.test(field) && value.trim()) {
+      if (/parcel|assessor|folio|^apn|coordinate|^lat(?:itude|\/l[nog]+)?$|^lon(?:gitude)?$|^lng$|^(?:google )?maps?(?: link| url)?$|^suite(?: number)?$|^unit(?: number)?$|^building(?: number)?$|^(?:offered |listed )?premises$|^offered area$/.test(field) && value.trim()) {
         locations.add(JSON.stringify([market,field,normal(value)]));
       }
     }
@@ -63,6 +67,14 @@ async function referral(sql: Sql, siteId: string, lock = false) {
     WHERE p.id=$1 ${lock ? "FOR UPDATE OF p" : ""}`,[siteId])).rows[0];
   if (!row) throw new InputError("Acquisition property was not found.",404);
   return row;
+}
+/** Physical evidence only. Used when a reviewer binds two native referrals. */
+export async function researchReferralIdentities(sql: Sql, ids:string[]) {
+  if (!ids.length) return [];
+  const {rows}=await sql.query<Referral>(`SELECT ${referralColumns} FROM acq_sites p ${sourceIdentity}
+    WHERE p.id=ANY($1::uuid[]) ORDER BY p.created_at,p.id`,[ids]);
+  return rows.map(row=>({id:row.id,name:row.name,market:row.market,address:row.address,
+    eligible:row.recordKind==="lead",digest:referralDigest(row)}));
 }
 async function latest(sql: Sql, siteId: string) {
   return (await sql.query<Event>(`SELECT ${eventColumns} FROM acq_property_links WHERE acquisition_site_id=$1

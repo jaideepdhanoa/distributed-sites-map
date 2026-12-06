@@ -1,16 +1,21 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile,readdir } from "node:fs/promises";
+import { resolveResearchProperty } from "../../lib/acquisition/researchIdentity";
+import { buildPropertyLinkCatalog } from "../../lib/acquisition/propertyLinkCatalog";
 import { memorySql } from "../helpers/sql";
 import { importAcquisitionRecords, decideAcquisition, listAcquisitionSites, withAcquisitionReceipt } from "../../lib/acquisition/serverStore";
 import { identityCommand, identityHistory, reviewIdentity } from "../../lib/acquisition/identityReview";
 import { matchHint, propertyCandidates } from "../../lib/acquisition/identityCandidates";
 
+async function applyResearchSchema(sql:Awaited<ReturnType<typeof memorySql>>) {
+  const migrations=(await readdir("db/migrations")).filter(file=>/^(04\d|05[0-4])_/.test(file)).sort();
+  for (const file of migrations) await sql.exec(await readFile("db/migrations/"+file,"utf8"));
+}
+
 test("identity review is symmetric, reversible and retains separate property decisions", async t => {
   const sql = await memorySql(t);
-  for (const migration of ["040_acquisition_workspace", "042_acquisition_identity_reviews"]) {
-    await sql.exec(await readFile("db/migrations/" + migration + ".sql", "utf8"));
-  }
+  await applyResearchSchema(sql);
   const common = {sourceUrl:"https://example.test/evidence", revision:"r1", observedAt:"2026-01-02T00:00:00Z",
     market:"Sample", siteName:"Depot", address:"42 Fictional Street"};
   const {sites:[a,b]} = await importAcquisitionRecords(sql,"importer","import",{records:[
@@ -63,4 +68,47 @@ test("suggestions require corroborating text and allow searching other leads wit
   assert.deepEqual(propertyCandidates(a,[a,b,c,sample],"",new Set()).map(r=>r.site.id),["b"]);
   assert.deepEqual(propertyCandidates(a,[a,b,c,sample],"",new Set(["c"])).map(r=>r.site.id),["c","b"]);
   assert.deepEqual(propertyCandidates(a,[a,b,c,sample],"Another",new Set()).map(r=>r.site.id),["c"]);
+});
+
+test("a corrected premises invalidates both sides, and undo never renews an obsolete approval",async t=>{
+  const sql=await memorySql(t);
+  await applyResearchSchema(sql);
+  const catalog=buildPropertyLinkCatalog([],[]);
+  const source={sourceSystem:"asana",sourceKey:"fixture-a",revision:"v1",observedAt:"2030-01-01T00:00:00Z",
+    sourceUrl:"https://example.test/plans",siteName:"Example yard",market:"Phoenix",address:"41 Example Road",facts:{Suite:"North"}};
+  const [a,b,c]=(await importAcquisitionRecords(sql,"importer","start",{records:[source,{...source,sourceKey:"fixture-b"},{...source,sourceKey:"fixture-c"}]})).sites;
+  const ids=async (id:string)=>(await resolveResearchProperty(sql,id,catalog)).memberIds.sort();
+  const pair=[a,b].sort();
+  await sql.query(`INSERT INTO acq_identity_reviews(left_site,right_site,revision,action,relation,reason,actor)
+    VALUES($1,$2,1,'set','same_place','Legacy review','reviewer')`,pair);
+  assert.deepEqual(await ids(a),[a]);
+  assert.equal((await identityHistory(sql,a))[0].needsReconfirmation,true);
+  const set=(left:string,right:string,revision:number,relation:"same_place"|"distinct",siteVersion=1,otherVersion=1)=>
+    reviewIdentity(sql,"reviewer",identityCommand.parse({action:"set",siteId:left,otherId:right,expectedRevision:revision,
+      relation,siteVersion,otherVersion,reason:"Compared the offered premises in both references."}));
+  await set(b,a,1,"same_place");
+  assert.deepEqual(await ids(a),pair);
+  assert.deepEqual(await ids(b),pair);
+  assert.deepEqual(await ids(c),[c]);
+  await set(b,c,0,"same_place");
+  assert.deepEqual(await ids(a),[a,b,c].sort());
+  await set(a,c,0,"distinct");
+  assert.deepEqual(await ids(b),[b]);
+  assert.equal((await resolveResearchProperty(sql,a,catalog)).needsReview,true);
+  const reverse=(left:string,right:string,revision:number,siteVersion=1,otherVersion=1)=>
+    reviewIdentity(sql,"reviewer",identityCommand.parse({action:"reverse",siteId:left,otherId:right,expectedRevision:revision,
+      siteVersion,otherVersion,reason:"Return to the previous assessment."}));
+  await reverse(a,c,1);
+  assert.deepEqual(await ids(c),[a,b,c].sort());
+  // A nonidentity observation keeps the reviewed association; a corrected suite reopens it.
+  await importAcquisitionRecords(sql,"importer","v2",{records:[{...source,revision:"v2",observedAt:"2030-01-02T00:00:00Z",facts:{...source.facts,"Power supply":"400 A reported"}}]});
+  assert.deepEqual(await ids(a),[a,b,c].sort());
+  await importAcquisitionRecords(sql,"importer","v3",{records:[{...source,revision:"v3",observedAt:"2030-01-03T00:00:00Z",facts:{Suite:"South"}}]});
+  assert.deepEqual(await ids(a),[a]);
+  assert.deepEqual(await ids(c),[b,c].sort());
+  assert.equal((await identityHistory(sql,b)).find(row=>row.otherId===a)?.needsReconfirmation,true);
+  await set(a,b,2,"same_place",3,1);
+  assert.deepEqual(await ids(a),[a,b,c].sort());
+  await reverse(a,b,3,3,1);
+  assert.deepEqual(await ids(a),[a]);
 });

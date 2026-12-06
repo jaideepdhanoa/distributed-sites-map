@@ -1,5 +1,7 @@
 import type { AcquisitionSite, AcquisitionSource } from "./serverTypes";
 
+import { assessmentUse, useChecks, type AssessmentUse } from "./useAssessment";
+
 type Use = "charging" | "service" | "offhail" | "defleet" | "distributed" | "employee";
 
 export type ScreeningFact = {
@@ -267,7 +269,13 @@ const verificationSources: Record<string,string> = {
   terms:"Dated offer or term sheet from the owner or authorized representative",
 };
 
+export function referralUseAssessment(site: AcquisitionSite, use: AssessmentUse) {
+  const sources = site.sources.filter(source => source.isCurrent && source.recordKind === "lead");
+  return useChecks[use].map(check => ({ ...check, ...assessRule(check,sources) }));
+}
+
 export function verificationChecklist(use: Use) {
-  return requirements.filter(rule=>verificationSources[rule.id] && (!rule.uses || rule.uses.includes(use)))
+  const original = requirements.filter(rule=>verificationSources[rule.id] && (!rule.uses || rule.uses.includes(use)))
     .map(rule=>({id:rule.id,label:rule.label,question:rule.question,nextSource:verificationSources[rule.id]}));
+  return [...original, ...useChecks[assessmentUse(use)].map(({id,label,question,nextSource})=>({id,label,question,nextSource}))];
 }

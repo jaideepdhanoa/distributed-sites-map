@@ -60,10 +60,30 @@ function ringPosition([x, y]: Coordinate, vertices: Coordinate[]) {
   return inside ? "inside" : "outside";
 }
 
-function covers(point: Coordinate, [outer, ...holes]: Polygon) {
+function polygonPosition(point: Coordinate, [outer, ...holes]: Polygon) {
   const shell = ringPosition(point, outer);
-  if (shell !== "inside") return shell === "boundary";
-  return !holes.some(hole => ringPosition(point,hole) === "inside");
+  if (shell !== "inside") return shell;
+  let onHoleEdge = false;
+  for (const hole of holes) {
+    const position = ringPosition(point, hole);
+    if (position === "inside") return "outside";
+    if (position === "boundary") onHoleEdge = true;
+  }
+  return onHoleEdge ? "boundary" : "inside";
+}
+
+function covers(point: Coordinate, shape: Polygon) {
+  return polygonPosition(point, shape) !== "outside";
+}
+
+/** Classify exact ring edges separately so a pin on a shared lot line is never assigned to one parcel. */
+export function positionInMappedPolygon(geometry: GeoFeature["geometry"], point: Coordinate) {
+  if (!coordinate(point)) return;
+  const shapes = polygons(geometry);
+  if (!shapes) return;
+  const positions = shapes.map(shape => polygonPosition(point, shape));
+  if (positions.includes("inside")) return "inside";
+  return positions.includes("boundary") ? "boundary" : "outside";
 }
 
 // Minimize spherical miles to the linear lon/lat segment defined by GeoJSON.

@@ -77,17 +77,22 @@ export async function readProjectReadings(sql:Sql,siteId:string,scope:ProjectRev
   // Grant, active link revision and publication must refer to the same database snapshot.
   await sql.exec("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
   try {
+    const readings=await currentProjectReadings(sql,siteId,scope,editor,catalog);
+    await sql.exec("COMMIT");
+    return readings;
+  } catch(e){await sql.exec("ROLLBACK");throw e;}
+}
+
+export async function currentProjectReadings(sql:Sql,siteId:string,scope:ProjectReview,editor:boolean,catalog:PropertyLinkCatalog):Promise<ProjectReadingView> {
     const siteVersion=await projectSiteVersion(sql,siteId,scope);
     if(siteVersion===undefined) throw missing();
     const release=await latest(sql,siteId,scope);
     const linked=await current(sql,siteId,catalog);
     const {selected,choices,shown}=publishedSelection(linked,release);
     const published=shown.map(({category,label,observations})=>({category,label,observations}));
-    await sql.exec("COMMIT");
     return {published,sharedAt:published.length ? release.at : null,...(editor && linked && (choices.length || release) && {
       editor:{revision:release?.revision ?? 0,siteVersion,linkRevision:linked.revision,choices,selected:shown.map(r=>r.category),hasRelease:selected.length>0}
     })};
-  } catch(e){await sql.exec("ROLLBACK");throw e;}
 }
 
 export function saveProjectReadings(sql:Sql,actor:string,key:string|null,cmd:ReadingCommand,scope:ProjectReview,catalog:PropertyLinkCatalog) {

@@ -12,6 +12,7 @@ test("a reviewer uploads a dated property photo and the signed-out image remains
   await page.getByRole("button",{name:"Save referral"}).click();
   await expect(page.getByRole("heading",{name:title,exact:true})).toBeVisible();
   await page.getByRole("button",{name:"Property evidence",exact:true}).click();
+  await page.getByRole("group",{name:"Physical evidence"}).getByRole("button",{name:"Imagery",exact:true}).click();
   const photos=page.getByRole("region",{name:"Property photos"});
   await photos.getByRole("button",{name:"Add photo"}).click();
   const buffer=await sharp({create:{width:16,height:24,channels:3,background:"#18496c"}}).png().toBuffer();

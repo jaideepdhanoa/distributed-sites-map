@@ -4,7 +4,7 @@ const origin = "https://distributedsites.com";
 const apiPaths = new Set([
   "/api/data/selection-review", "/api/me", "/api/acquisition", "/api/acquisition/detail", "/api/acquisition/property-link",
   "/api/acquisition/location", "/api/acquisition/photos", "/api/acquisition/property-evidence",
-  "/api/acquisition/verification", "/api/acquisition/map",
+  "/api/acquisition/verification", "/api/acquisition/map", "/api/acquisition/property-research",
 ]);
 
 function allowed(raw, method) {
@@ -18,7 +18,7 @@ function allowed(raw, method) {
 function requireResult(value) { if (!value) throw Error("Check failed"); }
 
 // Only fixed capabilities and stage labels may cross into a workflow log.
-const receipt = { signedIn:false, distributedSites:false, scope:"unchecked", intake:false, dossier:"unchecked", location:"unchecked", propertyMap:false };
+const receipt = { signedIn:false, distributedSites:false, scope:"unchecked", intake:false, dossier:"unchecked", location:"unchecked", propertyMap:false, propertyResearch:"unchecked" };
 let stage = "release", client, browser;
 try {
   requireResult(/^[a-f0-9]{40}$/.test(process.env.EXPECTED_SHA || ""));
@@ -107,12 +107,33 @@ try {
     const location = await res.json();
     requireResult(["source-pin","linked-pin","geocoded","pending","available","needs-review","no-address","outside-coverage"].includes(location.status));
     receipt.location = location.point ? "point-visible" : "review-state-visible";
+
+    stage = "property-research";
+    const siteId = new URL(res.url()).searchParams.get("siteId");
+    requireResult(/^[0-9a-f-]{36}$/i.test(siteId || ""));
+    const response = await client.get("/api/acquisition/property-research?" + new URLSearchParams({siteId}), {maxRedirects:0});
+    requireResult(response.ok());
+    const research = await response.json();
+    requireResult(research.siteId === siteId && ["pending","ready","failed"].includes(research.status));
+    requireResult(["parcel","imagery","access","power"].every(key => research.categories.some(category => category.key === key)));
+    await page.getByRole("region", {name:"Shared property research",exact:true}).waitFor();
+    const uses = page.getByRole("group", {name:"Assessment use",exact:true});
+    for (const name of ["Charging","Service depot","Parking"]) await uses.getByRole("button",{name,exact:true}).waitFor();
+    receipt.propertyResearch = research.status;
+    requireResult(research.status !== "failed");
   } else {
+    const siteId = new URL(await referral.getAttribute("href"), origin).searchParams.get("site");
+    requireResult(/^[0-9a-f-]{36}$/i.test(siteId || ""));
     await referral.click();
     await page.getByRole("heading", {name:"Source summary", exact:true}).waitFor();
     requireResult(await page.getByRole("button",{name:"Property evidence",exact:true}).count() === 0);
     receipt.dossier = "summary";
     receipt.location = "restricted";
+    stage = "property-research";
+    const restricted = await client.get("/api/acquisition/property-research?" + new URLSearchParams({siteId}), {maxRedirects:0});
+    requireResult(restricted.status() === 403);
+    requireResult(await page.getByRole("region",{name:"Shared property research",exact:true}).count() === 0);
+    receipt.propertyResearch = "restricted";
   }
 
   stage = "property-map";

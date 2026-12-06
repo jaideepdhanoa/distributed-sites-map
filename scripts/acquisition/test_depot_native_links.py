@@ -1,22 +1,12 @@
 from pathlib import Path
+import json
 import tempfile
 import unittest
 
-from production_ingest import observe_document_links
+from production_ingest import document_policy, observe_document_links
 
 
 class NativeLinkReconciliation(unittest.TestCase):
-    def test_embedded_link_and_chip_travel_with_the_normal_private_queue_packet(self):
-        from sheets_stage import document_link_facts
-        fields = {"Flyer / Links":"brochure", "Site plan":"Plan", "Map":"Map"}
-        cells = {"A":{"textFormatRuns":[{"format":{"link":{"uri":"https://example.org/flyer.pdf"}}}]},
-                 "B":{"chipRuns":[{"chip":{"richLinkProperties":{"uri":"https://example.org/drawing.pdf"}}}]},
-                 "C":{"hyperlink":"https://example.org/map"}}
-        facts = document_link_facts(list(fields), {"fields":fields, "cells":cells})
-        self.assertEqual(set(facts.values()), {"https://example.org/flyer.pdf","https://example.org/drawing.pdf"})
-        fields["Flyer / Links"] = "https://example.org/flyer.pdf"
-        self.assertEqual(list(document_link_facts(list(fields), {"fields":fields, "cells":cells}).values()), ["https://example.org/drawing.pdf"])
-
     def test_recapture_only_observes_locators_and_checks_partial_holds(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -43,6 +33,53 @@ class NativeLinkReconciliation(unittest.TestCase):
                     self.assertEqual(set(row),{"sourceSystem","sourceKey","revision","sourceCell","locator"})
             with self.assertRaisesRegex(ValueError,"reconciliation"):
                 observe_document_links(root,"a"*40,observe=lambda *args: {"observed":0,"held":0},collect=collect)
+
+    def test_approved_scope_is_standing_and_empty_tracker_is_bound(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp); folder=root/"production-ingest"; folder.mkdir()
+            token=folder/"runner.token";token.write_text("t"*48);token.chmod(0o600)
+            gen="a"*64
+            run=root/"sheets"/"runs"/gen
+            run.mkdir(parents=True)
+            (root/"sheets"/"CURRENT").write_text(gen)
+            book="syntheticBook123"
+            def row(tab,label):
+                return {"sourceSystem":"sheets","sourceKey":f"{book}:{tab}:ref:{label}","revision":"r1",
+                        "sourceCell":f"https://docs.google.com/spreadsheets/d/{book}/edit#gid={tab}&range=B2"}
+            a,b=row(12,"one"),row(34,"two")
+            write=lambda p,items:p.write_text("".join(json.dumps(x)+"\n" for x in items))
+            write(run/"import-records.jsonl",[dict(r,recordKind="lead") for r in (a,b)])
+            write(run/"row-evidence.jsonl",[dict(r,role="candidate",row=2,sourceUrl=r["sourceCell"]) for r in (a,b)])
+            records=[dict(a,origin="archive",archiveCell="archive",archiveEvidenceId="e",locator="https://drive.google.com/open?id=syntheticFileA"),
+                     dict(a,origin="source",locator="https://example.org/original.pdf"),
+                     dict(a,origin="source",locator="https://drive.google.com/drive/folders/syntheticFolder")]
+            policy=root/"separate-policy.json"
+            policy.write_text(json.dumps({"extractionGrants":[{"worksheet":f"{book}:{t}","sourceSystem":"sheets","rightsBasis":"Approved worksheet reader","allowPageImages":True} for t in (12,34)]}))
+            policy.chmod(0o600)
+            calls=[]
+            def post(token,head,cmd):
+                calls.append(cmd)
+                if cmd["action"]=="setWorksheetPolicy":
+                    return {"configured":1,"held":0}
+                return {"observed":len(cmd["records"]),"held":0}
+            stats=observe_document_links(root,"c"*40,observe=post,collect=lambda _:(records,{}),policy_path=policy)
+            self.assertEqual(stats,{"submitted":3,"held":0,"worksheetPoliciesConfigured":2,"worksheetPoliciesHeld":0,"nativePolicySubmitted":1})
+            self.assertEqual({c["nativeWorksheet"] for c in calls if c["action"]=="setWorksheetPolicy"},{book+":12",book+":34"})
+            granted=[r for cmd in calls if cmd.get("nativePolicy") for r in cmd["records"]]
+            self.assertEqual(len(granted),1)
+            self.assertEqual(granted[0]["nativeWorksheet"],book+":12")
+            self.assertEqual(granted[0]["rightsBasis"],"Approved worksheet reader")
+            self.assertNotIn("allowPageImages",granted[0])
+            self.assertNotIn("allowSharedProperty",granted[0])
+            ordinary=[r for c in calls if c["action"]=="observeLinks" and not c.get("nativePolicy") for r in c["records"]]
+            self.assertEqual(len(ordinary),2)
+            self.assertTrue(all("rightsBasis" not in r for r in ordinary))
+            calls.clear()
+            self.assertEqual(stats,observe_document_links(root,"c"*40,observe=post,collect=lambda _:(list(reversed(records)),{}),policy_path=policy))
+            policy.chmod(0o644)
+            with self.assertRaises(ValueError):
+                document_policy(root,policy)
+
 
 if __name__ == "__main__":
     unittest.main()

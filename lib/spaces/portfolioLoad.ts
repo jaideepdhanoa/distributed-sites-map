@@ -1,5 +1,6 @@
 import {createHash} from "node:crypto";
 import {readGroundScreenReceipts} from "./automatedGround";
+import {readBrowserGroundSummaries} from "./browserGroundLoad";
 import {preparePhotoDecisionChecks} from "./photoAnchors";
 import { actionsEnabled, withSql } from "@/lib/actions/db";
 import { readDeals, overlayDealStages } from "@/lib/changes/read";
@@ -110,5 +111,6 @@ export async function resolveSpaceAssessments(features?: DealFeature[], only?: s
       segment:site.businessType ?? "",cohort:site.cohort,baseline:"unconfirmed" as const,recorded:null,zones:[]}};
     return {...site,assessment:{...source,row:{...source.row,zones:[...source.row.zones,...(photos.added.get(site.id) ?? [])],photoChecks:checks}}};
   });
-  return {entries:enriched,groundReceipts:receipts,photoWork:photos,observationsAvailable:observations !== null,draftsAvailable:drafts.available};
+  return {entries:enriched,browserReviews:await readBrowserGroundSummaries(entries),groundReceipts:receipts,
+    photoWork:photos,observationsAvailable:observations !== null,draftsAvailable:drafts.available};
 }

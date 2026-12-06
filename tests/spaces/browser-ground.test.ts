@@ -40,11 +40,21 @@ test("recognizes Google's place and mobile panorama links without admitting plac
   const place="https://www.google.com/maps/place/Example+Shop/@31.45,-100.5,381a,80y,150h,77t/data=!3m7!1e1!3m5!1sfixture!2e0";
   const mobile="https://maps.google.com/?layer=c&cbll=31.45,-100.5";
   const share="https://maps.app.goo.gl/fixture";
-  for (const sourceUrl of [place,mobile,share]) assert.equal(parse({...record,views:[{...view,sourceUrl}]}).views[0].sourceUrl,sourceUrl);
+  for (const sourceUrl of [place,mobile,share]) assert.equal(parse({...record,views:[{...view,sourceUrl,cameraPoint:[-100.5,31.45]}]}).views[0].sourceUrl,sourceUrl);
+  assert.throws(()=>parse({...record,views:[{...view,sourceUrl:share}]}));
   for (const sourceUrl of [place.replace("!1e1","!1e0"),place.replace("www.google.com","maps.example.org"),place+"?key=fixture",
     "https://www.google.com/maps/search/example?map_action=pano", "https://www.google.com/maps/api/streetview?layer=c&cbll=0,0"]) {
     assert.throws(()=>parse({...record,views:[{...view,sourceUrl}]}));
   }
+});
+
+test("a camera in another city cannot attach to the source or live parcel even with the correct site ID",()=>{
+  const sourceUrl="https://www.google.com/maps/@33.4,-112.1,3a,75y,110h,90t/data=!3m5!1e1!1sfixture";
+  const outside={...record,views:[{...view,sourceUrl}]};
+  assert.throws(()=>parse({...outside,sitePoint:[-80.3,25.8]}));
+  const filed=parse(outside);
+  assert.equal(browserGroundForLocation(filed,{streetAddress:record.siteAddress,geometry:{type:"Point",coordinates:[-80.3,25.8]}}).status,"identity-uncertain");
+  assert.equal(browserGroundForLocation(filed,{streetAddress:record.siteAddress,geometry:{type:"Point",coordinates:[-112.1001,33.4]}}).status,"inspected");
 });
 
 test("a changed address or parcel point invalidates the earlier views",()=>{

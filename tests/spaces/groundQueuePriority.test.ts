@@ -39,6 +39,9 @@ test("new in-area and nearby acquisitions have their own turn during the histori
   const schedule = new Map(input.map(job => [job.id,{queuedAt:baseline,lastAttemptAt:null as string|null,screenedInputs:false}]));
   const first=nextPhotoReviews(input,schedule,baseline,{acquisition:0,portfolio:0});
   assert.deepEqual(first.map(n=>n.job.id),[wash.id,"Z"]);
+  const afterInterrupted = nextPhotoReviews(input,schedule,baseline,{acquisition:1,portfolio:0},first[0].lane);
+  assert.equal(afterInterrupted[0].lane,"portfolio");
+  assert.equal(nextPhotoReviews(input,schedule,baseline,{acquisition:1,portfolio:1},afterInterrupted[0].lane)[0].lane,"acquisition");
   schedule.get(wash.id)!.lastAttemptAt="2026-01-02";
   assert.deepEqual(nextPhotoReviews(input,schedule,baseline,{acquisition:1,portfolio:1}).map(n=>n.job.id),["Near","Z"]);
   const onlyActive=nextPhotoReviews([farther,near,repair],schedule,baseline,{acquisition:0,portfolio:0});

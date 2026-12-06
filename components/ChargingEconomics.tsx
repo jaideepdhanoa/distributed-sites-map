@@ -1,6 +1,7 @@
 "use client";
 import { caseWithSpaceEvidence, verifiedStalls, pricingFitReview } from "@/lib/charging/fitEvidence";
 import { acquisitionPrice } from "@/lib/selection/acquisitionPrice";
+import { BrowserReviewLink } from "./spaces/PhotoFitChecks";
 import { UtilityComparison } from "./UtilityComparison";
 import { currentUtilityRates,legacyUtilityRates,utilityEvidence,utilityLayouts } from "@/lib/charging/utility";
 import type { SavedUtility } from "@/lib/charging/utilityStore";
@@ -69,7 +70,8 @@ export function ChargingEditor({site,revision,explain=false,screenId,basis:reque
       return <p role="status">The inputs for this visit layout have changed. <ChargingLink site={site}>Review the current site cost model</ChargingLink></p>;
     }
   }
-  if(utilityCase || basis==="utility" || (explain && !basis && !screenId && !revision && screenBasis(c)==="utility"))return <UtilityComparison
+  const browserReview = <BrowserReviewLink site={site} review={payload.site.chargingSpace?.browserReview}/>;
+  if(utilityCase || basis==="utility" || (explain && !basis && !screenId && !revision && screenBasis(c)==="utility"))return <>{browserReview}<UtilityComparison
     key={[site,utilityCase,offerLayoutKey,layoutName,visitKey].join(":")} site={site}
     initialLayoutKey={visitKey}
     initialLayout={!utilityCase && offerLayoutKey == null ? layoutName : undefined}
@@ -79,7 +81,7 @@ export function ChargingEditor({site,revision,explain=false,screenId,basis:reque
     canWrite={payload.canWrite} saved={payload.utilities?.saved} history={payload.utilities?.history??[]}
     reason={[c?.parcelGap?.reason,c?.parcelGap?.detail|| (c?.preliminary && "reason" in c.preliminary?c.preliminary.reason:"")].filter(Boolean).join(" · ")}
     next={c?.fitReview ? undefined : payload.site.opportunityReview?.primary.next}
-    selectedCase={payload.history?.find(row=>row.selected)}/>;
+    selectedCase={payload.history?.find(row=>row.selected)}/></>;
   const listTrial=basis==="list"?readListTrial(window.location.hash):undefined;
   if(listTrial===null)return <p role="status">These list assumptions are unavailable. <a className="text-link" href={explanationUrl(site)}>Open current estimate</a></p>;
   const estimate=listTrial?listScreen(payload.site,listTrial).estimate:c?.preliminary;
@@ -98,13 +100,13 @@ export function ChargingEditor({site,revision,explain=false,screenId,basis:reque
       !estimate || !("layouts" in estimate) || !estimate.layouts[index]))return <p role="status">The layout inputs changed. {inspectLink}</p>;
     const href=new URLSearchParams(window.location.search);href.delete("screen");href.set("basis","detail");if(!href.has("case") && c?.selected)href.set("case",c.selected);
     return <section className="charging-editor" aria-label="Charging economics editor"><p className="eyebrow">Charging economics</p><h2 className="charging-title">{payload.site.name??site}</h2>
-      {inspectLink}
+      {inspectLink} {browserReview}
       <PreliminaryChargingCost estimate={estimate??{reason:"Current site estimate unavailable"}} initial={saved} layoutIndex={index} layoutName={layoutName} omitted={omitted}
         hypothetical={!!(estimate && "layouts" in estimate && estimate.layouts[0]?.ledger?.hypothetical)} saveContext={{site,source:payload.source,canWrite:payload.canWrite && !saved,listTrial}}/>
       {alternatives}
       <a className="text-link" href={"?"+href}>Open detailed operating case</a></section>;
   }
-  return <><div className="charging-screen-link">{inspectLink}</div><Editor key={site+":"+attempt} data={payload} revision={revision} explain={explain} updateHistory={history=>setPayload({...payload,history})} reload={()=>retry(attempt+1)}/>{alternatives}</>;
+  return <><div className="charging-screen-link">{inspectLink} {browserReview}</div><Editor key={site+":"+attempt} data={payload} revision={revision} explain={explain} updateHistory={history=>setPayload({...payload,history})} reload={()=>retry(attempt+1)}/>{alternatives}</>;
 }
 
 const defaultEvidence=planning;

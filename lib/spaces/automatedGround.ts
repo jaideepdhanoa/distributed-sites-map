@@ -421,14 +421,18 @@ export async function refreshGroundScreens(sites:SpaceSite[],signal:AbortSignal)
   for (const [id, observation] of observations) observation.browser = browser.get(id);
   const schedule = await saveReviewTracking([...observations.values()], observedAt);
   const baselineKey = isolatedKey("ground-schedule:baseline:v1");
+  const lastLaneKey = isolatedKey("ground-schedule:last-lane:v1");
   const turns = {acquisition:isolatedKey("ground-schedule:acquisition:v1"),portfolio:isolatedKey("ground-schedule:portfolio:v1")};
   await redisCommand(["SET",baselineKey,observedAt,"NX"]);
-  const positions = await redisCommand(["MGET",baselineKey,turns.acquisition,turns.portfolio]);
+  const positions = await redisCommand(["MGET",baselineKey,turns.acquisition,turns.portfolio,lastLaneKey]);
   if (!Array.isArray(positions) || typeof positions[0] !== "string") throw Error("Ground scan schedule unavailable.");
-  const jobs = nextPhotoReviews(pending,schedule,positions[0],{acquisition:Number(positions[1]) || 0, portfolio:Number(positions[2]) || 0});
+  const jobs = nextPhotoReviews(pending,schedule,positions[0],{acquisition:Number(positions[1]) || 0, portfolio:Number(positions[2]) || 0},
+    positions[3] === "acquisition" || positions[3] === "portfolio" ? positions[3] : undefined);
   const counts={issues:{} as Issues,eligible:sources.length,pending:pending.length,attempted:0,reviewed:0,unavailable:0,noSource:0,unconfigured:0,deferred:0};
   for(const {job,lane} of jobs){
     if(signal.aborted)break;
+    // Advance before an expensive review so a hard timeout still leaves the other lane first next run.
+    await redisCommand(["EVAL","redis.call('SET',KEYS[1],ARGV[1]); return redis.call('INCR',KEYS[2])",2,lastLaneKey,turns[lane],lane]);
     const status=await screenSitePhotos(job.input,job.sourceKey,signal,counts.issues,rev);
     if (status !== "busy" && status !== "current") {
       const attemptedAt = new Date().toISOString();
@@ -442,7 +446,6 @@ export async function refreshGroundScreens(sites:SpaceSite[],signal:AbortSignal)
     if(status==="no-source")counts.noSource++;
     if(status==="unconfigured")counts.unconfigured++;
     if(status==="deferred")counts.deferred++;
-    await redisCommand(["INCR",turns[lane]]);
   }
   return counts;
 }

@@ -1,0 +1,50 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { EXCLUDED_SITE_ID } from "../../lib/alerts/excluded";
+import { browserQueueOptions,browserQueuePage,browserWorkRow,browserQueueState } from "../../lib/spaces/browserQueue";
+import type { BrowserGroundReview } from "../../lib/spaces/browserGround";
+import type { SpaceSite } from "../../lib/spaces/spacePortfolio";
+
+const now=new Date("2026-12-06T18:00:00Z");
+const site=(id:string,more:Partial<SpaceSite>={}):SpaceSite=>({id,city:"PHX",name:"Synthetic shop",kind:"pipeline",stage:"Desk",cohort:"active",
+  mapped:false,streetAddress:"123 Sample Drive, Phoenix, AZ",linkedSiteIds:[],...more});
+const noAttempt=()=>({review:null,locationChanged:false});
+const pageOpts=(values:Record<string,string>)=>browserQueueOptions(new URLSearchParams(values))!;
+const partial:BrowserGroundReview={status:"inspected",siteAddress:"123 Sample Drive, Phoenix, AZ",reviewedAt:"2026-12-05T10:00:00Z",
+  note:"Frontage photographed. More access evidence needed.",views:[{angle:"frontage",area:"Front",captureDate:"2025-12",visibility:"clear",
+    sourceUrl:"https://www.google.com/maps/@?api=1&map_action=pano&pano=SyntheticExample",viewpoint:"Front",heading:20,
+    observation:"Front sign confirmed.",nextCheck:"Inspect the gate."}]};
+
+test("every canonical site has one result across bounded pages and a held target leaks no location",()=>{
+  const samples=[site("WB-PHX-9900",{kind:"universe"}),site("PIPE-PHX-9900"),site("PIPE-PHX-9901",{streetAddress:"Confidential address",geometry:{type:"Point",coordinates:[1,2]}}),
+    site(EXCLUDED_SITE_ID),site("PIPE-PHX-9902",{linkedSiteIds:[EXCLUDED_SITE_ID]}),
+    site("WB-PHX-9902",{kind:"universe",source:{deal_id:"WB-PHX-9902",kind:"universe",land_only:true} as SpaceSite["source"]})];
+  const first=browserQueuePage(samples,noAttempt,pageOpts({scope:"all",limit:"1"}),now);
+  assert.equal(first.totalRecords,3); assert.equal(first.page[0].site.id,"PIPE-PHX-9900");
+  assert.ok(first.nextCursor);
+  assert.equal(browserQueueOptions(new URLSearchParams({scope:"due",cursor:first.nextCursor})),null);
+  const rest=browserQueuePage(samples,noAttempt,pageOpts({scope:"all",cursor:first.nextCursor}),now);
+  assert.equal(rest.inventoryFingerprint,first.inventoryFingerprint);assert.equal(rest.nextCursor,null);
+  const held=browserWorkRow(rest.page[0],[],true,now);assert.equal(held.state,"held");
+  for(const key of ["address","point","viewerUrl","requiredViews"]) assert.ok(!(key in held));
+  assert.equal(rest.page[1].site.kind,"universe");
+  const different=browserQueuePage([...samples,site("WB-PHX-9907",{kind:"universe"})],noAttempt,pageOpts({scope:"all",cursor:first.nextCursor}),now);
+  assert.equal(different.inventoryChanged,true);
+  assert.equal(browserQueueOptions(new URLSearchParams({limit:"101"})),null);
+});
+
+test("a completed partial attempt waits; material input change, a newly known location, and a timed revisit are distinct",()=>{
+  const s=site("PIPE-PHX-9900");
+  const first=browserQueueState(s,noAttempt(),now);
+  assert.equal(first.state,"ready");assert.ok(first.location.viewerUrl?.includes("maps/search"));
+  const attempted={review:{...partial,queueFingerprint:first.inputFingerprint},locationChanged:false};
+  const after=browserQueueState(s,attempted,now);
+  assert.equal(after.state,"waiting");assert.ok(after.nextAttemptAt);
+  assert.notEqual(after.attemptKey,first.attemptKey);
+  assert.equal(browserQueueState(s,attempted,new Date(after.nextAttemptAt!)).state,"revisit");
+  assert.equal(browserQueueState({...s,streetAddress:"425 Other Drive"},attempted,now).state,"ready");
+  assert.equal(browserQueueState(s,{review:partial,locationChanged:true},now).state,"ready");
+  assert.equal(browserQueueState(s,{review:{...partial,status:"needs-location",views:[]},locationChanged:false},now).state,"ready");
+  assert.equal(browserQueueState(s,{review:{...attempted.review,status:"needs-location",views:[]},locationChanged:false},now).state,"waiting");
+  assert.equal(browserQueuePage([s],()=>attempted,pageOpts({scope:"due"}),now).page.length,0);
+});

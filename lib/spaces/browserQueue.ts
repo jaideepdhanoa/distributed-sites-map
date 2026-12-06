@@ -46,7 +46,7 @@ export function browserQueueState(site:SpaceSite,attempt:Attempt,now=new Date())
   }
   if(location.reason) return result("held",location.reason);
   if(!review) return result("ready","First browser inspection.");
-  if(attempt.locationChanged || review.status==="needs-location") return result("ready","The site now has a location to check.");
+  if((attempt.locationChanged || review.status==="needs-location") && review.queueFingerprint!==inputFingerprint) return result("ready","The site now has a location to check.");
   if(review.queueFingerprint && review.queueFingerprint!==inputFingerprint) return result("ready","Location or filed review inputs changed.");
   const elapsed=now.getTime()-Date.parse(review.reviewedAt);
   if(elapsed<0) return result("held","The recorded attempt is future-dated. Verify its date.");
@@ -56,7 +56,8 @@ export function browserQueueState(site:SpaceSite,attempt:Attempt,now=new Date())
   const nextAttemptAt=new Date(Date.parse(review.reviewedAt)+interval*day).toISOString();
   const reason=review.status==="inspected" ? "A prior inspection left a missing, obscured or dated view." :
     review.status==="no-panorama" ? "The prior lookup found no panorama." :
-    review.status==="identity-uncertain" ? "The prior view could not be matched to the site." : "The viewer was unavailable on the prior attempt.";
+    review.status==="identity-uncertain" ? "The prior view could not be matched to the site." :
+    review.status==="needs-location" ? "The prior attempt could not confirm this location." : "The viewer was unavailable on the prior attempt.";
   return result(elapsed>=interval*day ? "revisit" : "waiting",reason,nextAttemptAt);
 }
 

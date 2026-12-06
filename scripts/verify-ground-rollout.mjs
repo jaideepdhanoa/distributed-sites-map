@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { pathToFileURL } from "node:url";
+import { collectBrowserWork } from "./export-browser-review-queue.mjs";
 import { signedInReleaseReader } from "./signed-in-release-reader.mjs";
 
 function checkProjection(expected, actual) {
@@ -146,7 +147,12 @@ export async function verifyIntakeCoverage(read) {
           ((browser.status==="inspected") !== (browser.viewCount>0)) || !Number.isFinite(Date.parse(browser.reviewedAt))))
         throw Error("Invalid browser observation receipt.");
     }
-    if (!awaitingRegistration) return;
+    if (!awaitingRegistration) {
+      const inventory=await collectBrowserWork(read);
+      if (inventory.totalRecords!==byId.size || inventory.rows.some(row=>!byId.has(row.id)))
+        throw Error("The browser queue differs from the signed-in site inventory.");
+      return;
+    }
     await new Promise(resolve=>setTimeout(resolve,60_000));
   } while (Date.now()<deadline);
   throw Error("Some published sites still lack a review receipt after the scheduled inventory sweep.");

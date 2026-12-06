@@ -1,4 +1,4 @@
-import PhotoFitChecks from "./spaces/PhotoFitChecks";
+import PhotoFitChecks, {BrowserReviewLink} from "./spaces/PhotoFitChecks";
 import { GroundFitPrices } from "./GroundFitPrices";
 import { currentUtilityRates } from "@/lib/charging/utility";
 import { chargingActionLabel } from "@/lib/charging/merit";
@@ -92,6 +92,7 @@ export default function ShortlistCard({ row, review, option, origin }:Props) {
       {recordUrl && <> · <a className="text-link" href={reviewLink("/",{site:row.id,city:row.city,funnel:"pipeline",panel:"discussion",sheet:"full"},origin)}>Review concern</a></>}
     </p>}
     <details className="disclosure shortlist-detail"><summary className="disclosure">Site details</summary>
+    <BrowserReviewLink site={row.id} review={row.chargingSpace?.browserReview}/>
     {row.financeVisible && priced && <p className="shortlist-open-review">{pricedCaseLabel(priced)}</p>}
       <p>{offeredTransaction(option, option.route === review.primary.route ? row.research?.scope : undefined)}
         {recordUrl && <> · <a className="text-link" href={recordUrl}>Open site record →</a></>}</p>

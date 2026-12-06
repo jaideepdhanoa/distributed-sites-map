@@ -59,11 +59,11 @@ export async function GET(request: Request) {
     return json({browserGroundReview:site ? readBrowserGroundReview(id,site) : null});
   }
   if (view === "portfolio" || view === "map") {
-    const {entries, groundReceipts,observationsAvailable,draftsAvailable} = await resolveSpaceAssessments();
+    const {entries, groundReceipts,browserReviews,observationsAvailable,draftsAvailable} = await resolveSpaceAssessments();
     const rows: [string, Assessment][] = entries.flatMap(site => site.assessment ? [[site.id,site.assessment.row]] : []);
     const features = entries.map(site => ({geometry:site.geometry,properties:{deal_id:site.id, name:site.name,stage:site.stage}}));
     const catalog = await mapCatalog(features,rows,view === "map");
-    if (view === "map") return json(catalog);
+    if (view === "map") return json({...catalog,sites:catalog.sites.map(site => ({...site,browserReview:browserReviews.get(site.id)}))});
     const tracking = await readReviewTracking(entries.map(site => site.id)).catch(() => null);
     const byId = new Map(catalog.sites.map(site => [site.id,site]));
     const eligibleGroundSources = new Map(entries.map(site => [site.id,groundImages(site.source?.photos ?? []).length]));

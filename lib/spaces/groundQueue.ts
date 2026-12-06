@@ -66,7 +66,7 @@ type Work = typeof turns[number];
 
 /** Reserve turns for changed intake, the original inventory and expiring evidence in each market-priority lane. */
 export function nextPhotoReviews<T extends ReviewJob>(pending:T[], schedule:ReadonlyMap<string,ReviewSchedule>,
-  baseline:string, sequence:Record<Lane,number>) {
+  baseline:string, sequence:Record<Lane,number>, lastLane?:Lane) {
   const lanes:Record<Lane,Record<Work,T[]>> = {
     acquisition:{intake:[],backfill:[],refresh:[]}, portfolio:{intake:[],backfill:[],refresh:[]},
   };
@@ -81,6 +81,7 @@ export function nextPhotoReviews<T extends ReviewJob>(pending:T[], schedule:Read
     lanes[acquisitionPriority(job) ? "acquisition" : "portfolio"][work].push(job);
   }
   const active = (["acquisition","portfolio"] as const).filter(lane => Object.values(lanes[lane]).some(jobs => jobs.length));
+  if (active.length === 2 && lastLane === active[0]) active.reverse();
   const picks:{job:T;lane:Lane}[] = [];
   for (const lane of active) {
     const groups = lanes[lane];

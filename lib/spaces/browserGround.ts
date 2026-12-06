@@ -35,12 +35,34 @@ function browserLink(value:string) {
   } catch { return false; }
 }
 
+type Point=[number,number];
+function pointDistance(a:Point,b:Point) {
+  return distanceAndBearing({lng:a[0],lat:a[1]},{lng:b[0],lat:b[1]}).distance;
+}
+
+function cameraPosition(sourceUrl:string):Point|null {
+  let url:URL;
+  try { url=new URL(sourceUrl); } catch { return null; }
+  const pair=url.pathname.match(/@(-?\d+(?:\.\d+)?,-?\d+(?:\.\d+)?)/)?.[1]
+    || url.searchParams.get("viewpoint") || url.searchParams.get("cbll");
+  if (!pair) return null;
+  const [lat,lng]=pair.split(",").map(Number);
+  const checked=sitePoint.safeParse([lng,lat]);
+  return checked.success ? checked.data : null;
+}
+
+function nearbyCamera(view:{sourceUrl:string;cameraPoint?:Point},site:Point) {
+  const observed=cameraPosition(view.sourceUrl);
+  return (!observed || pointDistance(observed,site)<=2000) && (!view.cameraPoint || pointDistance(view.cameraPoint,site)<=2000);
+}
+
 const viewSchema=z.object({
   angle:z.enum(photoAngles), area:label(160), sourceUrl:label(2200).refine(browserLink),
-  captureDate:z.string().refine(captureDate).nullable(), viewpoint:label(240),
+  captureDate:z.string().refine(captureDate).nullable(), viewpoint:label(240),cameraPoint:sitePoint.optional(),
   heading:z.number().min(0).lt(360).nullable(), visibility:z.enum(["clear","obscured","uncertain"]),
   observation:label(1200),nextCheck:label(500),
-}).strict();
+}).strict().refine(v=>!v.sourceUrl.startsWith("https://maps.app.goo.gl/") || !!v.cameraPoint,
+  "Record the camera location from the resolved panorama when using a short share link.");
 
 const recordSchema=z.object({
   status:z.enum(["inspected","no-panorama","needs-location","viewer-unavailable","identity-uncertain"]),
@@ -50,7 +72,9 @@ const recordSchema=z.object({
   .refine(r=>!["inspected","no-panorama"].includes(r.status) || !!r.siteAddress || !!r.sitePoint,
     "Identify the reviewed site with its address or location.")
   .refine(r=>r.views.every(v=>!v.captureDate || v.captureDate<=new Date(r.reviewedAt).toISOString().slice(0,10)),
-    "Capture dates must precede or match the review.");
+    "Capture dates must precede or match the review.")
+  .refine(r=>!r.sitePoint || r.views.every(view=>nearbyCamera(view,r.sitePoint!)),
+    "The panorama camera is too far from the recorded site.");
 
 export const browserGroundFile=z.object({
   version:z.literal(1),sites:z.record(z.string().refine(id=>!!spaceIdentity(id)),recordSchema),
@@ -73,9 +97,10 @@ export function browserGroundForLocation(record:BrowserGroundReview,site:Pick<Sp
   // Some intake labels append the state a second time after the ZIP.
   const address=(value:string)=>value.trim().replace(/\b([A-Z]{2})(\s+\d{5}(?:-\d{4})?)\s*,\s*\1$/i,"$1$2");
   const addressChanged=addressAvailable && !samePlaceAddress(address(record.siteAddress!),address(site.streetAddress!));
-  const pointChanged=record.sitePoint && point && distanceAndBearing(
-    {lng:record.sitePoint[0],lat:record.sitePoint[1]},{lng:point[0],lat:point[1]}).distance>50;
-  if (!addressChanged && !pointChanged && (addressAvailable || pointAvailable)) return record;
+  const pointChanged=record.sitePoint && point && pointDistance(record.sitePoint,point)>50;
+  const currentPoint=point || record.sitePoint;
+  const matchesCamera=record.views.every(v=>currentPoint ? nearbyCamera(v,currentPoint) : !v.sourceUrl.startsWith("https://maps.app.goo.gl/"));
+  if (!addressChanged && !pointChanged && matchesCamera && (addressAvailable || pointAvailable)) return record;
   return {...record,status:"identity-uncertain",note:"Recheck the current site location against the earlier Google Street View review.",views:[]};
 }
 

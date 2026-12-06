@@ -6,7 +6,7 @@ import type { MapSpaceSite } from "./mapCatalog";
 import { kinds, type Assessment } from "./options";
 
 export type ChargingFootprint = { retainedAreas?:string[]; approachesByArea?:Record<string,string[]>; groundFit?:GroundFit; mixId?:string; componentIds?:Record<string,string>; operatingScope?:string; areaKinds?:Record<string,string>; stalls: number; condition: string; rights?:ReturnType<typeof layoutRights>; rightsByArea?:Record<string,boolean>; parcel?:boolean; conversionCost?:number; lostAnnualCash?:number; system?:boolean; operatingConversion?:boolean; parts?:{area:string;stalls:number}[] };
-export type PipelineFit = { photoChecks?:PhotoCheck[]; groundFit?:GroundFit; revision?:string; value: string; basis: string; count: number | null; layouts?: ChargingFootprint[] };
+export type PipelineFit = { browserReview?:import("./browserGround").BrowserGroundSummary; photoChecks?:PhotoCheck[]; groundFit?:GroundFit; revision?:string; value: string; basis: string; count: number | null; layouts?: ChargingFootprint[] };
 
 function rangeText([low, high]: readonly number[]) {
   return (low === high ? String(low) : low + "–" + high) + (high === 1 && low === 1 ? " space" : " spaces");

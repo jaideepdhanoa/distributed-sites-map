@@ -4,6 +4,7 @@ import { acquisitionPrice, askingView } from "@/lib/selection/acquisitionPrice";
 import { compareAttention, matchingOption } from "@/lib/selection/opportunity";
 import { recommendation } from "@/lib/selection/opportunityDisplay";
 import { layoutGroundBasis } from "@/lib/spaces/groundFitDisplay";
+import { browserReviewLabel } from "./spaces/PhotoFitChecks";
 import { reviewedSpaceHref } from "@/lib/spaces/reviewLink";
 import { listScreen, listSpace, hasListChanges, listCostLabel, listCostFigures } from "@/lib/charging/listScreen";
 import { defaultListAssumptions, type ListAssumptions } from "@/lib/charging/preliminary";
@@ -692,7 +693,7 @@ export default function PipelineList({
               secondaryAction:signedIn && row.deal.kind==="pipeline" && <div className="pipeline-dialog-actions">
                 {row.screen?.utility || row.deal.charging?.parcelGap && !row.screen?.estimate ? <ChargingLink site={id} basis="utility">Inspect layout estimate</ChargingLink> : row.screen?.estimate ? <button type="button" className="text-link" onClick={()=>setCostPanel(id)}>View calculation</button>
                   : row.deal.charging && <ChargingLink site={id} revision={row.deal.charging.selected}>View charging case</ChargingLink>}
-                {row.deal.kind === "pipeline" && <a className="text-link" href={reviewedSpaceHref(id, origin)} onClick={()=>rememberReviewPosition(listScroller(), id, picked)}>Review space evidence</a>}
+                {row.deal.kind === "pipeline" && <a className="text-link" href={reviewedSpaceHref(id, origin)} onClick={()=>rememberReviewPosition(listScroller(), id, picked)}>{row.deal.chargingSpace?.browserReview ? browserReviewLabel(row.deal.chargingSpace.browserReview) : "Review space evidence"}</a>}
                 {onFinancials && <button type="button" className="text-link" onClick={()=>onFinancials(id)}>Financials</button>}</div>,
               onOpen: () => onOpen(id),
             };
@@ -720,9 +721,10 @@ export default function PipelineList({
             if (!signedIn || row.deal.kind === "land") return "—";
             if (column === "spaces") {
               const space = listSpace(row.deal.chargingSpace, row.deal.charging, row.screen?.estimate);
-              return <a className="text-link" title={space.basis} href={reviewedSpaceHref(id, origin)}
+              return <span className="pipeline-measure"><a className="text-link" title={space.basis} href={reviewedSpaceHref(id, origin)}
                 aria-label={space.value+" · Review space evidence for "+(row.deal.name || id)}
-                onClick={event=>{event.stopPropagation();rememberReviewPosition(listScroller(), id, picked);}}>{space.value}</a>;
+                onClick={event=>{event.stopPropagation();rememberReviewPosition(listScroller(), id, picked);}}>{space.value}</a>
+                {row.deal.chargingSpace?.browserReview && <small>{browserReviewLabel(row.deal.chargingSpace.browserReview)}</small>}</span>;
             }
             const screen = row.screen;
             if (!screen) return "—";

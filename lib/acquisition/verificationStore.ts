@@ -25,19 +25,19 @@ async function readableDepotCitation(sql: Sql, citation: string, site: string, p
   return `EXISTS (
     SELECT 1 FROM acq_current_depot_documents d
     JOIN acq_depot_document_results r ON (r.document_id,r.id)=(d.id,d.active_result)
-    CROSS JOIN LATERAL jsonb_array_elements(r.pages) page
+    CROSS JOIN LATERAL jsonb_array_elements(r.pages) AS exhibit(data)
     WHERE d.site_id=${site} AND d.id::text=(${citation})->>'documentId' AND r.id::text=(${citation})->>'resultId'
       AND d.status='extracted' AND d.rights_basis IS NOT NULL AND d.due_at>now()
       ${project ? "AND d.allow_project AND d.source_system='asana'" : ""}
       AND (d.registered OR NOT EXISTS (SELECT 1 FROM acq_current_depot_documents other
         WHERE other.registered AND (other.site_id,other.source_system,other.source_key,other.source_revision,other.locator_hash)=
           (d.site_id,d.source_system,d.source_key,d.source_revision,d.locator_hash)))
-      AND page->>'match'='matched' AND page->>'page'=(${citation})->>'page'
-      AND (EXISTS (SELECT FROM jsonb_array_elements(page->'regions') WITH ORDINALITY AS marked(region,ordinal)
+      AND exhibit.data->>'match'='matched' AND exhibit.data->>'page'=(${citation})->>'page'
+      AND (EXISTS (SELECT FROM jsonb_array_elements(exhibit.data->'regions') WITH ORDINALITY AS marked(region,ordinal)
                     WHERE (marked.ordinal-1)::text=(${citation})->>'region')
         OR ((${citation})->'region'='null'::jsonb AND (${citation}) ? 'box' AND d.allow_page_images
-          AND page->>'hasImage'='true' AND EXISTS (SELECT FROM acq_depot_document_images i
-            WHERE i.result_id=r.id AND i.page::text=page->>'page')))
+          AND exhibit.data->>'hasImage'='true' AND EXISTS (SELECT FROM acq_depot_document_images i
+            WHERE i.result_id=r.id AND i.page::text=exhibit.data->>'page')))
   )`;
 }
 

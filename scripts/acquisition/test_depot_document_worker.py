@@ -6,7 +6,7 @@ from pathlib import Path
 import socket
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from PIL import Image
 
@@ -15,14 +15,18 @@ import depot_document_register as register
 import depot_document_worker as worker
 
 
-def pdf_bytes(pages):
+def pdf_bytes(pages, raster_pages=()):
     streams = []
-    for lines in pages:
+    for number,lines in enumerate(pages,1):
         text = "BT /F1 13 Tf 40 740 Td 18 TL "
         for line in lines:
             safe = line.replace("\\","\\\\").replace("(","\\(").replace(")","\\)")
             text += "(" + safe + ") Tj T* "
-        streams.append((text + "ET").encode())
+        graphic = ""
+        if number in raster_pages:
+            graphic = (" q 460 0 0 550 70 120 cm BI /W 2 /H 2 /CS /RGB /BPC 8 /F /AHx ID "
+                       "ffffff000000ffffff000000> EI Q ")
+        streams.append((text + "ET" + graphic).encode())
     ids = [4+i*2 for i in range(len(streams))]
     kids = " ".join(f"{i} 0 R" for i in ids)
     objects = [b"<< /Type /Catalog /Pages 2 0 R >>",
@@ -107,6 +111,32 @@ class Documents(unittest.TestCase):
             self.assertEqual([p["page"] for p in res["pages"] if p["match"]=="matched"],[1])
             self.assertFalse(extract.scope([("123 Example Road",[0,0,1,1])],JOB) is not None)
 
+    def test_hybrid_drawing_merges_same_page_ocr_despite_native_footer(self):
+        footer=["Prepared for the original property review and leasing inquiry"]
+        drawing=[("123 Example Rd",[.12,.20,.40,.24]),("Sample City",[.13,.26,.38,.29]),
+                 ("SITE PLAN",[.13,.32,.60,.36]),("Parking 17 spaces",[.20,.5,.70,.54])]
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            (root/"original").write_bytes(pdf_bytes([footer,footer+["Regional map"]],raster_pages=(1,2)))
+            with patch.object(extract,"ocr",return_value=drawing) as scan,patch.object(extract,"geometry",return_value=[]) as visual:
+                result=extract.extract(root,"application/pdf",JOB)
+            self.assertEqual(scan.call_count,1)
+            self.assertEqual(visual.call_count,1)
+            self.assertEqual([(p["match"],p["source"]) for p in result["pages"]],[("matched","ocr"),("unresolved","text")])
+            self.assertTrue(any(r["kind"]=="parking" for r in result["pages"][0]["regions"]))
+            self.assertNotIn("image",result["pages"][0])
+
+    def test_contact_block_cannot_prove_the_subject_address(self):
+        box=lambda y:[.1,y,.6,y+.02]
+        contact=[("Broker office",box(.59)),("123 Example Rd",box(.62)),("Sample City",box(.66))]
+        self.assertIsNone(extract.scope(contact,JOB))
+        subject=[("Property address",box(.10)),("123 Example Rd",box(.14)),("Sample City",box(.18))]
+        different=[("Broker office",box(.59)),("41 Another Road",box(.63))]
+        self.assertEqual(extract.scope(subject+different,JOB),1)
+        different[0]=("List of locations",box(.59))
+        self.assertIsNone(extract.scope(subject+different,JOB))
+        self.assertEqual(extract.scope(contact+[("Property address",box(.68)),("123 Example Rd",box(.71)),("Sample City",box(.74))],JOB),4)
+
     def test_untrusted_parser_has_no_credentials(self):
         job={**JOB,"accessMode":"public-source","allowPageImages":True}
         def child(args, **kwargs):
@@ -164,7 +194,7 @@ class Documents(unittest.TestCase):
 
     def test_asana_parent_scope_signed_bytes_and_drive_backing(self):
         permanent="https://app.asana.com/app/asana/-/get_asset?asset_id=4567"
-        fresh="https://synthetic.s3.us-west-2.amazonaws.com/file?X-Amz-Signature=fiction&X-Amz-Credential=fixture"
+        fresh="https://asana-user-private-us-east-1.s3.amazonaws.com/assets/fixture?X-Amz-Signature=fiction&X-Amz-Credential=fixture"
         job=register_locator({**JOB,"sourceSystem":"asana","sourceKey":"1234","accessMode":"asana-task",
                               "sourceUrl":"https://app.asana.com/0/9876/1234"},permanent)
         task={"resource_type":"task","gid":"1234","memberships":[{"project":{"gid":"9876"}}]}
@@ -175,7 +205,7 @@ class Documents(unittest.TestCase):
                 data,_=worker.download(job)
                 self.assertEqual(data,SAMPLE)
                 self.assertEqual([call.args[0] for call in meta.call_args_list],["tasks/1234","attachments/4567"])
-                self.assertEqual(read.call_args.kwargs,{"redirect":False,"native_asset":True})
+                self.assertEqual(read.call_args.kwargs,{"redirect":True,"native_asset":True})
             for changed_task,changed_att in (({**task,"memberships":[]},att),(task,{**att,"parent":{"gid":"9999","resource_type":"task"}}),
                     (task,{**att,"download_url":"https://example.org/arbitrary.pdf"}),(task,{**att,"resource_subtype":"gdrive","view_url":"https://drive.google.com/open?id=synthetic123"})):
                 with patch.object(worker,"asana_metadata",side_effect=[changed_task,changed_att]),\
@@ -187,6 +217,36 @@ class Documents(unittest.TestCase):
                 self.assertEqual(worker.drive_file_id(drive.call_args.args[0]),"synthetic123")
             with patch.object(worker,"asana_metadata",side_effect=AssertionError("Credentialed API reached")),self.assertRaises(worker.Receipt):
                 worker.download({**job,"accessMode":"public-source"})
+
+    def test_native_cdn_redirect_rechecks_destination_without_api_bearer(self):
+        start="https://d3ki9tyy5l5ruj.cloudfront.net/fixture"
+        good="https://asana-user-private-eu-central-1.s3.eu-central-1.amazonaws.com/assets/fixture?X-Amz-Signature=fake&X-Amz-Credential=fiction"
+        bad="https://arbitrary.s3.eu-central-1.amazonaws.com/assets/fixture?X-Amz-Signature=fake&X-Amz-Credential=fiction"
+        for destination,accepted in ((good,True),(bad,False)):
+            forward=MagicMock()
+            forward.status=302
+            forward.getheader.return_value=destination
+            final=MagicMock()
+            final.status=200
+            final.getheader.side_effect=lambda key,default="":default
+            final.read1.side_effect=[SAMPLE,b""]
+            connections=[]
+            for response in (forward,final):
+                conn=MagicMock()
+                conn.getresponse.return_value=response
+                connections.append(conn)
+            with patch.object(socket,"getaddrinfo",return_value=[(2,1,6,"",("8.8.8.8",443))]),\
+                    patch.object(socket,"create_connection"),patch.object(worker.ssl,"create_default_context"),\
+                    patch.object(worker.http.client,"HTTPSConnection",side_effect=connections) as create:
+                if accepted:
+                    self.assertEqual(worker.public_request(start,set(),native_asset=True)[0],SAMPLE)
+                else:
+                    with self.assertRaises(worker.Receipt):
+                        worker.public_request(start,set(),native_asset=True)
+                self.assertEqual(create.call_count,2 if accepted else 1)
+                for conn in connections[:create.call_count]:
+                    self.assertNotIn("Authorization",conn.request.call_args.kwargs["headers"])
+                    self.assertNotIn("Referer",conn.request.call_args.kwargs["headers"])
 
     def test_reuse_rights_bound_to_exact_revision_and_file(self):
         r={"sourceSystem":"sheets","sourceKey":"fiction:tab:ref","revision":"one","locator":"https://example.org/file"}

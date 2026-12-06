@@ -33,7 +33,8 @@ async function read(request:Request,wantsAsset:boolean) {
   const asset=wantsAsset?z.object({jobId:z.uuid(),version:z.uuid(),page:z.coerce.number().int().min(1).max(5000)}).safeParse(Object.fromEntries(p)):null;
   if(asset && !asset.success) return jsonError("Choose a document page.",400);
   try {
-    const catalog=distributedSiteId?await loadPropertyLinkCatalog():null;
+    // Native evidence can still be inspected when a distribution snapshot is unavailable.
+    const catalog=distributedSiteId?await loadPropertyLinkCatalog():full?await loadPropertyLinkCatalog().catch(()=>null):null;
     const result=await withSql(sql=>depotDocumentRead(sql,selection,scope,catalog,asset?.data));
     if(Buffer.isBuffer(result)) return new Response(new Uint8Array(result),{headers:{...privateHeaders,"Content-Type":"image/jpeg","X-Content-Type-Options":"nosniff"}});
     return jsonOk(result);

@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import unicodedata
 
 from PIL import Image
@@ -20,6 +21,7 @@ MAX_RETURNED = 24
 MAX_REGIONS = 36
 MAX_WORDS = 22_000
 MAX_PREVIEWS = 1_400_000
+RIGHTS_HOLD = "Source restricts use or disclosure without written consent."
 STREETS = {
     "road":"rd", "street":"st", "avenue":"ave", "boulevard":"blvd", "lane":"ln", "drive":"dr",
     "highway":"hwy", "parkway":"pkwy", "place":"pl", "court":"ct", "circle":"cir", "terrace":"ter",
@@ -40,6 +42,34 @@ KINDS = (
     ("plan", PLAN.pattern),
 )
 PRIVATE = re.compile(r"[\w.+-]+@[\w.-]+|\b(?:\+1[ .-]?)?(?:\(\d{3}\)|\d{3})[ .-]\d{3}[ .-]\d{4}\b|\b(?:fax|broker|cell phone|contact us)\b", re.I)
+
+
+class SourceRightsHold(Exception):
+    def __init__(self, count):
+        self.count = count
+
+
+RIGHTS_VERB = re.compile(r"\b(?:cop(?:y|ied|ying)|duplicat\w*|disclos\w*|disseminat\w*|reproduc\w*|redistribut\w*|distribut(?:e|ed|ion)|publish(?:ing|ed)?|transmit(?:ted)?|shared?|us(?:e|ed))\b",re.I)
+RIGHTS_BAN = re.compile(r"\b(?:may not|must not|shall not|not (?:be|for)|prohibit(?:ed|s)?|forbid(?:den)?|unauthori[sz]ed|no (?:part|portion|use|disclosure|copying|reproduction)|without)\b",re.I)
+WRITTEN = re.compile(r"\b(?:written|in writing)\s+(?:(?:express|prior|explicit)\s+)?(?:permission|consent|approval|authori[sz]ation)\b|\b(?:permission|consent|approval|authori[sz]ation)\b.{0,30}\bin writing\b",re.I)
+DOCUMENT_NOUN = re.compile(r"\b(?:brochure|memorandum|document|material|information|publication|photographs?|images?|exhibit|presentation)s?\b",re.I)
+REPRODUCTION = re.compile(r"\b(?:cop(?:y|ied|ying)|duplicat\w*|disclos\w*|disseminat\w*|reproduc\w*|redistribut\w*)\b",re.I)
+
+
+def rights_restricted(text):
+    # Match the terms as a clause. Copyright, confidentiality, and property
+    # operating restrictions on their own do not establish a reproduction hold.
+    s=" ".join(text.casefold().replace("-\n","").split())
+    for stamp in WRITTEN.finditer(s):
+        clause=s[max(0,stamp.start()-360):stamp.end()+180]
+        if RIGHTS_VERB.search(clause) and RIGHTS_BAN.search(clause) and (DOCUMENT_NOUN.search(clause) or REPRODUCTION.search(clause)):
+            return True
+    return False
+
+
+def enforce_rights(lines,count,job):
+    if job.get("allowRestrictedFacts") is not True and rights_restricted(" ".join(t for t,_ in lines)):
+        raise SourceRightsHold(count)
 
 
 def normal(value):
@@ -66,12 +96,36 @@ def unit_tokens(raw):
             if len(value) == 1 or any(c.isdigit() for c in value)}
 
 
+CONTACT_HEADER = re.compile(r"\b(?:leasing contacts?|broker(?:age)? (?:office|contacts?)|contact (?:the )?(?:agent|broker)|broker information|for (?:further|more) information.{0,20}contact)\b",re.I)
+SUBJECT_HEADER = re.compile(r"\b(?:property (?:address|details|overview)|subject property|site address|offered premises|site plan|floor plan)\b",re.I)
+
+
+def contact_block(lines):
+    """Ignore a bounded same-column contact block only when explicitly identified."""
+    skipped=set()
+    ordered=sorted(enumerate(lines),key=lambda item:(item[1][1][1],item[1][1][0]))
+    for k,(i,(text,box)) in enumerate(ordered):
+        if not CONTACT_HEADER.search(text):
+            continue
+        skipped.add(i)
+        for j,(other,row) in ordered[k+1:k+81]:
+            if row[1]>box[3]+.115:
+                break
+            if abs(row[0]-box[0])>.09:
+                continue
+            if SUBJECT_HEADER.search(other):
+                break
+            skipped.add(j)
+    return skipped
+
+
 def scope(lines, job):
     addr = str(job.get("address") or "")
     target = address_key(addr)
     if not target:
         return None
-    line_norm = [normal(t) for t, _ in lines]
+    contacts=contact_block(lines)
+    line_norm = ["" if i in contacts else normal(t) for i,(t,_) in enumerate(lines)]
     joined = " ".join(line_norm)
     identity = next((i for i,v in enumerate(line_norm) if phrase(v,target)),None)
     if identity is None:
@@ -90,7 +144,7 @@ def scope(lines, job):
                 return None
     premises = str(job.get("premises") or "")
     offered = unit_tokens(addr + " " + premises)
-    printed = unit_tokens(" ".join(t for t,_ in lines))
+    printed = unit_tokens(" ".join(t for i,(t,_) in enumerate(lines) if i not in contacts))
     if offered and not offered <= printed:
         return None
     if offered and printed - offered:
@@ -215,8 +269,9 @@ def page_result(num, dims, source, lines, job, *, pdf=None, img=None, image_budg
     regions = [{"kind":"identity","box":box,"text":text[:250]}]
     if img is not None and plan_page(lines):
         regions.extend(geometry(pdf,img)[:4])
-    for text, box in lines:
-        if PRIVATE.search(text):
+    contacts=contact_block(lines)
+    for line_no,(text,box) in enumerate(lines):
+        if line_no in contacts or PRIVATE.search(text):
             continue
         if PARKING_ROW.fullmatch(text.strip()):
             regions.append({"kind":"parking","text":text[:250],"box":box})
@@ -237,26 +292,67 @@ def page_result(num, dims, source, lines, job, *, pdf=None, img=None, image_budg
     return out
 
 
+def drawing_needs_ocr(page,words,lines):
+    """Find blocks dominated by embedded raster data, including tiled drawings."""
+    if len(words)<6:
+        return True
+    if len(words)>1500 or any(MAP.search(t) for t,_ in lines):
+        return False
+    w,h=page.width,page.height
+    images=page.images
+    if not images or len(images)>400:
+        return False
+    def is_raster(x,y):
+        return any(im["x0"]<=x<=im["x1"] and im["top"]<=y<=im["bottom"] for im in images)
+    # A coordinate grid bounds the work for tiled scans without summing overlaps.
+    points=[(w*(.15+i*.1),h*(.15+j*.1)) for i in range(8) for j in range(8)]
+    if sum(is_raster(x,y) for x,y in points)<28:
+        return False
+    centers=[((v["x0"]+v["x1"])/2,(v["top"]+v["bottom"])/2) for v in words]
+    return sum(1 for x,y in centers if .12*w<x<.88*w and .12*h<y<.88*h and is_raster(x,y))<=22
+
+
+def combine_ocr(native,ocr_lines):
+    by_text={}
+    for text,box in native:
+        by_text.setdefault(normal(text),[]).append(box)
+    new=[]
+    for text,box in ocr_lines:
+        candidates=by_text.get(normal(text),())
+        if not any(abs(other[1]-box[1])<.025 and min(other[2],box[2])>=max(other[0],box[0]) for other in candidates):
+            new.append((text,box))
+    return sorted(native+new,key=lambda line:(line[1][1],line[1][0])),bool(new)
+
+
 def pdf_pages(path, job, tmp):
     import pdfplumber
     import pypdfium2 as pdfium
     returned = []
     budget = MAX_PREVIEWS
+    ocr_deadline=time.monotonic()+70
+    ocr_count=0
     with pdfplumber.open(path) as pdf, closing(pdfium.PdfDocument(str(path))) as render:
         count = len(pdf.pages)
         if not count or count>MAX_PAGES or len(render)!=count:
             raise ValueError("Page count outside bounds")
-        for i, page in enumerate(pdf.pages):
+        # End sheets commonly carry usage and reproduction terms; inspect the last
+        # sheet first so a rasterized notice gets the same OCR budget as the cover.
+        for i in dict.fromkeys([count-1,*range(count)]):
+            page=pdf.pages[i]
             w,h = page.width,page.height
             if min(w,h)<=0 or max(w,h)>50000 or len(page.chars)>180_000:
                 continue
             words = page.extract_words() or []
             lines = lines_from_words([(v["x0"],v["top"],v["x1"],v["bottom"],v["text"]) for v in words],w,h)
+            # Native PDF word order and visual reading order may differ.
+            if job.get("allowRestrictedFacts") is not True and rights_restricted(" ".join(v["text"] for v in words)):
+                raise SourceRightsHold(count)
+            enforce_rights(lines,count,job)
             source = "text"
-            sparse = len(words)<6
+            needs_ocr = (ocr_count<15 and time.monotonic()<ocr_deadline and drawing_needs_ocr(page,words,lines))
             eligible = scope(lines,job) is not None
             img = None
-            if sparse or (eligible and (job.get("allowPageImages") or plan_page(lines))):
+            if needs_ocr or (eligible and (job.get("allowPageImages") or plan_page(lines))):
                 obj = render[i]
                 try:
                     scale = min(2.5,2000 / max(w,h))
@@ -267,10 +363,16 @@ def pdf_pages(path, job, tmp):
                         bm.close()
                 finally:
                     obj.close()
-            if sparse and img is not None:
-                scan = ocr(img,tmp)
-                if scope(scan,job) is not None or not eligible:
-                    lines,source = scan,"ocr"
+            if needs_ocr and img is not None:
+                ocr_count+=1
+                scanned=ocr(img,tmp)
+                enforce_rights(scanned,count,job)
+                lines,added=combine_ocr(lines,scanned)
+                enforce_rights(lines,count,job)
+                if added:
+                    source="ocr"
+                elif not words:
+                    source="image"
             evidence = page_result(i+1,(w,h),source,lines,job,pdf=page,img=img,image_budget=budget)
             if img:
                 img.close()
@@ -281,7 +383,7 @@ def pdf_pages(path, job, tmp):
     return count,returned
 
 
-def extract(tmp, mime, job):
+def extract_source(tmp, mime, job):
     original = tmp / "original"
     if mime=="application/pdf":
         count, pages = pdf_pages(original,job,tmp)
@@ -291,13 +393,17 @@ def extract(tmp, mime, job):
                 raise ValueError("Unsupported image dimensions")
             img.load()
             img.thumbnail((2200,2200))
-            pg = page_result(1,img.size,"ocr",ocr(img,tmp),job,img=img,image_budget=MAX_PREVIEWS)
+            lines = ocr(img,tmp)
+            enforce_rights(lines,1,job)
+            pg = page_result(1,img.size,"ocr" if lines else "image",lines,job,img=img,image_budget=MAX_PREVIEWS)
         count,pages = 1,[pg] if pg else []
     else:
         raw = original.read_text(encoding="utf-8-sig").split("\f")
         count,pages = len(raw),[]
         if count>MAX_PAGES:
             raise ValueError("Page count outside bounds")
+        if job.get("allowRestrictedFacts") is not True and any(rights_restricted(text) for text in raw):
+            raise SourceRightsHold(count)
         for n,page in enumerate(raw):
             rows = page.splitlines()
             if len(rows)>5000:
@@ -313,6 +419,13 @@ def extract(tmp, mime, job):
     if not matched:
         return {"status":"needs_review","pageCount":count,"pages":retained,"reason":"No page independently confirmed the offered premises."}
     return {"status":"extracted","pageCount":count,"pages":retained}
+
+
+def extract(tmp,mime,job):
+    try:
+        return extract_source(tmp,mime,job)
+    except SourceRightsHold as held:
+        return {"status":"needs_review","reason":RIGHTS_HOLD,"pageCount":held.count,"pages":[]}
 
 
 if __name__=="__main__":

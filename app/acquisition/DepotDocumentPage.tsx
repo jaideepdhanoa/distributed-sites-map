@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import type { DepotDocumentPage, DepotDocumentView, DepotRegion } from "@/lib/acquisition/depotDocuments";
 import { depotPageHref, type DepotReviewDraft, type PageSelection } from "./DepotFinding";
 
@@ -34,6 +34,28 @@ function PageArea({box}:{box:Box}) {
   }}/>;
 }
 
+type Passage = {index:number;region:DepotRegion};
+
+function PositionLocator({page,passages,selected}:{page:DepotDocumentPage;passages:Passage[];selected:number|null}) {
+  const plotted=passages.filter(({region})=>validBox(region.box));
+  if (!plotted.length || !(page.width>0 && page.height>0)) return null;
+  const shown=plotted.slice(0,8);
+  const active=plotted.find(item=>item.index===selected);
+  if (active && !shown.includes(active)) shown[shown.length-1]=active;
+  return <figure className="depot-position-locator">
+    <figcaption><strong>Evidence positions on page {page.page}</strong>
+      <span>{shown.length===plotted.length ? "Labels show the source passages." : "Showing "+shown.length+" of "+plotted.length+" positions. Select a passage to locate it."} The original drawing stays with the source.</span>
+    </figcaption>
+    <div className="depot-position-sheet" style={{aspectRatio:page.width+"/"+page.height,width:"min(100%, "+(page.width/page.height*10)+"rem)"}}
+      role="img" aria-label={"Locations of "+shown.length+" passages on page "+page.page+(active?", passage "+(active.index+1)+" selected":"")}>
+      {shown.map(({index,region})=><span key={index} className={"depot-position"+(index===selected?" selected":"")+(region.basis==="reviewed"?" reviewed":"")}
+        style={{left:region.box[0]*100+"%",top:region.box[1]*100+"%",width:(region.box[2]-region.box[0])*100+"%",height:(region.box[3]-region.box[1])*100+"%"}}>
+        <b aria-hidden="true">{index+1}</b>
+      </span>)}
+    </div>
+  </figure>;
+}
+
 function NumberedArea({onSelect}:{onSelect:(box:Box)=>void}) {
   const [edge,setEdge]=useState(["","","",""]);
   const [error,setError]=useState("");
@@ -57,6 +79,8 @@ export default function DocumentPage({item,page,initial,onReview,distributed}:{
   item:DepotDocumentView;page:DepotDocumentPage;initial?:Mark;onReview?:(draft:DepotReviewDraft)=>void;distributed:boolean;
 }) {
   const [mark,setMark]=useState<Mark|null>(initial ?? null);
+  const heading=useRef<HTMLElement>(null);
+  useEffect(()=>{if(initial) heading.current?.focus();},[initial]);
   const [imageState,setImageState]=useState<"loading"|"ready"|"unavailable">("loading");
   const [drawing,setDrawing]=useState(false);
   const [drag,setDrag]=useState<Box|null>(null);
@@ -66,6 +90,7 @@ export default function DocumentPage({item,page,initial,onReview,distributed}:{
   const hasImage=imageState==="ready" && Boolean(href);
   const matched=page.match==="matched" && item.status==="extracted" && Boolean(item.resultId);
   const canDraw=matched && hasImage && Boolean(onReview);
+  const passages=page.regions.map((region,index)=>({region,index})).sort((a,b)=>Number(b.region.basis==="reviewed")-Number(a.region.basis==="reviewed"));
   const passage=mark && mark.region!==null ? page.regions[mark.region] : undefined;
   const box=passage?.box ?? mark?.box;
   const selected=Boolean(mark && (passage || (hasImage && mark.region===null && box && validBox(box))));
@@ -75,8 +100,9 @@ export default function DocumentPage({item,page,initial,onReview,distributed}:{
   function markArea(area:Box) {
     setMark({region:null,box:area});setDrawing(false);setDrag(null);start.current=null;
   }
-  return <section className="depot-source-page" aria-label={"Source page "+page.page}>
+  return <section ref={heading} tabIndex={-1} className="depot-source-page" aria-label={"Source page "+page.page}>
     <p className="depot-page-caption"><strong>{page.match==="matched" ? "Matched to these premises" : "Premises unresolved"}</strong> · {page.source==="text" ? "PDF text" : page.source==="ocr" ? "Optical character recognition" : "Image page"}</p>
+    {page.reviewRationale && <p className="acq-meta">Premises review · {page.reviewRationale}</p>}
     {href && imageState!=="unavailable" && <div className={"depot-page-sheet"+(drawing?" depot-page-drawing":"")}
       style={{width:"min(100%, "+page.width+"px, "+(Number.isFinite(aspect)?aspect*62:62)+"vh)"}}
       onPointerDown={event=>{
@@ -96,10 +122,12 @@ export default function DocumentPage({item,page,initial,onReview,distributed}:{
         onError={()=>setImageState("unavailable")}/>
       {hasImage && (drag ? <PageArea box={drag}/> : box && validBox(box) ? <PageArea box={box}/> : null)}
     </div>}
-    {(!href || imageState==="unavailable") && <p className="acq-meta">The source page image is unavailable.</p>}
-    {page.regions.length>0 && <ol className="depot-passages" aria-label="Source passages">{page.regions.map((region,index)=><li key={index}>
+    {(!href || imageState==="unavailable") && (matched && passages.some(({region})=>validBox(region.box))
+      ? <PositionLocator page={page} passages={passages} selected={mark?.region ?? null}/>
+      : <p className="acq-meta">The source page image is unavailable.</p>)}
+    {page.regions.length>0 && <ol className="depot-passages" aria-label="Source passages">{passages.map(({region,index})=><li key={index}>
       <button type="button" className="paper-btn depot-passage" aria-pressed={mark?.region===index} onClick={()=>{setMark({region:index});setDrawing(false);setDrag(null);}}>
-        <strong>Passage {index+1} · {region.kind}</strong><span>{region.text}</span>
+        <strong>Passage {index+1} · {region.kind}{region.basis==="reviewed" && " · Reviewer annotation"}</strong><span>{region.text}</span>
       </button></li>)}</ol>}
     {canDraw && <>
       <button type="button" className="paper-btn" aria-pressed={drawing} onClick={()=>{setDrawing(!drawing);setDrag(null);start.current=null;}}>

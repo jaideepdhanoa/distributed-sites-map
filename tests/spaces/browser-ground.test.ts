@@ -167,3 +167,17 @@ test("per-angle search receipts preserve missing evidence, alternate viewpoints 
   assert.throws(()=>parse({...record,status:"needs-location",views:[],angleAttempts:[attempt]}));
   assert.equal(browserGroundForLocation(source,{streetAddress:"99 New Lane"}).angleAttempts,undefined);
 });
+
+test("a later failed visit retains earlier inspection provenance, freshness and untried angles",()=>{
+  const failed={checkedAt:"2026-05-12T10:00:00Z",status:"viewer-unavailable",note:"Opening the rear camera failed."};
+  const earlier={...failed,checkedAt:"2026-05-11T10:00:00Z",status:"no-panorama"};
+  const source=parse({...record,followUpAttempts:[failed,earlier]});
+  assert.equal(source.reviewedAt,record.reviewedAt);
+  assert.deepEqual(source.views,parse(record).views);
+  assert.deepEqual(browserAngleChecks({},source),browserAngleChecks({},parse(record)));
+  assert.deepEqual(browserGroundSummary(source)?.latestFollowUp,{checkedAt:failed.checkedAt,status:failed.status});
+  assert.equal(browserGroundSummary(parse({...record,reviewedAt:"2026-05-13T00:00:00Z",followUpAttempts:[failed]}))?.latestFollowUp,undefined);
+  assert.equal(browserGroundForLocation(source,{streetAddress:"90 Other Drive"}).followUpAttempts,undefined);
+  for (const invalid of [{...failed,status:"inspected"},{...failed,checkedAt:"yesterday"},{...failed,note:""}])
+    assert.throws(()=>parse({...record,followUpAttempts:[invalid]}));
+});

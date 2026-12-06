@@ -71,11 +71,19 @@ const angleAttempt=z.object({
   searchedFrom:label(300),nextCheck:label(500),
 }).strict();
 
+// A later viewer failure records the visit without advancing the successful inspection date.
+const followUpAttempt=z.object({
+  checkedAt:z.string().datetime({offset:true}),
+  status:z.enum(["viewer-unavailable","no-panorama"]),
+  note:label(700),queueFingerprint:z.string().regex(/^[a-f0-9]{64}$/).optional(),
+}).strict();
+
 const recordSchema=z.object({
   status:z.enum(["inspected","no-panorama","needs-location","viewer-unavailable","identity-uncertain"]),
   reviewedAt:z.string().datetime({offset:true}),note:label(700),locationChanged:z.literal(true).optional(),queueFingerprint:z.string().regex(/^[a-f0-9]{64}$/).optional(),
   siteAddress:label(400).optional(),sitePoint:sitePoint.optional(),views:z.array(viewSchema).max(500),
   angleAttempts:z.array(angleAttempt).max(500).optional(),
+  followUpAttempts:z.array(followUpAttempt).max(500).optional(),
 }).strict().refine(r=>(r.status==="inspected") === (r.views.length>0),"Only inspected records include observed views.")
   .refine(r=>!r.angleAttempts?.length || (["inspected","no-panorama"].includes(r.status) &&
     r.angleAttempts.every(a=>Date.parse(a.checkedAt)<=Date.parse(r.reviewedAt))),
@@ -94,9 +102,17 @@ export const browserGroundFile=z.object({
 export type BrowserGroundReview=z.infer<typeof recordSchema>;
 export type BrowserGroundSummary=NonNullable<ReturnType<typeof browserGroundSummary>>;
 
+export function latestBrowserFollowUp(review:BrowserGroundReview|null) {
+  if (!review?.followUpAttempts?.length) return null;
+  const latest=review.followUpAttempts.reduce((a,b)=>Date.parse(a.checkedAt)>=Date.parse(b.checkedAt) ? a : b);
+  return Date.parse(latest.checkedAt)>Date.parse(review.reviewedAt) ? latest : null;
+}
+
 export function browserGroundSummary(review:BrowserGroundReview|null) {
   if (!review) return null;
-  return {status:review.status,reviewedAt:review.reviewedAt,note:review.note,viewCount:review.views.length};
+  const attempt=latestBrowserFollowUp(review);
+  return {status:review.status,reviewedAt:review.reviewedAt,note:review.note,viewCount:review.views.length,
+    ...(attempt ? {latestFollowUp:{checkedAt:attempt.checkedAt,status:attempt.status}} : {})};
 }
 
 /** A changed property identity invalidates old visual matches even if a deal kept its ID. */
@@ -117,7 +133,7 @@ export function browserGroundForLocation(record:BrowserGroundReview,site:Pick<Sp
   const currentPoint=point || record.sitePoint;
   const matchesCamera=record.views.every(v=>currentPoint ? nearbyCamera(v,currentPoint) : !v.sourceUrl.startsWith("https://maps.app.goo.gl/"));
   if (!addressChanged && !pointChanged && matchesCamera && (addressAvailable || pointAvailable)) return record;
-  const {angleAttempts: _previousSearches,...identity}=record;
+  const {angleAttempts: _previousSearches,followUpAttempts: _previousVisits,...identity}=record;
   return {...identity,status:"identity-uncertain",locationChanged:true,note:"Recheck the current site location against the earlier Google Street View review.",views:[]};
 }
 

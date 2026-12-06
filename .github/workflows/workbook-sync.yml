@@ -380,6 +380,16 @@ jobs:
           E2E_USERNAME: ${{ secrets.E2E_USERNAME }}
           E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
         run: bash scripts/private_sync_step.sh node --import tsx scripts/verify-browser-ground.mjs --live
+      - name: Verify browser queue totals by site cohort
+        id: browser-queue-totals
+        if: steps.browser-ground.outcome == 'success'
+        env:
+          E2E_USERNAME: ${{ secrets.E2E_USERNAME }}
+          E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+        run: bash scripts/private_sync_step.sh node --import tsx scripts/verify-browser-ground.mjs --queue-totals
+      - name: Record verified browser queue totals
+        if: steps.browser-queue-totals.outcome == 'success'
+        run: tee -a "$GITHUB_STEP_SUMMARY" < .browser-queue-totals.md
       - name: Fail when the data checks failed
         if: steps.checks.outcome == 'failure' || steps.gap.outcome == 'failure'
         run: exit 1

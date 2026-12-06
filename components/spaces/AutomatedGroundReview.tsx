@@ -66,6 +66,13 @@ export default function AutomatedGroundReview({ review, browser }: { review: Aut
       <strong>Google Street View browser review</strong>
       <p>{browserLabels[browser.status]} · <time dateTime={browser.reviewedAt}>{browser.reviewedAt.slice(0,10)}</time></p>
       {browser.note && <p>{browser.note}</p>}
+      {!!browser.followUpAttempts?.length && <details className="disclosure">
+        <summary className="disclosure">Follow-up attempts ({browser.followUpAttempts.length})</summary>
+        <ul className={styles.list}>{browser.followUpAttempts.slice().sort((a,b)=>Date.parse(b.checkedAt)-Date.parse(a.checkedAt))
+          .map((attempt,index)=><li key={attempt.checkedAt+index}>
+            <strong>{browserLabels[attempt.status]} · <time dateTime={attempt.checkedAt}>{attempt.checkedAt.slice(0,10)}</time></strong>
+            <p>{attempt.note}</p>
+          </li>)}</ul></details>}
       {browser.status==="inspected" && pendingAngles.length>0 && <p><strong>Alternate viewpoints still to search</strong> · {pendingAngles.map(check=>check.label).join(", ")}</p>}
       {browserChecks.some(check=>check.attempt) && <details className="disclosure"><summary className="disclosure">Alternate viewpoints searched</summary>
         <ul className={styles.list}>{browserChecks.map(check=>check.attempt && <li key={check.angle}>

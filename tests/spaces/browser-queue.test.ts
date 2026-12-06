@@ -66,3 +66,27 @@ test("new acquisition, expedited follow-up and Universe make progress together a
   assert.equal(new Set(ids).size,4);assert.deepEqual(ids,[first.id,second.id,"PIPE-PHX-9902",univ.id]);
   assert.equal(browserQueueState(first,{review:partial,locationChanged:false,staleBrowserAttemptAt:partial.reviewedAt},now).state,"ready");
 });
+
+test("a failed repeat visit leaves evidence open, gives new sites a turn and resumes at the due date",()=>{
+  const s=site("PIPE-PHX-9900"), next=site("PIPE-PHX-9901");
+  const checkedAt="2026-12-06T12:00:00Z", due="2026-12-07T12:00:00.000Z";
+  const fingerprint=browserQueueState(s,noAttempt(),now).inputFingerprint;
+  const failed={checkedAt,status:"viewer-unavailable" as const,note:"The public viewpoint failed to render.",queueFingerprint:fingerprint};
+  const attempt={review:{...partial,queueFingerprint:fingerprint,followUpAttempts:[failed]},locationChanged:false};
+  const state=browserQueueState(s,attempt,now);
+  assert.deepEqual([state.state,state.lastAttemptAt,state.nextAttemptAt],["waiting",checkedAt,due]);
+  assert.ok(state.untriedAngles.includes("side-rear"));
+  const catalog=[s,next], read=(row:SpaceSite)=>row.id===s.id ? attempt : noAttempt();
+  assert.deepEqual(browserQueuePage(catalog,read,pageOpts({scope:"due"}),now).page.map(c=>c.site.id),[next.id]);
+  const retry=browserQueuePage(catalog,read,pageOpts({scope:"due"}),new Date(due));
+  assert.deepEqual(retry.page.map(c=>c.site.id),[next.id,s.id]);
+  const work=browserWorkRow(retry.page[1],[],true,new Date(due));
+  assert.equal("previousOutcome" in work && work.previousOutcome,failed.status);
+  assert.equal(browserQueueState({...s,streetAddress:"100 Different Street"},attempt,now).state,"ready");
+  const changed=browserQueueState(s,{review:{...attempt.review,queueFingerprint:"1".repeat(64)},locationChanged:false},now);
+  assert.equal(changed.state,"waiting");
+  const complete=browserAngleChecks(s,partial,now).filter(c=>c.state==="untried").map(c=>({angle:c.angle,checkedAt:partial.reviewedAt,
+    outcome:"no-line-of-sight" as const,searchedFrom:"West curb and second intersection",nextCheck:"Inspect from inside."}));
+  const completed=browserQueueState(s,{...attempt,review:{...attempt.review,angleAttempts:complete}},now);
+  assert.equal(completed.nextAttemptAt,"2027-03-05T10:00:00.000Z");
+});

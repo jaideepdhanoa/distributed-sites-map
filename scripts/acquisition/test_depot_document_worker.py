@@ -162,6 +162,32 @@ class Documents(unittest.TestCase):
         self.assertFalse(http.call_args.kwargs["redirect"])
         self.assertEqual(http.call_args.args[1],{"www.googleapis.com"})
 
+    def test_asana_parent_scope_signed_bytes_and_drive_backing(self):
+        permanent="https://app.asana.com/app/asana/-/get_asset?asset_id=4567"
+        fresh="https://synthetic.s3.us-west-2.amazonaws.com/file?X-Amz-Signature=fiction&X-Amz-Credential=fixture"
+        job=register_locator({**JOB,"sourceSystem":"asana","sourceKey":"1234","accessMode":"asana-task",
+                              "sourceUrl":"https://app.asana.com/0/9876/1234"},permanent)
+        task={"resource_type":"task","gid":"1234","memberships":[{"project":{"gid":"9876"}}]}
+        att={"resource_type":"attachment","gid":"4567","parent":{"gid":"1234","resource_type":"task"},
+             "resource_subtype":"asana","permanent_url":permanent,"download_url":fresh,"size":230}
+        with patch.dict(os.environ,{"DEPOT_DOCUMENT_ASANA_TOKEN":"fiction"}):
+            with patch.object(worker,"asana_metadata",side_effect=[task,att]) as meta,patch.object(worker,"public_request",return_value=(SAMPLE,"application/pdf")) as read:
+                data,_=worker.download(job)
+                self.assertEqual(data,SAMPLE)
+                self.assertEqual([call.args[0] for call in meta.call_args_list],["tasks/1234","attachments/4567"])
+                self.assertEqual(read.call_args.kwargs,{"redirect":False,"native_asset":True})
+            for changed_task,changed_att in (({**task,"memberships":[]},att),(task,{**att,"parent":{"gid":"9999","resource_type":"task"}}),
+                    (task,{**att,"download_url":"https://example.org/arbitrary.pdf"}),(task,{**att,"resource_subtype":"gdrive","view_url":"https://drive.google.com/open?id=synthetic123"})):
+                with patch.object(worker,"asana_metadata",side_effect=[changed_task,changed_att]),\
+                        patch.object(worker,"public_request",side_effect=AssertionError("File request escaped scope")),self.assertRaises(worker.Receipt):
+                    worker.download(job)
+            backing={**att,"resource_subtype":"gdrive","view_url":"https://drive.google.com/open?id=synthetic123"}
+            with patch.object(worker,"asana_metadata",side_effect=[task,backing]),patch.object(worker,"drive_download",return_value=(SAMPLE,"application/pdf")) as drive:
+                self.assertEqual(worker.download({**job,"accessMode":"registered"})[0],SAMPLE)
+                self.assertEqual(worker.drive_file_id(drive.call_args.args[0]),"synthetic123")
+            with patch.object(worker,"asana_metadata",side_effect=AssertionError("Credentialed API reached")),self.assertRaises(worker.Receipt):
+                worker.download({**job,"accessMode":"public-source"})
+
     def test_reuse_rights_bound_to_exact_revision_and_file(self):
         r={"sourceSystem":"sheets","sourceKey":"fiction:tab:ref","revision":"one","locator":"https://example.org/file"}
         common={"sourceSystem":"sheets","rightsBasis":"Synthetic internal grant","allowPageImages":True}

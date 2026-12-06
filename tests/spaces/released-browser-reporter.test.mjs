@@ -36,11 +36,23 @@ test("the wrapped Playwright run keeps test output private and preserves failed 
       projects:[{name:"desktop"}],reporter:[[reporter]],outputDir:join(directory,"results")})};`);
     const spec = join(directory,"synthetic.spec.cjs");
     const preamble = `const {test,expect} = require(${JSON.stringify(require.resolve("@playwright/test"))});\n`;
-    const title = "released visit shortlist matches native ranked recommendations and authenticated visit records";
-    for (const fail of [true,false]) {
-      writeFileSync(spec, preamble+`test(${JSON.stringify(title)}, () => {
+    const visit = "released visit shortlist matches native ranked recommendations and authenticated visit records";
+    const cost = "released small-layout outliers reconcile to their annual costs and completed charges";
+    const cases = [
+      {title:visit, step:"private example", expected:"visit-records desktop assertion failed"},
+      {title:cost, step:"Reconcile small-layout source cost", expected:"charging-outliers desktop source-cost failed"},
+      {title:cost, step:"Reconcile small-layout annual ledger", expected:"charging-outliers desktop annual-ledger failed"},
+      {title:cost, step:"Reconcile small-layout headline", expected:"charging-outliers desktop layout-headline failed"},
+      {title:cost, step:"private example", expected:"charging-outliers desktop assertion failed"},
+      {title:visit, step:"private example", expected:"run browser completion passed"},
+    ];
+    for (const {title,step,expected} of cases) {
+      const fail=expected.endsWith(" failed");
+      writeFileSync(spec, preamble+`test(${JSON.stringify(title)}, async () => {
         console.log("unapproved output");
-        expect("private example").toBe(${JSON.stringify(fail ? "different example" : "private example")});
+        await test.step(${JSON.stringify(step)}, () => {
+          expect("private example").toBe(${JSON.stringify(fail ? "different example" : "private example")});
+        });
       });`);
       const run = spawnSync("bash",[wrapper,process.execPath,require.resolve("@playwright/test/cli"),
         "test","--config",config], {cwd:directory,env,encoding:"utf8"});
@@ -49,7 +61,7 @@ test("the wrapped Playwright run keeps test output private and preserves failed 
       const printed = spawnSync(process.execPath,[reporter],{env,encoding:"utf8"});
       assert.equal(printed.status,fail ? 1 : 0);
       assert.equal(printed.stderr,"");
-      assert.equal(printed.stdout,fail ? "visit-records desktop assertion failed\n" : "run browser completion passed\n");
+      assert.equal(printed.stdout,expected+"\n");
       assert.doesNotMatch(readFileSync(receipt,"utf8"),/private example|unapproved output|different example/);
     }
   } finally { rmSync(directory,{recursive:true,force:true}); }

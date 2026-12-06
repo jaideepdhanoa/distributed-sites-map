@@ -2,19 +2,44 @@ import { createHash,randomUUID } from "node:crypto";
 import sharp from "sharp";
 import type { Sql } from "../actions/db";
 import { InputError } from "../actions/text";
-import type { DepotExtraction,DepotJobCommand,DepotRegistration } from "./depotDocumentInput";
+import { nativeDriveFile,type DepotExtraction,type DepotJobCommand,type DepotRegistration } from "./depotDocumentInput";
 import type { DepotDocumentPage } from "./depotDocuments";
 import { offeredDocumentPremises } from "./depotDocumentPremises";
 
 const digest=(s:string)=>createHash("sha256").update(s).digest("hex");
+const restrictedUse="Source restricts use or disclosure without written consent.";
+const lockOriginal=(sql:Sql,sha:string)=>sql.query("SELECT pg_advisory_xact_lock(hashtext($1))",["depot-document-rights:"+sha]);
 const stale=()=>new InputError("The source revision, permission or work lease changed.",409);
 type Page=Omit<DepotDocumentPage,"imageHref"> & {hasImage:boolean};
 type Payload=Parameters<typeof offeredDocumentPremises>[0] & {market?:string;sourceUrl?:string};
 type Job={id:string;source_revision:string;status:string;rights_basis:string|null;allow_page_images:boolean;
-  lease_token:string|null;locator_hash:string;active_result:string|null;last_complete_token:string|null;last_complete_hash:string|null};
+  blocked_sha256:string|null;written_consent_sha256:string|null;lease_token:string|null;locator_hash:string;active_result:string|null;last_complete_token:string|null;last_complete_hash:string|null};
 
-async function register(sql:Sql,r:DepotRegistration,observe:boolean) {
-  const {rows:[src]}=await sql.query<{site_id:string;epoch:string}>(`SELECT s.site_id,s.photo_binding_epoch::text AS epoch
+function worksheetCell(cell:string) {
+  const match=/^https:\/\/docs\.google\.com\/spreadsheets\/d\/([A-Za-z0-9_-]+)\/edit#gid=([0-9]+)(?:&range=[A-Z]{1,3}([1-9][0-9]*))?$/.exec(cell);
+  return match?{sheet:match[1]+":"+match[2],row:match[3]}:null;
+}
+async function nativeRights(sql:Sql,r:DepotRegistration,sourceUrl:string,nativePolicy:boolean) {
+  if(r.sourceSystem!=="sheets" || r.origin==="publisher" || !nativeDriveFile(r.locator)) return null;
+  const native=worksheetCell(sourceUrl),cell=worksheetCell(r.sourceCell);
+  const namespace=r.sourceKey.split(":").slice(0,2).join(":");
+  if(!native || !cell?.row || cell.sheet!==namespace || native.sheet!==namespace || native.row && cell.row!==native.row) return null;
+  if(r.archiveCell) {
+    if(!r.archiveEvidenceId) return null;
+    const {rows:[h]}=await sql.query<{source_url:string}>("SELECT source_url FROM acq_sheet_history WHERE evidence_id=$1",[r.archiveEvidenceId]);
+    const original=h && worksheetCell(h.source_url), archive=worksheetCell(r.archiveCell);
+    if(!original?.row || !archive || original.sheet!==archive.sheet || original.row!==archive.row) return null;
+  }
+  if(r.nativeWorksheet) {
+    if(!nativePolicy || r.nativeWorksheet!==namespace) return null;
+    await sql.query("INSERT INTO acq_depot_worksheet_policies(worksheet,rights_basis,active) VALUES($1,$2,true) ON CONFLICT DO NOTHING",[namespace,r.rightsBasis]);
+  }
+  const {rows:[policy]}=await sql.query<{active:boolean;rights_basis:string}>("SELECT active,rights_basis FROM acq_depot_worksheet_policies WHERE worksheet=$1 FOR SHARE",[namespace]);
+  if(nativePolicy && !r.nativeWorksheet) return {basis:r.rightsBasis!,worksheet:null};
+  return policy?.active?{basis:policy.rights_basis,worksheet:namespace}:null;
+}
+async function register(sql:Sql,r:DepotRegistration,observe:boolean,nativePolicy:boolean) {
+  const {rows:[src]}=await sql.query<{site_id:string;epoch:string;source_url:string}>(`SELECT s.site_id,s.photo_binding_epoch::text AS epoch,o.payload->>'sourceUrl' AS source_url
     FROM acq_sources s JOIN acq_observations o ON (o.source_system,o.source_key,o.revision)=(s.source_system,s.source_key,s.current_revision)
     WHERE s.source_system=$1 AND s.source_key=$2 AND s.current_revision=$3 AND o.payload->>'recordKind' IN ('lead','unresolved') FOR UPDATE OF s`,[r.sourceSystem,r.sourceKey,r.revision]);
   if(!src) return null;
@@ -23,35 +48,45 @@ async function register(sql:Sql,r:DepotRegistration,observe:boolean) {
   if(revoked.rows.length) return null;
   if(r.archiveEvidenceId && !(await sql.query("SELECT 1 FROM acq_depot_archive_members WHERE evidence_id=$1 AND source_system=$2 AND source_key=$3",
     [r.archiveEvidenceId,r.sourceSystem,r.sourceKey])).rows.length) return null;
+  const native=observe?await nativeRights(sql,r,src.source_url??"",nativePolicy):null;
+  if(nativePolicy && !native) return null;
+  if(observe) {
+    const {rows:[prior]}=await sql.query<{id:string;blocked:boolean}>(`SELECT id,(blocked_sha256 IS NOT NULL OR rights_basis IS NULL) AS blocked
+      FROM acq_current_depot_documents WHERE source_system=$1 AND source_key=$2 AND locator_hash=$3
+      AND (blocked_sha256 IS NOT NULL OR registered AND NOT native_policy AND access_mode='registered') ORDER BY blocked DESC LIMIT 1`,
+      [r.sourceSystem,r.sourceKey,digest(r.locator)]);
+    if(prior) return prior.blocked?null:prior.id;
+  }
   const key=[r.sourceSystem,r.sourceKey,r.revision,src.epoch,r.sourceCell,digest(r.locator)];
   const origin=r.origin??(r.archiveCell?"archive":"source");
-  const rights=observe?(r.locator.startsWith("https://")?"Public source screening only":null):r.rightsBasis??null;
+  const rights=native?.basis??(observe?(r.locator.startsWith("https://")?"Public source screening only":null):r.rightsBasis??null);
   const {rows:[saved]}=await sql.query<{id:string}>(`INSERT INTO acq_depot_documents AS d
     (source_system,source_key,source_revision,source_epoch,source_cell,locator_hash,site_id,locator,title,archive_cell,archive_evidence_id,
-      rights_basis,allow_page_images,allow_shared_property,allow_project,registered,status,reason,origin,match_basis,source_date,source_value,access_mode)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,true,$16,$17,$18,$19,$20,$21,$22)
+      rights_basis,allow_page_images,allow_shared_property,allow_project,registered,status,reason,origin,match_basis,source_date,source_value,access_mode,native_policy,native_worksheet)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,true,$16,$17,$18,$19,$20,$21,$22,$24,$25)
     ON CONFLICT(source_system,source_key,source_revision,source_epoch,source_cell,locator_hash) DO UPDATE SET
-      access_mode=excluded.access_mode,registered=true,title=excluded.title,archive_cell=excluded.archive_cell,archive_evidence_id=excluded.archive_evidence_id,origin=excluded.origin,
+      access_mode=excluded.access_mode,native_policy=excluded.native_policy,native_worksheet=excluded.native_worksheet,registered=true,title=excluded.title,archive_cell=excluded.archive_cell,archive_evidence_id=excluded.archive_evidence_id,origin=excluded.origin,
       match_basis=excluded.match_basis,source_date=excluded.source_date,source_value=excluded.source_value,
       rights_basis=excluded.rights_basis,allow_page_images=excluded.allow_page_images,allow_project=excluded.allow_project,allow_shared_property=excluded.allow_shared_property,
       active_result=NULL,last_complete_token=NULL,last_complete_hash=NULL,lease_token=NULL,lease_until=NULL,status=excluded.status,
       reason=excluded.reason,attempts=0,due_at=now(),updated_at=now()
-    WHERE NOT $23::boolean AND d.status<>'revoked' AND (d.registered,d.access_mode,d.title,d.archive_cell,d.archive_evidence_id,d.origin,d.match_basis,d.source_date,d.source_value,
+    WHERE (NOT $23::boolean OR $24 AND (d.native_policy AND (d.native_worksheet IS NOT NULL OR excluded.native_worksheet IS NULL) OR d.access_mode='public-source' AND (NOT d.registered OR d.rights_basis='Public source screening only')))
+      AND d.status<>'revoked' AND d.blocked_sha256 IS NULL AND d.written_consent_sha256 IS NULL AND (d.native_policy,d.native_worksheet,d.registered,d.access_mode,d.title,d.archive_cell,d.archive_evidence_id,d.origin,d.match_basis,d.source_date,d.source_value,
       d.rights_basis,d.allow_page_images,d.allow_project,d.allow_shared_property) IS DISTINCT FROM
-      (true,excluded.access_mode,excluded.title,excluded.archive_cell,excluded.archive_evidence_id,excluded.origin,excluded.match_basis,excluded.source_date,excluded.source_value,
+      (excluded.native_policy,excluded.native_worksheet,true,excluded.access_mode,excluded.title,excluded.archive_cell,excluded.archive_evidence_id,excluded.origin,excluded.match_basis,excluded.source_date,excluded.source_value,
        excluded.rights_basis,excluded.allow_page_images,excluded.allow_project,excluded.allow_shared_property)
     RETURNING id`,[...key,src.site_id,r.locator,r.title??r.locator.slice(0,320),r.archiveCell??null,r.archiveEvidenceId??null,
       rights,r.allowPageImages,r.allowSharedProperty,r.allowProject,rights?"queued":"needs_review",rights?null:"Resolve permission to analyze this document.",
-      origin,r.matchBasis??null,r.sourceDate??null,r.sourceValue??null,observe?"public-source":"registered",observe]);
+      origin,r.matchBasis??null,r.sourceDate??null,r.sourceValue??null,observe && !native?"public-source":"registered",observe,!!native,native?.worksheet??null]);
   if(saved) return saved.id;
   return (await sql.query<{id:string}>(`SELECT id FROM acq_depot_documents WHERE
-    (source_system,source_key,source_revision,source_epoch,source_cell,locator_hash)=($1,$2,$3,$4,$5,$6) AND status<>'revoked'`,key)).rows[0]?.id??null;
+    (source_system,source_key,source_revision,source_epoch,source_cell,locator_hash)=($1,$2,$3,$4,$5,$6) AND status<>'revoked' AND blocked_sha256 IS NULL`,key)).rows[0]?.id??null;
 }
 async function claim(sql:Sql,limit:number) {
   const {rows}=await sql.query<{jobId:string;leaseToken:string;sourceSystem:string;sourceKey:string;revision:string;locator:string;
     locatorHash:string;rightsBasis:string;allowPageImages:boolean;sourceCell:string;accessMode:string;payload:Payload}>(`
     WITH candidates AS (
-      SELECT d.id FROM acq_depot_documents d JOIN acq_current_depot_documents v ON v.id=d.id WHERE d.rights_basis IS NOT NULL AND
+      SELECT d.id FROM acq_depot_documents d JOIN acq_current_depot_documents v ON v.id=d.id WHERE d.rights_basis IS NOT NULL AND d.blocked_sha256 IS NULL AND
         (d.status IN ('queued','extracted','unavailable','unsupported','needs_review') AND d.due_at<=now() OR d.status='processing' AND d.lease_until<=now())
         AND (d.registered OR NOT EXISTS (SELECT 1 FROM acq_depot_documents peer WHERE peer.site_id=d.site_id AND peer.source_system=d.source_system
           AND peer.source_key=d.source_key AND peer.source_epoch=d.source_epoch AND peer.registered AND (peer.locator_hash=d.locator_hash OR peer.source_value=d.locator)))
@@ -62,7 +97,10 @@ async function claim(sql:Sql,limit:number) {
         attempts=attempts+1,updated_at=now() FROM candidates WHERE candidates.id=d.id RETURNING d.*
     ) SELECT d.id AS "jobId",d.lease_token AS "leaseToken",d.source_system AS "sourceSystem",d.source_key AS "sourceKey",d.source_revision AS revision,
       d.locator,d.locator_hash AS "locatorHash",d.rights_basis AS "rightsBasis",d.allow_page_images AS "allowPageImages",d.source_cell AS "sourceCell",
-      d.access_mode AS "accessMode",v.payload FROM leased d JOIN acq_current_depot_documents v ON v.id=d.id`,[limit]);
+      d.access_mode AS "accessMode",CASE WHEN consent.sha256 IS NOT NULL THEN jsonb_build_object(
+        'sha256',consent.sha256,'basis',consent.basis,'reference',consent.reference) END AS "writtenConsent",v.payload
+      FROM leased d JOIN acq_current_depot_documents v ON v.id=d.id
+      LEFT JOIN acq_depot_document_written_consent consent ON (consent.document_id,consent.sha256)=(d.id,d.written_consent_sha256)`,[limit]);
   return {jobs:rows.map(({payload,...j})=>({...j,...(j.accessMode==="asana-task"?{sourceUrl:payload.sourceUrl??null}:{}),siteName:payload.siteName??"",address:payload.address??"",market:payload.market??"",premises:offeredDocumentPremises(payload)}))};
 }
 async function pagesFor(result:DepotExtraction,permitsImages:boolean) {
@@ -88,7 +126,30 @@ async function boundJob(sql:Sql,id:string,revision:string) {
   if(!job || job.status==="revoked" || !job.rights_basis) throw stale();
   return job;
 }
+async function holdOriginal(sql:Sql,job:Job,sha:string,token:string,hash:string) {
+  await sql.query(`UPDATE acq_depot_documents d SET status='needs_review',reason=$2,blocked_sha256=$1,active_result=NULL,
+    allow_page_images=false,allow_shared_property=false,allow_project=false,lease_token=NULL,lease_until=NULL,
+    last_complete_token=CASE WHEN d.id=$3 THEN $4::uuid END,last_complete_hash=CASE WHEN d.id=$3 THEN $5::text END,
+    updated_at=now() WHERE d.status<>'revoked' AND (d.id=$3 OR d.written_consent_sha256 IS DISTINCT FROM $1
+      AND EXISTS(SELECT 1 FROM acq_depot_document_results r WHERE r.id=d.active_result AND r.sha256=$1))`,
+    [sha,restrictedUse,job.id,token,hash]);
+}
+async function consent(sql:Sql,c:Extract<DepotJobCommand,{action:"consent"}>) {
+  await lockOriginal(sql,c.sha256);
+  const d=await boundJob(sql,c.jobId,c.revision);
+  const {rows:[old]}=await sql.query<{basis:string;reference:string}>(
+    "SELECT basis,reference FROM acq_depot_document_written_consent WHERE document_id=$1 AND sha256=$2",[d.id,c.sha256]);
+  if(d.written_consent_sha256===c.sha256 && !d.blocked_sha256 && old?.basis===c.basis && old?.reference===c.reference) return {consented:1,replayed:true};
+  if(d.blocked_sha256!==c.sha256 || old && (old.basis!==c.basis || old.reference!==c.reference)) throw stale();
+  await sql.query(`INSERT INTO acq_depot_document_written_consent(document_id,sha256,basis,reference)
+    VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`,[d.id,c.sha256,c.basis,c.reference]);
+  await sql.query(`UPDATE acq_depot_documents SET written_consent_sha256=$2,blocked_sha256=NULL,status='queued',reason=NULL,
+    allow_page_images=false,allow_project=false,allow_shared_property=false,active_result=NULL,attempts=0,due_at=now(),
+    last_complete_hash=NULL,last_complete_token=NULL,lease_token=NULL,lease_until=NULL,updated_at=now() WHERE id=$1`,[d.id,c.sha256]);
+  return {consented:1,replayed:false};
+}
 async function complete(sql:Sql,c:Extract<DepotJobCommand,{action:"complete"}>) {
+  if(c.result.sha256) await lockOriginal(sql,c.result.sha256);
   const job=await boundJob(sql,c.jobId,c.revision);
   if(job.locator_hash!==c.locatorHash) throw stale();
   const hash=digest(JSON.stringify(c.result));
@@ -98,6 +159,17 @@ async function complete(sql:Sql,c:Extract<DepotJobCommand,{action:"complete"}>) 
   }
   if(job.status!=="processing" || job.lease_token!==c.leaseToken || c.result.status==="extracted" && job.rights_basis!==c.result.rightsBasis) throw stale();
   if(!(await sql.query("SELECT 1 FROM acq_depot_documents WHERE id=$1 AND lease_until>now()",[job.id])).rows.length) throw stale();
+  const sha=c.result.sha256;
+  const restricted=c.result.reason===restrictedUse;
+  if(restricted && (!sha || c.result.status!=="needs_review" || c.result.pages.length)) throw new InputError("A restricted original requires its digest and an empty evidence set.");
+  if(sha) {
+    if(restricted) await sql.query("INSERT INTO acq_depot_document_rights_holds(sha256) VALUES($1) ON CONFLICT DO NOTHING",[sha]);
+    const held=restricted || job.written_consent_sha256!==sha && (await sql.query("SELECT 1 FROM acq_depot_document_rights_holds WHERE sha256=$1",[sha])).rows.length>0;
+    if(held) {
+      await holdOriginal(sql,job,sha,c.leaseToken,hash);
+      return {completed:1,replayed:false};
+    }
+  }
   const prior=job.active_result && (await sql.query<{input_hash:string;review:unknown}>("SELECT input_hash,review FROM acq_depot_document_results WHERE id=$1",[job.active_result])).rows[0];
   let resultId=job.active_result;
   if(!prior || prior.input_hash!==hash) {
@@ -116,8 +188,9 @@ async function complete(sql:Sql,c:Extract<DepotJobCommand,{action:"complete"}>) 
   return {completed:1,replayed:false};
 }
 async function reviewPages(sql:Sql,c:Extract<DepotJobCommand,{action:"reviewPages"}>) {
+  await lockOriginal(sql,c.sha256);
   const job=await boundJob(sql,c.jobId,c.revision);
-  if(!job.active_result || !["extracted","needs_review"].includes(job.status)) throw stale();
+  if(job.blocked_sha256 || !job.active_result || !["extracted","needs_review"].includes(job.status)) throw stale();
   const hash=digest(JSON.stringify(c));
   const {rows:[r]}=await sql.query<{id:string;pages:Page[];previous_id:string;page_count:number;result_hash:string}>(`SELECT r.* FROM acq_depot_document_results r
     JOIN acq_depot_documents d ON d.active_result=r.id WHERE r.id=$1 AND r.sha256=$2 AND d.due_at>now()`,[job.active_result,c.sha256]);
@@ -152,7 +225,7 @@ export async function runDepotDocumentCommand(sql:Sql,c:DepotJobCommand) {
     let result:object;
     switch(c.action) {
       case "observeLinks":
-      case "register": {const ids=[]; for(const r of c.records) ids.push(await register(sql,r,c.action==="observeLinks"));
+      case "register": {const ids=[]; for(const r of c.records) ids.push(await register(sql,r,c.action==="observeLinks",c.action==="observeLinks" && c.nativePolicy));
         result={[c.action==="observeLinks"?"observed":"registered"]:ids.filter(Boolean).length,held:ids.filter(id=>!id).length,ids};break;}
       case "resolve": {
         const {rows}=await sql.query(`SELECT s.source_system AS "sourceSystem",s.source_key AS "sourceKey",s.current_revision AS revision,s.site_id AS "siteId",
@@ -164,10 +237,34 @@ export async function runDepotDocumentCommand(sql:Sql,c:DepotJobCommand) {
       }
       case "inspect": {
         const {rows}=await sql.query(`SELECT d.id AS "jobId",d.source_revision AS revision,d.status,d.reason,d.origin,d.match_basis AS "matchBasis",d.site_id AS "siteId",
-          d.active_result AS "resultId",r.sha256,r.page_count AS "pageCount",r.pages FROM acq_current_depot_documents d
+          d.active_result AS "resultId",COALESCE(d.blocked_sha256,r.sha256) AS sha256,d.blocked_sha256 IS NOT NULL AS "rightsHeld",r.page_count AS "pageCount",r.pages FROM acq_current_depot_documents d
           LEFT JOIN acq_depot_document_results r ON r.id=d.active_result AND d.due_at>now()
           WHERE d.id=ANY($1::uuid[]) AND d.rights_basis IS NOT NULL AND d.status IN ('extracted','needs_review')`,[c.jobIds]);result={documents:rows};break;
       }
+      case "setWorksheetPolicy": {
+        const {rows:[o]}=await sql.query<{source_url:string}>(`SELECT o.payload->>'sourceUrl' AS source_url FROM acq_sources s
+          JOIN acq_observations o ON (o.source_system,o.source_key,o.revision)=(s.source_system,s.source_key,s.current_revision)
+          WHERE s.source_system=$1 AND s.source_key=$2 AND s.current_revision=$3 AND o.payload->>'recordKind' IN ('lead','unresolved') FOR SHARE OF s`,
+          [c.sourceSystem,c.sourceKey,c.revision]);
+        const row=o && worksheetCell(o.source_url),cell=worksheetCell(c.sourceCell);
+        let configured=0;
+        if(row?.sheet===c.nativeWorksheet && cell?.sheet===row.sheet && cell.row && (!row.row || row.row===cell.row)
+            && c.sourceKey.split(":").slice(0,2).join(":")===row.sheet) {
+          await sql.query("INSERT INTO acq_depot_worksheet_policies(worksheet,rights_basis,active) VALUES($1,$2,true) ON CONFLICT DO NOTHING",[row.sheet,c.rightsBasis]);
+          configured=(await sql.query("SELECT 1 FROM acq_depot_worksheet_policies WHERE worksheet=$1 AND active",[row.sheet])).rows.length;
+        }
+        result={configured,held:1-configured};break;
+      }
+      case "withdrawWorksheetPolicy": {
+        await sql.query(`INSERT INTO acq_depot_worksheet_policies(worksheet,active) VALUES($1,false)
+          ON CONFLICT(worksheet) DO UPDATE SET active=false,updated_at=now() WHERE acq_depot_worksheet_policies.active`,[c.nativeWorksheet]);
+        const {rows}=await sql.query(`UPDATE acq_depot_documents SET active_result=NULL,rights_basis=NULL,allow_project=false,
+          allow_page_images=false,allow_shared_property=false,lease_token=NULL,lease_until=NULL,last_complete_token=NULL,last_complete_hash=NULL,
+          status='needs_review',reason=CASE WHEN blocked_sha256 IS NULL THEN 'Worksheet permission was withdrawn.' ELSE reason END,updated_at=now()
+          WHERE native_worksheet=$1 AND native_policy AND status<>'revoked' AND rights_basis IS NOT NULL RETURNING id`,[c.nativeWorksheet]);
+        result={withdrawn:rows.length};break;
+      }
+      case "consent": result=await consent(sql,c);break;
       case "claim": result=await claim(sql,c.limit);break;
       case "complete": result=await complete(sql,c);break;
       case "reviewPages": result=await reviewPages(sql,c);break;

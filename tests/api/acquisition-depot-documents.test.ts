@@ -13,7 +13,7 @@ test("backfills the source, leases once, retains an immutable reviewed result an
   const migrate=(f:string)=>sql.exec(readFileSync("db/migrations/"+f,"utf8"));
   for(const f of readdirSync("db/migrations").filter(f=>/^0(?:4\d|5[0-4])_/.test(f)).sort()) await migrate(f);
   const locator="https://example.org/site.pdf";
-  const row={sourceSystem:"sheets",sourceKey:"example",revision:"r1",recordKind:"lead",visibility:"restricted",
+  const row={sourceSystem:"sheets",sourceKey:"example",sourceUrl:"https://example.org/sheet",revision:"r1",recordKind:"lead",visibility:"restricted",
     siteName:"Depot sample offer A",address:"Example unit A",observedAt:"2030-01-01T00:00:00Z",market:"Example",facts:{"Flyer / Links":locator}};
   const {sites:[siteId]}=await importAcquisitionRecords(sql,"source","sample-a",{records:[row]});
   await migrate("055_acquisition_depot_documents.sql");
@@ -81,4 +81,92 @@ test("backfills the source, leases once, retains an immutable reviewed result an
   assert.equal(batch.jobs.find(x=>x.locator===attachment)?.sourceUrl,fixture.sourceUrl);
   assert.deepEqual(batch.jobs.filter(x=>x.accessMode==="public-source").map(x=>x.locator).sort(),["https://example.org/a.pdf","https://example.org/b.pdf"]);
   assert.ok(batch.jobs.filter(x=>x.accessMode==="public-source").every(x=>!x.sourceUrl));
+});
+
+test("holds every binding of an expressly restricted original until scoped written consent and fresh processing",async t=>{
+  const sql=await memorySql(t);
+  for(const name of readdirSync("db/migrations").filter(name=>/^0(?:4\d|5[0-5])_/.test(name)).sort()) {
+    await sql.exec(readFileSync("db/migrations/"+name,"utf8"));
+  }
+  const run=(cmd:unknown)=>runDepotDocumentCommand(sql,depotJobCommand.parse(cmd));
+  const locator="https://example.org/held.pdf",sha="c".repeat(64);
+  const seed={sourceSystem:"sheets",sourceUrl:"https://example.org/sheet",revision:"r1",recordKind:"lead",visibility:"restricted",market:"Example",
+    observedAt:"2030-01-01T00:00:00Z",address:"Example premises",facts:{"Flyer":locator}};
+  await importAcquisitionRecords(sql,"source","hold-seed",{records:[
+    {...seed,sourceKey:"held-a",siteName:"Synthetic A"},{...seed,sourceKey:"held-b",siteName:"Synthetic B"}]});
+  type Lease={jobId:string;leaseToken:string;revision:string;locatorHash:string;rightsBasis:string;sourceKey:string;
+    writtenConsent:{sha256:string;basis:string;reference:string}|null;allowPageImages:boolean};
+  const lease=async()=>((await run({action:"claim",limit:8})) as {jobs:Lease[]}).jobs;
+  const [a,b]=await lease();
+  const extracted={status:"extracted",sha256:sha,mimeType:"application/pdf",pageCount:1,
+    pages:[{page:1,width:100,height:100,match:"matched",source:"text",regions:[{kind:"service",text:"Bay",box:[0,0,1,1]}]}]};
+  const done=(j:Lease,result:object)=>run({action:"complete",jobId:j.jobId,leaseToken:j.leaseToken,revision:j.revision,locatorHash:j.locatorHash,result});
+  await done(a,{...extracted,rightsBasis:a.rightsBasis});
+  const held={status:"needs_review",sha256:sha,pageCount:1,mimeType:"application/pdf",reason:"Source restricts use or disclosure without written consent.",pages:[]};
+  await done(b,held);
+  assert.deepEqual(await done(b,held),{completed:1,replayed:true});
+  const inspect=async()=>((await run({action:"inspect",jobIds:[a.jobId,b.jobId]})) as {
+    documents:{jobId:string;rightsHeld:boolean;sha256:string;pages:unknown;resultId:string|null}[]}).documents;
+  assert.ok((await inspect()).every(d=>d.rightsHeld && d.sha256===sha && !d.pages && !d.resultId));
+  assert.equal((await depotDocumentStatus(sql)).counts.rightsHeld,2);
+  assert.deepEqual(await lease(),[]);
+  const record={sourceSystem:"sheets",sourceKey:a.sourceKey,revision:"r1",sourceCell:"Flyer",locator,rightsBasis:"New generic rights",allowSharedProperty:true};
+  assert.equal((await run({action:"register",records:[record]}) as {held:number}).held,1);
+  await assert.rejects(()=>run({action:"reviewPages",jobId:a.jobId,revision:"r1",expectedResultId:a.leaseToken,sha256:sha,
+    reviewer:"Review custodian",pages:[{page:1,rationale:"Example match",regions:[]}]}));
+  const consent={action:"consent",jobId:a.jobId,revision:"r1",sha256:sha,basis:"Written owner permission for internal review",reference:"Private permission record A"};
+  await assert.rejects(()=>run({...consent,sha256:"b".repeat(64)}));
+  await run(consent);
+  assert.deepEqual(await run(consent),{consented:1,replayed:true});
+  const jobs=await lease();assert.equal(jobs.length,1);
+  const only=jobs[0];
+  assert.equal(only.jobId,a.jobId);assert.equal(only.allowPageImages,false);
+  assert.deepEqual(only.writtenConsent,{sha256:sha,basis:consent.basis,reference:consent.reference});
+  await done(only,{...extracted,rightsBasis:only.rightsBasis});
+  const docs=await inspect();
+  assert.ok(docs.find(d=>d.jobId===a.jobId)?.resultId);
+  assert.equal(docs.find(d=>d.jobId===b.jobId)?.resultId,null);
+  assert.equal((await depotDocumentStatus(sql)).counts.rightsHeld,1);
+});
+
+test("limits standing Drive access to the current native worksheet and withdraws policy-only evidence",async t=>{
+  const sql=await memorySql(t);
+  for(const name of readdirSync("db/migrations").filter(name=>/^0(?:4\d|5[0-5])_/.test(name)).sort()) {
+    await sql.exec(readFileSync("db/migrations/"+name,"utf8"));
+  }
+  const run=(cmd:unknown)=>runDepotDocumentCommand(sql,depotJobCommand.parse(cmd));
+  const book="ExampleWorkbook0001",sheet=book+":41",other=book+":42",base="https://docs.google.com/spreadsheets/d/"+book+"/edit#gid=";
+  const urlA="https://drive.google.com/file/d/firstExampleDoc001/view",urlB="https://drive.google.com/open?id=secondExampleFile002";
+  const row={sourceKey:sheet+":id:1",sourceSystem:"sheets",sourceUrl:base+"41",market:"Example",siteName:"Example One",revision:"a",
+    observedAt:"2030-02-01T00:00:00Z",recordKind:"lead",facts:{"Flyer / Links":"Original brochure"}};
+  await importAcquisitionRecords(sql,"source","worksheet",{records:[row,{...row,sourceKey:other+":id:1",sourceUrl:base+"42",siteName:"Other offer"}]});
+  const policy={action:"setWorksheetPolicy",sourceSystem:"sheets",sourceKey:row.sourceKey,revision:"a",nativeWorksheet:sheet,sourceCell:base+"41&range=B2",rightsBasis:"Owner permitted internal original-document review."};
+  assert.deepEqual(await run({...policy,nativeWorksheet:other}),{configured:0,held:1});
+  assert.deepEqual(await run(policy),{configured:1,held:0});
+  const record={sourceSystem:"sheets",sourceKey:row.sourceKey,revision:"a",sourceCell:base+"41&range=D2",sourceValue:"Original brochure",locator:urlA};
+  assert.ok(!depotJobCommand.safeParse({action:"observeLinks",nativePolicy:true,records:[{...record,origin:"publisher",sourceDate:"2030-02-01",matchBasis:"Example",rightsBasis:"Owner"}]}).success);
+  const richer={...record,nativeWorksheet:sheet,rightsBasis:policy.rightsBasis};
+  assert.equal((await run({action:"observeLinks",nativePolicy:true,records:[{...richer,sourceCell:base+"42&range=B2"}]}) as {held:number}).held,1);
+  const got=await run({action:"observeLinks",records:[record]}) as {ids:string[]};
+  const second=await run({action:"observeLinks",nativePolicy:true,records:[richer]}) as {ids:string[]};
+  assert.deepEqual(got.ids,second.ids);
+  const elsewhere={...record,sourceKey:other+":id:1",sourceCell:base+"42&range=D2"};
+  const otherReg=await run({action:"observeLinks",records:[elsewhere]}) as {ids:string[]};
+  type L={jobId:string;accessMode:string;allowPageImages:boolean;rightsBasis:string;revision:string};
+  const claim=async()=>((await run({action:"claim",limit:8})) as {jobs:L[]}).jobs;
+  const batch=await claim();
+  assert.equal(batch.find(d=>d.jobId===got.ids[0])?.accessMode,"registered");
+  assert.equal(batch.find(d=>d.jobId===got.ids[0])?.allowPageImages,false);
+  assert.equal(batch.find(d=>d.jobId===otherReg.ids[0])?.accessMode,"public-source");
+  await importAcquisitionRecords(sql,"source","new-referral",{records:[{...row,sourceKey:sheet+":id:2",siteName:"Example Two",
+    revision:"b",facts:{"Flyer / Links":urlB}}]});
+  const auto=await claim();
+  assert.equal(auto.filter(d=>d.accessMode==="registered" && d.rightsBasis===policy.rightsBasis).length,1);
+  await run({action:"withdrawWorksheetPolicy",nativeWorksheet:sheet});
+  assert.deepEqual(await run(policy),{configured:0,held:1});
+  assert.equal((await run({action:"observeLinks",nativePolicy:true,records:[richer]}) as {held:number}).held,1);
+  const rows=await sql.query<{rights_basis:string|null;allow_shared_property:boolean}>("SELECT rights_basis,allow_shared_property FROM acq_depot_documents WHERE native_worksheet=$1",[sheet]);
+  assert.ok(rows.rows.length>=2 && rows.rows.every(d=>!d.rights_basis && !d.allow_shared_property));
+  const outside=await sql.query<{status:string}>("SELECT status FROM acq_depot_documents WHERE id=$1",[otherReg.ids[0]]);
+  assert.equal(outside.rows[0].status,"processing");
 });

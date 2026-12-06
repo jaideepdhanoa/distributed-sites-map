@@ -11,6 +11,10 @@ import * as recommendationsDismiss from "../../lib/api/handlers/actions/recommen
 const expected = [
   "GET /api/acquisition",
   "GET /api/acquisition/detail",
+  "GET /api/acquisition/depot-documents",
+  "GET /api/acquisition/depot-document-page",
+  "GET /api/acquisition/depot-document-jobs",
+  "POST /api/acquisition/depot-document-jobs",
   "GET /api/acquisition/property-link",
   "POST /api/acquisition/property-link",
   "GET /api/acquisition/project-readings",

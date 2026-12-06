@@ -103,7 +103,7 @@ def capture_records(source_dir):
         fields[key] = (value,current_cell)
         for u in urls:
             records[key,u] = dict(sourceSystem=r['sourceSystem'], sourceKey=key, revision=r['revision'],
-                                  locator=u, sourceCell=current_cell, sourceValue=value)
+                                  locator=u, sourceCell=current_cell, origin="source", **({"sourceValue":value} if value.strip() else {}))
     uncertain = 0
     for h in rows(run/'historical-import.jsonl'):
         a = history[h['sourceKey'],h['revision'],h['sourceUrl']]
@@ -128,7 +128,9 @@ def capture_records(source_dir):
         r = current[key]
         for u in urls:
             record = records.setdefault((key,u),dict(sourceSystem=r['sourceSystem'],sourceKey=key,
-                revision=r['revision'], locator=u, sourceCell=fields[key][1],sourceValue=fields[key][0]))
+                revision=r['revision'], locator=u, sourceCell=fields[key][1], origin='archive',
+                matchBasis='Exact current address, referral source, market and native flyer field matched the archived referral.',
+                **({'sourceValue':fields[key][0]} if fields[key][0].strip() else {})))
             prior = record.get('archiveCell')
             if prior and prior!=archive_cell:
                 continue

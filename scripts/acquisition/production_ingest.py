@@ -205,8 +205,14 @@ def main():
             packet,manifest=build_packet(root,revised_only=args.delta,grants=args.grants)
             result=manifest if args.mode=="prepare" else execute(args.mode,root,args.release,packet,manifest)
             if args.mode=="apply":
-                result["documentLinks"] = observe_document_links(root, args.release)
-                save(folder/"runs"/f'{manifest["packetHash"]}-{args.release}-apply.json',result)
+                receipt = folder/"runs"/f'{manifest["packetHash"]}-{args.release}-apply.json'
+                try:
+                    result["documentLinks"] = observe_document_links(root, args.release)
+                except Exception:
+                    result["documentLinks"] = {"status":"pending-reconciliation"}
+                    save(receipt, result)
+                    raise ValueError("Source import verified. Document reconciliation is pending. Replay the same pinned apply or register the capture after the document service is ready.") from None
+                save(receipt, result)
         print(json.dumps(result,sort_keys=True))
 
 

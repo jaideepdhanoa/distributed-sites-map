@@ -179,6 +179,7 @@ test("review dates, historical views and missing angles survive an unavailable a
     ],
   },{
     status:"inspected",reviewedAt:"2026-09-12",note:"The camera sees the front gate.",
+    followUpAttempts:[{checkedAt:"2026-11-02T12:34:00Z",status:"viewer-unavailable",note:"The rear camera failed to render."}],
     views:[{area:"Front gate",observation:"The gate faces the street.",nextCheck:"Recheck the gate today.",
       viewpoint:"From the public street",heading:55,captureDate:"2018-07",sourceUrl}],
   });
@@ -191,6 +192,9 @@ test("review dates, historical views and missing angles survive an unavailable a
   await review.getByText("Views to check",{exact:true}).click();
   await expect(review.getByRole("row",{name:/Entrance and gate/})).toContainText("Historical view");
   await expect(review.getByRole("row",{name:/Tow and loading access/})).toContainText("No verified view");
+  await review.getByText("Follow-up attempts (1)",{exact:true}).click();
+  await expect(review).toContainText("Viewer unavailable · 2026-11-02");
+  await expect(review).toContainText("The rear camera failed to render.");
   await review.getByText("Browser observations (1)",{exact:true}).click();
   await expect(review).toContainText("Alternate viewpoints still to search · Tow and loading access");
   await review.getByText("Alternate viewpoints searched",{exact:true}).click();

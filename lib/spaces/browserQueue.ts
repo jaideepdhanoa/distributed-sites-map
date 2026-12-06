@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { summarizeAngleCoverage, type AngleFinding } from "./angleCoverage";
-import { browserAngleChecks, browserAngleFindings, type BrowserGroundReview } from "./browserGround";
+import { browserAngleChecks, browserAngleFindings, latestBrowserFollowUp, type BrowserGroundReview } from "./browserGround";
 import { credibleStreetPoint, groundLocationBlocker, photoReviewDeferred } from "./groundLocation";
 import { frontageOrientation } from "./frontage";
 import { priorityWash } from "./groundQueue";
@@ -39,20 +39,33 @@ export function browserQueueState(site:SpaceSite,attempt:Attempt,now=new Date())
   const inputFingerprint=digest(["browser-v1",site.id,site.kind,site.businessType,site.physicalSiteId,site.linkedSiteIds,
     location.reason,location.address,location.point,photoInputs]);
   const review=attempt.review;
-  const lastAttemptAt=review?.reviewedAt ?? null;
+  const followUp=latestBrowserFollowUp(review);
+  const lastAttemptAt=followUp?.checkedAt ?? review?.reviewedAt ?? null;
   const checks=review?.status==="inspected" ? browserAngleChecks(site,review,now) : [];
   const untried=checks.filter(c=>c.state==="untried").map(c=>c.angle);
   const attemptKey=digest([inputFingerprint,lastAttemptAt,checks.map(c=>[c.angle,c.state,c.attempt?.checkedAt])]);
   function result(state:BrowserWorkState,reason:string,nextAttemptAt:string|null=null) {
+    // A failed repeat visit can postpone a due retry, but never shorten the normal
+    // evidence interval or delay an inspection with different inputs.
+    const sameInputs=followUp?.queueFingerprint ? followUp.queueFingerprint===inputFingerprint : state!=="ready";
+    if (followUp && sameInputs && ["ready","waiting","revisit"].includes(state)) {
+      const retry=Date.parse(followUp.checkedAt)+(followUp.status==="viewer-unavailable" ? 1 : 14)*day;
+      if (retry>now.getTime() && (!nextAttemptAt || retry>Date.parse(nextAttemptAt))) {
+        state="waiting";
+        nextAttemptAt=new Date(retry).toISOString();
+        reason=followUp.status==="viewer-unavailable" ? "The viewer was unavailable on the follow-up visit." :
+          "The follow-up visit found no panorama.";
+      }
+    }
     return {state,reason,inputFingerprint,attemptKey,lastAttemptAt,nextAttemptAt,untriedAngles:untried,location};
   }
   if(location.reason) return result("held",location.reason);
   if(!review) return result("ready","First browser inspection.");
   if((attempt.locationChanged || review.status==="needs-location") && review.queueFingerprint!==inputFingerprint) return result("ready","The site now has a location to check.");
   const changedLegacyInputs=!review.queueFingerprint && !!attempt.staleBrowserAttemptAt &&
-    Date.parse(attempt.staleBrowserAttemptAt)===Date.parse(review.reviewedAt);
+    Date.parse(attempt.staleBrowserAttemptAt)===Date.parse(lastAttemptAt!);
   if(changedLegacyInputs || review.queueFingerprint && review.queueFingerprint!==inputFingerprint) return result("ready","Location or filed review inputs changed.");
-  const elapsed=now.getTime()-Date.parse(review.reviewedAt);
+  const elapsed=now.getTime()-Date.parse(lastAttemptAt!);
   if(elapsed<0) return result("held","The recorded attempt is future-dated. Verify its date.");
   if(review.status==="inspected" && checks.every(c=>c.state==="current")) return result("current","All required browser views have recent, clear imagery.");
   if(untried.length) return result("revisit","Complete the browser search for the remaining angles.");
@@ -94,12 +107,20 @@ export function browserQueueOptions(params:URLSearchParams):Options|null {
 
 export function browserQueuePage(sites:SpaceSite[],attemptFor:(s:SpaceSite)=>Attempt,options:Options,now=new Date()) {
   const counts={ready:0,revisit:0,waiting:0,current:0,held:0};
+  const group=()=>({...counts,first:0});
+  const countsByKind={pipeline:group(),universe:group()};
+  const countsByMarket={PHX:group(),LAS:group(),MIA:group(),SNA:group()};
   const asOf=options.asOf || now.toISOString();
   const candidates=sites.filter(site=>spaceIdentity(site.id) && !site.linkedSiteIds.some(isProtectedId) &&
     !(site.source && (("land_only" in site.source && site.source.land_only===true) || ("quarantine" in site.source && site.source.quarantine===true)))).map(site=>{
     const attempt=attemptFor(site);
     const work=browserQueueState(site,attempt,now);
     counts[work.state]++;
+    const market=spaceIdentity(site.id)!.market as keyof typeof countsByMarket;
+    for(const bucket of [countsByKind[site.kind],countsByMarket[market]]) {
+      bucket[work.state]++;
+      if(work.state==="ready" && !work.lastAttemptAt) bucket.first++;
+    }
     const rank=priority(site);
     const time=work.lastAttemptAt ? new Date(work.lastAttemptAt).toISOString().replace(/\D/g,"").slice(0,14) : "00000000000000";
     const progression=options.scope==="due" ? (work.lastAttemptAt ? "1:" : "0:")+time+":" : "";
@@ -137,7 +158,7 @@ export function browserQueuePage(sites:SpaceSite[],attemptFor:(s:SpaceSite)=>Att
     more=groups.some((g,i)=>seen[i]<g.length);
   }
   const nextCursor=more ? Buffer.from(JSON.stringify([3,options.scope,inventoryFingerprint,after,asOf,positions,turn])).toString("base64url") : null;
-  return {page,counts,totalRecords:candidates.length,inventoryFingerprint,
+  return {page,counts,countsByKind,countsByMarket,totalRecords:candidates.length,inventoryFingerprint,
     inventoryChanged:!!options.fingerprint && inventoryFingerprint!==options.fingerprint,nextCursor};
 }
 
@@ -149,7 +170,7 @@ export function browserWorkRow(candidate:ReturnType<typeof browserQueuePage>["pa
   if(work.state==="held") return {...base};
   const coverage=summarizeAngleCoverage(site,[...automatic,...browserAngleFindings(attempt.review)],now);
   return {...base,address:location.address,point:location.point,viewerUrl:location.viewerUrl,
-    previousOutcome:attempt.review?.status ?? null,automaticCoverageAvailable:available,
+    previousOutcome:latestBrowserFollowUp(attempt.review)?.status ?? attempt.review?.status ?? null,automaticCoverageAvailable:available,
     requiredViews:coverage.views.map(({angle,status,newestCapture,newestClearCapture})=>({angle,status,newestCapture,newestClearCapture})),
     nextView:coverage.nextView?.angle ?? null};
 }

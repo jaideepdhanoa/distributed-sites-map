@@ -68,3 +68,14 @@ test("an unstamped browser receipt retains the original input baseline across re
   const tried=reconcileReview(updated,{...site,inputVersion:"new-photo",browser:{...review,reviewedAt:changed}},changed)!;
   assert.equal(displayReviewTracking(tried).staleBrowserAttemptAt,null);
 });
+
+test("a failed repeat browser visit advances the attempt without redating a successful inspection",()=>{
+  const browser={status:"inspected",reviewedAt:first,note:"Entrance checked.",viewCount:1};
+  const original=reconcileReview(null,{...site,browser},later)!;
+  const failure={...browser,latestFollowUp:{checkedAt:attempt}};
+  const tried=reconcileReview(original,{...site,browser:failure},attempt)!;
+  assert.deepEqual([tried.lastAttemptAt,tried.reviewedAt,tried.browserReviewAt],[attempt,first,first]);
+  const newInput=reconcileReview(tried,{...site,inputVersion:"new-file",browser:failure},changed)!;
+  assert.equal(newInput.status,"queued");
+  assert.equal(displayReviewTracking(newInput).staleBrowserAttemptAt,attempt);
+});

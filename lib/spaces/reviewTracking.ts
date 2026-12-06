@@ -21,7 +21,7 @@ export type ReviewObservation = {
   inputVersion: string;
   blocked?: string;
   previousReviewAt?: string;
-  browser?: {status: string; reviewedAt: string; note: string; viewCount: number};
+  browser?: {status: string; reviewedAt: string; note: string; viewCount: number; latestFollowUp?: {checkedAt:string}};
   attemptedAt?: string;
   deferred?: boolean;
   receipt?: {
@@ -70,7 +70,8 @@ export function reconcileReview(previous: Stored | null, observation: ReviewObse
   const reopened = !browserCoversInputs && !receipt && !observation.blocked &&
     (previous?.status === "reviewed" || previous?.status === "blocked");
   const checkedAt = observation.attemptedAt || receipt?.checkedAt;
-  const lastAttemptAt = [previous?.lastAttemptAt, iso(checkedAt), iso(browser?.reviewedAt)]
+  const observedBrowserAt=iso(browser?.latestFollowUp?.checkedAt ?? browser?.reviewedAt);
+  const lastAttemptAt = [previous?.lastAttemptAt, iso(checkedAt), observedBrowserAt]
     .filter((d): d is string => Boolean(d)).sort().at(-1) ?? null;
   const reviews = [
     {at:previous?.reviewedAt, source:previous?.reviewSource},
@@ -97,7 +98,6 @@ export function reconcileReview(previous: Stored | null, observation: ReviewObse
   // A scheduled catalog refresh on the same receipt cannot silently mark changed inputs as inspected.
   let browserInputAt=previous?.browserInputAt ?? previous?.browserReviewAt ?? null;
   let browserInputVersion=previous?.browserInputVersion ?? previous?.browserCompletedVersion ?? null;
-  const observedBrowserAt=iso(browser?.reviewedAt);
   if(observedBrowserAt && (!browserInputAt || observedBrowserAt>browserInputAt)) {
     browserInputAt=observedBrowserAt;
     browserInputVersion=inputVersion;

@@ -72,6 +72,20 @@ test("a burst inside the minute is one email, and a later item does not hold it"
   else process.env.ALERT_BATCH_MS = previous;
 });
 
+test("zero-window delivery claims a committed row within the caller's millisecond once", async (context) => {
+  const previous = process.env.ALERT_BATCH_MS;
+  process.env.ALERT_BATCH_MS = "0";
+  context.after(() => {
+    if (previous == null) delete process.env.ALERT_BATCH_MS;
+    else process.env.ALERT_BATCH_MS = previous;
+  });
+  const sql = await ready(context);
+  const now = new Date("2026-11-09T15:00:00.123Z");
+  await enqueue(sql, "2026-11-09T15:00:00.123456Z");
+  assert.equal(await flushInstant(sql, now), 1);
+  assert.equal(await flushInstant(sql, now), 0);
+});
+
 test("an older item is sent with anything already waiting, and it does not wait for a future one", async (context) => {
   delete process.env.ALERT_BATCH_MS;
   delete process.env.RESEND_API_KEY;

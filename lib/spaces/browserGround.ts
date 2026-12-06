@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { samePlaceAddress } from "../universeMatch";
 import { photoAngles, summarizeAngleCoverage, type AngleFinding } from "./angleCoverage";
+import { browserAddressMatches } from "./browserAddress";
 import { distanceAndBearing } from "./publicGroundFrame";
 import { spaceIdentity } from "./spaceIdentity";
 import type { SpaceSite } from "./spacePortfolio";
@@ -100,16 +100,20 @@ export function browserGroundSummary(review:BrowserGroundReview|null) {
 }
 
 /** A changed property identity invalidates old visual matches even if a deal kept its ID. */
-export function browserGroundForLocation(record:BrowserGroundReview,site:Pick<SpaceSite,"streetAddress"|"geometry">):BrowserGroundReview {
+export function browserGroundForLocation(record:BrowserGroundReview,site:Pick<SpaceSite,"streetAddress"|"geometry"|"coordStatus">):BrowserGroundReview {
   if (!["inspected","no-panorama"].includes(record.status)) return record;
   const addressAvailable=Boolean(record.siteAddress && site.streetAddress);
   const xy=site.geometry?.type==="Point" ? sitePoint.safeParse(site.geometry.coordinates) : null;
   const point=xy?.success ? xy.data : null;
   const pointAvailable=Boolean(record.sitePoint && point);
-  // Some intake labels append the state a second time after the ZIP.
-  const address=(value:string)=>value.trim().replace(/\b([A-Z]{2})(\s+\d{5}(?:-\d{4})?)\s*,\s*\1$/i,"$1$2");
-  const addressChanged=addressAvailable && !samePlaceAddress(address(record.siteAddress!),address(site.streetAddress!));
   const pointChanged=record.sitePoint && point && pointDistance(record.sitePoint,point)>50;
+  const approximate=/^(?:unknown|unlocated|failed|missing|unverified|city(?: only)?|approximate)$/i.test(site.coordStatus?.trim() || "");
+  const nearby=!!point && !approximate && ((!!record.sitePoint && !pointChanged) ||
+    record.views.some(view=>{
+      const camera=cameraPosition(view.sourceUrl) || view.cameraPoint;
+      return !!camera && pointDistance(point,camera)<=100;
+    }));
+  const addressChanged=addressAvailable && !browserAddressMatches(record.siteAddress!,site.streetAddress!,nearby);
   const currentPoint=point || record.sitePoint;
   const matchesCamera=record.views.every(v=>currentPoint ? nearbyCamera(v,currentPoint) : !v.sourceUrl.startsWith("https://maps.app.goo.gl/"));
   if (!addressChanged && !pointChanged && matchesCamera && (addressAvailable || pointAvailable)) return record;

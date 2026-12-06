@@ -48,7 +48,7 @@ export function browserGroundReadback(sites:SpaceSite[]) {
     const record=records[site.id];
     if (!record) return [];
     const effective=browserGroundForLocation(record,site);
-    return [{id:site.id,streetAddress:site.streetAddress,geometry:site.geometry,
+    return [{id:site.id,streetAddress:site.streetAddress,geometry:site.geometry,coordStatus:site.coordStatus,
       sourceSha256:createHash("sha256").update(JSON.stringify(record)).digest("hex"),
       sha256:createHash("sha256").update(JSON.stringify(effective)).digest("hex")}];
   });

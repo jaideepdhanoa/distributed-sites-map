@@ -24,15 +24,23 @@ const projects = new Set(["desktop", "mobile", "browser"]);
 const codes = new Set([...tests.values(), "other-test", "run"]);
 const phases = new Map([["expect","assertion"], ["pw:api","browser-action"], ["fixture","fixture"],
   ["hook","hook"], ["test.step","journey"]]);
-const phaseCodes = new Set([...phases.values(), "execution", "startup", "completion"]);
+const chargingSteps = new Map([
+  ["Reconcile small-layout source cost", "source-cost"],
+  ["Reconcile small-layout annual ledger", "annual-ledger"],
+  ["Reconcile small-layout headline", "layout-headline"],
+]);
+const phaseCodes = new Set([...phases.values(), ...chargingSteps.values(), "execution", "startup", "completion"]);
 const statuses = new Map([["passed","passed"], ["failed","failed"], ["timedOut","timed-out"],
   ["interrupted","interrupted"], ["skipped","skipped"]]);
 const statusCodes = new Set([...statuses.values(), "unavailable", "unexpected-pass"]);
 const unavailable = ["run","browser","startup","unavailable"];
 
-function failurePhase(steps) {
+function failurePhase(steps, code) {
   for (const step of steps ?? []) {
-    const child = failurePhase(step.steps);
+    if (code === "charging-outliers" && step.category === "test.step" && step.error && chargingSteps.has(step.title)) {
+      return chargingSteps.get(step.title);
+    }
+    const child = failurePhase(step.steps, code);
     if (child) return child;
     if (step.error) return phases.get(step.category) ?? "execution";
   }
@@ -50,8 +58,8 @@ export default class ReleasedBrowserReporter {
       const result = test.results.at(-1);
       const project = test.parent.project()?.name;
       const status = result?.status === "passed" ? "unexpected-pass" : statuses.get(result?.status) ?? "failed";
-      rows.push([tests.get(test.title) ?? "other-test", projects.has(project) ? project : "browser",
-        failurePhase(result?.steps) ?? "execution", status]);
+      const code = tests.get(test.title) ?? "other-test";
+      rows.push([code, projects.has(project) ? project : "browser", failurePhase(result?.steps, code) ?? "execution", status]);
     }
     if (!rows.length) rows.push(["run","browser",run.status === "passed" ? "completion" : this.started ? "execution" : "startup",
       statuses.get(run.status) ?? "failed"]);

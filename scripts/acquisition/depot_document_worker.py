@@ -57,13 +57,13 @@ def private_token(path):
     return private_read(path, 16_384).strip()
 
 
-def split_target(url):
+def split_target(url, max_length=4000):
     try:
         u = urllib.parse.urlsplit(url)
         host = (u.hostname or "").lower()
         if (u.scheme != "https" or not host or u.username is not None or u.password is not None
                 or u.port not in (None, 443) or not re.fullmatch(r"[a-z0-9.-]+", host)
-                or len(url) > 4000 or any(ord(c) <= 32 or ord(c) == 127 for c in url)):
+                or len(url) > max_length or any(ord(c) <= 32 or ord(c) == 127 for c in url)):
             raise ValueError()
         try:
             ipaddress.ip_address(host)
@@ -91,9 +91,9 @@ def public_request(url, allowed, *, bearer=None, limit=MAX_BYTES, redirect=True,
     """Connect TLS to a validated public IP, retaining the approved hostname for SNI."""
     deadline = time.monotonic() + 45
     for _ in range(5):
-        u, host = split_target(url)
-        if (host not in allowed or (not native_asset and not tenant_path_ok(u, host)) or
-                (native_asset and (bearer or redirect or not asana_asset(u,host))) or
+        u, host = split_target(url, 10000 if native_asset else 4000)
+        if ((not native_asset and (host not in allowed or not tenant_path_ok(u, host))) or
+                (native_asset and (bearer or not asana_asset(u,host))) or
                 (bearer and (host != auth_host or auth_host not in (ASANA_HOST, GOOGLE_API) or redirect))):
             raise Receipt("needs_review", "Source host requires review.")
         results = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
@@ -196,16 +196,26 @@ def asana_asset_id(u):
     return values[0]
 
 
+ASANA_REGIONS = ("us-east-1", "me-central-1", "ap-northeast-1", "eu-central-1", "ap-southeast-2")
+ASANA_BUCKETS = {"asana-user-private-"+r for r in ASANA_REGIONS}
+ASANA_STORAGE = {"asana-user-private-us-east-1.s3.amazonaws.com"}
+ASANA_STORAGE.update("asana-user-private-"+r+".s3."+r+".amazonaws.com" for r in ASANA_REGIONS)
+
+
 def asana_asset(u, host):
-    # Only use this predicate for a native Asana attachment's fresh API response.
-    # No authority is sent to the asset origin and no redirect is followed.
-    if (host.endswith(".asanausercontent.com") or host=="asanausercontent.com") and len(u.path)>1:
+    # Source: Asana Help Center, published non-FedRAMP file-storage hostnames.
+    # Applies only to a native task attachment just returned by the authorized API.
+    if len(u.path)<=1:
+        return False
+    if host in ("asanausercontent.com","d3ki9tyy5l5ruj.cloudfront.net") or host.endswith(".asanausercontent.com"):
         return True
-    aws=re.fullmatch(r"(?:[a-z0-9.-]+\.)?s3(?:[.-][a-z0-9-]+)?\.amazonaws\.com",host)
+    bucket=u.path.lstrip("/").split("/",1)[0]
+    path_style=host in ({"s3.amazonaws.com"} | {"s3."+r+".amazonaws.com" for r in ASANA_REGIONS}) and bucket in ASANA_BUCKETS
+    if host not in ASANA_STORAGE and not path_style:
+        return False
     params=urllib.parse.parse_qs(u.query)
-    v4=bool(params.get("X-Amz-Signature") and params.get("X-Amz-Credential"))
-    v2=bool(params.get("Signature") and params.get("AWSAccessKeyId"))
-    return bool(aws and len(u.path)>1 and (v4 or v2))
+    return bool((params.get("X-Amz-Signature") and params.get("X-Amz-Credential")) or
+                (params.get("Signature") and params.get("AWSAccessKeyId")))
 
 
 def asana_metadata(endpoint, fields, token):
@@ -266,10 +276,10 @@ def asana_download(job, u):
     if type(size) is int and size>MAX_BYTES:
         raise Receipt("needs_review","Source exceeds the review size limit.")
     fresh=att.get("download_url") or ""
-    target,host=split_target(fresh)
+    target,host=split_target(fresh,10000)
     if not asana_asset(target,host):
         raise Receipt("needs_review","Asana returned a download host or format requiring review.")
-    return public_request(fresh,{host},redirect=False,native_asset=True)
+    return public_request(fresh,{host},redirect=True,native_asset=True)
 
 
 def download(job):

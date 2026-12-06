@@ -9,6 +9,7 @@ import PropertyPhotos from "./PropertyPhotos";
 import PropertyVerification from "./PropertyVerification";
 import { PropertyImagery } from "./LinkedPropertyEvidence";
 import { displayDate, externalSource, systemNames } from "./presentation";
+import FleetBoundaryDiagram from "./FleetBoundaryDiagram";
 import "./propertyResearch.css";
 
 function EvidenceSource({source}:{source:LocationSource}) {
@@ -39,8 +40,8 @@ const locationBasis: Record<LocationDossier["status"], string> = {
 
 function OperatingAreaFinding({ area }: { area: NonNullable<LocationDossier["operatingArea"]> }) {
   const position = area.status === "inside" ? "Pin inside "+area.boundary
-    : (area.distanceMiles < 0.1 ? "Less than 0.1" : area.distanceMiles.toLocaleString(undefined, { maximumFractionDigits: 1 }))+" mi outside "+area.boundary;
-  return <><strong>{position}</strong>
+    : (area.distanceMiles < 0.01 ? "Less than 0.01" : area.distanceMiles.toLocaleString(undefined, { maximumFractionDigits: area.distanceMiles < 1 ? 2 : 1 }))+" mi outside "+area.boundary;
+  return <>{area.diagram && <FleetBoundaryDiagram diagram={area.diagram}/>}<strong>{position}</strong>
     <small>{area.pointBasis === "address-range" ? "Approximate street pin" : area.pointBasis === "source-pin" ? "Source-reported pin" : "Reviewed property pin"} · Distributed Sites boundary{area.snapshotAt && " · "+displayDate(area.snapshotAt)}</small>
   </>;
 }
@@ -52,7 +53,7 @@ function LocationChecks({ data }: { data: LocationDossier }) {
       <span>{data.confirmMunicipality ? "Municipality needs confirmation" : locationBasis[data.status]}</span>
       {data.source && <EvidenceSource source={data.source}/>}
     </dd></div>
-    {data.point && <div><dt>Mapped fleet area</dt><dd>{data.operatingArea
+    {data.point && <div className={data.operatingArea?.diagram ? "fleet-boundary-check" : undefined}><dt>Mapped fleet area</dt><dd>{data.operatingArea
       ? <OperatingAreaFinding area={data.operatingArea}/> : "No fleet boundary result for this pin."}</dd></div>}
     {data.parcels.length > 0 && <div><dt>Parcel reference</dt><dd>{data.parcels.map(parcel =>
       <div key={parcel.value}><span>{parcel.value}</span><EvidenceSource source={parcel.source}/></div>)}</dd></div>}
@@ -124,7 +125,7 @@ export function LocationResearch({site,compact=false}:{site:AcquisitionSite;comp
       </div>{mapQuery && <a className="text-link" href={"https://www.google.com/maps/search/?"+new URLSearchParams({api:"1",query:mapQuery})}
         target="_blank" rel="noreferrer">{mapPoint?"Open map":"Find address on map"} ↗</a>}</div>
       <p>{data.message}</p>
-      {data.operatingArea && <dl className="candidate-location-checks"><div><dt>Mapped fleet area</dt><dd><OperatingAreaFinding area={data.operatingArea}/></dd></div></dl>}
+      {data.operatingArea && <dl className="candidate-location-checks"><div className="fleet-boundary-check"><dt>Mapped fleet area</dt><dd><OperatingAreaFinding area={data.operatingArea}/></dd></div></dl>}
       {data.point && <PropertyImagery key={data.point.latitude+","+data.point.longitude} point={data.point} siteId={site.id}/>}
       {data.parcels.length>0 && <dl className="property-facts">{data.parcels.map((parcel,i)=><div key={i}>
         <dt>Reported parcel ID</dt><dd>{parcel.value}<EvidenceSource source={parcel.source}/></dd></div>)}</dl>}

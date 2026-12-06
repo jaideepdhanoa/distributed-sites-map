@@ -18,6 +18,7 @@ export type LocationDossier = {
   operatingMarket?: string;
   operatingArea?: {
     status: "inside" | "outside"; distanceMiles: number; boundary: string;
+    diagram?: import("../selection/fleetAreaDiagram").FleetAreaDiagram;
     snapshotAt: string | null; pointBasis: "address-range" | "source-pin" | "reviewed-link";
   };
 };

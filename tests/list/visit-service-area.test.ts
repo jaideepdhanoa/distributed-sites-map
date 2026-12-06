@@ -124,3 +124,22 @@ test("a hole or separate service island wholly inside the reviewed frame prevent
   }
   assert.equal(measureVisitFrameArea({features:[area("MIA","mia-extended",shape(shell))]},"MIA",frame),undefined);
 });
+
+test("review diagrams preserve the actual side and nearest boundary in a synthetic plan", () => {
+  const layer={features:[area("PHX","phx-service",shape(ring(-1,-1,1,1),ring(-.2,-.2,.2,.2)))]};
+  const check=(p:[number,number])=>measureOperatingAreaAtPin(layer,"PHX",p,true);
+  const outer=check([1.2,0]);
+  assert.ok(outer?.diagram?.nearest);
+  assert.ok(outer.diagram.nearest[0]<outer.diagram.pin[0]);
+  assert.ok(Math.abs(outer.diagram.nearest[1]-outer.diagram.pin[1])<=1);
+  assert.ok(outer.diagram.paths.length>0);
+  const hole=check([.18,0]);
+  assert.ok(hole?.diagram?.nearest);
+  assert.ok(hole.diagram.nearest[0]>hole.diagram.pin[0]);
+  const inside=check([.5,0]);
+  assert.equal(inside?.serviceArea,"inside");
+  assert.equal(inside?.diagram?.nearest,undefined);
+  assert.equal(inside?.diagram?.paths[0].split("Z").length,3);
+  assert.equal(measureOperatingAreaAtPin(layer,"PHX",[.5,0])?.diagram,undefined);
+  assert.equal(measureOperatingAreaAtPin(layer,"MIA",[1.2,0],true),undefined);
+});

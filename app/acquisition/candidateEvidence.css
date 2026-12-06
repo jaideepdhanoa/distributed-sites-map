@@ -68,3 +68,13 @@
 .candidate-photo-preview .acq-property-photos { display: block; margin-block: 8px 0; }
 .candidate-photo-preview .acq-property-photos img { max-height: 210px; }
 .candidate-photo-preview .acq-property-photos figcaption { font-size: 12px; line-height: 1.4; }
+
+.candidate-location-checks > .fleet-boundary-check { display: block; }
+.fleet-boundary-check dt { margin-bottom: 6px; }
+.fleet-boundary-diagram { margin: 0 0 8px; overflow: hidden; background: #f4f3ea; border: 1px solid var(--line); border-radius: 7px; }
+.fleet-boundary-diagram svg { display: block; width: 100%; height: auto; max-height: 154px; }
+.fleet-boundary-diagram figcaption { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; padding: 5px 8px; font-size: 11px; background: #fffdf8; color: #405447; }
+.fleet-boundary-diagram figcaption span { display: inline-flex; align-items: center; gap: 5px; }
+.fleet-boundary-diagram figcaption span:last-child { margin-left: auto; }
+.fleet-diagram-pin { width: 8px; height: 8px; background: #a04429; border-radius: 50%; }
+.fleet-diagram-edge { width: 12px; height: 3px; background: #477660; }

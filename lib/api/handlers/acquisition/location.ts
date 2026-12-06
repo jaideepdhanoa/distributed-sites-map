@@ -50,10 +50,10 @@ export async function GET(request:Request) {
         dossier.grid=nearbyGrid(dossier.point,readGeneratedOptional("grid.geojson"),snapshotAt);
         if (dossier.operatingMarket) {
           const areas=readGeneratedOptional("areas.geojson") as VisitGeometryLayer | undefined;
-          const check=measureOperatingAreaAtPin(areas,dossier.operatingMarket,[dossier.point.longitude,dossier.point.latitude]);
+          const check=measureOperatingAreaAtPin(areas,dossier.operatingMarket,[dossier.point.longitude,dossier.point.latitude],true);
           if (check) dossier.operatingArea={
             status:check.serviceArea === "inside" ? "inside" : "outside",
-            distanceMiles:check.serviceAreaDistanceMi, boundary:check.serviceAreaPolygon, snapshotAt,
+            distanceMiles:check.serviceAreaDistanceMi, boundary:check.serviceAreaPolygon, snapshotAt, diagram:check.diagram,
             pointBasis:dossier.status === "linked-pin" ? "reviewed-link" : dossier.status === "geocoded" ? "address-range" : "source-pin",
           };
         }

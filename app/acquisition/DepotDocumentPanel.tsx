@@ -45,7 +45,7 @@ function DocumentCollection({documents,distributed,onReview,reference}:{document
   const titleId="depot-source-"+item.id;
   const target=jump?.ref.documentId===item.id && jump.ref.resultId===item.resultId && jump.ref.page===page?.page ? jump.ref : citing && reference ? reference : undefined;
   return <>
-    {documents.length>1 && <label>Document and offered premises<select className="secondary" value={item.id} onChange={e=>{
+    {documents.length>1 && <label>Document and offered premises<select aria-label="Document and offered premises" className="secondary" value={item.id} onChange={e=>{
       setCiting(false);setJump(null);setActiveId(e.target.value);setNumber(null);
     }}>{documents.map(doc=><option key={doc.id} value={doc.id}>{doc.title} · {doc.premises}</option>)}</select></label>}
     <section className="depot-doc-detail" aria-labelledby={titleId}>
@@ -67,7 +67,7 @@ function DocumentCollection({documents,distributed,onReview,reference}:{document
 
       {item.status==="extracted" && item.pages.length===0 && <p className="acq-meta">No page evidence is available for this offer under your current access.</p>}
       {page && <>
-        {item.pages.length>1 ? <label>Source page<select className="secondary" value={page.page} onChange={event=>{setCiting(false);setJump(null);setNumber(Number(event.target.value));}}>
+        {item.pages.length>1 ? <label>Source page<select aria-label="Source page" className="secondary" value={page.page} onChange={event=>{setCiting(false);setJump(null);setNumber(Number(event.target.value));}}>
           {item.pages.map(p=><option key={p.page} value={p.page}>Page {p.page} · {p.match==="matched"?"Matched":"Premises unresolved"}</option>)}
         </select></label> : <h5>Page {page.page}</h5>}
         <DocumentPage key={[item.id,item.resultId,page.page,citing,jump?.count].join(":")} item={item} page={page} initial={target} onReview={onReview} distributed={distributed}/>

@@ -123,9 +123,9 @@ function Checklist({site,family,use,charging,chooseUse,onSaved,draft,onCloseDraf
   return <>
     {!draft && readings}
     <section className="assessment-verification" aria-label="Verification checklist"><h3>Verification checklist</h3>
-    <label>Use to verify<select className="secondary" value={use} onChange={e=>chooseUse(e.target.value as ScreeningUse)}>
+    <label>Use to verify<select aria-label="Use to verify" className="secondary" value={use} onChange={e=>chooseUse(e.target.value as ScreeningUse)}>
       <option value="">Choose an intended use</option>{Object.entries(screeningUseLabels).map(([k,v])=><option value={k} key={k}>{v}</option>)}</select></label>
-    {use && check && <><label>Property check<select ref={selectRef} className="secondary" value={criterion} onChange={e=>changeCheck(e.target.value)}>{checks.map(c=>{
+    {use && check && <><label>Property check<select aria-label="Property check" ref={selectRef} className="secondary" value={criterion} onChange={e=>changeCheck(e.target.value)}>{checks.map(c=>{
       const latest=data?.rows.find(r=>r.criterion===c.id && r.currentSource);
       return <option key={c.id} value={c.id}>{c.label}{latest?" · "+verificationStates[latest.finding.state]:""}</option>;
     })}</select></label>
@@ -201,7 +201,7 @@ function ReviewForm({siteId,siteVersion,use,criterion,previous,suggestedSource,o
   return <form className="acq-form" onSubmit={save}>
     {citation && <fieldset className="depot-review-fields"><legend>Page-based assessment</legend>
       <p>Page {citation.page} · {citation.region === null ? "Marked area" : "Passage " + (citation.region + 1)}</p>
-      <label>Assessment outcome<select className="secondary" value={outcome} onChange={e=>setOutcome(e.target.value as typeof outcome)}>
+      <label>Assessment outcome<select aria-label="Assessment outcome" className="secondary" value={outcome} onChange={e=>setOutcome(e.target.value as typeof outcome)}>
         <option value="unresolved">Needs validation</option><option value="conditional">Conditional</option><option value="measured">Measured</option>
       </select></label>
       {outcome !== "unresolved" && <div className="acq-fields"><label>Measurement<input type="number" step="any" min="0" className="field"
@@ -211,12 +211,12 @@ function ReviewForm({siteId,siteVersion,use,criterion,previous,suggestedSource,o
       {outcome === "conditional" && <label>Condition for this use<input className="field" name="condition" required maxLength={300}
         defaultValue={retained?.depotCitation?.condition ?? ""}/></label>}
     </fieldset>}
-    <label>Finding status<select className="secondary" value={state} onChange={e=>setState(e.target.value as VerificationFinding["state"])}>{Object.entries(verificationStates).map(([key,value])=><option key={key} value={key}>{value}</option>)}</select></label>
+    <label>Finding status<select aria-label="Finding status" className="secondary" value={state} onChange={e=>setState(e.target.value as VerificationFinding["state"])}>{Object.entries(verificationStates).map(([key,value])=><option key={key} value={key}>{value}</option>)}</select></label>
     <label>What the evidence establishes<textarea className="field" name="note" required maxLength={2000} defaultValue={retained?.note}/></label>
     <div className="acq-fields"><label>Evidence date<input className="field" name="asOf" type="date" required defaultValue={retained?.asOf ?? draft?.date?.slice(0,10) ?? new Date().toISOString().slice(0,10)}/></label>
     <label>Evidence source or reference<input className="field" name="source" required maxLength={300} defaultValue={retained?.source ?? (draft ? ("Flyer · page " + draft.page + (draft.region === null ? " · marked area" : " · passage " + (draft.region+1))) : "")}/></label>
     <label>Evidence link, if available<input className="field" name="link" type="url" maxLength={2000} defaultValue={retained?.sourceUrl??""}/></label>
-    {state==="verified" && <label>Independent verification method<select className="secondary" name="method" required defaultValue={retained?.method??""}>
+    {state==="verified" && <label>Independent verification method<select aria-label="Independent verification method" className="secondary" name="method" required defaultValue={retained?.method??""}>
       <option value="">Choose method</option>{Object.entries(methods).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>}</div>
     <label>{citation?"Next validation":"Next evidence source"}<input className="field" name="next" required={state!=="verified" || Boolean(citation && outcome!=="measured")} maxLength={300} defaultValue={retained?.nextSource??""} placeholder={suggestedSource}/></label>
     {error && <p role="alert">{error}</p>}

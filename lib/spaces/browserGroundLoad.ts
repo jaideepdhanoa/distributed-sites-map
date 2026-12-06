@@ -26,7 +26,7 @@ export function readBrowserQueueAttempt(site:SpaceSite) {
   const raw=browserGroundRecords()[site.id];
   if (!raw) return {review:null,locationChanged:false};
   const review=browserGroundForLocation(raw,site);
-  return {review,locationChanged:review!==raw};
+  return {review,locationChanged:review!==raw || raw.locationChanged===true};
 }
 
 export async function readBrowserGroundSummaries(sites:SpaceSite[]) {

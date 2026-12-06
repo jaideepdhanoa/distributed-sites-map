@@ -9,11 +9,12 @@ const tracking = z.object({
   lastAttemptAt: z.string().nullable(), nextCheckAt: z.string().nullable(), reason: z.string().nullable(),
   reviewSource: z.enum(["Ground photos", "Google Street View"]).nullable(),
   browserReviewAt: z.string().nullable(), browserCompletedVersion: z.string().nullable(),
+  browserInputAt: z.string().nullable().optional(), browserInputVersion: z.string().nullable().optional(),
   screenedInputs: z.boolean().default(false),
   inputVersion: z.string(), changedAt: z.string(),
 });
 type Stored = z.infer<typeof tracking>;
-export type SiteReviewTracking = Omit<Stored, "inputVersion" | "changedAt" | "browserReviewAt" | "browserCompletedVersion" | "screenedInputs"> & {overdue: boolean};
+export type SiteReviewTracking = Omit<Stored, "inputVersion" | "changedAt" | "browserReviewAt" | "browserCompletedVersion" | "screenedInputs" | "browserInputAt" | "browserInputVersion"> & {overdue: boolean; staleBrowserAttemptAt:string|null};
 
 export type ReviewObservation = {
   id: string;
@@ -92,11 +93,21 @@ export function reconcileReview(previous: Stored | null, observation: ReviewObse
     status = "retry";
     reason = previous.reason;
   }
+  // Remember the input version of *each actual browser attempt*, including a partial or failed lookup.
+  // A scheduled catalog refresh on the same receipt cannot silently mark changed inputs as inspected.
+  let browserInputAt=previous?.browserInputAt ?? previous?.browserReviewAt ?? null;
+  let browserInputVersion=previous?.browserInputVersion ?? previous?.browserCompletedVersion ?? null;
+  const observedBrowserAt=iso(browser?.reviewedAt);
+  if(observedBrowserAt && (!browserInputAt || observedBrowserAt>browserInputAt)) {
+    browserInputAt=observedBrowserAt;
+    browserInputVersion=inputVersion;
+  }
   const next: Stored = {
     inputVersion, status, reason, firstSeenAt: previous?.firstSeenAt ?? observedAt,
     queuedAt: changedInputs || reopened ? observedAt : previous!.queuedAt,
     lastAttemptAt, reviewedAt: latestReview?.at ?? null, reviewSource: latestReview?.source ?? null,
     browserReviewAt: browserReviewedAt ?? previous?.browserReviewAt ?? null,
+    browserInputAt,browserInputVersion,
     browserCompletedVersion: browserCoversInputs ? inputVersion : null,
     screenedInputs: receipt?.status === "no-source" || (receipt?.status === "reviewed" && !receipt.reason) ||
       (!changedInputs && previous?.screenedInputs === true),
@@ -109,8 +120,10 @@ export function reconcileReview(previous: Stored | null, observation: ReviewObse
 
 export function displayReviewTracking(stored: Stored, now = Date.now()): SiteReviewTracking {
   const {inputVersion: _version, changedAt: _changed, browserReviewAt: _browser,
-    browserCompletedVersion: _browserVersion, screenedInputs: _screened, ...record} = stored;
-  return {...record, overdue: (record.status === "queued" || record.status === "retry") &&
+    browserCompletedVersion: _browserVersion, screenedInputs: _screened, browserInputAt, browserInputVersion, ...record} = stored;
+  const attemptAt=browserInputAt ?? _browser;
+  const baseline=browserInputVersion ?? _browserVersion;
+  return {...record,staleBrowserAttemptAt:attemptAt && baseline!==_version ? attemptAt : null, overdue: (record.status === "queued" || record.status === "retry") &&
     now - Date.parse(record.queuedAt) >= dayMs};
 }
 

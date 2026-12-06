@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { samePlaceAddress } from "../universeMatch";
-import { photoAngles, type AngleFinding } from "./angleCoverage";
+import { photoAngles, summarizeAngleCoverage, type AngleFinding } from "./angleCoverage";
 import { distanceAndBearing } from "./publicGroundFrame";
 import { spaceIdentity } from "./spaceIdentity";
 import type { SpaceSite } from "./spacePortfolio";
@@ -64,11 +64,23 @@ const viewSchema=z.object({
 }).strict().refine(v=>!v.sourceUrl.startsWith("https://maps.app.goo.gl/") || !!v.cameraPoint,
   "Record the camera location from the resolved panorama when using a short share link.");
 
+// Record where an alternate approach was actually searched independently of captured images.
+const angleAttempt=z.object({
+  angle:z.enum(photoAngles).exclude(["other"]),checkedAt:z.string().datetime({offset:true}),
+  outcome:z.enum(["no-line-of-sight","no-newer-imagery","no-public-panorama","obscured"]),
+  searchedFrom:label(300),nextCheck:label(500),
+}).strict();
+
 const recordSchema=z.object({
   status:z.enum(["inspected","no-panorama","needs-location","viewer-unavailable","identity-uncertain"]),
-  reviewedAt:z.string().datetime({offset:true}),note:label(700),queueFingerprint:z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  reviewedAt:z.string().datetime({offset:true}),note:label(700),locationChanged:z.literal(true).optional(),queueFingerprint:z.string().regex(/^[a-f0-9]{64}$/).optional(),
   siteAddress:label(400).optional(),sitePoint:sitePoint.optional(),views:z.array(viewSchema).max(500),
+  angleAttempts:z.array(angleAttempt).max(500).optional(),
 }).strict().refine(r=>(r.status==="inspected") === (r.views.length>0),"Only inspected records include observed views.")
+  .refine(r=>!r.angleAttempts?.length || (["inspected","no-panorama"].includes(r.status) &&
+    r.angleAttempts.every(a=>Date.parse(a.checkedAt)<=Date.parse(r.reviewedAt))),
+    "An attempted angle needs a matched site and a search time at or before the last inspection.")
+  .refine(r=>!r.locationChanged || r.status==="identity-uncertain","A moved location must be held for another inspection.")
   .refine(r=>!["inspected","no-panorama"].includes(r.status) || !!r.siteAddress || !!r.sitePoint,
     "Identify the reviewed site with its address or location.")
   .refine(r=>r.views.every(v=>!v.captureDate || v.captureDate<=new Date(r.reviewedAt).toISOString().slice(0,10)),
@@ -101,7 +113,8 @@ export function browserGroundForLocation(record:BrowserGroundReview,site:Pick<Sp
   const currentPoint=point || record.sitePoint;
   const matchesCamera=record.views.every(v=>currentPoint ? nearbyCamera(v,currentPoint) : !v.sourceUrl.startsWith("https://maps.app.goo.gl/"));
   if (!addressChanged && !pointChanged && matchesCamera && (addressAvailable || pointAvailable)) return record;
-  return {...record,status:"identity-uncertain",note:"Recheck the current site location against the earlier Google Street View review.",views:[]};
+  const {angleAttempts: _previousSearches,...identity}=record;
+  return {...identity,status:"identity-uncertain",locationChanged:true,note:"Recheck the current site location against the earlier Google Street View review.",views:[]};
 }
 
 /** Only attributed text observations enter angle coverage. Imagery stays in its viewer. */
@@ -112,4 +125,18 @@ export function browserAngleFindings(review:BrowserGroundReview|null):AngleFindi
     visibility:v.visibility==="obscured" ? "occluded" : v.visibility,
     effect:v.visibility==="clear" ? "observation" : "unseen",nextCheck:v.nextCheck,
   }));
+}
+
+
+/** A historical or blocked photograph cannot establish that alternate public approaches were searched. */
+export function browserAngleChecks(site:{businessType?:string},review:BrowserGroundReview|null,now=new Date()) {
+  const coverage=summarizeAngleCoverage(site,browserAngleFindings(review),now);
+  const matched=review?.status==="inspected" || review?.status==="no-panorama";
+  const attempts=matched ? review.angleAttempts ?? [] : [];
+  return coverage.views.map(({angle,label,status})=>{
+    const attempt=attempts.filter(a=>a.angle===angle && Date.parse(a.checkedAt)<=now.getTime())
+      .sort((a,b)=>Date.parse(b.checkedAt)-Date.parse(a.checkedAt))[0] ?? null;
+    const state=status==="recent" ? "current" as const : attempt ? "searched" as const : "untried" as const;
+    return {angle,label,state,attempt};
+  });
 }

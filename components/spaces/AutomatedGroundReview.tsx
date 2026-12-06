@@ -1,5 +1,6 @@
 import { PhotoSource } from "./PhotoFitChecks";
 import styles from "./GroundReview.module.css";
+import type { browserAngleChecks } from "@/lib/spaces/browserGround";
 import type { SiteReviewTracking } from "@/lib/spaces/reviewTracking";
 import { groundFreshnessMonths, type summarizeAngleCoverage } from "@/lib/spaces/angleCoverage";
 import type { readBrowserGroundReview } from "@/lib/spaces/browserGroundLoad";
@@ -18,6 +19,7 @@ export type AutomatedReview = {
   tracking?: {available:boolean;record:SiteReviewTracking | null};
   angles?: ReturnType<typeof summarizeAngleCoverage>;
   angleCoverageAvailable?: boolean;
+  browserAngleChecks?:ReturnType<typeof browserAngleChecks>;
   viewerUrl?: string | null;
   findings: {
     area: string;
@@ -37,11 +39,15 @@ const pending = {
   unconfigured: "Automatic photo review is waiting for an OpenAI connection.",
   unavailable: "The photo review is temporarily unavailable.",
 };
+const searchOutcome = {"no-line-of-sight":"No public line of sight","no-newer-imagery":"No newer imagery found",
+  "no-public-panorama":"No public panorama found","obscured":"Searched viewpoints were obscured"};
 const effects = {candidate: "Possible space", constraint: "Operating constraint", unseen: "Outside the view"};
 
 export default function AutomatedGroundReview({ review, browser }: { review: AutomatedReview; browser?:BrowserReview }) {
   const record = review.tracking?.record;
   const nextView = review.angles?.nextView;
+  const browserChecks = review.browserAngleChecks ?? [];
+  const pendingAngles = browserChecks.filter(check=>check.state==="untried");
   const reviewDate = record?.reviewedAt || review.reviewedAt;
   return <section className={styles.evidence} aria-label="ChatGPT photo review">
     <h4>ChatGPT photo review</h4>
@@ -60,6 +66,12 @@ export default function AutomatedGroundReview({ review, browser }: { review: Aut
       <strong>Google Street View browser review</strong>
       <p>{browserLabels[browser.status]} · <time dateTime={browser.reviewedAt}>{browser.reviewedAt.slice(0,10)}</time></p>
       {browser.note && <p>{browser.note}</p>}
+      {browser.status==="inspected" && pendingAngles.length>0 && <p><strong>Alternate viewpoints still to search</strong> · {pendingAngles.map(check=>check.label).join(", ")}</p>}
+      {browserChecks.some(check=>check.attempt) && <details className="disclosure"><summary className="disclosure">Alternate viewpoints searched</summary>
+        <ul className={styles.list}>{browserChecks.map(check=>check.attempt && <li key={check.angle}>
+          <strong>{check.label} · {searchOutcome[check.attempt.outcome]}</strong>
+          <p>{check.attempt.searchedFrom} · Searched <time dateTime={check.attempt.checkedAt}>{check.attempt.checkedAt.slice(0,10)}</time></p>
+          <p>{check.attempt.nextCheck}</p></li>)}</ul></details>}
       {browser.views.length > 0 && <details className="disclosure"><summary className="disclosure">Browser observations ({browser.views.length})</summary><ul className={styles.list}>
         {browser.views.map((view,index) => <li key={view.sourceUrl + index}><strong>{view.area}</strong>
           <p>{view.observation}</p>{view.nextCheck && <p>{view.nextCheck}</p>}
@@ -67,7 +79,7 @@ export default function AutomatedGroundReview({ review, browser }: { review: Aut
           <p><a className="text-link" href={view.sourceUrl} target="_blank" rel="noopener noreferrer">Source view ↗</a></p></li>)}
       </ul></details>}
     </div>}
-    {review.angleCoverageAvailable === false && <p>View coverage is temporarily unavailable.</p>}
+    {review.angleCoverageAvailable === false && <p>{review.angles ? "Some photo records are temporarily unavailable. Coverage below reflects the accessible observations." : "View coverage is temporarily unavailable."}</p>}
     {review.angles && <>
       <p><strong>{review.angles.views.filter(view => view.status === "recent").length} of {review.angles.views.length} relevant views have recent imagery.</strong></p>
       {nextView && <p><strong>Next view</strong> · {nextView.label}. {nextView.nextCheck}</p>}

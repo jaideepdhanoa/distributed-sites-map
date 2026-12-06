@@ -49,6 +49,7 @@ on:
       - scripts/verify-opportunities.mjs
       - scripts/verify-visit-projection.mjs
       - scripts/verify-browser-ground.mjs
+      - scripts/project-browser-ground.mjs
       - lib/spaces/browserGround*.ts
       - lib/displayText.ts
       - lib/selection/visitRecommendations.ts
@@ -113,9 +114,25 @@ jobs:
           if [ -f data/source/space-layouts.json ]; then
             cp data/source/space-layouts.json data/generated/space-layouts.json
           fi
-          if [ -f data/source/browser-ground-reviews.json ]; then
-            cp data/source/browser-ground-reviews.json data/generated/browser-ground-reviews.json
-          fi
+      - name: Scope browser observations to this build's eligible site cards
+        id: browser-scope
+        if: hashFiles('data/source/browser-ground-reviews.json') != ''
+        env:
+          DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+          READ_STAGES_FROM_DB: ${{ vars.READ_STAGES_FROM_DB }}
+          READ_SITES_FROM_DB: ${{ vars.READ_SITES_FROM_DB }}
+          CHANGES_API_ENABLED: ${{ vars.CHANGES_API_ENABLED || '0' }}
+        run: |
+          bash scripts/private_sync_step.sh node --import tsx scripts/project-browser-ground.mjs
+      - name: Record browser scope totals
+        if: steps.browser-scope.outcome == 'success'
+        env:
+          INPUT: ${{ steps.browser-scope.outputs.input }}
+          PUBLISHED: ${{ steps.browser-scope.outputs.published }}
+          WITHHELD: ${{ steps.browser-scope.outputs.withheld }}
+          UNKNOWN: ${{ steps.browser-scope.outputs.unknown }}
+          MOVED: ${{ steps.browser-scope.outputs.locationChanged }}
+        run: echo "Browser observations scoped before publication. $INPUT input, $PUBLISHED canonical, $WITHHELD withheld, $UNKNOWN outside the current inventory, $MOVED held for a location change." >> "$GITHUB_STEP_SUMMARY"
       - name: Hash the generated data
         id: hash
         run: python scripts/snapshot_hash.py > /tmp/snapshot-hash

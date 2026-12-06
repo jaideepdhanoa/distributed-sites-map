@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { EXCLUDED_SITE_ID } from "../../lib/alerts/excluded";
 import { browserQueueOptions,browserQueuePage,browserWorkRow,browserQueueState } from "../../lib/spaces/browserQueue";
-import type { BrowserGroundReview } from "../../lib/spaces/browserGround";
+import { browserAngleChecks, type BrowserGroundReview } from "../../lib/spaces/browserGround";
 import type { SpaceSite } from "../../lib/spaces/spacePortfolio";
 
 const now=new Date("2026-12-06T18:00:00Z");
@@ -38,13 +38,31 @@ test("a completed partial attempt waits; material input change, a newly known lo
   const first=browserQueueState(s,noAttempt(),now);
   assert.equal(first.state,"ready");assert.ok(first.location.viewerUrl?.includes("maps/search"));
   const attempted={review:{...partial,queueFingerprint:first.inputFingerprint},locationChanged:false};
-  const after=browserQueueState(s,attempted,now);
+  const incomplete=browserQueueState(s,attempted,now);
+  assert.equal(incomplete.state,"revisit");assert.ok(incomplete.untriedAngles.includes("side-rear"));
+  const checks=browserAngleChecks(s,partial,now).filter(c=>c.state==="untried").map(c=>({angle:c.angle,checkedAt:partial.reviewedAt,
+    outcome:"no-line-of-sight" as const,searchedFrom:"Public approach beside the site",nextCheck:"Request a site visit."}));
+  const completed={...attempted,review:{...attempted.review,angleAttempts:checks}};
+  const after=browserQueueState(s,completed,now);
   assert.equal(after.state,"waiting");assert.ok(after.nextAttemptAt);
   assert.notEqual(after.attemptKey,first.attemptKey);
-  assert.equal(browserQueueState(s,attempted,new Date(after.nextAttemptAt!)).state,"revisit");
+  assert.equal(browserQueueState(s,completed,new Date(after.nextAttemptAt!)).state,"revisit");
   assert.equal(browserQueueState({...s,streetAddress:"425 Other Drive"},attempted,now).state,"ready");
   assert.equal(browserQueueState(s,{review:partial,locationChanged:true},now).state,"ready");
   assert.equal(browserQueueState(s,{review:{...partial,status:"needs-location",views:[]},locationChanged:false},now).state,"ready");
   assert.equal(browserQueueState(s,{review:{...attempted.review,status:"needs-location",views:[]},locationChanged:false},now).state,"waiting");
-  assert.equal(browserQueuePage([s],()=>attempted,pageOpts({scope:"due"}),now).page.length,0);
+  assert.equal(browserQueuePage([s],()=>completed,pageOpts({scope:"due"}),now).page.length,0);
+});
+
+test("new acquisition, expedited follow-up and Universe make progress together across pages of one",()=>{
+  const first=site("PIPE-PHX-9900"), second=site("PIPE-PHX-9901"), univ=site("WB-PHX-9900",{kind:"universe"});
+  const catalog=[first,second,site("PIPE-PHX-9902"),univ];
+  const attempt=(s:SpaceSite)=>s.id===second.id ? {review:partial,locationChanged:false} : noAttempt();
+  const ids:string[]=[];let cursor:string|null=null;
+  do{
+    const page=browserQueuePage(catalog,attempt,pageOpts({scope:"due",limit:"1",...(cursor?{cursor}:{})}),now);
+    ids.push(...page.page.map(r=>r.site.id));cursor=page.nextCursor;
+  }while(cursor);
+  assert.equal(new Set(ids).size,4);assert.deepEqual(ids,[first.id,second.id,"PIPE-PHX-9902",univ.id]);
+  assert.equal(browserQueueState(first,{review:partial,locationChanged:false,staleBrowserAttemptAt:partial.reviewedAt},now).state,"ready");
 });

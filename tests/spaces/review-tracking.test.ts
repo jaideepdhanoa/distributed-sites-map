@@ -58,3 +58,13 @@ test("Google inspection closes matching inputs and a blocked browser attempt doe
   assert.equal(blocked.lastAttemptAt,changed);
   assert.equal(blocked.reviewedAt,first);
 });
+
+test("an unstamped browser receipt retains the original input baseline across retries and source changes",()=>{
+  const review={status:"no-panorama",reviewedAt:first,viewCount:0,note:"The site lacked a panorama."};
+  const original=reconcileReview(null,{...site,browser:review},later)!;
+  assert.equal(displayReviewTracking(original).staleBrowserAttemptAt,null);
+  const updated=reconcileReview(original,{...site,inputVersion:"new-photo",browser:review},attempt)!;
+  assert.equal(Date.parse(displayReviewTracking(updated).staleBrowserAttemptAt!),Date.parse(first));
+  const tried=reconcileReview(updated,{...site,inputVersion:"new-photo",browser:{...review,reviewedAt:changed}},changed)!;
+  assert.equal(displayReviewTracking(tried).staleBrowserAttemptAt,null);
+});

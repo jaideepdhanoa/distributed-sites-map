@@ -7,7 +7,7 @@ import type { groundInventory } from "@/lib/spaces/screenCoverage";
 import type { PipelineFit } from "@/lib/spaces/pipelineFit";
 import { focusOrder, type TriageRow } from "@/lib/spaces/triage";
 import { useSearchParams } from "next/navigation";
-import PhotoFitChecks from "./PhotoFitChecks";
+import PhotoFitChecks, { browserReviewLabel } from "./PhotoFitChecks";
 import SpaceOptions from "./SpaceOptions";
 import AutomaticScreeningCoverage from "./AutomaticScreeningCoverage";
 import { angleLabels, reviewLabels } from "./AutomatedGroundReview";
@@ -17,7 +17,7 @@ import { options } from "@/lib/spaces/options";
 
 type PortfolioRow = TriageRow & {kind?:"pipeline"|"universe"|"assessment"; groundFit?:PipelineFit["groundFit"]; photoChecks?:PipelineFit["photoChecks"];
   reviewTracking?:SiteReviewTracking|null;browserGroundReview?:ReturnType<typeof browserGroundSummary>;browserQueueState?:string;
-  viewCoverage?:{recent:number;required:number;nextView:{label:string;status:keyof typeof angleLabels}|null}|null};
+  viewCoverage?:{partial?:boolean;recent:number;required:number;nextView:{label:string;status:keyof typeof angleLabels}|null}|null};
 type CoverageSummary = ReturnType<typeof groundInventory> & {
   eligibleSource: number; withEligibleGroundImages: number; complete: boolean;
 };
@@ -110,6 +110,8 @@ export default function SpaceReviewList() {
         <div><small>{row.city} · {row.stage}</small><h2><a href={row.mapped ? reviewLink("/",{city:row.city,site:row.id,funnel:row.kind === "universe" ? "universe" : "pipeline",panel:"space-options",sheet:"full"},origin+"#"+row.id) : reviewLink("/space-review",{site:row.id,panel:"space-options"},origin+"#"+row.id)}>{row.name}</a></h2><p>{row.groundFit ? groundFitLabel(row.groundFit) : row.baseline}</p></div>
         <div><strong>{row.focus}</strong>{row.finding && <p>{row.finding}</p>}<p>{row.groundFit ? groundFitBasis(row.groundFit) : row.next}</p><PhotoFitChecks checks={row.photoChecks}/>
           {row.reviewTracking && <p>Photo review · {reviewLabels[row.reviewTracking.status]}{row.reviewTracking.overdue && " · Overdue"}{row.reviewTracking.reason && " · " + row.reviewTracking.reason}</p>}
+          {row.browserGroundReview && <p>{browserReviewLabel(row.browserGroundReview)}</p>}
+          {row.viewCoverage?.partial && <small>Some photo records are temporarily unavailable.</small>}
           {row.viewCoverage?.nextView && <p>Next view · {row.viewCoverage.nextView.label} · {angleLabels[row.viewCoverage.nextView.status]}</p>}
         </div>
       </li>)}</ul>

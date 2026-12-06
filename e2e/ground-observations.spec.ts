@@ -172,6 +172,11 @@ test("review dates, historical views and missing angles survive an unavailable a
     status:"waiting",findings:[],viewerUrl:sourceUrl,
     tracking:{available:true,record:{status:"queued",overdue:true,queuedAt:"2026-11-01",reviewedAt:"2026-09-12"}},
     angles:{views,nextView:views[0],frames:1},
+    browserAngleChecks:[
+      {angle:"entrance",label:"Entrance and gate",state:"searched",attempt:{angle:"entrance",checkedAt:"2026-09-12T12:34:00Z",
+        outcome:"no-newer-imagery",searchedFrom:"North entry and west corner.",nextCheck:"Request a newer gate photo."}},
+      {angle:"tow-loading",label:"Tow and loading access",state:"untried",attempt:null},
+    ],
   },{
     status:"inspected",reviewedAt:"2026-09-12",note:"The camera sees the front gate.",
     views:[{area:"Front gate",observation:"The gate faces the street.",nextCheck:"Recheck the gate today.",
@@ -187,6 +192,10 @@ test("review dates, historical views and missing angles survive an unavailable a
   await expect(review.getByRole("row",{name:/Entrance and gate/})).toContainText("Historical view");
   await expect(review.getByRole("row",{name:/Tow and loading access/})).toContainText("No verified view");
   await review.getByText("Browser observations (1)",{exact:true}).click();
+  await expect(review).toContainText("Alternate viewpoints still to search · Tow and loading access");
+  await review.getByText("Alternate viewpoints searched",{exact:true}).click();
+  await expect(review).toContainText("Entrance and gate · No newer imagery found");
+  await expect(review).toContainText("North entry and west corner. · Searched 2026-09-12");
   await expect(review).toContainText("Captured 2018-07");
   await expect(review.getByRole("link",{name:"Source view"})).toHaveAttribute("href",sourceUrl);
 });

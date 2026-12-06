@@ -20,7 +20,7 @@ import { readReviewTracking } from "@/lib/spaces/reviewTracking";
 import { summarizeAngleCoverage } from "@/lib/spaces/angleCoverage";
 import { frontageOrientation } from "@/lib/spaces/frontage";
 import { credibleStreetPoint } from "@/lib/spaces/groundLocation";
-import { browserAngleFindings, browserGroundSummary } from "@/lib/spaces/browserGround";
+import { browserAngleChecks, browserAngleFindings, browserGroundSummary } from "@/lib/spaces/browserGround";
 import { browserGroundReadback, readBrowserQueueAttempt, readBrowserGroundReview } from "@/lib/spaces/browserGroundLoad";
 import { browserQueueOptions, browserQueuePage, browserWorkRow, browserQueueState } from "@/lib/spaces/browserQueue";
 import { logReviewCoverage } from "@/lib/spaces/reviewCoverageLog";
@@ -48,9 +48,14 @@ export async function GET(request: Request) {
     const options=browserQueueOptions(params);
     if (!options) return json({error:"Invalid queue page, scope or cursor."},400);
     const now=new Date();
-    const {page,...summary}=browserQueuePage(await readSpaceInventory(),readBrowserQueueAttempt,options,now);
+    const sites=await readSpaceInventory();
+    const attempts=new Map(sites.map(site=>[site.id,readBrowserQueueAttempt(site)]));
+    const legacyIds=sites.filter(site=>{const r=attempts.get(site.id)?.review;return r && !r.queueFingerprint;}).map(site=>site.id);
+    const history=await readReviewTracking(legacyIds).catch(()=>null);
+    const {page,...summary}=browserQueuePage(sites,site=>({...attempts.get(site.id)!,
+      staleBrowserAttemptAt:history?.get(site.id)?.staleBrowserAttemptAt}),options,now);
     const receipts=await readGroundScreenReceipts(page.filter(c=>c.work.state!=="held").map(c=>c.site));
-    return json({...summary,rows:page.map(c=>browserWorkRow(c,receipts.get(c.site.id)?.findings ?? [],receipts.available,now))});
+    return json({...summary,legacyInputHistoryAvailable:history!==null,rows:page.map(c=>browserWorkRow(c,receipts.get(c.site.id)?.findings ?? [],receipts.available,now))});
   }
   if (view === "browser-ground-coverage") return json({rows:browserGroundReadback(await readSpaceInventory())});
   if (view === "browser-ground") {
@@ -74,9 +79,10 @@ export async function GET(request: Request) {
       const finding = triage(assessment && current ? {...assessment,zones:current.zones} : assessment);
       const browser = readBrowserGroundReview(id,site);
       const angles = summarizeAngleCoverage(site,[...(groundReceipts.get(id)?.findings ?? []),...browserAngleFindings(browser)]);
-      return {id,mapped,kind,name,city,stage,cohort,linkedSiteIds,browserQueueState:browserQueueState(site,readBrowserQueueAttempt(site)).state,physicalSiteId:site.physicalSiteId,linkCheck:site.linkCheck,
+      return {id,mapped,kind,name,city,stage,cohort,linkedSiteIds,browserQueueState:browserQueueState(site,{...readBrowserQueueAttempt(site),staleBrowserAttemptAt:tracking?.get(id)?.staleBrowserAttemptAt}).state,physicalSiteId:site.physicalSiteId,linkCheck:site.linkCheck,
         reviewTracking:tracking?.get(id) ?? null,
-        browserGroundReview:browserGroundSummary(browser),viewCoverage:groundReceipts.available ? {
+        browserGroundReview:browserGroundSummary(browser),viewCoverage:groundReceipts.available || browser?.views.length ? {
+          partial:!groundReceipts.available,
           recent:angles.views.filter(view => view.status === "recent").length,required:angles.views.length,
           nextView:angles.nextView ? {label:angles.nextView.label,status:angles.nextView.status} : null} : null,
         businessType:site.businessType,serviceArea:site.serviceArea,operating:site.operating,...finding,groundFit:fit.groundFit,photoChecks:fit.photoChecks ?? [],
@@ -110,8 +116,9 @@ export async function GET(request: Request) {
   })}} : null,photoChecks,
     browserGroundReview:browserReview,
     automatedGroundReview:site ? {...review,tracking:{available:tracking !== null,record:tracking?.get(id) ?? null},
-      angles:groundReceipts.available ? summarizeAngleCoverage(site,[...review.findings,...browserAngleFindings(browserReview)]) : undefined,
+      angles:groundReceipts.available || review.findings.length || browserReview?.views.length ? summarizeAngleCoverage(site,[...review.findings,...browserAngleFindings(browserReview)]) : undefined,
       angleCoverageAvailable:groundReceipts.available,
+      browserAngleChecks:browserAngleChecks(site,browserReview),
       viewerUrl:viewer?.url ?? null} : review,
     // Keep the alternative visible when a new aerial cannot be registered to an existing, reviewed frame.
     alternative:site?.draft && site.filed?.row.image && site.filed.row.image.id !== site.draft.row.image?.id

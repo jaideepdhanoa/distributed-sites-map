@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { browserGroundFile, browserAngleFindings, browserGroundForLocation, browserGroundSummary } from "../../lib/spaces/browserGround";
+import { browserAngleChecks, browserGroundFile, browserAngleFindings, browserGroundForLocation, browserGroundSummary } from "../../lib/spaces/browserGround";
 import { browserGroundReadback, readBrowserGroundReview, readBrowserGroundSummaries } from "../../lib/spaces/browserGroundLoad";
 import { installSnapshotForTests, resetSnapshotForTests } from "../../lib/snapshot/read";
 import type { SpaceSite } from "../../lib/spaces/spacePortfolio";
@@ -102,4 +102,46 @@ test("private snapshot reads preserve inventory scoping and refresh when the pub
     install({...record,status:"viewer-unavailable",views:[]});
     assert.equal(readBrowserGroundReview(id,site)?.status,"viewer-unavailable");
   } finally { resetSnapshotForTests(); }
+});
+
+test("private projection withholds protected and unregistered rows and preserves changed-site requeue",async()=>{
+  const {projectBrowserGround,withheldBrowserSites}=await import("../../scripts/project-browser-ground.mjs");
+  const {readBrowserQueueAttempt}=await import("../../lib/spaces/browserGroundLoad");
+  const protectedId="PIPE-PHX-0006", reverse="PHX-U960",linked="PHX-U961",land="PHX-U962",unknown="PHX-U963";
+  const closed="PIPE-PHX-9805", moved="PHX-U964";
+  const held=withheldBrowserSites([{properties:{deal_id:protectedId,universe_id:reverse}}],
+    [{properties:{site_id:linked,linked_deal_ids:[protectedId]}},{properties:{site_id:land,land_only:true}}],{[closed]:{land:true}});
+  const incoming={version:1,sites:Object.fromEntries([id,protectedId,reverse,linked,land,closed,unknown,moved].map(key=>[key,record]))};
+  const normal={id,kind:"pipeline",city:"PHX",cohort:"active",stage:"Example",name:"Example",streetAddress:record.siteAddress,mapped:false,linkedSiteIds:[]} as SpaceSite;
+  const changed={...normal,id:moved,streetAddress:"99 Example Lane"};
+  const {file,counts}=projectBrowserGround(incoming,[normal,changed,{...normal,id:reverse}],held);
+  assert.deepEqual(counts,{input:8,published:2,withheld:5,unknown:1,locationChanged:1});
+  assert.deepEqual(Object.keys(file.sites),[id,moved]);
+  assert.deepEqual(file.sites[moved].views,[]);
+  assert.equal(incoming.sites[moved].views.length,1);
+  assert.throws(()=>projectBrowserGround({...incoming,sites:{[id]:{...record,views:[{...view,sourceUrl:"wrong"}]}}},[normal],held));
+  assert.throws(()=>projectBrowserGround({...incoming,version:2},[normal],held));
+  try {
+    installSnapshotForTests({id:"scoped",createdAt:record.reviewedAt,files:{"browser-ground-reviews.json":JSON.stringify(file)}});
+    assert.equal(readBrowserQueueAttempt(changed).locationChanged,true);
+  } finally {resetSnapshotForTests();}
+});
+
+test("per-angle search receipts preserve missing evidence, alternate viewpoints and dates",()=>{
+  const now=new Date("2026-05-02T10:00:00Z");
+  const old={...view,captureDate:"2018-07"};
+  const attempt={angle:"entrance",checkedAt:"2026-05-01T09:00:00Z",outcome:"no-newer-imagery",
+    searchedFrom:"The west entrance and the public intersection to the south.",nextCheck:"Request a dated photo from inside the gate."};
+  const source=parse({...record,views:[old],angleAttempts:[attempt]});
+  const checks=browserAngleChecks({},source,now);
+  assert.deepEqual(checks.find(c=>c.angle==="entrance")?.attempt,attempt);
+  assert.equal(checks.find(c=>c.angle==="entrance")?.state,"searched");
+  assert.equal(checks.find(c=>c.angle==="side-rear")?.state,"untried");
+  assert.equal(browserAngleFindings(source).length,1);
+  assert.equal(browserAngleChecks({},parse({...record,views:[old]}),now).find(c=>c.angle==="entrance")?.state,"untried");
+  assert.equal(browserAngleChecks({},parse(record),now).find(c=>c.angle==="entrance")?.state,"current");
+  for(const bad of [{...attempt,checkedAt:"2027-05-01T00:00:00Z"},{...attempt,searchedFrom:""},{...attempt,outcome:"approved"}])
+    assert.throws(()=>parse({...record,angleAttempts:[bad]}));
+  assert.throws(()=>parse({...record,status:"needs-location",views:[],angleAttempts:[attempt]}));
+  assert.equal(browserGroundForLocation(source,{streetAddress:"99 New Lane"}).angleAttempts,undefined);
 });

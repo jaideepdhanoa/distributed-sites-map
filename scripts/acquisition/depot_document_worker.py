@@ -1,0 +1,303 @@
+"""Private depot exhibit consumer. Emit aggregate receipts only."""
+import argparse
+import collections
+import hashlib
+import http.client
+import ipaddress
+import json
+import os
+import re
+import resource
+import socket
+import ssl
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+API = "https://distributedsites.com/api/acquisition/depot-document-jobs"
+MAX_BYTES = 20 * 1024 * 1024
+DRIVE_HOSTS = {"drive.google.com", "docs.google.com"}
+GOOGLE_API = "www.googleapis.com"
+
+
+class Receipt(Exception):
+    def __init__(self, status, reason):
+        self.status = status
+        self.reason = reason
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def private_token(path):
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    with os.fdopen(fd, "r") as handle:
+        meta = os.fstat(handle.fileno())
+        if not stat.S_ISREG(meta.st_mode) or meta.st_mode & 0o077 or meta.st_uid != os.getuid():
+            raise ValueError("Token file requires owner-only access.")
+        return handle.read(16_385).strip()
+
+
+def split_target(url):
+    try:
+        u = urllib.parse.urlsplit(url)
+        host = (u.hostname or "").lower()
+        if (u.scheme != "https" or not host or u.username is not None or u.password is not None
+                or u.port not in (None, 443) or not re.fullmatch(r"[a-z0-9.-]+", host)
+                or len(url) > 4000 or any(ord(c) <= 32 or ord(c) == 127 for c in url)):
+            raise ValueError()
+        try:
+            ipaddress.ip_address(host)
+        except ValueError:
+            return u, host
+    except (TypeError, ValueError):
+        pass
+    raise Receipt("needs_review", "Source locator requires review.")
+
+
+def public_request(url, allowed, *, bearer=None, limit=MAX_BYTES, redirect=True):
+    """Connect TLS to a validated public IP, retaining the approved hostname for SNI."""
+    deadline = time.monotonic() + 45
+    for _ in range(5):
+        u, host = split_target(url)
+        if host not in allowed or (bearer and (host != GOOGLE_API or redirect)):
+            raise Receipt("needs_review", "Source host requires review.")
+        results = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+        if not results or any(not ipaddress.ip_address(x[4][0]).is_global or
+                              ipaddress.ip_address(x[4][0]).is_multicast for x in results):
+            raise Receipt("needs_review", "Source host requires review.")
+        timeout = max(0.1, min(12, deadline - time.monotonic()))
+        raw = socket.create_connection((results[0][4][0], 443), timeout=timeout)
+        conn = http.client.HTTPSConnection(host, timeout=timeout)
+        try:
+            conn.sock = ssl.create_default_context().wrap_socket(raw, server_hostname=host)
+            headers = {"User-Agent": "Depot-Document-Review/1.0", "Accept-Encoding": "identity"}
+            if bearer:
+                headers["Authorization"] = "Bearer " + bearer
+            path = urllib.parse.urlunsplit(("", "", u.path or "/", u.query, ""))
+            conn.request("GET", path, headers=headers)
+            resp = conn.getresponse()
+            if resp.status in (301, 302, 303, 307, 308):
+                location = resp.getheader("Location")
+                if not redirect or not location:
+                    raise Receipt("unavailable", "Source request did not return the document.")
+                url = urllib.parse.urljoin(url, location)
+                continue
+            if resp.status != 200:
+                raise Receipt("unavailable", "Source did not grant access or is temporarily unavailable.")
+            length = resp.getheader("Content-Length")
+            if length and length.isdigit() and int(length) > limit:
+                raise Receipt("needs_review", "Source exceeds the review size limit.")
+            buf = bytearray()
+            while len(buf) <= limit:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError()
+                chunk = resp.read1(min(65536, limit + 1 - len(buf)))
+                if not chunk:
+                    break
+                buf.extend(chunk)
+            if len(buf) > limit:
+                raise Receipt("needs_review", "Source exceeds the review size limit.")
+            return bytes(buf), resp.getheader("Content-Type", "").split(";")[0].lower()
+        finally:
+            conn.close()
+            raw.close()
+    raise Receipt("needs_review", "Source redirect chain requires review.")
+
+
+def drive_file_id(u):
+    match = re.search(r"/(?:file|document|presentation|drawings)/d/([A-Za-z0-9_-]{8,180})(?:/|$)", u.path)
+    file_id = match[1] if match else urllib.parse.parse_qs(u.query).get("id", [""])[0] if u.path in ("/open", "/uc") else ""
+    if not re.fullmatch(r"[A-Za-z0-9_-]{8,180}", file_id):
+        raise Receipt("needs_review", "Drive locator requires a specific file.")
+    return file_id
+
+
+def drive_token():
+    alternate = os.environ.get("DEPOT_DOCUMENT_DRIVE_TOKEN_FILE")
+    if alternate:
+        return private_token(alternate)
+    info = json.loads(os.environ.get("GOOGLE_SERVICE_ACCOUNT_JSON") or "{}")
+    if info.get("token_uri") != "https://oauth2.googleapis.com/token":
+        raise Receipt("unavailable", "Drive reader is unavailable.")
+    from google.oauth2.service_account import Credentials
+    from google.auth.transport.requests import Request
+    from requests import Session
+    credentials = Credentials.from_service_account_info(info, scopes=["https://www.googleapis.com/auth/drive.readonly"])
+    with Session() as session:
+        session.trust_env = False
+        def exchange(*args, **kwargs):
+            kwargs["timeout"] = 12
+            kwargs["allow_redirects"] = False
+            return Request(session=session)(*args, **kwargs)
+        credentials.refresh(exchange)
+    return credentials.token
+
+
+def download(job):
+    u, host = split_target(job["locator"])
+    private = job.get("accessMode") == "registered"
+    if not job.get("rightsBasis") or job.get("accessMode") not in ("public-source", "registered"):
+        raise Receipt("needs_review", "A source access basis is required.")
+    if host not in DRIVE_HOSTS:
+        allowed = {x.strip().lower() for x in os.environ.get("DEPOT_DOCUMENT_PUBLISHER_HOSTS", "").split(",") if x.strip()}
+        return public_request(job["locator"], allowed)
+    if not private:
+        raise Receipt("needs_review", "Drive sources require a registered reader scope.")
+    file_id = drive_file_id(u)
+    token = drive_token()
+    base = "https://" + GOOGLE_API + "/drive/v3/files/" + file_id
+    options = {"bearer": token, "redirect": False}
+    meta, _ = public_request(base + "?fields=id,mimeType,capabilities(canDownload)&supportsAllDrives=true", {GOOGLE_API}, limit=65536, **options)
+    info = json.loads(meta)
+    if info.get("id") != file_id or info.get("capabilities", {}).get("canDownload") is not True:
+        raise Receipt("unavailable", "Drive did not grant access to this document.")
+    kind = info.get("mimeType", "")
+    if kind in ("application/vnd.google-apps.document","application/vnd.google-apps.presentation","application/vnd.google-apps.drawing"):
+        path = "/export?mimeType=application%2Fpdf"
+    elif kind.startswith("application/vnd.google-apps."):
+        raise Receipt("unsupported", "Drive object requires a document-specific review.")
+    else:
+        path = "?alt=media&supportsAllDrives=true"
+    return public_request(base + path, {GOOGLE_API}, **options)
+
+
+def sniff(data, advertised):
+    if data.startswith(b"%PDF-"):
+        return "application/pdf"
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if data.startswith(b"RIFF") and data[8:12] == b"WEBP":
+        return "image/webp"
+    if advertised == "text/plain" and len(data) < 2_000_000 and b"\0" not in data:
+        try:
+            text = data.decode("utf-8-sig")
+            if text.strip() and not re.search(r"<(?:!doctype|html|script|form|iframe)\b", text[:4096], re.I):
+                return "text/plain"
+        except UnicodeError:
+            pass
+    raise Receipt("unsupported", "No supported document bytes were returned.")
+
+
+def limits():
+    resource.setrlimit(resource.RLIMIT_CPU, (90, 90))
+    resource.setrlimit(resource.RLIMIT_FSIZE, (64 << 20, 64 << 20))
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    if sys.platform.startswith("linux"):
+        resource.setrlimit(resource.RLIMIT_AS, (2 << 30, 2 << 30))
+
+
+def analyze(job):
+    try:
+        data, declared = download(job)
+        mime = sniff(data, declared)
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp)
+            (p / "original").write_bytes(data)
+            safe = {k: job.get(k) for k in ("siteName", "address", "market", "premises", "rightsBasis")}
+            safe["allowPageImages"] = job.get("accessMode") == "registered" and job.get("allowPageImages") is True
+            (p / "meta").write_text(json.dumps(safe))
+            env = {k: os.environ[k] for k in ("PATH","LANG","LC_ALL","TESSDATA_PREFIX","SYSTEMROOT") if k in os.environ}
+            env.update({"TMPDIR": tmp, "HOME": tmp, "OMP_THREAD_LIMIT": "1", "OPENBLAS_NUM_THREADS": "1"})
+            child = subprocess.run([sys.executable, "-I", str(ROOT / "depot_document_extract.py"), tmp, mime],
+                                   env=env, cwd=tmp, preexec_fn=limits, stdout=subprocess.DEVNULL,
+                                   stderr=subprocess.DEVNULL, timeout=105)
+            output = p / "result"
+            if child.returncode or not output.is_file() or output.stat().st_size > 3_000_000:
+                raise Receipt("needs_review", "Document parsing requires review.")
+            result = json.loads(output.read_text())
+            if result.get("status") == "extracted":
+                result.update({"sha256": hashlib.sha256(data).hexdigest(), "mimeType": mime,
+                               "rightsBasis": safe["rightsBasis"], "allowPageImages": safe["allowPageImages"]})
+            return result
+    except Receipt as exc:
+        return {"status": exc.status, "reason": exc.reason, "pages": []}
+    except (OSError, http.client.HTTPException, subprocess.TimeoutExpired):
+        return {"status": "unavailable", "reason": "Source or parser is temporarily unavailable.", "pages": []}
+    except Exception:
+        return {"status": "needs_review", "reason": "Source format or reader configuration requires review.", "pages": []}
+
+
+def api(token, release, payload):
+    body = json.dumps(payload, separators=(",", ":")).encode()
+    if len(body) >= 4 * 1024 * 1024:
+        raise ValueError("Request exceeds API boundary.")
+    headers = {"Authorization": "Bearer " + token, "Content-Type": "application/json",
+               "X-Acquisition-Release": release}
+    if payload["action"] != "claim":
+        headers["Idempotency-Key"] = hashlib.sha256(body).hexdigest()
+    req = urllib.request.Request(API, method="POST", data=body, headers=headers)
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+    with opener.open(req, timeout=30) as response:
+        wire = response.read(2_000_001)
+        if len(wire) > 2_000_000:
+            raise ValueError("Invalid receipt.")
+        return json.loads(wire)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    run = sub.add_parser("run")
+    run.add_argument("--max-jobs", type=int, choices=range(1, 33), default=4)
+    reg = sub.add_parser("register")
+    reg.add_argument("--private-root", type=Path, required=True)
+    reg.add_argument("--rights-policy", type=Path)
+    reg.add_argument("--apply", action="store_true")
+    for item in (run,reg):
+        item.add_argument("--release", required=True)
+        item.add_argument("--token-file", type=Path)
+    args = parser.parse_args()
+    if not re.fullmatch(r"[a-f0-9]{40}", args.release):
+        parser.error("A full release SHA is required.")
+    token = private_token(args.token_file) if args.token_file else os.environ.get("DEPOT_DOCUMENT_TOKEN")
+    if not token and (args.command == "run" or args.apply):
+        parser.error("A scoped API token is required.")
+    if args.command == "register":
+        from depot_document_register import capture_records, rights_for
+        policy = json.loads(args.rights_policy.read_text()) if args.rights_policy else {}
+        records, counts = capture_records(args.private_root)
+        for record in records:
+            record.update(rights_for(record, policy))
+        if args.apply:
+            for start in range(0, len(records), 25):
+                batch = records[start:start+25]
+                receipt = api(token, args.release, {"action":"register","records":batch})
+                registered, held = receipt.get("registered", -1), receipt.get("held", 0)
+                if registered + held != len(batch):
+                    raise ValueError("Unexpected register receipt.")
+                counts["registered"] = counts.get("registered", 0) + registered
+                counts["held"] = counts.get("held", 0) + held
+        print(json.dumps(counts, sort_keys=True))
+        return
+    counts = collections.Counter()
+    for _ in range(args.max_jobs):
+        jobs = api(token,args.release,{"action":"claim","limit":1})["jobs"]
+        if not jobs:
+            break
+        job, = jobs
+        result = analyze(job)
+        payload = {k:job[k] for k in ("jobId","leaseToken","revision","locatorHash")}
+        receipt = api(token, args.release, dict(payload, action="complete", result=result))
+        if receipt.get("completed") not in (True, 1) and receipt.get("ok") is not True:
+            raise ValueError("Unexpected completion receipt.")
+        counts[result["status"]] += 1
+    print(json.dumps({"processed":sum(counts.values()),"statuses":counts}, sort_keys=True))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception:
+        sys.exit("Document operation failed; inspect the protected run and job state.")

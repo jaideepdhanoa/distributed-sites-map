@@ -1,6 +1,26 @@
 import { randomUUID } from "node:crypto";
+import sharp from "sharp";
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { useLocalActionMap } from "./action-map";
+
+// Locate the rendered symbol on the synthetic offline map in viewport coordinates.
+async function sourcePinPosition(png: Buffer) {
+  const { data, info } = await sharp(png).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const hasPinFill = (x: number, y: number) => {
+    const offset = (y * info.width + x) * info.channels;
+    return Math.abs(data[offset] - 30) < 7 && Math.abs(data[offset + 1] - 70) < 7 && Math.abs(data[offset + 2] - 54) < 7;
+  };
+  let closest: { x: number; y: number } | undefined;
+  let shortest = Infinity;
+  for (let y = 10; y < info.height - 10; y += 2) {
+    for (let x = 10; x < info.width - 10; x += 2) {
+      if (!hasPinFill(x, y) || !hasPinFill(x - 4, y) || !hasPinFill(x + 4, y) || !hasPinFill(x, y - 4) || !hasPinFill(x, y + 4)) continue;
+      const distance = (x - info.width / 2) ** 2 + (y - info.height / 2) ** 2;
+      if (distance < shortest) { closest = { x, y }; shortest = distance; }
+    }
+  }
+  return closest;
+}
 
 async function signIn(request: APIRequestContext, username: string) {
   const login = await request.post("/api/login", {
@@ -60,26 +80,29 @@ for (const width of [1360, 390]) {
     } else {
       const canvas = map.locator("canvas.maplibregl-canvas");
       const dossier = page.getByRole("heading", { name: names[0], exact: true });
-      // Only one mapped property is in the filtered market, at the center of the map.
-      await expect(async () => {
-        if (await canvas.isVisible()) await canvas.click();
-        await expect(dossier).toBeVisible({ timeout: 1000 });
-      }).toPass({ timeout: 30_000 });
+      let point: { x: number; y: number } | undefined;
+      await expect.poll(async () => {
+        if (!await canvas.isVisible()) return false;
+        point = await sourcePinPosition(await canvas.screenshot({ scale: "css", timeout: 5000 }));
+        return Boolean(point);
+      }, { timeout: 30_000 }).toBe(true);
+      await canvas.click({ position: point! });
+      await expect(dossier).toBeVisible();
       await page.getByRole("link", { name: "← Property map" }).click();
     }
     await expect(map.getByText(/Source pin/)).toContainText("35.12346, -114.12346");
     const locationFilter = map.getByRole("combobox", { name: "Filter by map location" });
     await locationFilter.selectOption("unmapped");
-    await expect(map.getByRole("link", { name: names[0] })).toHaveCount(0);
-    await map.getByRole("link", { name: names[1] }).click();
+    await expect(map.getByRole("link", { name: names[0], exact: true })).toHaveCount(0);
+    await map.getByRole("link", { name: names[1], exact: true }).click();
     await expect(page.getByRole("heading", { name: names[1], exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Property evidence", exact: true })).toHaveAttribute("aria-pressed", "true");
     await page.getByRole("link", { name: "← Property map" }).click();
     await expect(map.getByLabel("Market", { exact: true })).toHaveValue(market);
     await expect(locationFilter).toHaveValue("unmapped");
-    await expect(map.getByRole("link", { name: names[0] })).toHaveCount(0);
+    await expect(map.getByRole("link", { name: names[0], exact: true })).toHaveCount(0);
     await locationFilter.selectOption("all");
-    await expect(map.getByRole("link", { name: names[0] })).toBeVisible();
+    await expect(map.getByRole("link", { name: names[0], exact: true })).toBeVisible();
 
     await signIn(page.request, "acqreader");
     await page.reload();
@@ -89,8 +112,8 @@ for (const width of [1360, 390]) {
     await expect(map.getByRole("link", { name: names[1], exact: true })).toHaveCount(0);
     await status.selectOption("leads");
     await expect(map).toContainText("0 mapped · 2 without a visible pin");
-    await expect(map.getByRole("link", { name: names[0] })).toBeVisible();
-    await expect(map.getByRole("link", { name: names[1] })).toBeVisible();
+    await expect(map.getByRole("link", { name: names[0], exact: true })).toBeVisible();
+    await expect(map.getByRole("link", { name: names[1], exact: true })).toBeVisible();
     await expect(map.getByText(/35\.12346|Source pin/)).toHaveCount(0);
     await status.selectOption("source-active");
     await expect(map.getByRole("link", { name: names[0], exact: true })).toBeVisible();

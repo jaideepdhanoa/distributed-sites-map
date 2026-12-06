@@ -70,6 +70,28 @@ test("a changed address or parcel point invalidates the earlier views",()=>{
   }
 });
 
+test("a shortened postal label needs the same numbered street, unit and independent location",()=>{
+  const sourceUrl="https://www.google.com/maps/@33.40005,-112.10003,3a,75y,90h,90t/data=!3m5!1e1!1sfixture";
+  const receipt=(address:string)=>parse({...record,siteAddress:address,views:[{...view,sourceUrl}]});
+  const full=receipt("725 West 8th Street, Suite 4, Example City, AZ 85000-1234, AZ");
+  const geometry={type:"Point",coordinates:[-112.1,33.4]};
+  const short={streetAddress:"Example Repair, 725 W 8 St Ste 4",geometry};
+  assert.equal(browserGroundForLocation(full,short),full);
+  const closeAddress={streetAddress:"725 W 8 Street #4, Example City, AZ 85000"};
+  assert.equal(browserGroundForLocation(full,closeAddress),full);
+  for (const streetAddress of ["726 W 8 St Ste 4","725 E 8 St Ste 4","725 W 8 Ave Ste 4",
+    "725 W 8 St Ste 5","725 W 8 St","725 W 8 St Ste 4, Different City, AZ",
+    "725 W 8 St Ste 4, Example City, NV","725 W 8 St Ste 4, Example City, AZ 85001",
+    "725 W 8 St Ste 4, Example City, AZ 85000-5678"]) {
+    assert.equal(browserGroundForLocation(full,{streetAddress,geometry}).status,"identity-uncertain",streetAddress);
+  }
+  assert.equal(browserGroundForLocation(full,{streetAddress:short.streetAddress}).status,"identity-uncertain");
+  assert.equal(browserGroundForLocation(full,{...short,coordStatus:"approximate"}).status,"identity-uncertain");
+  assert.equal(browserGroundForLocation(full,{...short,geometry:{type:"Point",coordinates:[-112.106,33.4]}}).status,"identity-uncertain");
+  const repeated=receipt("725 W 8 St, Example City, AZ, AZ");
+  assert.equal(browserGroundForLocation(repeated,{streetAddress:"725 W 8 St, Example City, AZ"}),repeated);
+});
+
 test("private snapshot reads preserve inventory scoping and refresh when the published file changes",async()=>{
   const site:SpaceSite={id,kind:"pipeline",city:"PHX",cohort:"active",stage:"Test",name:"Example",
     streetAddress:record.siteAddress,mapped:false,linkedSiteIds:[]};

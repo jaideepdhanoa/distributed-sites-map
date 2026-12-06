@@ -16,6 +16,7 @@ on:
       - e2e/layout-options.spec.ts
       - e2e/purchase-review.spec.ts
       - e2e/charging-parity.spec.ts
+      - scripts/released-browser-reporter.mjs
       - lib/charging/**
       - components/ChargingEconomics.tsx
       - e2e/selection-review.spec.ts
@@ -131,13 +132,20 @@ jobs:
           MAP_PRODUCTION_CHECK: "1"
         run: |
           for attempt in {1..30}; do
-            if curl -fsS "$E2E_BASE_URL/login" | grep -F "name=\"build-sha\" content=\"$E2E_EXPECTED_SHA\"" > /dev/null; then break; fi
+            if curl -fs "$E2E_BASE_URL/login" | grep -F "name=\"build-sha\" content=\"$E2E_EXPECTED_SHA\"" > /dev/null; then break; fi
             sleep 10
           done
+          export RELEASE_BROWSER_STATUS_FILE
+          RELEASE_BROWSER_STATUS_FILE=$(mktemp)
+          trap 'rm -f "$RELEASE_BROWSER_STATUS_FILE"' EXIT
+          status=0
           bash scripts/private_sync_step.sh npx playwright test \
             e2e/acquisition-navigation.spec.ts e2e/charging-parity.spec.ts \
             e2e/layout-options.spec.ts e2e/map-journey.spec.ts e2e/ground-observations.spec.ts \
-            e2e/purchase-review.spec.ts e2e/selection-review.spec.ts e2e/visit-shortlist.spec.ts --grep "released"
+            e2e/purchase-review.spec.ts e2e/selection-review.spec.ts e2e/visit-shortlist.spec.ts --grep "released" \
+            --reporter=./scripts/released-browser-reporter.mjs || status=$?
+          node scripts/released-browser-reporter.mjs || exit 1
+          exit "$status"
       - name: Verify released portfolio coverage and ground evidence
         env:
           E2E_USERNAME: ${{ secrets.E2E_USERNAME }}

@@ -586,7 +586,7 @@ export default function MainMapSpaces({
                     <button className="menu-item" type="button" key={s.id} onClick={() => pick(s.id)}>
                       <strong>{s.name}</strong>
                       <small>
-                        {s.assessed ? `Up to ${s.assessed.maximum} drawn stalls` : "No system combination"} · {candidates(s).length} {candidates(s).length === 1 ? "space" : "spaces"} ·{" "}
+                        {s.assessed?.combinations ? `Up to ${s.assessed.drawnMaximum ?? s.assessed.maximum} drawn stalls` : "No system combination"} · {candidates(s).length} {candidates(s).length === 1 ? "space" : "spaces"} ·{" "}
                         {s.frame.bounds ? "Map aligned" : "Source image"}
                       </small>
                     </button>

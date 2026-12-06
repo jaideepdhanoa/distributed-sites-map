@@ -96,7 +96,7 @@ test("open an analyzed space on the main map and adjust a source-plan corner", a
   const frame = {id:"1234567890abcdef", source:"Example site plan", date:"", kind:"site-plan"};
   const zone = {kind:"parking", label:"East parking row", points:[[15,30],[68,30],[68,54],[15,54]],edited:false};
   const held = {...zone, label:"Segment to recheck", fitHold:"footprint", check:"Verify the surface on the operating plan."};
-  const site = {id,name:"Example service site",market:"PHX",cohort:"active",revision:"abcdef012345",frame,center:null,zones:[zone,held]};
+  const site = {id,name:"Example service site",market:"PHX",cohort:"active",revision:"abcdef012345",frame,center:null,assessed:{stalls:2,maximum:6,drawnMaximum:8,combinations:2},zones:[zone,held]};
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="260"><rect width="400" height="260" fill="#bbc5ab"/><path d="M32 38h320v175H32z" fill="#787c75"/><path d="M60 75h214v72H60z" fill="none" stroke="#f6edbd"/><path d="M91 76v70m31-70v70m31-70v70m31-70v70m31-70v70m31-70v70" stroke="#f6edbd"/></svg>';
   await page.route("**/layout-example.svg",r=>r.fulfill({contentType:"image/svg+xml",body:svg}));
   await page.route("**/api/data/space-options?view=map",r=>r.fulfill({json:{reviewsAvailable:true,sites:[site]}}));
@@ -105,6 +105,7 @@ test("open an analyzed space on the main map and adjust a source-plan corner", a
   await page.goto("/?spaces=1");
   const work = page.getByTestId("map-spaces-workspace");
   const result = work.getByRole("button", {name:/Example service site/});
+  await expect(result).toContainText("Up to 8 drawn stalls");
   const fit = work.getByLabel("Physical fit filter");
   await fit.selectOption("interior");
   await expect(result).toHaveCount(0);

@@ -84,3 +84,26 @@ test("a filed shared-aisle alternative keeps its position and terms after anothe
   assert.ok(assessedCases(stopped,frame,assessment).every(c=>c.name!==original.name));
   assert.equal(sketchCase({...original,rows:[{...row,sharedAisle:false}]},[band],frame),null);
 });
+
+test("a reviewed pair of rows stays available to the solver when a separate area is added", () => {
+  const court = rect("Facing rows","vacuum",5,20,24,30);
+  const pad = rect("Separate pad","pad",60,20,12,22);
+  const front = {area:court.label,edge:0,angle:90 as const,count:2};
+  const rear = {...front,edge:2};
+  const parcelCase = {name:"Both rows",condition:"Release the two facing rows",
+    rows:[front,rear],lostAnnualCash:200};
+  const scored = (zones:Zone[], parcelCases:typeof parcelCase[]) =>
+    assessedCases(zones,frame,{...reviewed,zones,parcelCases});
+  const systemMax = (cases:ReturnType<typeof scored>) =>
+    Math.max(...cases.filter(c=>c.system).map(c=>c.rows.reduce((n,r)=>n+r.count,0)));
+  assert.equal(systemMax(scored([court],[parcelCase])),4);
+  const enlarged = scored([court,pad],[parcelCase]);
+  const combined = enlarged.find(c=>c.system && c.rows.length===3)!;
+  assert.equal(sketchCase(combined,[court,pad],frame)?.stalls.length,6);
+  assert.deepEqual(combined.rows.filter(r=>r.area===court.label),[front,rear]);
+  assert.equal(enlarged.find(c=>!c.system && c.name===parcelCase.name)?.lostAnnualCash,200);
+
+  // Two individually released rows do not authorize releasing them together.
+  const alternatives = [front,rear].map((r,i)=>({...parcelCase,name:"Alternative "+i,rows:[r]}));
+  assert.equal(systemMax(scored([court],alternatives)),2);
+});

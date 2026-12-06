@@ -16,9 +16,11 @@ python scripts/acquisition/depot_document_worker.py run --release "$RELEASE_SHA"
 
 Private Google Drive files require a registered extraction basis and a specific file ID. The worker checks `capabilities.canDownload` using the existing technical reader. Set `GOOGLE_SERVICE_ACCOUNT_JSON` or point `DEPOT_DOCUMENT_DRIVE_TOKEN_FILE` to an owner-only short-lived Drive token file. The service account uses the Drive read-only scope. An inaccessible file receives an unavailable receipt. Keep each source's existing permission settings.
 
+For Asana referrals, an original `Attachment N` field with a canonical permanent asset link identifies the attachment. The scoped reader in `DEPOT_DOCUMENT_ASANA_TOKEN` needs task and attachment read access. The worker verifies the task, any project identified by the source permalink, and the file's parent through Asana's API. It reads a native attachment only from a fresh provider-issued download location. Neither the Asana token nor a signed download URL is retained in the evidence record. A Drive-backed attachment additionally requires a registered extraction grant and permission under the existing Drive reader. Filename-only references remain visible for manual resolution. [Asana attachment API](https://developers.asana.com/reference/getattachment)
+
 ## Recover native source and archived links
 
-Current literal HTTPS document fields enter the server queue when the source revision changes. Comparison with native rich links, chips and archived cells requires the private source capture. After a new capture generation, the operator runs the same selector against its private root. That root contains `sheets/CURRENT`, the selected generation under `sheets/runs`, and its associated raw source sheets. Restrict the scratch directory to the operator (`0700`) and the token and policy files to `0600`.
+Current literal HTTPS document fields enter the server queue when the source revision changes. Normal private source ingestion also observes native rich links, chips and archived cells after each capture generation. To recheck a capture or supply explicit extraction grants, an operator can run the same selector against its private root. That root contains `sheets/CURRENT`, the selected generation under `sheets/runs`, and its associated raw source sheets. Restrict the scratch directory to the operator (`0700`) and the token and policy files to `0600`.
 
 ```sh
 python scripts/acquisition/depot_document_worker.py register \

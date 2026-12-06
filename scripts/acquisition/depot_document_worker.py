@@ -333,11 +333,17 @@ def analyze(job):
     try:
         data, declared = download(job)
         mime = sniff(data, declared)
+        file_hash=hashlib.sha256(data).hexdigest()
+        consent=job.get("writtenConsent") or {}
+        consent_for_file=(isinstance(consent,dict) and bool(str(consent.get("basis") or "").strip())
+                          and bool(str(consent.get("reference") or "").strip())
+                          and hmac.compare_digest(str(consent.get("sha256") or ""),file_hash))
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp)
             (p / "original").write_bytes(data)
             safe = {k: job.get(k) for k in ("siteName", "address", "market", "premises", "rightsBasis")}
-            safe["allowPageImages"] = job.get("accessMode") == "registered" and job.get("allowPageImages") is True
+            safe["allowRestrictedFacts"] = consent_for_file
+            safe["allowPageImages"] = not consent_for_file and job.get("accessMode") == "registered" and job.get("allowPageImages") is True
             (p / "meta").write_text(json.dumps(safe))
             env = {k: os.environ[k] for k in ("PATH","LANG","LC_ALL","TESSDATA_PREFIX","SYSTEMROOT") if k in os.environ}
             env.update({"TMPDIR": tmp, "HOME": tmp, "OMP_THREAD_LIMIT": "1", "OPENBLAS_NUM_THREADS": "1"})
@@ -349,7 +355,7 @@ def analyze(job):
                 raise Receipt("needs_review", "Document parsing requires review.")
             result = json.loads(output.read_text())
             if result.get("status") in ("extracted", "needs_review") and result.get("pageCount"):
-                result.update({"sha256": hashlib.sha256(data).hexdigest(), "mimeType": mime})
+                result.update({"sha256": file_hash, "mimeType": mime})
             if result.get("status") == "extracted":
                 result.update({"rightsBasis": safe["rightsBasis"], "allowPageImages": safe["allowPageImages"]})
             return result

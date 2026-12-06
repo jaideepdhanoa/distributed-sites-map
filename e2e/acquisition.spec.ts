@@ -11,6 +11,7 @@ import "./acquisition-site-ask-flow";
 import "./acquisition-property-link-flow";
 import "./acquisition-property-search-flow";
 import "./acquisition-portfolio-map-flow";
+import "./depot-visual-journey";
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { withConnectionString } from "../lib/actions/db";
 import { migrate } from "../lib/actions/migrate";

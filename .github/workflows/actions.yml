@@ -48,6 +48,18 @@ jobs:
       - name: Site read type parity
         run: npx tsx scripts/parity-site-types.ts
       - run: npx playwright install --with-deps chromium
+      - name: Capture the depot candidate journey with synthetic data
+        run: E2E_ACTIONS=1 npx playwright test e2e/acquisition.spec.ts --grep "synthetic depot visual journey"
+        env:
+          E2E_POSTGRES_SERVICE: "1"
+          DEPOT_VISUAL_CAPTURE: "1"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: depot-candidate-walkthrough
+          path: review-shots/depot-candidates/
+          if-no-files-found: warn
+          retention-days: 14
       - run: npm run test:actions
         env:
           E2E_POSTGRES_SERVICE: "1"

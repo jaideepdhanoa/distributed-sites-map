@@ -7,10 +7,11 @@ import { withSql } from "@/lib/actions/db";
 import { requireUser, isSession } from "@/lib/guard";
 import { canAccessPropertyLinks } from "@/lib/acquisition/propertyLinkAccess";
 import { canReadPrivateAcquisitionSources } from "@/lib/acquisition/serverMembership";
-import { acquisitionPropertyId } from "@/lib/acquisition/propertyLink";
+import { acquisitionPropertyId, researchReferralIdentities } from "@/lib/acquisition/propertyLink";
+import { resolveResearchProperty } from "@/lib/acquisition/researchIdentity";
 import { resolvePhotoPlaceTarget } from "@/lib/acquisition/photoReuseStore";
 import { isDistributedTargetId, loadPropertyLinkCatalog, type PropertyLinkCatalog, type PropertyLinkTarget } from "@/lib/acquisition/propertyLinkCatalog";
-import { currentPlaceForDistributed, currentPlaceForReferral, currentSharedPlace, nativeProperty } from "@/lib/acquisition/propertyWorkspace";
+import { currentPlaceForDistributed, currentSharedPlace, nativeProperty } from "@/lib/acquisition/propertyWorkspace";
 import { acquisitionProjectReview } from "@/lib/acquisition/serverProjectReview";
 import { possibleProjectPlace,currentProjectPlace } from "@/lib/acquisition/projectReadingStore";
 import { catalogEvidence } from "@/lib/acquisition/catalogEvidence";
@@ -64,7 +65,10 @@ export default async function PropertyPage({params,searchParams}:{params:Promise
     const target=catalog.targets.get(place)?.target;
     if (!target) notFound();
     const group=canReadLinks ? await withSql(sql=>currentPlaceForDistributed(sql,place,catalog)) : null;
-    if (group) redirect(propertyUrl(group.id,undefined,query.section));
+    if (group) {
+      const resolved=await withSql(sql=>resolveResearchProperty(sql,group.referrals[0].siteId,catalog));
+      if (resolved.placeId===group.id) redirect(propertyUrl(group.id,undefined,query.section));
+    }
     return distributedDossier(catalog,target);
   }
   const id=nativeId.data;
@@ -72,13 +76,21 @@ export default async function PropertyPage({params,searchParams}:{params:Promise
   let selected=id;
   let referrals:{siteId:string;name:string;market:string}[]=[];
   const hasLink=canReadLinks && (!native || await withSql(async sql=>{
-    const {rows}=await sql.query<{action:string}>("SELECT action FROM acq_property_links WHERE acquisition_site_id=$1 ORDER BY revision DESC LIMIT 1",[id]);
-    return rows[0]?.action==="link";
+    const {rows}=await sql.query(`SELECT 1 WHERE EXISTS (SELECT 1 FROM acq_property_links WHERE acquisition_site_id=$1)
+      OR EXISTS (SELECT 1 FROM acq_identity_reviews WHERE (left_site=$1 OR right_site=$1) AND relation='same_place')`,[id]);
+    return rows.length>0;
   }));
   let group:Awaited<ReturnType<typeof currentSharedPlace>>=null;
   if (hasLink) {
-    const catalog=await loadPropertyLinkCatalog();
-    group=await withSql(sql=>native ? currentPlaceForReferral(sql,id,catalog) : currentSharedPlace(sql,id,catalog));
+    const catalog=await loadPropertyLinkCatalog().catch(()=>null);
+    group=await withSql(async sql=>{
+      const seed=native ? id : catalog && (await currentSharedPlace(sql,id,catalog))?.referrals[0]?.siteId;
+      if (!seed) return null;
+      const resolved=await resolveResearchProperty(sql,seed,catalog);
+      if ((!native && resolved.placeId!==id) || (resolved.placeId===seed && resolved.memberIds.length===1)) return null;
+      const rows=await researchReferralIdentities(sql,resolved.memberIds);
+      return {id:resolved.placeId,referrals:rows.map(row=>({siteId:row.id,name:row.name,market:row.market}))};
+    });
   } else if (!canReadLinks) {
     const scope=acquisitionProjectReview(user);
     const candidate=scope && await withSql(sql=>possibleProjectPlace(sql,id,native,scope));
@@ -87,7 +99,12 @@ export default async function PropertyPage({params,searchParams}:{params:Promise
       group=await withSql(sql=>currentProjectPlace(sql,candidate,scope,catalog,native ? id : undefined));
     }
   }
-  if (native && group) redirect(propertyUrl(group.id,group.referrals.length>1 ? id : undefined,query.section));
+  if (native && group && group.id!==id) {
+    const selectedReferral=query.referral ?? id;
+    if (typeof selectedReferral!=="string" || !group.referrals.some(row=>row.siteId===selectedReferral)) notFound();
+    redirect(propertyUrl(group.id,group.referrals.length>1 ? selectedReferral : undefined,query.section));
+  }
+  if (native && !group && query.referral && query.referral!==id) notFound();
   if (!native && !group) {
     if (!canReadLinks) return sharedPhotoDossier(id);
     notFound();

@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
+import { reviewIdentity, identityCommand } from "../../lib/acquisition/identityReview";
+import { resolveResearchProperty } from "../../lib/acquisition/researchIdentity";
 import test from "node:test";
 import { canAccessPropertyLinks } from "../../lib/acquisition/propertyLinkAccess";
 import { currentPlaceForDistributed, currentPlaceForReferral, currentSharedPlace, nativeProperty } from "../../lib/acquisition/propertyWorkspace";
@@ -120,4 +122,35 @@ test("property links require source access to read and a reviewer grant to chang
   delete process.env.ACQUISITION_REVIEWERS;
   assert.equal(canAccessPropertyLinks(user),true);
   assert.equal(canAccessPropertyLinks(user,true),false);
+});
+
+test("a reviewed referral joins a current distributed place, and a conflicting anchor suspends shared research",async t=>{
+  const sql=await memorySql(t);
+  const migrations=(await readdir("db/migrations")).filter(file=>/^(04\d|05[0-4])_/.test(file)).sort();
+  for(const file of migrations) await sql.exec(await readFile("db/migrations/"+file,"utf8"));
+  const [a,b]=(await importAcquisitionRecords(sql,"fixture-intake","start",{records:[base,{...base,sourceKey:"fixture-second"}]})).sites;
+  await reviewIdentity(sql,"reviewer",identityCommand.parse({siteId:a,otherId:b,siteVersion:1,otherVersion:1,
+    expectedRevision:0,action:"set",relation:"same_place",reason:"Compared premises on both offered plans."}));
+  const secondId="PIPE-PHX-9002";
+  const distinctDeal={...deal,properties:{...deal.properties,deal_id:secondId,universe_id:"",apn:"",address:"2 Separate Example Street"}};
+  const candidates=buildPropertyLinkCatalog([deal,distinctDeal],[universe]);
+  const link=(id:string,targetId:string,key:string)=>savePropertyLink(sql,"reviewer",key,propertyLinkCommand.parse({
+    action:"link",siteId:id,siteVersion:1,expectedRevision:0,distributedSiteId:targetId,
+    distributedVersion:candidates.targets.get(targetId)!.target.version,reason:"Compared current parcel documentation.",
+  }),candidates);
+  const first=await link(a,dealId,"first");
+  const research=await resolveResearchProperty(sql,b,candidates);
+  assert.equal(research.placeId,first.placeId);
+  assert.equal(research.distributedSiteId,dealId);
+  assert.deepEqual(research.memberIds.sort(),[a,b].sort());
+  const unavailable=await resolveResearchProperty(sql,b,null);
+  assert.deepEqual(unavailable.memberIds,[b]);
+  assert.equal(unavailable.needsReview,true);
+  await link(b,secondId,"separate");
+  for (const id of [a,b]) assert.deepEqual(await resolveResearchProperty(sql,id,candidates),{
+    placeId:id,memberIds:[id],distributedSiteId:null,needsReview:true,
+  });
+  await savePropertyLink(sql,"reviewer","undo-second",{action:"unlink",siteId:b,siteVersion:1,expectedRevision:1,
+    reason:"Resolved conflicting anchor by withdrawing its association."},candidates);
+  assert.equal((await resolveResearchProperty(sql,b,candidates)).placeId,first.placeId);
 });

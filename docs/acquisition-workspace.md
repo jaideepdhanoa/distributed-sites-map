@@ -43,6 +43,18 @@ On a confirmed property linked to an eligible project referral, an authorized re
 
 The scheduled location worker checks new and corrected observations. After migration, the operator can run **Acquisition location catch-up** from main to process the existing backlog against the deployed release. It returns aggregate counts. Source revisions and current decisions stay attributable to their existing owners.
 
+### Screen a physical property for several uses
+
+From **Depot candidates**, open a candidate and choose **Property evidence**. In **Physical property**, inspect parcel, imagery, access and power. Each finding identifies its source, the applicable premises and the available date. A pin intersecting a cached county polygon suggests a parcel to confirm. Shared lot lines and overlapping footprints require review. A mapped electrical line gives proximity. Available service requires evidence for the offered premises.
+
+Within **Imagery**, **Flyers and source documents** preserves brochure links and filenames from the referral. Open the original to check which property and page it depicts. A photo with evidence for the current premises appears in the property gallery. Earlier attachments are available in **Source history**. In **Power**, current in amps and capacity in kW or MW have distinct units. Usable capacity needs a site-specific reading or utility confirmation.
+
+Compare **Charging**, **Service depot** and **Parking** on the same property. Charging can show a permitted, linked layout and its modeled cost per charge. Service diligence checks bays, lifts and vehicle circulation. Parking diligence checks usable spaces, access hours and who controls them. Each opportunity retains its own terms, intended use, review and decision.
+
+When two independent referrals may describe the same place, compare their offered premises, address, parcel and pin. A reviewer records the relationship and the reason. A changed identity, a conflicting relationship or a reversed review can withdraw previously shared evidence. Source and photo permissions remain effective when opening a saved property URL.
+
+Existing intake sends new and corrected records to the research queue. The worker coalesces current inputs for the same reviewed physical property and keeps a dated result. Replaying an identical import leaves the completed result in place. The **Property research catch-up** workflow runs bounded batches on the deployed revision and reports aggregate work and retries. During the pilot, keep using the existing submission channels and compare two real team reviews before retiring a duplicate entry step.
+
 ### Reuse a site photo or open the research assistant
 
 Once a custodian confirms that a referral and a Distributed Sites record identify the same property, **Manage photo sharing** appears on eligible photos. The custodian selects one image, confirms Moove owns it or has permission for internal reuse, and enters the caption and credit the receiving reviewers may see. The preview identifies the receiving property. Reviewers with Distributed Sites access can open the shared property link and see that image, its category, capture date, caption and credit. The original upload and private referral details retain their original audience.

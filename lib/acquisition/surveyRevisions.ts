@@ -204,6 +204,18 @@ export async function reviewSurveyOption(sql:Sql,actor:string,command:Mapping) {
   return (await reviewSurveyBatch(sql,actor,[command])).results[0];
 }
 
+// A change limited to explicitly labelled monetary terms cannot move the
+// premises. Unknown excerpt edits can include a changed pin, parcel or suite.
+export function potentialPhysicalCorrection(alias:"r"|"l") {
+  const terms="(rent|quoted rent|asking rent|monthly rent|asking price|sale price)";
+  const withoutPriceLines=(side:"before"|"after")=>
+    `btrim(regexp_replace(coalesce(c->>'${side}',''), '^[[:blank:]]*${terms}[[:blank:]]*:[^\\n\\r]*', '', 'gim'))`;
+  return `${alias}.kind='correction' AND (jsonb_array_length(${alias}.changes)=0 OR EXISTS(
+    SELECT 1 FROM jsonb_array_elements(${alias}.changes) c WHERE NOT (
+      coalesce(c->>'field','') ~* '^(quoted |source field · )${terms}$'
+      OR (c->>'field'='Property excerpt' AND ${withoutPriceLines("before")}=${withoutPriceLines("after")}))))`;
+}
+
 export async function surveySchemaReady(sql:Sql) {
   const {rows}=await sql.query<{ready:boolean}>("SELECT to_regclass('acq_survey_safe_links') IS NOT NULL AS ready");
   return rows[0]?.ready===true;

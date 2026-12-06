@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import PropertyResearch, { LocationResearch } from "./PropertyResearch";
 import { CandidateEvidence, CandidateSummary } from "./CandidateEvidence";
 import ProjectReadings from "./ProjectReadings";
-import PropertyPhotos from "./PropertyPhotos";
+import PropertyPhotos, { CurrentPropertyPhotoPreview } from "./PropertyPhotos";
 import type { AcquisitionSite } from "@/lib/acquisition/serverTypes";
 import { rentExcerptsForReview, screenAcquisition } from "@/lib/acquisition/screening";
 import AcquisitionCaseReview from "./AcquisitionCaseReview";
@@ -45,6 +45,7 @@ export default function SiteDetail({notice,setNotice,propertyPage=false,site,nat
   }
   const [form,setForm]=useState<"evidence"|"decision"|null>(null);
   const [researchEpoch,setResearchEpoch]=useState(0);
+  const [photoHistory,setPhotoHistory]=useState(false);
   const review = screenAcquisition(site);
   const currentSources = site.sources.filter(s=>s.isCurrent).length;
   const actionable = site.recordKind === "lead";
@@ -65,13 +66,16 @@ export default function SiteDetail({notice,setNotice,propertyPage=false,site,nat
       <ul>{rentChecks.map(source => <li key={source.sourceKey}>{source.facts["Source location"] || source.siteName} · <SourceLink url={source.sourceUrl}/></li>)}</ul>
     </section>}
     {tab === "Property evidence" && canReadSources ? <><PropertyResearch key={site.id} site={site}
-      crossProgram={canReadPrivateSources} canUpload={canAddEvidence || Boolean(site.projectReview && canDecide)} onChange={()=>{setResearchEpoch(n=>n+1);reload();}}/>
+      crossProgram={canReadPrivateSources} onMatch={canReadPrivateSources && canDecide && actionable ? ()=>setTab("Source history") : undefined} canUpload={canAddEvidence || Boolean(site.projectReview && canDecide)} onChange={()=>{setResearchEpoch(n=>n+1);reload();}}/>
       {(site.projectReview || (canReadPrivateSources && canDecide)) &&
         <ProjectReadings key={"readings:"+site.id} siteId={site.id} siteVersion={site.version} refresh={researchEpoch}/>}</>
     : tab === "Diligence & delivery" && canReadPrivateSources && canDecide ? actionable ? <AcquisitionCaseReview opportunityId={site.id} editable={canDecide}/> : <p>Case review requires an identified lead.</p>
     : tab === "Source history" && canReadSources ? <>
       <div className="acq-heading"><h3>Source history</h3>{canAddEvidence && <button type="button" className="paper-btn" onClick={()=>setForm(form==="evidence" ? null : "evidence")}>{form==="evidence" ? "Cancel" : "Add evidence"}</button>}</div>
       {form==="evidence" && <EvidenceForm site={site} mutate={mutate} onSaved={()=>{setForm(null);setNotice("Evidence saved.");}}/>}
+      <details className="disclosure" open={photoHistory} onToggle={e=>setPhotoHistory(e.currentTarget.open)}><summary className="disclosure">Referral photo history</summary>
+        {photoHistory && <PropertyPhotos key={site.id} siteId={site.id} siteVersion={site.version} canUpload={false} history/>}
+      </details>
       {canReadPrivateSources && site.sources.some(source => source.sourceSystem === "gmail" && source.isCurrent) &&
         <SurveyRevisions key={site.id} site={site} sites={sites} canReview={canDecide} onChange={reload} />}
       {canReadPrivateSources && canDecide && <IdentityReview siteId={site.id} sites={sites} onChange={reload} />}
@@ -89,7 +93,7 @@ export default function SiteDetail({notice,setNotice,propertyPage=false,site,nat
     </> : !canReadSources ? <CandidateSummary site={site} portfolio={propertyPage ? undefined : sites}/> : <>
       <div className="acq-grid candidate-review-grid">
         <CandidateEvidence review={review} sources={currentSources}
-          photo={<PropertyPhotos key={site.id+"-"+canReadPrivateSources} siteId={site.id} siteVersion={site.version} canUpload={false} preview/>}
+          photo={<CurrentPropertyPhotoPreview key={site.id+"-"+canReadPrivateSources} siteId={site.id} siteVersion={site.version}/>}
           onSources={()=>setTab("Source history")} onResearch={()=>setTab("Property evidence")}>
           <LocationResearch key={site.id+"-"+site.version+"-"+canReadPrivateSources} site={site} compact/>
         </CandidateEvidence>

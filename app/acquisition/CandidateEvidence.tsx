@@ -98,7 +98,7 @@ export function CandidateEvidence({ review, sources, onSources, onResearch, phot
     </section>
     <section className="candidate-next-check">
       <h4>Next check</h4><p>{review.uncertainty}</p>
-      <button type="button" className="text-link" onClick={onResearch}>Inspect location, photos and power</button>
+      <button type="button" className="text-link" onClick={onResearch}>Compare uses and inspect property evidence</button>
     </section>
   </section>;
 }

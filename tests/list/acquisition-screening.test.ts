@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { propertyResearchCriteria, rentExcerptsForReview, screenAcquisition } from "../../lib/acquisition/screening.ts";
+import { propertyResearchCriteria, referralUseAssessment, rentExcerptsForReview, screenAcquisition, verificationChecklist } from "../../lib/acquisition/screening.ts";
 import { parseReferralScope, referralProgram } from "../../lib/acquisition/referralProgram.ts";
 import type { AcquisitionSite, AcquisitionSource } from "../../lib/acquisition/serverTypes";
 
@@ -189,4 +189,36 @@ test("retains a current electrical observation on a parking referral without mak
   const observed=propertyResearchCriteria(referral).find(row=>row.id==="power");
   assert.deepEqual(observed?.evidence.map(f=>[f.value,f.sourceUpdatedAt]),[["200 A","2030-01-01"]]);
   assert.equal(screenAcquisition(referral).criteria.some(row=>row.id==="power"),false);
+});
+
+test("service, parking and charging assessments keep separate facts for the current opportunity", () => {
+  const current=source({
+    "Building SF":"12,000", "Service bays":"0", "Lifts":"TBC", "Hours of access":"Weekdays",
+    "Parking spaces":"18 proposed", "Lift capacity":"Owner to check rated load",
+    "Charging stalls":"Four with shared-aisle permission", "Access rights":"Owner permission outstanding",
+  });
+  const earlier=source({"Lifts":"Two installed", "Lot control":"Exclusive"}, {isCurrent:false});
+  const offering=site([current,earlier,source({"Lifts":"Three"},{recordKind:"example"})]);
+  const rows=(use:"service"|"parking"|"charging")=>new Map(referralUseAssessment(offering,use).map(check=>[check.id,check]));
+  assert.deepEqual(rows("service").get("service-bays")?.evidence.map(f=>f.value),["0"]);
+  assert.deepEqual(rows("service").get("service-lifts")?.evidence.map(f=>f.field),["Lift capacity"]);
+  assert.equal(rows("service").get("vehicle-path")?.state,"missing");
+  assert.equal(rows("parking").get("parking-fit")?.evidence[0].value,"18 proposed");
+  assert.equal(rows("parking").get("parking-hours")?.evidence[0].value,"Weekdays");
+  assert.equal(rows("parking").get("lot-control")?.state,"missing");
+  assert.equal(rows("charging").get("stall-fit")?.evidence[0].value,"Four with shared-aisle permission");
+  assert.equal(rows("charging").get("charge-cost")?.state,"missing");
+  assert.equal(rows("service").has("stall-fit"),false);
+});
+
+test("granular verification keeps distinct use keys and preserves earlier assessments", () => {
+  const ids=(use:Parameters<typeof verificationChecklist>[0])=>verificationChecklist(use).map(row=>row.id);
+  for(const id of ["service","service-bays","service-lifts","vehicle-path"]) assert.ok(ids("service").includes(id));
+  assert.ok(ids("distributed").includes("charge-cost"));
+  for(const use of ["offhail","employee","defleet"] as const) {
+    assert.ok(ids(use).includes("lot-control"));
+    assert.ok(ids(use).includes("parking-hours"));
+    assert.ok(!ids(use).includes("service-lifts"));
+    assert.equal(new Set(ids(use)).size,ids(use).length);
+  }
 });

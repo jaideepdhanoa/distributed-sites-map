@@ -118,3 +118,28 @@ export function sourceStreetAddresses(row: {
   }
   return [...candidates.values()];
 }
+
+// Match only physical premises identifiers. Commercial text and the rest of a
+// forwarded email may change without moving the property or the offered unit.
+export function physicalPremisesQualifiers(sourceText:string): Array<[string,string]> {
+  const entries:Array<[string,string]>=[];
+  const text=sourceText.slice(0,8000);
+  for (const match of text.matchAll(/\b(suite|ste\.?|unit|building|bldg\.?)(?:\s*[:#]\s*|[ \t]+)([\p{L}\d]+(?:[-/][\p{L}\d]+)*)/giu)) {
+    const value=match[2];
+    if (!/\d/u.test(value) && !/^(?:[A-Z]{1,4})(?:[-/][A-Z]{1,4})*$/.test(value) && !/^[a-z]$/i.test(value) && !/^(?:north|south|east|west|upper|lower|rear|front|main)$/i.test(value)) continue;
+    const field=match[1].toLowerCase().replace(/^ste\.?$/,"suite").replace(/^bldg\.?$/,"building");
+    entries.push([field,value]);
+  }
+  for (const line of text.split(/\r?\n/)) {
+    const parcel=/^\s*(parcel(?: id| number)?|apn|folio(?: number)?|assessor parcel number|property reference)\s*[:#]\s*(\S.*?)\s*$/i.exec(line);
+    if (parcel) entries.push([parcel[1].toLowerCase(),parcel[2]]);
+    const pin=/^\s*(?:site coordinates|coordinates|map pin|gps coordinates)\s*:\s*([+-]?\d{1,2}(?:\.\d+)?)\s*,\s*([+-]?\d{1,3}(?:\.\d+)?)\s*$/i.exec(line);
+    if (pin && Math.abs(Number(pin[1]))<=90 && Math.abs(Number(pin[2]))<=180)
+      entries.push(["coordinates",Number(pin[1])+","+Number(pin[2])]);
+    // An explicitly named site address can be embedded in the offer sentence.
+    const offered=/\b(?:offered|listed|subject) (?:address|property|premises|site)(?: address)?(?:\s*:\s*|\s+(?:is (?:at |located at )?|at |located at ))(.+?)\s*[.;]?\s*$/i.exec(line);
+    const address=offered && writtenAddress(offered[1]);
+    if (address) entries.push(["address",address]);
+  }
+  return entries;
+}

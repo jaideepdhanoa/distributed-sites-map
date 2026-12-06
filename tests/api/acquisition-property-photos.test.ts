@@ -41,6 +41,10 @@ test("binds photos to property and observed source revision and checks scope on 
   assert.equal((await listPropertyPhotos(sql,a,null,null)).photos.length,2);
   const listing=await listPropertyPhotos(sql,a,scope,null);
   assert.deepEqual(listing.photos.map(r=>r.id),[one.id]);assert.equal(listing.sources[0].key,"330");
+  for (const grant of [null,scope]) {
+    const bindings=await listPropertyPhotos(sql,a,grant,null,false);
+    assert.deepEqual(bindings,{photos:[],next:null,sources:listing.sources});
+  }
   assert.ok(!JSON.stringify(listing).includes("image_bytes"));assert.ok(!JSON.stringify(listing).includes("Restricted original"));
   assert.deepEqual(await readPropertyPhoto(sql,a,one.id,scope),photo.bytes);
   await assert.rejects(()=>readPropertyPhoto(sql,a,privateOne.id,scope),rejects(404));

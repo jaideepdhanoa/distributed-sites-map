@@ -22,8 +22,7 @@ import { overlayStageFile } from "@/lib/stageOverlayLoad";
 import { overlayHeldStages } from "@/lib/changes/heldStage";
 import { overlayDealStages } from "@/lib/changes/read";
 
-async function siteFor(request:Request,role:ActionRole) {
-  const id=new URL(request.url).searchParams.get("site")||"";
+export async function chargingSiteFor(id:string,role:ActionRole) {
   if(!/^PIPE-(LAS|MIA|PHX)-\d{4}$/.test(id)||isProtectedId(id))return null;
   const data=await loadMapDeals(role);
   const mapped=data.features.find(f=>f.properties?.deal_id===id)?.properties as DealProps|undefined;
@@ -43,7 +42,7 @@ export async function GET(request:Request) {
   const session=await requireUser();
   if(!isSession(session))return session;
   if(!canReadFinancials(session.actionRole))return jsonError("Financial access required.",403);
-  const site=await siteFor(request,session.actionRole);
+  const site=await chargingSiteFor(new URL(request.url).searchParams.get("site")||"",session.actionRole);
   if(!site)return jsonError("Site unavailable.",404);
   const snapshot=utilitySnapshot(site);
   let utilities:Awaited<ReturnType<typeof utilityHistory>>={history:[],saved:undefined};
@@ -65,14 +64,14 @@ export async function POST(request:Request) {
   if(body?.kind==="utility"){
     const parsed=utilitySaveSchema.safeParse(body);
     if(!parsed.success)return jsonError("Review the utility trial inputs.",400);
-    const site=await siteFor(request,session.actionRole);
+    const site=await chargingSiteFor(new URL(request.url).searchParams.get("site")||"",session.actionRole);
     if(!site?.charging?.grid)return jsonError("Site unavailable.",404);
     const saved=await runWrite(session,{action:"charging.screen",targetId:site.deal_id},sql=>saveUtility(sql,site.deal_id,session.u,parsed.data,utilitySnapshot(site)));
     return isResponse(saved)?saved:jsonOk({saved});
   }
   const parsed=body?.kind==="screen" ? screenSaveSchema.safeParse(body) : saveSchema.safeParse(body);
   if(!parsed.success)return jsonError(parsed.error.issues[0]?.message||"Invalid scenario.",400);
-  const site=await siteFor(request,session.actionRole);
+  const site=await chargingSiteFor(new URL(request.url).searchParams.get("site")||"",session.actionRole);
   if(!site)return jsonError("Site unavailable.",404);
   if(parsed.data.sourceRevision!==(site.charging?.sourceRevision??sourceRevision(site)))return jsonError("The site evidence changed. Reload and review the new inputs.",409);
   const d=parsed.data;

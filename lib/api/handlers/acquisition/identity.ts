@@ -7,6 +7,7 @@ import { assertEventsWritable, ProductionWriteRefused } from "@/lib/changes/guar
 import { previewDatabaseWriteResponse } from "@/lib/preview/block";
 import { requireAcquisitionUser, canReviewAcquisition, canReadPrivateAcquisitionSources } from "@/lib/acquisition/serverAccess";
 import { withAcquisitionReceipt } from "@/lib/acquisition/serverStore";
+import { compareResearchReferrals } from "@/lib/acquisition/propertyLink";
 import { identityCommand, identityHistory, identitySite, reviewIdentity } from "@/lib/acquisition/identityReview";
 
 function identityError(error: unknown) {
@@ -25,10 +26,14 @@ async function authorizedReviewer() {
 export async function GET(request: Request) {
   const user = await authorizedReviewer();
   if (!isSession(user)) return user;
-  const parsed = identitySite.safeParse(new URL(request.url).searchParams.get("siteId"));
+  const params=new URL(request.url).searchParams;
+  const parsed=identitySite.safeParse(params.get("siteId"));
+  const other=identitySite.optional().safeParse(params.get("otherId") ?? undefined);
+  if (!other.success) return jsonError("Choose a second property.",400);
   if (!parsed.success) return jsonError("Choose a property.", 400);
   try {
-    return jsonOk({ history: await withSql(sql => identityHistory(sql, parsed.data)) });
+    return jsonOk(await withSql(async sql=>({history:await identityHistory(sql,parsed.data),
+      comparison:other.data ? await compareResearchReferrals(sql,parsed.data,other.data) : []})));
   } catch (error) { return identityError(error); }
 }
 

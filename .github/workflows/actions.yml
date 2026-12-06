@@ -63,9 +63,31 @@ jobs:
       - run: npm run test:actions
         env:
           E2E_POSTGRES_SERVICE: "1"
+          PROPERTY_RESEARCH_SCREENSHOTS: "1"
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: shared-property-research
+          path: review-shots/property-research/*.png
+          if-no-files-found: error
+          retention-days: 14
 
   depot-mobile:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - "127.0.0.1:55433:5432"
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -81,10 +103,14 @@ jobs:
       - run: npm ci
       - run: node scripts/setup-ci-fixtures.mjs
       - run: npx playwright install --with-deps chromium
-      - name: Verify candidate access and navigation during a phone basemap outage
+      - name: Verify offline phone navigation, shared evidence and desktop and phone use assessments
         env:
           E2E_ACTIONS: "1"
-        run: npx playwright test e2e/acquisition.spec.ts --grep "the property map preserves filters, pin provenance and access at 390px" --retries=0
+          E2E_POSTGRES_SERVICE: "1"
+        run: >-
+          npx playwright test e2e/acquisition.spec.ts
+          --grep "the property map preserves filters, pin provenance and access at 390px|a reviewed property shares one research run|a reviewer compares three uses of the same property"
+          --retries=0
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

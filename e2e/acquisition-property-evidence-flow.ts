@@ -24,8 +24,8 @@ for(const width of [390,1280]) {
     await page.goto("/acquisition?section=evidence&site="+siteId);
     await expect(page.getByRole("heading",{name:"Location and imagery"})).toBeVisible();
     await expect(page.getByText("35.123456, -114.123456",{exact:true})).toBeVisible();
-    await expect(page.getByText(/T-200/)).toBeVisible();
-    await expect(page.getByText(/200 A from panel observation/)).toBeVisible();
+    await expect(page.locator(".property-location").getByText(/T-200/)).toBeVisible();
+    await expect(page.locator(".property-referral-research").getByText(/200 A from panel observation/)).toBeVisible();
     await expect(page.getByRole("link",{name:"Asana referral"}).first()).toHaveAttribute("href",record.sourceUrl);
     await expect(page.getByRole("button",{name:"Load aerial and available imagery"})).toBeVisible();
     expect(external).toEqual([]);

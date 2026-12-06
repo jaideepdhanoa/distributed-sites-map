@@ -34,7 +34,7 @@ test("a bare listing can be identified and opened from the property workbench", 
   await checks.getByLabel("Evidence source or reference").fill("Example route inspection");
   await checks.getByLabel("Independent verification method").selectOption("site-inspection");
   await checks.getByRole("button",{name:"Save finding"}).click();
-  await expect(checks.getByText("Finding saved and verified.")).toBeVisible();
+  await expect(checks.getByText("Finding saved.")).toBeVisible();
   await page.reload();
   await checks.getByLabel("Use to verify").selectOption("employee");
   await checks.getByLabel("Property check").selectOption("walk");

@@ -39,6 +39,9 @@ PANEL_FILES = {
     # research panel describes what can be inferred from mapped utility assets.
     "app/acquisition/MarketReviewPack.tsx",
     "app/acquisition/PropertyResearch.tsx",
+    "app/acquisition/SharedPropertyResearch.tsx",
+    "lib/acquisition/propertyResearchEngine.ts",
+    "lib/acquisition/useAssessment.ts",
     "lib/acquisition/marketPack.ts",
     "lib/acquisition/marketPackStore.ts",
     "lib/acquisition/capacity.ts",

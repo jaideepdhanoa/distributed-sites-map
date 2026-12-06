@@ -57,6 +57,13 @@ export default function LinkedPropertyEvidence({siteId,target}:{siteId:string;ta
   </>;
 }
 
+export function PropertyParcelOutline({outline}:{outline:NonNullable<PropertyEvidence["outline"]>}) {
+  return <figure className="property-parcel"><svg viewBox="0 0 300 174" role="img" aria-label={"County outline for parcel "+outline.apn}>
+              <path d={outline.path} fillRule="evenodd" fill="var(--parcel-fill, #cbddcf)" stroke="var(--pine)" strokeWidth="1.7" vectorEffect="non-scaling-stroke"/>
+            </svg><figcaption>Parcel {outline.apn} · North up
+              <small>{outline.county || "County parcel layer"}{outline.snapshotAt && " · Map snapshot "+displayDate(outline.snapshotAt)}</small></figcaption></figure>;
+}
+
 export function PhysicalEvidence({data,point}:{data:PropertyEvidence;point:{latitude:number;longitude:number}|null}) {
   const askHref=siteAskHref(data.distributedSiteId);
   return <>
@@ -66,10 +73,7 @@ export function PhysicalEvidence({data,point}:{data:PropertyEvidence;point:{lati
         <SharedPropertyPhotos key={data.distributedSiteId} distributedSiteId={data.distributedSiteId}/>
         <div className="property-research-grid">
           <section><h4>Parcel and land use</h4>
-            {data.outline && <figure className="property-parcel"><svg viewBox="0 0 300 174" role="img" aria-label={"County outline for parcel "+data.outline.apn}>
-              <path d={data.outline.path} fillRule="evenodd" fill="var(--parcel-fill, #cbddcf)" stroke="var(--pine)" strokeWidth="1.7" vectorEffect="non-scaling-stroke"/>
-            </svg><figcaption>Parcel {data.outline.apn} · North up
-              <small>{data.outline.county || "County parcel layer"}{data.outline.snapshotAt && " · Map snapshot "+displayDate(data.outline.snapshotAt)}</small></figcaption></figure>}
+            {data.outline && <PropertyParcelOutline outline={data.outline}/>}
             <Findings facts={data.parcel} empty="No parcel or land-use evidence on the linked record."/></section>
           <section><h4>Power</h4>{data.powerConflict && <p className="acq-alert">Recorded service readings disagree.</p>}
             <Findings facts={data.power} empty="No sourced electrical reading on the linked record."/><p className="property-next">{data.powerNext}</p></section>

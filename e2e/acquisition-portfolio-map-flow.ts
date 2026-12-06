@@ -69,6 +69,9 @@ for (const width of [1360, 390]) {
     const chosenId = new URL(page.url()).searchParams.get("site");
     await page.getByRole("button", { name: "Close candidate record" }).click();
     await views.getByRole("button", { name: "Map", exact: true }).click();
+    // A fast Map tap must not restore the record just dismissed from the list.
+    await expect(page).toHaveURL(url => url.searchParams.get("view") === "map" && !url.searchParams.has("site"));
+    await expect(page.getByRole("complementary", { name: "Candidate record" })).toHaveCount(0);
     const map = page.getByRole("region", { name: "Property map" });
     await expect(map).toContainText("1 mapped · 1 without a visible pin");
     const mappedRecord = map.getByRole("link", { name: names[0], exact: true });

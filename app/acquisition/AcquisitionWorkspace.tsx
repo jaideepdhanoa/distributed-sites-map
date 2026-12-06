@@ -110,8 +110,8 @@ export default function AcquisitionWorkspace({ property }: { property?:PropertyC
     return result;
   };
 
-  function href(changes: Record<string, string | null>) {
-    const next = new URLSearchParams(params.toString());
+  function href(changes: Record<string, string | null>, search = params.toString()) {
+    const next = new URLSearchParams(search);
     if (property) next.delete("referral");
     for (const [key, value] of Object.entries(changes)) { if (value) next.set(key, value); else next.delete(key); }
     return next.size ? "/acquisition?" + next : "/acquisition";
@@ -244,11 +244,18 @@ export default function AcquisitionWorkspace({ property }: { property?:PropertyC
       <p>{native?.problem || "Record unavailable."} <Link className="text-link" href={href({site:null,section:null})}>Return to intake</Link></p>
     }
   </RecordFeedback> : null;
+  // These controls change only local view state on /acquisition. Compose consecutive
+  // taps from the live URL, including a drawer close that React has yet to render.
+  function setCandidateView(changes: Record<string, string | null>, replace = false) {
+    const destination = href(changes, window.location.search);
+    if (replace) window.history.replaceState(null, "", destination);
+    else window.history.pushState(null, "", destination);
+  }
   function closeRecord() {
-    router.replace(href({site:null,section:null}),{scroll:false});
+    setCandidateView({site:null,section:null}, true);
   }
   function openRecord(id:string,section:string|null=null) {
-    router.push(href({site:id,section}),{scroll:false});
+    setCandidateView({site:id,section});
   }
   return <main className={"acq-page"+(browsing?" candidate-explorer":"")}><div className="acq-wrap">
     <div className="candidate-program-bar">
@@ -256,7 +263,7 @@ export default function AcquisitionWorkspace({ property }: { property?:PropertyC
     <header className="acq-header"><h1 className={browsing ? "sr" : undefined}>{property ? "Property workspace":"Site acquisition"}</h1>
       <div className="acq-tools acq-workbench-tools">
       <AcquisitionPropertySearch/>
-      {browsing && <MapListSwitch value={mapView?"map":"list"} onChange={next=>router.push(href({view:next}),{scroll:false})}/>}
+      {browsing && <MapListSwitch value={mapView?"map":"list"} onChange={next=>setCandidateView({view:next})}/>}
       {data?.canAddEvidence && <Link className="paper-btn" href={href({view: "new", site: null})}>Add referral</Link>}
       <button type="button" className="text-link" onClick={async()=>{
         try {

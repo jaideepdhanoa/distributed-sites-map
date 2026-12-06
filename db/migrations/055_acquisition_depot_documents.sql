@@ -1,4 +1,11 @@
 -- Grants and results belong to an exact current source revision, offer and source-binding epoch.
+CREATE TABLE acq_depot_document_rights_holds (
+  sha256 text PRIMARY KEY CHECK(sha256 ~ '^[a-f0-9]{64}$'),
+  recorded_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE acq_depot_worksheet_policies (
+  worksheet text PRIMARY KEY, rights_basis text, active boolean NOT NULL, updated_at timestamptz NOT NULL DEFAULT now()
+);
 CREATE TABLE acq_depot_documents (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   site_id uuid NOT NULL REFERENCES acq_sites(id),
@@ -11,11 +18,20 @@ CREATE TABLE acq_depot_documents (
   rights_basis text, allow_page_images boolean NOT NULL DEFAULT false, allow_project boolean NOT NULL DEFAULT false,
   allow_shared_property boolean NOT NULL DEFAULT false,
   status text NOT NULL DEFAULT 'needs_review' CHECK(status IN ('needs_review','queued','processing','extracted','unavailable','unsupported','revoked')),
+  blocked_sha256 text REFERENCES acq_depot_document_rights_holds(sha256),
+  written_consent_sha256 text REFERENCES acq_depot_document_rights_holds(sha256),
+  native_policy boolean NOT NULL DEFAULT false, native_worksheet text REFERENCES acq_depot_worksheet_policies(worksheet),
   reason text, attempts integer NOT NULL DEFAULT 0, due_at timestamptz NOT NULL DEFAULT now(),
   lease_token uuid, lease_until timestamptz, active_result uuid, last_complete_token uuid, last_complete_hash text,
   updated_at timestamptz NOT NULL DEFAULT now(),
   FOREIGN KEY(source_system,source_key,source_revision) REFERENCES acq_observations(source_system,source_key,revision),
   UNIQUE(source_system,source_key,source_revision,source_epoch,source_cell,locator_hash)
+);
+CREATE TABLE acq_depot_document_written_consent (
+  document_id uuid NOT NULL REFERENCES acq_depot_documents(id),
+  sha256 text NOT NULL REFERENCES acq_depot_document_rights_holds(sha256),
+  basis text NOT NULL, reference text NOT NULL, recorded_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY(document_id,sha256)
 );
 CREATE INDEX acq_depot_documents_property ON acq_depot_documents(site_id);
 CREATE INDEX acq_depot_documents_queue ON acq_depot_documents(due_at) WHERE rights_basis IS NOT NULL;
@@ -26,6 +42,7 @@ CREATE TABLE acq_depot_document_results (
   sha256 text, mime_type text, page_count integer, pages jsonb NOT NULL, review jsonb,
   finished_at timestamptz NOT NULL DEFAULT now(), UNIQUE(document_id,id)
 );
+CREATE INDEX acq_depot_document_result_original ON acq_depot_document_results(sha256) WHERE sha256 IS NOT NULL;
 ALTER TABLE acq_depot_documents ADD FOREIGN KEY(id,active_result) REFERENCES acq_depot_document_results(document_id,id);
 CREATE TABLE acq_depot_document_images (
   result_id uuid NOT NULL REFERENCES acq_depot_document_results(id), page integer NOT NULL CHECK(page>0),
@@ -98,18 +115,22 @@ CREATE FUNCTION stage_acq_depot_archive_refs(system_name text,native_key text) R
 $$;
 CREATE FUNCTION stage_acq_depot_document_refs(system_name text,native_key text) RETURNS void LANGUAGE sql AS $$
   INSERT INTO acq_depot_documents(site_id,source_system,source_key,source_revision,source_epoch,source_cell,source_value,
-    locator,locator_hash,title,status,rights_basis,reason,access_mode)
+    locator,locator_hash,title,status,rights_basis,reason,access_mode,native_policy,native_worksheet)
   SELECT s.site_id,s.source_system,s.source_key,s.current_revision,s.photo_binding_epoch,pair.key,trim(pair.value),
     found.locator,encode(sha256(convert_to(found.locator,'UTF8')),'hex'),left(trim(pair.value),320),
     CASE WHEN found.locator ~* '^https://' THEN 'queued' ELSE 'needs_review' END,
-    CASE WHEN policy.asana THEN 'Asana task attachment screening only' WHEN found.locator ~* '^https://' THEN 'Public source screening only' END,
+    CASE WHEN worksheet.active THEN worksheet.rights_basis WHEN policy.asana THEN 'Asana task attachment screening only' WHEN found.locator ~* '^https://' THEN 'Public source screening only' END,
     CASE WHEN found.locator !~* '^https://' THEN 'Resolve the source reference to an accessible document.' END,
-    CASE WHEN policy.asana THEN 'asana-task' ELSE 'public-source' END
+    CASE WHEN worksheet.active THEN 'registered' WHEN policy.asana THEN 'asana-task' ELSE 'public-source' END,COALESCE(worksheet.active,false),worksheet.worksheet
   FROM acq_sources s JOIN acq_observations o ON (o.source_system,o.source_key,o.revision)=(s.source_system,s.source_key,s.current_revision)
     CROSS JOIN LATERAL jsonb_each_text(COALESCE(o.payload->'facts','{}'::jsonb)) pair
     CROSS JOIN LATERAL acq_depot_document_locators(pair.value) found
     CROSS JOIN LATERAL (SELECT s.source_system='asana' AND pair.key ~* '^attachment [0-9]+$'
       AND found.locator ~ '^https://app[.]asana[.]com/app/asana/-/get_asset[?]asset_id=[0-9]+$' AS asana) policy
+    LEFT JOIN acq_depot_worksheet_policies worksheet ON worksheet.active AND s.source_system='sheets'
+      AND worksheet.worksheet=concat(split_part(s.source_key,':',1),':',split_part(s.source_key,':',2))
+      AND split_part(o.payload->>'sourceUrl','&range=',1)=concat('https://docs.google.com/spreadsheets/d/',split_part(s.source_key,':',1),'/edit#gid=',split_part(s.source_key,':',2))
+      AND found.locator ~ '^https://(drive|docs)[.]google[.]com/[^[:space:]]*(/d/[A-Za-z0-9_-]{8,200}|[?&]id=[A-Za-z0-9_-]{8,200})([/?&#]|$)'
   WHERE s.source_system=system_name AND s.source_key=native_key AND o.payload->>'recordKind' IN ('lead','unresolved')
     AND pair.key ~* '(^|[^[:alnum:]])(flyers?|brochures?|attachments?|floor[ -]?plans?|site[ -]?plans?|offering memorandum|property documents?)([^[:alnum:]]|$)'
     AND trim(pair.value)<>'' AND trim(pair.value) !~* '^(n/?a|null|none|tbd|[-–—]+)$'

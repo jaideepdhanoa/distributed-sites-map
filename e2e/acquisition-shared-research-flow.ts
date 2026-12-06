@@ -221,9 +221,12 @@ for (const width of [1360,390]) {
       const {rows:[doc]}=await sql.query<{id:string}>("SELECT id FROM acq_depot_documents WHERE site_id=$1",[siteId]);
       const sourcePage={page:1,width:480,height:320,source:"text",match:"matched",hasImage:true,
         regions:[{kind:"access",text:"Synthetic gate and vehicle aisle",box:[0.25,0.05,0.7,0.3]},
-          {kind:"plan",text:"Reviewer located the synthetic loading door.",box:[0.71,0.31,0.94,0.5],basis:"reviewed"}]};
+          {kind:"plan",text:"Reviewer located the synthetic loading door.",box:[0.71,0.31,0.94,0.5],basis:"reviewed"},
+          {kind:"parking",text:"Parking for 24 vehicles inside and outside.",box:[0.15,0.75,0.85,0.85]}]};
+      const schedule={page:3,width:480,height:320,source:"text",match:"matched",hasImage:false,
+        regions:["Parking schedule","18 regular spaces","2 accessible spaces","3 loading spaces"].map((text,i)=>({kind:"parking",text,box:[0.1,0.1+i*0.2,0.8,0.2+i*0.2]}))};
       await sql.query("INSERT INTO acq_depot_document_results(id,document_id,result_hash,input_hash,pages) VALUES($1,$2,$3,$3,$4::jsonb)",
-        [resultId,doc.id,"a".repeat(64),JSON.stringify([sourcePage,{...sourcePage,page:2,match:"unresolved",hasImage:false}])]);
+        [resultId,doc.id,"a".repeat(64),JSON.stringify([sourcePage,{...sourcePage,page:2,match:"unresolved",hasImage:false},schedule])]);
       await sql.query("INSERT INTO acq_depot_document_images(result_id,page,jpeg) VALUES($1,1,$2)",[resultId,jpeg]);
       await sql.query("UPDATE acq_depot_documents SET registered=true,status='extracted',title='Example yard plan',active_result=$1,rights_basis='Synthetic page grant',allow_page_images=false,due_at=now()+interval '1 day' WHERE id=$2",[resultId,doc.id]);
       return doc.id;
@@ -241,6 +244,12 @@ for (const width of [1360,390]) {
     const size=await locator.getByRole("img").boundingBox();
     expect(size!.width/size!.height).toBeCloseTo(480/320,1);
     await expect(panel.getByRole("link",{name:"Open original document ↗"})).toHaveAttribute("href",/synthetic-yard-plan\.pdf#page=1$/);
+    const consistency=panel.getByRole("region",{name:"Document consistency checks"});
+    await expect(consistency).toContainText("20 labeled parking spaces");
+    await consistency.getByRole("button",{name:"Show page 3, passage 3",exact:true}).first().click();
+    await expect(panel.getByLabel("Source page",{exact:true})).toHaveValue("3");
+    await expect(panel.locator(".depot-passages button[aria-pressed=true]")).toContainText("2 accessible spaces");
+    await expect(panel.locator(".depot-position.selected")).toHaveText("3");
     await panel.getByLabel("Source page",{exact:true}).selectOption("2");
     await expect(panel.getByRole("img")).toHaveCount(0);
     await panel.locator(".depot-passages").getByRole("button",{name:/Passage 1/}).click();
@@ -292,6 +301,9 @@ for (const width of [1360,390]) {
       await panel.screenshot({path:join(dir,"flyer-review-"+width+".png"),animations:"disabled"});
     }
     await withConnectionString(database,sql=>sql.query("UPDATE acq_depot_documents SET status='revoked' WHERE id=$1",[docId]));
+    await page.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));
+    await expect(panel).toContainText("The cited page or area is unavailable");
+    await expect(useCard).not.toContainText("Synthetic review of the allocated gate.");
     await page.reload();
     await expect(panel).toContainText("The cited page or area is unavailable");
     await expect(panel.getByRole("img")).toHaveCount(0);

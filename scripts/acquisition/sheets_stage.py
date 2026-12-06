@@ -131,6 +131,29 @@ def limit_text(text, units):
     return str(text or "").replace("\0", "").encode("utf-16-le")[:units*2].decode("utf-16-le", errors="ignore").strip()
 
 
+def document_link_facts(headers, evidence):
+    """Carry original links embedded in flyer cells into restricted queue packets."""
+    from depot_document_register import field_urls
+    collected = set()
+    for index, label in enumerate(headers):
+        if not re.search(r"\b(?:flyers?|brochures?|site plans?|floor plans?|offering memorandum)\b", label, re.I):
+            continue
+        cell = evidence["cells"].get(column_letter(index), {})
+        displayed = str(evidence["fields"].get(label) or "")
+        links = set(field_urls(cell))
+        formula = cell.get("formula")
+        if isinstance(formula, str):
+            linked = re.match(r'^=\s*HYPERLINK\(\s*"(https://[^"]+)"', formula, re.I)
+            if linked:
+                links.add(linked[1])
+        for url in links:
+            # Long or ambiguous entries remain in the exact-cell capture for reconciliation.
+            if (url.startswith("https://") and len(url) <= 2000
+                    and not re.search(r"[\s\x00-\x1f]", url) and url not in displayed):
+                collected.add(url)
+    return {f"Flyer document link {i}": url for i, url in enumerate(sorted(collected), 1)}
+
+
 def make_feed(sheet, evidence, headers):
     facts = {}
     calculated = []
@@ -143,6 +166,8 @@ def make_feed(sheet, evidence, headers):
             calculated.append(name)
             continue
         facts[limit_text(name, 100)] = limit_text(value, 2000)
+    for label, url in document_link_facts(headers, evidence).items():
+        facts.setdefault(label, url)
     # Formula outputs, currency conversions and spreadsheet errors remain in the
     # full evidence archive alongside formulas. Only source-entered facts are served.
     if calculated:

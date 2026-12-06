@@ -1,3 +1,4 @@
+import {isHistoricalCapture} from "./angleCoverage";
 import {photoFields} from "./photoFields";
 import type { Assessment, Zone } from "./options";
 import { laterRouteVisit, laterAreaVisit } from "./groundEvidence";
@@ -30,7 +31,7 @@ export function currentPhotoChecks(assessment?:Assessment, zones=assessment?.zon
 /** A current, matched constraint affects only mixes containing that physical area. */
 export function applyPhotoChecks(base:PipelineFit, checks:PhotoCheck[]):PipelineFit {
   if (!checks.length) return base;
-  const constraints = checks.filter(c => c.anchored && (c.effect === "constraint" || c.proposed));
+  const constraints = checks.filter(c => !isHistoricalCapture(c.date) && c.anchored && (c.effect === "constraint" || c.proposed));
   let changed = false;
   const layouts = base.layouts?.map(layout => {
     const touches = (c:PhotoCheck,area:string) => c.route ? layout.approachesByArea?.[area]?.includes(c.route) : c.area===area;

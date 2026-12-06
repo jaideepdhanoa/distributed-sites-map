@@ -1,6 +1,8 @@
 import {photoFields} from "./photoFields";
 import {createHash,randomUUID} from "node:crypto";
 import {z} from "zod";
+import clip from "polygon-clipping";
+import {isHistoricalCapture} from "./angleCoverage";
 import {consumeAskCredit} from "@/lib/ask/cap";
 import {sourcePhoto} from "@/lib/photos/source";
 import {isolatedKey} from "@/lib/preview/safety";
@@ -69,6 +71,20 @@ export function decisionPhotoChecks(receipt:GroundReceipt, matches:Link[] = [], 
   });
   return checks.sort((a,b)=>Number(b.effect==="constraint")-Number(a.effect==="constraint") || Number(b.anchored)-Number(a.anchored));
 }
+/** The aerial matcher accepts six independent frames and eighteen observations in one request. */
+export function anchorBatches<T extends {sourceUrl:string;imageDigest?:string}>(items:T[]) {
+  const batches:T[][]=[];
+  let batch:T[]=[], images=new Set<string>();
+  for(const item of items) {
+    const image=item.imageDigest || item.sourceUrl;
+    if(batch.length===18 || (!images.has(image) && images.size===6)) {
+      batches.push(batch); batch=[]; images=new Set();
+    }
+    batch.push(item); images.add(image);
+  }
+  if (batch.length) batches.push(batch);
+  return batches;
+}
 export async function preparePhotoDecisionChecks(entries:Entry[], receipts:Map<string,GroundReceipt>) {
   const checks=new Map<string,BoundPhotoCheck[]>();
   const preparations=entries.flatMap(site=>{
@@ -85,23 +101,38 @@ export async function preparePhotoDecisionChecks(entries:Entry[], receipts:Map<s
     const rev=await photoEvidenceRevision(preparations.map(p=>p.reg.aerial.name));
     for (const job of preparations) {
       const sha=rev.hashes.get(job.reg.aerial.name);
-      if (sha && sha.slice(0,16)===job.reg.assessment.image?.id) jobs.push({...job,sha,key:anchorKey(job.site,job.reg,job.items,sha)});
+      if (!sha || sha.slice(0,16)!==job.reg.assessment.image?.id) continue;
+      for (const items of anchorBatches(job.items)) {
+        jobs.push({...job,items,sha,key:anchorKey(job.site,job.reg,items,sha)});
+      }
     }
   }
+  const matchedBySite = new Map<string,{links:Link[];proposals:Proposal[]}>();
   for(let start=0;start<jobs.length;start+=128) {
     const group=jobs.slice(start,start+128);
     const values=await redisCommand(["MGET",...group.map(j=>j.key)]).catch(()=>null);
     if(!Array.isArray(values)) continue;
     group.forEach((job,i)=>{
       const result=decode(values[i]);
-      if (result) {
-        const constructed=attachPhotoProposals(job.reg.assessment,job.items,result.links,result.proposals);
-        added.set(job.site.id,constructed.zones);
-        const verified=decisionPhotoChecks(job.receipt,constructed.links,{...job.reg.assessment,zones:[...job.reg.assessment.zones,...constructed.zones]});
-        checks.set(job.site.id,verified.map(c=>constructed.zones.some(z=>groundFootprintId(job.reg.assessment,z)===c.footprint) ? {...c,proposed:true} : c));
-      }
-      else pending.push(job);
+      if (!result) {pending.push(job);return;}
+      const siteMatches=matchedBySite.get(job.site.id) || {links:[],proposals:[]};
+      siteMatches.links.push(...result.links);
+      siteMatches.proposals.push(...result.proposals);
+      matchedBySite.set(job.site.id,siteMatches);
     });
+  }
+  for(const {site,receipt,reg,items} of preparations) {
+    const matched=matchedBySite.get(site.id);
+    if (!matched) continue;
+    // Independent batches must still agree before adding any two proposed footprints.
+    const active=new Set(items.filter(i=>!isHistoricalCapture(i.date)).map(i=>i.id));
+    const currentProposals=matched.proposals.filter(p=>active.has(p.lead));
+    const proposals=currentProposals.filter(p=>!currentProposals.some(other=>other.lead!==p.lead &&
+      (other.zone.label===p.zone.label || clip.intersection([p.zone.points],[other.zone.points]).length>0)));
+    const constructed=attachPhotoProposals(reg.assessment,items,matched.links,proposals);
+    added.set(site.id,constructed.zones);
+    const verified=decisionPhotoChecks(receipt,constructed.links,{...reg.assessment,zones:[...reg.assessment.zones,...constructed.zones]});
+    checks.set(site.id,verified.map(c=>constructed.zones.some(z=>groundFootprintId(reg.assessment,z)===c.footprint) ? {...c,proposed:true} : c));
   }
   return {checks,pending,added};
 }
@@ -124,7 +155,7 @@ export function attachPhotoProposals(assessment:Assessment, items:{id:string;eff
 }
 /** This limited worker may match old photo receipts without repeating their original image screen. */
 export async function refreshPhotoMatches(prepared:Awaited<ReturnType<typeof preparePhotoDecisionChecks>>, signal:AbortSignal) {
-  const queue=prepared.pending.map(job=>({...job.site,ground:true,data:job}));
+  const queue=prepared.pending.map(job=>({...job.site,id:job.site.id+":"+job.key,ground:true,data:job}));
   const cursorKey=isolatedKey("photo-area-match:cursor:v1");
   const cursor=queue.length ? await redisCommand(["GET",cursorKey]) : undefined;
   const [next]=nextGroundJobs(queue,typeof cursor==="string"?cursor:null,1);
@@ -138,7 +169,7 @@ export async function refreshPhotoMatches(prepared:Awaited<ReturnType<typeof pre
     const input=groundScreenSource(job.site);
     const aerial=await sourcePhoto(job.reg.aerial.name,true);
     if (!aerial || !input || digest(aerial.body)!==job.sha) return {pending:queue.length,attempted:0,matched:0};
-    const {inputs,issue}=await loadAutomaticPhotoInputs(input,signal);
+    const {inputs,issue}=await loadAutomaticPhotoInputs(input,signal,new Set(job.items.map(item=>item.sourceUrl)));
     const views=job.items.flatMap(item=>{
       const same=inputs.filter(frame=>frame.meta.sourceUrl===item.sourceUrl && frame.meta.date===item.date && frame.meta.attribution===item.attribution && frame.meta.licenseUrl===item.licenseUrl && (!item.imageDigest || digest(frame.bytes)===item.imageDigest));
       return same.length===1 ? [{id:item.id,area:item.area,description:item.observation,image:same[0].bytes}] : [];
@@ -147,7 +178,7 @@ export async function refreshPhotoMatches(prepared:Awaited<ReturnType<typeof pre
     const credit=views.length && job.reg.fields.length ? await consumeAskCredit("space-ground-review") : {ok:true};
     if (!credit.ok) return {pending:queue.length,attempted:0,matched:0};
     const result=views.length && job.reg.fields.length ? await matchPhotoAreas({aerial:aerial.body,assessment:{...job.reg.assessment,zones:[...job.reg.assessment.zones,...job.reg.fields.filter(f=>f.route).map(f=>f.zone)]},fields:job.reg.fields,views,signal}) : [];
-    const remaining=views.filter(v=>job.items.some(f=>f.id===v.id && f.effect==="candidate") && !result.some(m=>m.id===v.id));
+    const remaining=views.filter(v=>job.items.some(f=>f.id===v.id && f.effect==="candidate" && !isHistoricalCapture(f.date)) && !result.some(m=>m.id===v.id));
     if (remaining.length && !(await consumeAskCredit("space-ground-review")).ok) return {pending:queue.length,attempted:0,matched:0};
     const proposed=remaining.length ? await redrawPhotoCandidates({aerial:aerial.body,assessment:job.reg.assessment,views:remaining,signal,confirmedParcelOutline:true}) : [];
     const validated=savedMatches.parse({links:result,proposals:proposed});

@@ -693,7 +693,11 @@ export default function Detail({
         }
         numbers={figuresReady ? (
           <>
-            {signedIn && !site.land_only && linkedDeal?.kind === "pipeline" && <SpaceOptions key={linkedDeal.deal_id} site={linkedDeal.deal_id} photos={card} onOverlay={onLayoutOverlay} />}
+            {signedIn && !site.land_only && !site.quarantine && <>
+              <SpaceOptions key={site.site_id} site={site.site_id} photos={card} onOverlay={onLayoutOverlay} />
+              {linkedDeal?.kind === "pipeline" && <a className="text-link" href={"/?" + new URLSearchParams({site:linkedDeal.deal_id,
+                city:linkedDeal.city,funnel:"pipeline",panel:"space-options",sheet:"full"})}>Open the linked acquisition layout</a>}
+            </>}
             <details className="disclosure record-disclosure record-imagery"><summary className="disclosure">View imagery</summary><SitePhotos card={card} aerialUrl={aerial?.url || ""} siteKey={site.site_id} emptyNote={aerial && !pano ? "Aerial only — no site photos yet" : ""} /></details>
             {signedIn && <SpaceSummary count={spaceCount} slots={spaceSlots} sqft={spaceSqft} note={spaceNote} onMark={onMarkSpace} />}
             {signedIn && savedLots}

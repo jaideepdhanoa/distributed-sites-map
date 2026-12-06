@@ -1,11 +1,12 @@
 import type { PhotoCheck } from "@/lib/spaces/photoChecks";
+import { isHistoricalCapture } from "@/lib/spaces/angleCoverage";
 import styles from "./GroundReview.module.css";
 
 type Source = Pick<PhotoCheck, "date" | "attribution" | "sourceUrl" | "licenseUrl">;
 
 export function PhotoSource({ source }: { source: Source }) {
   return <small>
-    {source.date && <>Photographed <time dateTime={source.date}>{source.date}</time> · </>}
+    {source.date && <>{isHistoricalCapture(source.date) ? "Historical photo" : "Photographed"} <time dateTime={source.date}>{source.date}</time> · </>}
     {source.attribution}
     {/^(https:\/\/|\/api\/data\/photos\/)/.test(source.sourceUrl) && <> · <a className="text-link" href={source.sourceUrl} target="_blank" rel="noopener noreferrer">Source photo ↗</a></>}
     {source.licenseUrl === "https://creativecommons.org/licenses/by-sa/4.0/" && <> · <a className="text-link" href={source.licenseUrl} target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a></>}

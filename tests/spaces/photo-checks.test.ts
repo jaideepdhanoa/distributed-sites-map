@@ -70,3 +70,13 @@ test("a shared-approach constraint targets dependent case edges and preserves an
  const output=applyPhotoChecks(enriched,currentPhotoChecks({...assessment,photoChecks:checks}));
  assert.deepEqual(output.layouts?.map(l=>l.groundFit?.status),["conditional","conditional",undefined]);
 });
+
+
+test("historical observations stay visible without changing a current measured count or introducing a price",()=>{
+ const old={...item("constraint"),date:"2017-06-21"};
+ const field=photoFields(row).find(z=>z.zone.id==="West")!;
+ const checked=decisionPhotoChecks(receipt([old]),[{field:field.id,id:key(old),landmark:"Confirmed physical anchor."}],row);
+ const output=applyPhotoChecks(base,currentPhotoChecks({...row,photoChecks:checked}));
+ assert.equal(output.photoChecks?.[0].anchored,true);assert.equal(output.photoChecks?.[0].date,old.date);
+ assert.deepEqual(output.layouts,base.layouts);assert.equal(output.count,base.count);
+});

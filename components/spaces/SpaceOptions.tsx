@@ -9,7 +9,7 @@ import ParcelInventory from "./ParcelInventory";
 import OutlineTools from "./OutlineTools";
 import OptionAerial from "./OptionAerial";
 import GroundReviewPanel from "./GroundReviewPanel";
-import AutomatedGroundReview, { type AutomatedReview } from "./AutomatedGroundReview";
+import AutomatedGroundReview, { type AutomatedReview, type BrowserReview } from "./AutomatedGroundReview";
 import type { ScreenCoverage } from "@/lib/spaces/screenCoverage";
 import { imageCandidates, isPanoUrl, type PhotoCard } from "@/lib/photos";
 import { spacesMapHref } from "@/lib/spaces/mapCatalog";
@@ -162,17 +162,18 @@ export default function SpaceOptions({ site, photos, compact, onOpen, onOverlay 
   const [retry,setRetry] = useState(0);
   const [coverage,setCoverage] = useState<ScreenCoverage>();
   const [automaticReview, setAutomaticReview] = useState<AutomatedReview>();
+  const [browserReview, setBrowserReview] = useState<BrowserReview>();
   const [groundEpoch,setGroundEpoch] = useState(0);
   const requestedSite = useRef("");
   const ref = useRef<HTMLElement>(null);
   const titleId = useId();
   useEffect(() => {
     const ac = new AbortController();
-    if (requestedSite.current !== site) { setLoaded(undefined); setCoverage(undefined); setAutomaticReview(undefined); setCanDraft(false); requestedSite.current = site; }
+    if (requestedSite.current !== site) { setLoaded(undefined); setCoverage(undefined); setAutomaticReview(undefined); setBrowserReview(undefined); setCanDraft(false); requestedSite.current = site; }
     setError(false);
     fetch("/api/data/space-options?site=" + encodeURIComponent(site), { signal: ac.signal, cache: "no-store" })
       .then(async response => { if (!response.ok) throw Error(); return response.json(); })
-      .then(data => { if (!ac.signal.aborted) { setCoverage(data.screenCoverage); setAutomaticReview(data.automatedGroundReview); setLoaded(data.assessment ? {...data.assessment, alternative:data.alternative} : null); setCanDraft(Boolean(data.canDraft)); } })
+      .then(data => { if (!ac.signal.aborted) { setCoverage(data.screenCoverage); setAutomaticReview(data.automatedGroundReview); setBrowserReview(data.browserGroundReview); setLoaded(data.assessment ? {...data.assessment, alternative:data.alternative} : null); setCanDraft(Boolean(data.canDraft)); } })
       .catch(() => { if(!ac.signal.aborted) setError(true); });
     return () => ac.abort();
   }, [site, retry, groundEpoch]);
@@ -215,7 +216,7 @@ export default function SpaceOptions({ site, photos, compact, onOpen, onOverlay 
       <p>{row.inventory ? row.summary : summary}</p>{first && !row.inventory && <small>{options[opt]} · {fitLabel}{compactFit && " in outline test"}</small>}</div>
     </div>}
     {open && row && <p className="space-recorded">{summary}</p>}
-    {automaticReview && !error && <AutomatedGroundReview review={automaticReview}/>}
+    {automaticReview && !error && <AutomatedGroundReview review={automaticReview} browser={browserReview}/>}
     {!row && <p>{error ? "Space review could not be loaded." : loaded === undefined ? "Loading space review…" : "No aerial assessment on file. A parcel-matched aerial or dimensioned site plan is needed."}</p>}
     {canDraft && !compact && <button type="button" className="paper-btn" disabled={drafting} onClick={() => void draftOptions()}>{drafting ? "Reviewing aerial…" : "Draft options from the filed aerial"}</button>}
     {draftError && <p role="alert">{draftError}</p>}

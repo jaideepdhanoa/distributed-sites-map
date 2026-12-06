@@ -81,7 +81,7 @@ export async function loadSelectionReview(role:ActionRole) {
     const view = triage(a?.row);
     const summary = (p.screening as ScreenSummary | undefined) || screenSummary(city,input,view,p);
     const {priority,instruction} = summary;
-    const extra=financeVisible && !mapped.has(id)?await unmappedChargingSite(id,stage,offMapCatalog,{row:a?.row,current:resolved?.observationsAvailable ?? false}):null;
+    const extra=financeVisible && !mapped.has(id)?await unmappedChargingSite(id,stage,offMapCatalog,{row:a?.row,current:resolved?.observationsAvailable ?? false,browserReview:resolved?.browserReviews.get(id)}):null;
     const charging=financeVisible ? (p as unknown as DealProps).charging ?? (extra?summarize(extra,sourceRevision(extra,assumptions),active?.get(id),assumptions):undefined) : undefined;
     const priced = mapped.has(id) ? deal : extra;
     const asking = financeVisible && priced ? askingView(priced).text : undefined;

@@ -59,12 +59,40 @@ export function nextGroundJobs<T extends ReviewJob>(jobs: T[], cursor: string | 
   return [...sorted.slice(start),...sorted.slice(0,start)].slice(0,limit).map(job => ({job,cursor:orderKey(job)}));
 }
 
-/** An intake near the service area can run while a long historical backfill is in progress. */
-export function nextPhotoReviews<T extends ReviewJob>(pending:T[], acquisitionCursor:string|null, portfolioCursor:string|null) {
-  const acquisition:T[]=[], portfolio:T[]=[];
-  for (const site of pending) (acquisitionPriority(site) ? acquisition : portfolio).push(site);
-  const picks = (sites:T[], cursor:string|null, limit:number, lane:"acquisition"|"portfolio") =>
-    nextGroundJobs(sites,cursor,limit).map(next=>({...next,lane}));
-  return [...picks(acquisition,acquisitionCursor,portfolio.length ? 1 : 2,"acquisition"),
-    ...picks(portfolio,portfolioCursor,acquisition.length ? 1 : 2,"portfolio")];
+type Lane = "acquisition" | "portfolio";
+type ReviewSchedule = {screenedInputs:boolean;queuedAt:string;lastAttemptAt:string|null};
+const turns = ["intake","backfill","intake","refresh"] as const;
+type Work = typeof turns[number];
+
+/** Reserve turns for changed intake, the original inventory and expiring evidence in each market-priority lane. */
+export function nextPhotoReviews<T extends ReviewJob>(pending:T[], schedule:ReadonlyMap<string,ReviewSchedule>,
+  baseline:string, sequence:Record<Lane,number>, lastLane?:Lane) {
+  const lanes:Record<Lane,Record<Work,T[]>> = {
+    acquisition:{intake:[],backfill:[],refresh:[]}, portfolio:{intake:[],backfill:[],refresh:[]},
+  };
+  function lastTurn(job:T) {
+    const record = schedule.get(job.id)!;
+    return record.lastAttemptAt && record.lastAttemptAt > record.queuedAt ? record.lastAttemptAt : record.queuedAt;
+  }
+  for (const job of pending) {
+    const record = schedule.get(job.id);
+    if (!record) continue;
+    const work = record.screenedInputs ? "refresh" : record.queuedAt <= baseline ? "backfill" : "intake";
+    lanes[acquisitionPriority(job) ? "acquisition" : "portfolio"][work].push(job);
+  }
+  const active = (["acquisition","portfolio"] as const).filter(lane => Object.values(lanes[lane]).some(jobs => jobs.length));
+  if (active.length === 2 && lastLane === active[0]) active.reverse();
+  const picks:{job:T;lane:Lane}[] = [];
+  for (const lane of active) {
+    const groups = lanes[lane];
+    for (const rows of Object.values(groups))
+      rows.sort((a,b) => lastTurn(a).localeCompare(lastTurn(b)) || orderKey(a).localeCompare(orderKey(b)));
+    const slots = active.length === 2 ? 1 : 2;
+    for (let i=0;i<slots;i++) {
+      const start = (sequence[lane]+i) % turns.length;
+      const pool = [...turns.slice(start),...turns.slice(0,start)].find(group => groups[group].length);
+      if (pool) picks.push({job:groups[pool].shift()!,lane});
+    }
+  }
+  return picks;
 }

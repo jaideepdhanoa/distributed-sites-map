@@ -1,3 +1,4 @@
+import {isHistoricalCapture} from "../spaces/angleCoverage";
 import { measuredLayouts } from "./fitEvidence";
 import type { DealProps } from "../types";
 import type { PipelineFit } from "../spaces/pipelineFit";
@@ -11,7 +12,7 @@ export type GroundPrices = {supported?:Price; conditional?:Price};
 /** Models may price an explicitly conditional complete mix. Decisions still use measuredLayouts. */
 export function priceableLayouts(site: DealProps) {
   if (!site.chargingSpace?.groundFit) {
-    if (!site.chargingSpace?.photoChecks?.length) {
+    if (!site.chargingSpace?.photoChecks?.some(c=>!isHistoricalCapture(c.date))) {
       const independent = (site.chargingSpace?.layouts ?? []).filter(layout =>
         layout.retainedAreas?.length && layoutGroundBasis(layout) === "conditional");
       return [...measuredLayouts(site), ...independent];

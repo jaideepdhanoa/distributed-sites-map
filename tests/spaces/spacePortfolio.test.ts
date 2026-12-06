@@ -19,10 +19,13 @@ const reviewedOn="2026-01-01";
 
 test("inventory keeps distinct offers, unmapped records, and both durable site ids; rejects land and quarantine", () => {
   const deals=[{properties:{deal_id:id, kind:"pipeline",city:"PHX",universe_id:universe,stage:"Review"}},
-    {properties:{deal_id:"LAND-PHX-9101",kind:"land"}}];
+    {properties:{deal_id:"LAND-PHX-9101",kind:"land"}},
+    {properties:{deal_id:"PIPE-PHX-9107",kind:"pipeline",land_only:true}},
+    {properties:{deal_id:"PIPE-PHX-9108",kind:"pipeline"}}];
   const inventory=inventorySpaceSites(deals,[site(universe,{linked_deal_id:id}),site("WB-PHX-9102"),site("PHX-U9103",{land_only:true}),
     site("PHX-U9104",{quarantine:true}),site("PHX-U9105",{linked_deal_ids:["PIPE-PHX-0006"]})],
-    [["PIPE-PHX-9106",filed],["PHX-U9103",filed],["PHX-U9104",filed],["PHX-U9105",filed]]);
+    [["PIPE-PHX-9106",filed],["PHX-U9103",filed],["PHX-U9104",filed],["PHX-U9105",filed],["PIPE-PHX-9107",filed],["PIPE-PHX-9108",filed]],
+    {"PIPE-PHX-9108":{land:true} as Inputs});
   assert.deepEqual(inventory.map(s=>s.id).sort(),[id,universe,"WB-PHX-9102","PIPE-PHX-9106"].sort());
   assert.deepEqual(inventory.find(s=>s.id === universe)?.linkedSiteIds,[id]);
   assert.deepEqual(inventory.find(s=>s.id === id)?.linkedSiteIds,[universe]);

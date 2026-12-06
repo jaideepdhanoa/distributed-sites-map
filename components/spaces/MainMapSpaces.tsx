@@ -39,6 +39,7 @@ import { areaCounts, assessedCases, layoutRights, rightsSummary } from "@/lib/sp
 import OutlineTools from "./OutlineTools";
 import ParcelInventory from "./ParcelInventory";
 import PhotoFitChecks from "./PhotoFitChecks";
+import {BrowserReviewLink} from "./BrowserReviewLink";
 import SpaceGeography from "./SpaceGeography";
 
 const cohorts = { active: "Open sites for layout review", "off-market": "Off market", dropped: "Dropped" } as const;
@@ -600,6 +601,7 @@ export default function MainMapSpaces({
               <ChargingLink site={site.id} basis={screenBasis(charging)} returnTo={"/?"+params.toString()}>Compare assumptions</ChargingLink>
             </p>}
             {site && !area && !draft && <PhotoFitChecks checks={site.photoChecks}/>}
+            {site && !area && !draft && <BrowserReviewLink site={site.id} review={site.browserReview}/>}
             {site && filter==="all" && !draft && <ParcelInventory inventory={assessment?.inventory} zones={site.zones}/>}
             {site && !draft && (filter==="all" && !area && cases?.length || rowTrial || canTestRow) ? <div className="parcel-sketch">
               {charging?.selected && <p><b>Selected site case</b> · {charging.name} · {charging.selectedStalls??"Unknown"} stalls · {charging.stale?"Needs recalculation":amounts(charging.result.siteCost,2)+"/charge"} <a className="text-link" href={"/charging?"+new URLSearchParams({site:site.id,case:charging.selected,view:"explain",basis:"detail"})}>Open saved case</a></p>}

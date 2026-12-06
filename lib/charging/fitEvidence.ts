@@ -1,3 +1,4 @@
+import {isHistoricalCapture} from "../spaces/angleCoverage";
 import {photoCheckForSelection} from "../spaces/photoChecks";
 import type { DealProps } from "../types";
 import type { Inputs } from "./model";
@@ -41,7 +42,7 @@ export function pricingFitReview(d: DealProps, selected?: Inputs) {
   const siteWideZero = count === 0 && selected?.allOptionsReviewed;
   const belowMinimum = acquisition && selected?.terms === "purchase" && count != null && count < 4 && selected.siteMaximumStalls === count;
   const ground = d.chargingSpace?.groundFit;
-  const newerCandidate = d.chargingSpace?.photoChecks?.some(c => c.effect==="candidate" && !c.anchored &&
+  const newerCandidate = d.chargingSpace?.photoChecks?.some(c => !isHistoricalCapture(c.date) && c.effect==="candidate" && !c.anchored &&
     (!selected?.evidence.stalls?.date || c.date >= selected.evidence.stalls.date));
   const completeGroundReview = !newerCandidate && (!ground || (selected?.allOptionsReviewed && !ground.openArea && count != null && ground.high <= count));
   if (completeGroundReview && (siteWideZero || (belowMinimum && !layouts.some(layout => layout.stalls >= 4)))) {
@@ -53,7 +54,7 @@ export function pricingFitReview(d: DealProps, selected?: Inputs) {
     return {status:"unmeasured" as const, count:null, next:spaceRequest(d)};
   }
   if ((newerCandidate && selected?.allOptionsReviewed && count != null && count < 4 && !layouts.some(l=>selected.mixId && l.mixId===selected.mixId && l.stalls===count)) || photoCheckForSelection(d.chargingSpace?.layouts,selected?.mixId)) {
-    const check=d.chargingSpace?.photoChecks?.find(c=>newerCandidate ? c.effect==="candidate" : c.effect==="constraint");
+    const check=d.chargingSpace?.photoChecks?.find(c=>!isHistoricalCapture(c.date) && (newerCandidate ? c.effect==="candidate" : c.effect==="constraint"));
     return {status:"unmeasured" as const,count:null,next:check?.nextCheck ?? spaceRequest(d)};
   }
   if (layouts.length || (count != null && count > 0)) return;

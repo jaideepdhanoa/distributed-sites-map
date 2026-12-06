@@ -35,9 +35,33 @@ test("new in-area and nearby acquisitions have their own turn during the histori
   const repair={...wash,id:"Repair",businessType:"Auto repair"};
   const historic={...wash,id:"Z",cohort:"dropped",ground:true};
   const input=[repair,farther,historic,near,wash];
-  const first=nextPhotoReviews(input,null,"0:Y");
+  const baseline="2026-01-01";
+  const schedule = new Map(input.map(job => [job.id,{queuedAt:baseline,lastAttemptAt:null as string|null,screenedInputs:false}]));
+  const first=nextPhotoReviews(input,schedule,baseline,{acquisition:0,portfolio:0});
   assert.deepEqual(first.map(n=>n.job.id),[wash.id,"Z"]);
-  assert.deepEqual(nextPhotoReviews(input,first[0].cursor,first[1].cursor).map(n=>n.job.id),["Near","Z"]);
-  const onlyActive=nextPhotoReviews([farther,near,repair],null,null);
+  const afterInterrupted = nextPhotoReviews(input,schedule,baseline,{acquisition:1,portfolio:0},first[0].lane);
+  assert.equal(afterInterrupted[0].lane,"portfolio");
+  assert.equal(nextPhotoReviews(input,schedule,baseline,{acquisition:1,portfolio:1},afterInterrupted[0].lane)[0].lane,"acquisition");
+  schedule.get(wash.id)!.lastAttemptAt="2026-01-02";
+  assert.deepEqual(nextPhotoReviews(input,schedule,baseline,{acquisition:1,portfolio:1}).map(n=>n.job.id),["Near","Z"]);
+  const onlyActive=nextPhotoReviews([farther,near,repair],schedule,baseline,{acquisition:0,portfolio:0});
   assert.deepEqual(onlyActive.map(n=>n.job.id),["Near","Far"]);
+});
+
+test("changed and new sites get turns through a full cache refresh and the initial backfill keeps advancing", () => {
+  const ids=["changed","new","backfill","#refresh","other-lane"];
+  const jobs=ids.map(id=>({...wash,id,cohort:id==="other-lane" ? "dropped" : "active"}));
+  const baseline="2026-01-01";
+  const schedule=new Map(ids.map(id=>[id,{
+    queuedAt:id==="changed" ? "2026-01-02" : id==="new" ? "2026-01-03" : baseline,
+    lastAttemptAt:null as string|null,screenedInputs:id==="#refresh"
+  }]));
+  const picked=Array.from({length:5},(_,turn)=>{
+    const result=nextPhotoReviews(jobs,schedule,baseline,{acquisition:turn,portfolio:turn});
+    assert.equal(result[1].job.id,"other-lane");
+    const id=result[0].job.id;
+    schedule.get(id)!.lastAttemptAt="2026-01-1"+turn;
+    return id;
+  });
+  assert.deepEqual(picked,["changed","backfill","new","#refresh","changed"]);
 });

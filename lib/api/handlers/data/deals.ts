@@ -113,6 +113,7 @@ export async function loadMapDeals(role: ActionRole, includePurchase = true, rev
     const chargingSpace = pipelineFit(current, row, outlines.reviewsAvailable && resolved.observationsAvailable, inputs?.fit ?? d.bays_that_fit,
       showOperating ? (layout, ids) => { if (ids.length) operatingApproaches[layout] = ids; } : undefined);
     chargingSpace.revision = layouts.get(d.deal_id)?.revision ?? row?.revision;
+    chargingSpace.browserReview = resolved.browserReviews.get(d.deal_id);
     const pendingDropReason = active && pendingDrops
       ? pendingDrops.get("deal:" + d.deal_id) ?? pendingDrops.get("site:" + d.universe_id) : undefined;
     const pendingDrop = active && pendingDrops ? pendingDropReason !== undefined : undefined;

@@ -50,6 +50,9 @@ test("enabling a named access overlay leaves the priced footprint and selected-c
   assert.deepEqual(match.rights, {documented: 0, pending: 4, checks: ["Confirm parking allocation."]});
   const deal = {deal_id: dealId, kind: "pipeline", chargingSpace: legacy} as DealProps;
   assert.equal(sourceRevision(deal), sourceRevision({...deal, chargingSpace: shadow, operatingApproaches: routes}));
+  assert.equal(sourceRevision(deal), sourceRevision({...deal,chargingSpace:{...shadow,browserReview:{
+    status:"inspected",reviewedAt:"2026-12-01",viewCount:3,note:"The entrance was visible."
+  }}}));
 });
 
 test("parking rights, a restricted operating window and all-hours evidence stay separate in the shadow viewer", () => {

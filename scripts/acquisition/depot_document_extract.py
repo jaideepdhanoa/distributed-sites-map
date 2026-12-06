@@ -74,18 +74,18 @@ SUBJECT_HEADER = re.compile(r"\b(?:property (?:address|details|overview)|subject
 def contact_block(lines):
     """Ignore a bounded same-column contact block only when explicitly identified."""
     skipped=set()
-    for i,(text,box) in enumerate(lines):
+    ordered=sorted(enumerate(lines),key=lambda item:(item[1][1][1],item[1][1][0]))
+    for k,(i,(text,box)) in enumerate(ordered):
         if not CONTACT_HEADER.search(text):
             continue
         skipped.add(i)
-        for j,(other,row) in enumerate(lines):
-            if j==i or row[1]<box[1] or row[1]>box[3]+.115 or abs(row[0]-box[0])>.09:
+        for j,(other,row) in ordered[k+1:k+81]:
+            if row[1]>box[3]+.115:
+                break
+            if abs(row[0]-box[0])>.09:
                 continue
             if SUBJECT_HEADER.search(other):
-                continue
-            # Do not cross a separately titled property section in the same column.
-            if any(SUBJECT_HEADER.search(t) and box[1]<=b[1]<=row[1] and abs(b[0]-box[0])<=.09 for t,b in lines):
-                continue
+                break
             skipped.add(j)
     return skipped
 
@@ -284,13 +284,14 @@ def drawing_needs_ocr(page,words,lines):
 
 
 def combine_ocr(native,ocr_lines):
-    def same_line(old,new):
-        if normal(old[0])!=normal(new[0]):
-            return False
-        a,b=old[1],new[1]
-        return abs(a[1]-b[1])<.025 and min(a[2],b[2])>=max(a[0],b[0])
-    # Native lines retain their precise positions when OCR sees the same words.
-    new=[line for line in ocr_lines if not any(same_line(old,line) for old in native)]
+    by_text={}
+    for text,box in native:
+        by_text.setdefault(normal(text),[]).append(box)
+    new=[]
+    for text,box in ocr_lines:
+        candidates=by_text.get(normal(text),())
+        if not any(abs(other[1]-box[1])<.025 and min(other[2],box[2])>=max(other[0],box[0]) for other in candidates):
+            new.append((text,box))
     return sorted(native+new,key=lambda line:(line[1][1],line[1][0])),bool(new)
 
 

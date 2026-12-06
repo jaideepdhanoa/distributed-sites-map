@@ -24,3 +24,17 @@
 .depot-finding p { margin: .3rem 0; }
 .depot-review-fields { min-width: 0; }
 .depot-review-fields label { margin-bottom: .5rem; }
+
+.depot-position-locator { display: grid; grid-template-columns: minmax(9rem,1fr) minmax(8rem,16rem); align-items: center; gap: .75rem; margin: .7rem 0; padding: .75rem; border: 1px solid #d6cebe; border-radius: .4rem; background: #faf8f2; }
+.depot-position-locator figcaption { display: grid; gap: .4rem; }
+.depot-position-locator figcaption span { font-size: .85rem; color: #514a40; }
+.depot-position-sheet { position: relative; max-width: 16rem; min-width: 0; overflow: hidden; margin-inline: auto; background: #fff; outline: 1px solid #817a6f; }
+.depot-position { position: absolute; display: block; border: 1.5px dashed #626c73; background: #63748012; box-sizing: border-box; }
+.depot-position.reviewed { border-style: solid; }
+.depot-position.selected { z-index: 1; border: 2px solid #176259; background: #237a6226; }
+.depot-position b { display: block; position: absolute; left: -1px; top: -1px; min-width: .78rem; padding: 0 .1rem; font: 600 .64rem/1.2 sans-serif; color: #fff; background: #515c61; text-align: center; }
+.depot-position.selected b { background: #176259; }
+@media(max-width: 560px) {
+  .depot-position-locator { grid-template-columns: minmax(0,1fr); }
+  .depot-position-locator .depot-position-sheet { max-width: 13rem; }
+}

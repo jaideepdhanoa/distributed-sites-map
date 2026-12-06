@@ -53,3 +53,34 @@ test("physical fit survives unconfirmed rights while the drawn shared lane must 
   const narrow={...pending,driveAisle:rect("Lane","clear",20,22,22,8).points};
   assert.equal(assessedCases([narrow],frame,reviewed).length,0);
 });
+
+test("a filed shared-aisle alternative keeps its position and terms after another area is added", async () => {
+  const { assessmentSchema } = await import("../../lib/spaces/assessmentLoad");
+  const band = rect("Parking band","parking",10,40,30,10);
+  band.driveAisle = rect("Common lane","clear",10,28,30,12).points;
+  const pad = rect("Additional pad","pad",65,40,25,25);
+  const row = {area:band.label,edge:0,angle:90 as const,count:2,sharedAisle:true,offset:1};
+  const original = {name:"Original row",condition:"Dedicate two spaces with access to the common lane",
+    conversionCost:1500,lostAnnualCash:200,rows:[row]};
+  const assessment = assessmentSchema.parse({
+    status:"reviewed",summary:"Registered plan",recorded:null,baseline:"unconfirmed",segment:"",
+    revision:"000000000001",cohort:"active",zones:[band,pad],parcelCases:[original],
+  });
+  assert.deepEqual(assessment.parcelCases, [original]);
+  const cases = assessedCases(assessment.zones,frame,assessment);
+  const retained = cases.find(c => !c.system && c.name === original.name);
+  assert.ok(retained);
+  assert.deepEqual(retained.rows,[row]);
+  assert.equal(retained.conversionCost,1500);
+  assert.equal(retained.lostAnnualCash,200);
+  assert.ok(cases.some(c => c.system && c.rows.some(r=>r.area===band.label) && c.rows.some(r=>r.area===pad.label)));
+  const oldSketch = sketchCase(original,[band],frame);
+  assert.equal(oldSketch?.stalls.length,2);
+  assert.deepEqual(sketchCase(retained,assessment.zones,frame),oldSketch);
+
+  // Obstruct this offset only. Clear pavement farther down the same lane is a different layout.
+  const stopped = [...assessment.zones,rect("Lane obstruction","clear",15,30,2,5)];
+  assert.equal(sketchCase(original,stopped,frame),null);
+  assert.ok(assessedCases(stopped,frame,assessment).every(c=>c.name!==original.name));
+  assert.equal(sketchCase({...original,rows:[{...row,sharedAisle:false}]},[band],frame),null);
+});

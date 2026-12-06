@@ -45,8 +45,8 @@ test("citation saves, history and idempotent replay use the current page, offer 
   const resultId = randomUUID();
   const page = {page:1,width:400,height:300,source:"digital",match:"matched",hasImage:true,
     regions:[{kind:"text",text:"Synthetic entrance",box:[0.1,0.1,0.9,0.5]}]};
-  await sql.query(`INSERT INTO acq_depot_document_results(id,document_id,result_hash,pages)
-    VALUES($1,$2,$3,$4::jsonb)`,[resultId,doc.id,"3".repeat(64),JSON.stringify([page,{...page,page:2,match:"ambiguous"}])]);
+  await sql.query(`INSERT INTO acq_depot_document_results(id,document_id,result_hash,input_hash,pages)
+    VALUES($1,$2,$3,$3,$4::jsonb)`,[resultId,doc.id,"3".repeat(64),JSON.stringify([page,{...page,page:2,match:"ambiguous"}])]);
   await sql.query("INSERT INTO acq_depot_document_images(result_id,page,jpeg) VALUES($1,1,$2)",[resultId,Buffer.from([255,216,255,217])]);
   await sql.query(`UPDATE acq_depot_documents SET registered=true,status='extracted',active_result=$1,rights_basis='Synthetic review grant',
     allow_page_images=true,allow_project=true,due_at=now()+interval '1 day' WHERE id=$2`,[resultId,doc.id]);

@@ -61,4 +61,28 @@ If the previous request is known to have finished and the original task values a
 python3 scripts/acquisition/asana_handoff.py --private-dir "$HANDOFF_STATE" --mapping "$HANDOFF_MAPPING" --retire-pending "$OLD_DIGEST" "$NEW_DIGEST"
 ```
 
-Run the offline tests with `python3 -m unittest discover -s scripts/acquisition -p test_asana_handoff.py`. They use synthetic tasks and a mock provider.
+## Restore the previous Asana Status
+
+Start with the original approved handoff digest. Its receipt must show that the handoff changed the mapped disposition field and independently verified that write. Preview the restore against the live task. The task version and mapped field values must still match that readback, and the platform review and its source must still match the original handoff.
+
+```sh
+python3 scripts/acquisition/asana_handoff.py --private-dir "$HANDOFF_STATE" --mapping "$HANDOFF_MAPPING" --plan-restore "$ORIGINAL_FORWARD_SHA"
+```
+
+Review the private restore manifest, including its task, field, current value and exact previous value. The preview binds the platform account and Asana reader identity. Preview, execution, replay and pending-restore retirement each require current full-source access and acquisition decision authority. For apply, use the same platform account and Asana identity as in the preview. Both Asana tokens must permit `GET /users/me`, and the writer needs permission to update the task. Reserve an exclusive write window and verify the field notification settings and project rules as for the original handoff. Approve the restore's own digest.
+
+A normal intake sync can record the forward Asana edit as a new source revision. If the source revision or platform site version has advanced, restoration stops. Exercise the timing with the owner before cutover. A source-stable rehearsal covers the immediate recovery window only.
+
+```sh
+python3 scripts/acquisition/asana_handoff.py --private-dir "$HANDOFF_STATE" --mapping "$HANDOFF_MAPPING" --restore "$RESTORE_SHA" --confirmed-quiet-window
+```
+
+The restore writes the Status field on that task and verifies it with a fresh read. A previously selected option uses its recorded option GID. An originally blank Status uses JSON `null`. The task’s next action and the platform decision retain their current values. [Asana custom fields](https://developers.asana.com/docs/custom-fields-guide) · [Update a task](https://developers.asana.com/reference/updatetask)
+
+After an interrupted request, rerun the same approved restore first to reconcile the receipt. Add `--retry-unapplied` only after confirming the earlier request has finished and the verified task still matches the preview. If the task diverged, inspect it with its owner and prepare a fresh forward handoff. After confirming the previous request has finished, retire the pending restore against that reviewed forward manifest. This command updates the local journal only. Applying the replacement requires its own approval.
+
+```sh
+python3 scripts/acquisition/asana_handoff.py --private-dir "$HANDOFF_STATE" --mapping "$HANDOFF_MAPPING" --retire-pending "$OLD_RESTORE_SHA" "$NEW_FORWARD_SHA"
+```
+
+Run the offline tests with `python3 -m unittest discover -s scripts/acquisition -p 'test_asana*.py'`. They use synthetic tasks and a mock provider.

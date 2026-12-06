@@ -343,7 +343,13 @@ jobs:
         env:
           E2E_USERNAME: ${{ secrets.E2E_USERNAME }}
           E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
-        run: bash scripts/private_sync_step.sh node scripts/verify-space-layouts.mjs
+        run: |
+          status=0
+          bash scripts/private_sync_step.sh node scripts/verify-space-layouts.mjs || status=$?
+          if [ "$status" -ne 0 ]; then
+            node scripts/verify-space-layouts.mjs --failure-summary "$status" >> "$GITHUB_STEP_SUMMARY"
+            exit "$status"
+          fi
       - name: Check whether the offering research passed signed-in readback
         id: research-readback
         if: always() && !cancelled() && github.ref == 'refs/heads/main' && hashFiles('data/generated/selection-evidence.json') != '' && (steps.publish.outputs.published == 'true' || steps.same.outputs.unchanged == 'true' || steps.live.outputs.unchanged == 'true')

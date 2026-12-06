@@ -17,7 +17,7 @@ from PIL import Image
 Image.MAX_IMAGE_PIXELS = 24_000_000
 MAX_PAGES = 80
 MAX_RETURNED = 24
-MAX_REGIONS = 12
+MAX_REGIONS = 36
 MAX_WORDS = 22_000
 MAX_PREVIEWS = 1_400_000
 STREETS = {
@@ -31,11 +31,12 @@ UNIT = re.compile(r"\b(suite|ste|unit|building|bldg|lot|parcel)\s*[-:#]?\s*([a-z
 PLAN = re.compile(r"\b(?:site|floor|parking|ground|yard|unit|premises|warehouse)\s+(?:plan|layout)\b|\bplan\s+(?:of|view)\b", re.I)
 MAP = re.compile(r"\b(?:location|regional|road|area|transit|vicinity|route|accessibility)\s+map\b|\bdrive\s+times?\b", re.I)
 KINDS = (
-    ("power", r"\b(?:amps?|amperes?|volts?|kilovolts?|kva|switchgear|transformer|electric service|three[- ]phase|3[- ]phase)\b|\b\d[\d,.]*\s*(?:[av]|kw|mw)\b"),
+    ("power", r"\b(?:amps?|amperes?|volts?|kilovolts?|kva|switchgear|transformer|electric service|electrical headroom|available headroom|reserved capacity|utility allocation|spare capacity|available capacity|thermal headroom|three[- ]phase|3[- ]phase)\b|\b\d[\d,.]*\s*(?:[av]|kw|mw)\b"),
     ("charging", r"\b(?:charging|chargers?|EVSE|vehicle electrification)\b"),
-    ("parking", r"\b(?:parking|stalls?|car spaces?|vehicle spaces?|striped spaces?)\b"),
-    ("service", r"\b(?:docks?|drive[- ]in|service bays?|truck doors?|loading|clear height|floor drains?)\b"),
+    ("parking", r"\b(?:parking|stalls?|car spaces?|vehicle spaces?|striped spaces?|total spaces?|handicap(?:ped)?|accessible stalls?|loading zones?|dealer parking|(?:indoor|outdoor) (?:vehicle|fleet|dealer|storage))\b"),
+    ("service", r"\b(?:docks?|drive[- ]in|service bays?|truck doors?|loading|clear height|floor drains?|dealer(?:ship)?|body shop|vehicle service|maintenance bay)\b"),
     ("access", r"\b(?:access|curb cuts?|ingress|egress|truck courts?|gates?|turning radius|driveways?)\b"),
+    ("identity", r"\b(?:exclud(?:e[sd]?|ing)|not included|separately leased|separate lease|except(?:ing)?)\b.{0,70}\b(?:suite|unit|lot|parcel|building|area|parking)\b|\b(?:suite|unit|lot|parcel|building|area|parking)\b.{0,70}\b(?:excluded|not included|separately leased|separate lease)\b"),
     ("plan", PLAN.pattern),
 )
 PRIVATE = re.compile(r"[\w.+-]+@[\w.-]+|\b(?:\+1[ .-]?)?(?:\(\d{3}\)|\d{3})[ .-]\d{3}[ .-]\d{4}\b|\b(?:fax|broker|cell phone|contact us)\b", re.I)
@@ -110,6 +111,10 @@ def bounded_box(x0, y0, x1, y1, width, height):
     return b if b[2] > b[0] and b[3] > b[1] else None
 
 
+PARKING_ROW = re.compile(r"^(?:regular|accessible|handicap(?:ped)?|accessible/handicap|loading zone|total(?: parking)? spaces?)\s*[:–-]?\s*(\d{1,5})\s*(?:spaces?|stalls?)?$",re.I)
+TABLE_LABEL = re.compile(r"^(?:regular|accessible|handicap(?:ped)?|accessible/handicap|loading zone|total(?: parking)? spaces?)\s*[:–-]?$",re.I)
+
+
 def lines_from_words(words, w, h):
     if len(words) > MAX_WORDS:
         raise ValueError("Page complexity limit")
@@ -137,7 +142,16 @@ def lines_from_words(words, w, h):
                 col = []
             col.append(word)
         emit(col)
-    return out
+    joined = []
+    for text,box in out:
+        if joined and TABLE_LABEL.fullmatch(joined[-1][0].strip()) and re.fullmatch(r"\d{1,5}(?:\s+(?:spaces?|stalls?))?",text,re.I):
+            prev,pbox=joined[-1]
+            same_row=min(box[3],pbox[3])-max(box[1],pbox[1])>0
+            if same_row and 0<=box[0]-pbox[2]<=.30:
+                joined[-1]=(prev+" "+text,[pbox[0],min(box[1],pbox[1]),box[2],max(box[3],pbox[3])])
+                continue
+        joined.append((text,box))
+    return joined
 
 
 def ocr(img, tmp):
@@ -203,6 +217,9 @@ def page_result(num, dims, source, lines, job, *, pdf=None, img=None, image_budg
         regions.extend(geometry(pdf,img)[:4])
     for text, box in lines:
         if PRIVATE.search(text):
+            continue
+        if PARKING_ROW.fullmatch(text.strip()):
+            regions.append({"kind":"parking","text":text[:250],"box":box})
             continue
         for kind, pattern in KINDS:
             if re.search(pattern,text,re.I):

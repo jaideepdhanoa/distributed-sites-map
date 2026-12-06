@@ -88,3 +88,33 @@ test("each reviewed purchase offer must price every eligible drawing exactly onc
     [...rows, { ...layouts[2], ledger: rows[0].ledger }],
   ]) assert.equal(await check(invalid), false);
 });
+
+test("filed drawings survive land classification while operating sites remain mandatory in the portfolio", async t => {
+  const filed = { ...file, sites: { active: {}, offMarket: {}, dropped: {}, land: {} } };
+  const inputs = { land: { land: true }, offMarket: { land: false } };
+  const checked = new Set();
+  let visible = ["active", "offMarket", "dropped"];
+  t.mock.method(globalThis, "fetch", async input => {
+    const { pathname, searchParams } = new URL(input);
+    if (pathname === "/api/login") return new Response(null, { headers: { "set-cookie": "example=synthetic; Path=/" } });
+    if (pathname === "/api/data/deals") return Response.json({ features: [] });
+    switch (searchParams.get("view")) {
+      case "filed":
+        checked.add(searchParams.get("site"));
+        return Response.json({ assessment: { reviewedOn: file.reviewedOn, row: {} } });
+      case "portfolio": return Response.json({ rows: visible.map(id => ({ id })) });
+      case "map": return Response.json({ reviewsAvailable: true, sites: [] });
+      default: throw Error("synthetic request outside this test");
+    }
+  });
+  const check = classification => verifySpaceLayouts(origin, filed, credentials, classification);
+  assert.equal(await check(inputs), 4);
+  assert.deepEqual(checked, new Set(Object.keys(filed.sites)));
+  await assert.rejects(check({ land: { land: "true" } }), { exitCode: 35 });
+  for (const missing of ["active", "offMarket", "dropped"]) {
+    visible = Object.keys(filed.sites).filter(id => id !== "land" && id !== missing);
+    await assert.rejects(check(inputs), { exitCode: 35 });
+  }
+  visible = Object.keys(filed.sites);
+  await assert.rejects(check(inputs), { exitCode: 35 });
+});

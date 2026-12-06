@@ -55,7 +55,7 @@ export async function pricingMatchesGeometry(record) {
   return expected.length > 0 && isDeepStrictEqual(actual.sort(), expected.sort());
 }
 
-export async function verifySpaceLayouts(origin, file, credentials) {
+export async function verifySpaceLayouts(origin, file, credentials, selectionInputs = {}) {
   const read = await signedInReleaseReader(origin, credentials).catch(() => {
     throw new LayoutReadbackError("authentication", "The release check could not establish a session.");
   });
@@ -93,7 +93,10 @@ export async function verifySpaceLayouts(origin, file, credentials) {
       if (!portfolioResponse.ok) throw new LayoutReadbackError(responseCategory(portfolioResponse, "portfolio coverage"), "Production portfolio readback failed.");
       const portfolio = await portfolioResponse.json();
       const visible = new Set((portfolio.rows || []).map(row => row.id));
-      if (!sites.every(([site]) => visible.has(site))) throw new LayoutReadbackError("portfolio coverage", "The portfolio is missing assessment records.");
+      // Filed rows retain their history. The operating portfolio excludes positively classified land.
+      const membershipMatches = sites.every(([site]) =>
+        selectionInputs[site]?.land === true ? !visible.has(site) : visible.has(site));
+      if (!membershipMatches) throw new LayoutReadbackError("portfolio coverage", "Filed assessments do not match the operating portfolio's land policy.");
       const [dealsReply,mapReply] = await Promise.all([read("/api/data/deals"),read("/api/data/space-options?view=map")]);
       if (!dealsReply.ok || !mapReply.ok) throw new LayoutReadbackError(responseCategory(!dealsReply.ok ? dealsReply : mapReply, "layout catalog"), "Could not read the published layout and cost screens.");
       const [deals,catalog]=await Promise.all([dealsReply.json(),mapReply.json()]);
@@ -145,7 +148,8 @@ export async function verifySpaceLayouts(origin, file, credentials) {
 
 async function verifyPublishedLayouts() {
   const file = JSON.parse(await readFile("data/generated/space-layouts.json", "utf8"));
-  const count = await verifySpaceLayouts("https://distributedsites.com", file, { username: process.env.E2E_USERNAME, password: process.env.E2E_PASSWORD });
+  const selection = JSON.parse(await readFile("data/generated/selection-inputs.json", "utf8"));
+  const count = await verifySpaceLayouts("https://distributedsites.com", file, { username: process.env.E2E_USERNAME, password: process.env.E2E_PASSWORD }, selection);
   const message = "Verified " + count + " signed-in site assessments and their filed aerial images.";
   console.log(message);
   await writeFile(".space-layouts-readback", message + "\n");

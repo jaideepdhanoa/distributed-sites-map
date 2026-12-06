@@ -339,7 +339,7 @@ jobs:
           path: .space-layouts-readback
           key: >-
             space-layout-readback-v2-${{ hashFiles('data/generated/space-layouts.json',
-            'data/generated/browser-ground-reviews.json', 'data/generated/selection-evidence.json',
+            'data/generated/browser-ground-reviews.json', 'data/generated/selection-evidence.json', 'data/generated/selection-inputs.json',
             'scripts/verify-space-layouts.mjs', 'lib/spaces/*.ts', 'lib/charging/*.ts',
             'lib/selection/acquisitionPrice.ts') }}
       - name: Verify each released layout and source aerial

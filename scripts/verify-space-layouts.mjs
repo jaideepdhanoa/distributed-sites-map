@@ -31,6 +31,30 @@ function publicFailureLabel(code) {
   return "unclassified failure";
 }
 
+/** A planning offer prices each eligible layout once at its own acquisition terms. */
+export async function pricingMatchesGeometry(record) {
+  const physical = record.chargingSpace.layouts;
+  const priced = record.charging.preliminary.layouts;
+  const geometry = layout => [layout.mixId, layout.stalls, layout.condition];
+  if (!priced.some(layout => layout.ledger?.validation)) {
+    return isDeepStrictEqual(priced.map(geometry).sort(), physical.map(geometry).sort());
+  }
+
+  // Use the source offer and fit rules independently of the returned pricing rows.
+  const { require: loadTypeScript } = await import("tsx/cjs/api");
+  const { planningPriceCases } = loadTypeScript("../lib/charging/planningInputs.ts", import.meta.url);
+  const { layoutGroundBasis } = loadTypeScript("../lib/spaces/groundFitDisplay.ts", import.meta.url);
+  const offers = planningPriceCases(record, record.charging.screenTenure);
+  const expected = offers.flatMap(offer => offer.layouts
+    .filter(layout => layoutGroundBasis(layout) !== "hold")
+    .map(layout => ["purchase", offer.value, offer.label, offer.validation, ...geometry(layout)]));
+  const actual = priced.map(layout => [
+    layout.ledger?.terms, layout.ledger?.inputs?.price, layout.ledger?.priceBasis,
+    layout.ledger?.validation, ...geometry(layout),
+  ]);
+  return expected.length > 0 && isDeepStrictEqual(actual.sort(), expected.sort());
+}
+
 export async function verifySpaceLayouts(origin, file, credentials) {
   const read = await signedInReleaseReader(origin, credentials).catch(() => {
     throw new LayoutReadbackError("authentication", "The release check could not establish a session.");
@@ -101,7 +125,7 @@ export async function verifySpaceLayouts(origin, file, credentials) {
         }
         const priced=record.charging?.preliminary;
         if (system.length && priced && "layouts" in priced) {
-          if (!isDeepStrictEqual(priced.layouts.map(l=>[l.mixId,l.stalls,l.condition]).sort(),layouts.map(l=>[l.mixId,l.stalls,l.condition]).sort()))
+          if (!await pricingMatchesGeometry(record))
             throw new LayoutReadbackError("pricing and geometry", "The charging explanation and parcel geometries disagree.");
           const rate=priced.layouts[0].base.sessions/priced.layouts[0].stalls;
           if (priced.layouts.some(l=>Math.abs(l.base.sessions/l.stalls-rate)>1e-6))

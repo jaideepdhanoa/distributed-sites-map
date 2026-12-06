@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { verifySpaceLayouts } from "../../scripts/verify-space-layouts.mjs";
+import { pricingMatchesGeometry, verifySpaceLayouts } from "../../scripts/verify-space-layouts.mjs";
 
 const verifier = fileURLToPath(new URL("../../scripts/verify-space-layouts.mjs", import.meta.url));
 const wrapper = fileURLToPath(new URL("../../scripts/private_sync_step.sh", import.meta.url));
@@ -57,4 +57,34 @@ test("pricing mismatch and supported total retain distinct failing assertions", 
   await assert.rejects(verifySpaceLayouts(origin, file, credentials), { exitCode: 41 });
   groundFit = { low: 0, high: 1 };
   await assert.rejects(verifySpaceLayouts(origin, file, credentials), { exitCode: 38 });
+});
+
+test("each reviewed purchase offer must price every eligible drawing exactly once", async () => {
+  const layouts = [
+    { mixId: "drawn-a", stalls: 2, condition: "Use shared aisle", groundFit: { status: "conditional", low: 0, high: 2 } },
+    { mixId: "drawn-b", stalls: 2, condition: "Release a service bay", groundFit: { status: "conditional", low: 0, high: 2 } },
+    { mixId: "drawn-c", stalls: 1, condition: "No available access", groundFit: { status: "hold", low: 0, high: 0 } },
+  ];
+  const offers = [
+    { kind: "Price", value: 100, label: "Illustrative allocation", validation: "Verify the allocation." },
+    { kind: "Price", value: 200, label: "Package price", validation: "Verify the package." },
+  ];
+  const record = {
+    kind: "pipeline", opportunityReview: { primary: { disposition: "Investigate", route: "Site lead" }, planningInputs: offers },
+    chargingSpace: { layouts, groundFit: { status: "conditional", low: 0, high: 2 } },
+  };
+  const rows = offers.flatMap(offer => layouts.slice(0, 2).map(layout => ({
+    ...layout, ledger: { terms: "purchase", inputs: { price: offer.value }, priceBasis: offer.label, validation: offer.validation },
+  })));
+  const check = pricing => pricingMatchesGeometry({ ...record, charging: { preliminary: { layouts: pricing } } });
+  assert.equal(await check(rows.toReversed()), true);
+  for (const invalid of [
+    rows.slice(1), rows.slice(0, 2), [...rows, rows[0]], [rows[0], rows[0], ...rows.slice(2)],
+    [{ ...rows[0], mixId: layouts[1].mixId }, ...rows.slice(1)],
+    [{ ...rows[0], condition: layouts[1].condition }, ...rows.slice(1)],
+    [{ ...rows[0], stalls: 3 }, ...rows.slice(1)],
+    [{ ...rows[0], ledger: { ...rows[0].ledger, inputs: { price: 300 } } }, ...rows.slice(1)],
+    [{ ...rows[0], ledger: { ...rows[0].ledger, priceBasis: "Unfiled quote" } }, ...rows.slice(1)],
+    [...rows, { ...layouts[2], ledger: rows[0].ledger }],
+  ]) assert.equal(await check(invalid), false);
 });

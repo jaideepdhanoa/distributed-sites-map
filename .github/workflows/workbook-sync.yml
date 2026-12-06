@@ -337,7 +337,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .space-layouts-readback
-          key: space-layout-readback-v1-${{ hashFiles('data/generated/space-layouts.json') }}
+          key: space-layout-readback-v2-${{ hashFiles('data/generated/space-layouts.json', 'scripts/verify-space-layouts.mjs', 'lib/charging/groundPrices.ts', 'lib/charging/fitEvidence.ts', 'lib/charging/planningInputs.ts', 'lib/charging/preliminary.ts', 'lib/spaces/groundFitDisplay.ts', 'lib/selection/acquisitionPrice.ts') }}
       - name: Verify each released layout and source aerial
         if: steps.layouts.outcome == 'success' && steps.layouts.outputs.cache-hit != 'true'
         env:

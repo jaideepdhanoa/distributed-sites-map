@@ -29,7 +29,7 @@ function conditions(flags:number) {
   if (flags & (outdoor|ground|bay)) notes.push("Additional works and displaced income need pricing.");
   return notes.join(" ");
 }
-function choices(zone:Zone, frame:ScaleFrame, blocked:Zone["points"][], obstacles:Zone["points"][], filed:RowSpec[], rule?:{limit:number;blockedEdges:Set<number>}) {
+function choices(zone:Zone, frame:ScaleFrame, blocked:Zone["points"][], obstacles:Zone["points"][], filed:RowSpec[][], rule?:{limit:number;blockedEdges:Set<number>}) {
   const picks:Pick[]=[];
   const flags=uses(zone);
   function add(row:RowSpec) {
@@ -38,12 +38,21 @@ function choices(zone:Zone, frame:ScaleFrame, blocked:Zone["points"][], obstacle
     const sketch=sketchRow(zone,frame,row.edge,row.angle,count,blocked,row.sharedAisle,obstacles,row.offset);
     if (!sketch?.stalls.length || filed.length && sketch.stalls.length!==row.count ||
         row.offset!==undefined && sketch.firstSlot!==row.offset) return;
-    picks.push({rows:[{...row,count:sketch.stalls.length}],sketch,flags:flags|(row.sharedAisle ? shared : 0)});
+    const pick={rows:[{...row,count:sketch.stalls.length}],sketch,flags:flags|(row.sharedAisle ? shared : 0)};
+    picks.push(pick);
+    return pick;
   }
-  // A filed row records choices about usable edges and how much of a court is released.
+  // Preserve each filed case's compatible rows in this area as a choice, alongside its individual rows.
   if (filed.length) {
-    for (const row of filed) add(row);
-    return picks;
+    for (const rows of filed) {
+      let group=empty();
+      for (const row of rows) {
+        const pick=add(row);
+        if (pick && compatible(group.sketch,pick.sketch)) group=join(group,pick);
+      }
+      if (rows.length>1 && group.rows.length===rows.length && size(group)<=(rule?.limit ?? Infinity)) picks.push(group);
+    }
+    return Array.from(new Map(picks.map(p=>[signature(p.rows),p])).values());
   }
   for (let edge=0;edge<zone.points.length;edge++) {
     if (zone.kind!=="bay") for (const angle of [90,60,45] as const) add({area:zone.label,edge,angle,count:100});
@@ -176,7 +185,7 @@ export function assessedCases(zones:Zone[], frame:ScaleFrame, assessment:Assessm
   const filed=(assessment.parcelCases??[]).filter(c=>allowed(c) && !c.rows.some(r=>zones.find(z=>z.label===r.area)?.useRight?.status==="unavailable") && sketchCase(c,zones,frame));
   const blocked=zones.filter(z=>z.kind==="clear").map(z=>z.points);
   const full=zones.filter(z=>z.kind!=="clear" && z.useRight?.status!=="unavailable" && !z.fitHold && zones.filter(other=>other.label===z.label).length===1)
-    .map(z=>choices(z,frame,blocked,adjacentObstacles(z,zones),filed.flatMap(c=>c.rows.filter(r=>r.area===z.label)),rules.get(z.label)))
+    .map(z=>choices(z,frame,blocked,adjacentObstacles(z,zones),filed.map(c=>c.rows.filter(r=>r.area===z.label)).filter(rows=>rows.length),rules.get(z.label)))
     .filter(g=>g.length);
   const groups=full.map((group,i)=>{
     const neighbors=full.filter((_,j)=>j!==i).flat();

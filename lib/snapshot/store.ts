@@ -38,9 +38,9 @@ export type LiveSnapshot = {
   status: string;
 };
 
-export type SnapshotBundle = {
-  id: string;
-  createdAt: string;
+export type SnapshotIdentity = Pick<LiveSnapshot, "id" | "createdAt">;
+
+export type SnapshotBundle = SnapshotIdentity & {
   files: Record<string, PackedFile>;
 };
 
@@ -192,13 +192,20 @@ export async function selectLive(sql: Sql): Promise<LiveSnapshot | null> {
   return row ? mapLive(row) : null;
 }
 
-export async function selectLiveBundle(sql: Sql): Promise<SnapshotBundle | null> {
-  const live = await selectLive(sql);
-  if (!live) return null;
+export async function selectLiveIdentity(sql: Sql): Promise<SnapshotIdentity | null> {
+  const result = await sql.query<Pick<SnapshotRow, "id" | "created_at">>(
+    `SELECT id, created_at FROM snapshots WHERE status = 'live' ORDER BY created_at DESC, id DESC LIMIT 1`,
+  );
+  const row = result.rows[0];
+  return row ? { id: row.id, createdAt: iso(row.created_at) || "" } : null;
+}
+
+export async function selectSnapshotBundle(sql: Sql, revision: SnapshotIdentity): Promise<SnapshotBundle> {
   const result = await sql.query<{ name: string; content: string; bytes: number; sha256: string }>(
     `SELECT name, content, bytes, sha256 FROM snapshot_files WHERE snapshot_id = $1`,
-    [live.id],
+    [revision.id],
   );
+  if (!result.rows.length) throw new Error("Snapshot revision has no files.");
   const files: Record<string, PackedFile> = {};
   for (const row of result.rows) {
     if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(row.name)) continue;
@@ -206,7 +213,12 @@ export async function selectLiveBundle(sql: Sql): Promise<SnapshotBundle | null>
     unpackFile(packed);
     files[row.name] = packed;
   }
-  return { id: live.id, createdAt: live.createdAt, files };
+  return { ...revision, files };
+}
+
+export async function selectLiveBundle(sql: Sql): Promise<SnapshotBundle | null> {
+  const live = await selectLiveIdentity(sql);
+  return live ? selectSnapshotBundle(sql, live) : null;
 }
 
 export async function countSnapshots(sql: Sql): Promise<number> {

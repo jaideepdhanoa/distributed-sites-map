@@ -5,6 +5,23 @@ import { isDeepStrictEqual } from "node:util";
 import browserGround from "../lib/spaces/browserGround.ts";
 import { signedInReleaseReader } from "./signed-in-release-reader.mjs";
 
+/** Reconcile classified source observations with what actually reached the shared assessment. */
+export function decisionProjectionMatches(review, portfolioRow) {
+  const checks=(portfolioRow?.photoChecks ?? []).filter(check=>check.browserViewKey);
+  const findings=review?.decisionFindings ?? [];
+  const views=new Map((review?.views ?? []).map(v=>[browserGround.browserViewKey(v),v]));
+  const matches=(check,f)=>check.browserViewKey===f.viewKey && check.effect===f.effect &&
+    check.observation===f.observation && check.nextCheck===f.nextCheck;
+  for (const check of checks) {
+    const view=views.get(check.browserViewKey);
+    if (!view || check.sourceUrl!==view.sourceUrl || check.date!==(view.captureDate ?? "") || check.attribution!=="Google Street View") return false;
+    const finding=findings.find(f=>matches(check,f) && (!check.anchored || f.binding));
+    if (!finding || check.anchored && (view.visibility!=="clear" || !view.captureDate || check.referenceOnly)) return false;
+  }
+  // A later field measurement may supersede a bound check. An unlocated lead must still be visible.
+  return findings.filter(f=>!f.binding).every(f=>checks.some(c=>matches(c,f) && !c.anchored && c.area===f.area));
+}
+
 /** Compare the exact detail bytes for every site, including any change of parcel since inspection. */
 export async function compareBrowserGround(read,records) {
   const [coverage,portfolio]=await Promise.all([
@@ -15,7 +32,7 @@ export async function compareBrowserGround(read,records) {
   const visible=(await portfolio.json()).rows;
   if (!Array.isArray(locations) || locations.length!==records.length || !Array.isArray(visible)) return false;
   const byId=new Map(locations.map(row=>[row.id,row]));
-  const summaries=new Map(visible.map(row=>[row.id,row.browserGroundReview]));
+  const portfolioById=new Map(visible.map(row=>[row.id,row]));
   const examples=new Map();
   for (const [site,source] of records) {
     const location=byId.get(site);
@@ -23,8 +40,10 @@ export async function compareBrowserGround(read,records) {
     const expected=browserGround.browserGroundForLocation(source,location);
     const sha=createHash("sha256").update(JSON.stringify(expected)).digest("hex");
     const sourceSha=createHash("sha256").update(JSON.stringify(source)).digest("hex");
+    const row=portfolioById.get(site);
     if (location.sourceSha256!==sourceSha || location.sha256!==sha ||
-        !isDeepStrictEqual(summaries.get(site),browserGround.browserGroundSummary(expected))) return false;
+        !isDeepStrictEqual(row?.browserGroundReview,browserGround.browserGroundSummary(expected)) ||
+        !decisionProjectionMatches(expected,row)) return false;
     if (!examples.has(expected.status)) examples.set(expected.status,[site,expected]);
   }
   const checked=await Promise.all(Array.from(examples.values(),async ([site,expected])=>{

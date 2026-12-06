@@ -6,6 +6,7 @@ import { Layers3 } from "lucide-react";
 import { checkSpaceFit, fitChecks } from "@/lib/spaces/fitCheck";
 import { firstOption, kinds, options, outlineDimensions, usableOutline, fitRange, threshold, optionZones, recordedFit, type Assessment, type Option, type Point } from "@/lib/spaces/options";
 import ParcelInventory from "./ParcelInventory";
+import PhotoFitChecks from "./PhotoFitChecks";
 import OutlineTools from "./OutlineTools";
 import OptionAerial from "./OptionAerial";
 import GroundReviewPanel from "./GroundReviewPanel";
@@ -19,7 +20,7 @@ import { canWrite, useActionStatus } from "@/components/actions/panel";
 import CommentThread from "@/components/comments/CommentThread";
 import OptionReview, { useOptionReviews, useSaveReview } from "./OptionReview";
 
-type Loaded = { row: Assessment; reviewedOn: string; alternative?: {row: Assessment; reviewedOn: string} };
+type Loaded = { browserFit?:{value:string;count:number|null}; row: Assessment; reviewedOn: string; alternative?: {row: Assessment; reviewedOn: string} };
 const missing: Record<Option, string> = {
   retain: "No independent pad outlined. Check the recorded layout and access before counting stalls.",
   outdoor: "No outdoor area outlined. Check for parking, vacuums or staging that could be released at the hours the fleet needs.",
@@ -173,7 +174,7 @@ export default function SpaceOptions({ site, photos, compact, onOpen, onOverlay 
     setError(false);
     fetch("/api/data/space-options?site=" + encodeURIComponent(site), { signal: ac.signal, cache: "no-store" })
       .then(async response => { if (!response.ok) throw Error(); return response.json(); })
-      .then(data => { if (!ac.signal.aborted) { setCoverage(data.screenCoverage); setAutomaticReview(data.automatedGroundReview); setBrowserReview(data.browserGroundReview); setLoaded(data.assessment ? {...data.assessment, alternative:data.alternative} : null); setCanDraft(Boolean(data.canDraft)); } })
+      .then(data => { if (!ac.signal.aborted) { setCoverage(data.screenCoverage); setAutomaticReview(data.automatedGroundReview); setBrowserReview(data.browserGroundReview); setLoaded(data.assessment ? {...data.assessment, browserFit:data.browserFit, alternative:data.alternative} : null); setCanDraft(Boolean(data.canDraft)); } })
       .catch(() => { if(!ac.signal.aborted) setError(true); });
     return () => ac.abort();
   }, [site, retry, groundEpoch]);
@@ -191,7 +192,7 @@ export default function SpaceOptions({ site, photos, compact, onOpen, onOverlay 
       const result = await fetch("/api/data/space-options?site="+encodeURIComponent(site),{method:"POST"});
       const body = await result.json();
       if (!result.ok || !body.assessment) throw Error(body.error || "Draft unavailable.");
-      setCoverage(body.screenCoverage); setLoaded({...body.assessment, alternative:body.alternative}); setCanDraft(false); if (!compact) setOpen(true);
+      setCoverage(body.screenCoverage); setLoaded({...body.assessment, alternative:body.alternative}); setCanDraft(false); setGroundEpoch(n=>n+1); if (!compact) setOpen(true);
     } catch (cause) { setDraftError(cause instanceof Error ? cause.message : "Draft unavailable."); }
     finally { setDrafting(false); }
   }
@@ -211,11 +212,12 @@ export default function SpaceOptions({ site, photos, compact, onOpen, onOverlay 
     <div className="space-heading"><Layers3 size={19} aria-hidden="true"/><h3 id={titleId}>Space options</h3></div>
     {row?.zones.some(z=>z.kind!=="clear") && <a className="paper-btn" href={spacesMapHref(site)}>Open spaces on main map</a>}
     {row && !open && <div className="space-top">
-      {row.image && <div className="space-thumb"><OptionAerial image={row.image} zones={row.zones}/><button type="button" className="text-link" aria-label="Open annotated layout" onClick={() => setOpen(true)} /></div>}
+      {row.image && <div className="space-thumb"><OptionAerial image={row.image} zones={row.zones} thumbnail/><button type="button" className="text-link" aria-label="Open annotated layout" onClick={() => setOpen(true)} /></div>}
       <div><strong>{row.inventory ? "Whole-parcel assessment" : first ? first.label : row.status === "hold" ? "Parcel or imagery check" : row.status === "needs-image" ? "Aerial needed" : "Layout needs measurement"}</strong>
-      <p>{row.inventory ? row.summary : summary}</p>{first && !row.inventory && <small>{options[opt]} · {fitLabel}{compactFit && " in outline test"}</small>}</div>
+      <p>{row.inventory ? row.summary : summary}</p>{loaded?.browserFit ? <small>Parcel fit · {loaded.browserFit.value}</small> : first && !row.inventory && <small>{options[opt]} · {fitLabel}{compactFit && " in outline test"}</small>}</div>
     </div>}
     {open && row && <p className="space-recorded">{summary}</p>}
+    {row?.photoChecks?.some(check=>check.browserViewKey) && <PhotoFitChecks checks={row.photoChecks.filter(check=>check.browserViewKey)}/>}
     {automaticReview && !error && <AutomatedGroundReview review={automaticReview} browser={browserReview}/>}
     {!row && <p>{error ? "Space review could not be loaded." : loaded === undefined ? "Loading space review…" : "No aerial assessment on file. A parcel-matched aerial or dimensioned site plan is needed."}</p>}
     {canDraft && !compact && <button type="button" className="paper-btn" disabled={drafting} onClick={() => void draftOptions()}>{drafting ? "Reviewing aerial…" : "Draft options from the filed aerial"}</button>}

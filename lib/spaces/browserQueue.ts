@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { summarizeAngleCoverage, type AngleFinding } from "./angleCoverage";
-import { browserAngleChecks, browserAngleFindings, latestBrowserFollowUp, type BrowserGroundReview } from "./browserGround";
+import { browserAngleChecks, browserAngleFindings, latestBrowserFollowUp, parcelFindingsReviewed, type BrowserGroundReview } from "./browserGround";
 import { credibleStreetPoint, groundLocationBlocker, photoReviewDeferred } from "./groundLocation";
 import { frontageOrientation } from "./frontage";
 import { priorityWash } from "./groundQueue";
@@ -171,6 +171,7 @@ export function browserWorkRow(candidate:ReturnType<typeof browserQueuePage>["pa
   const coverage=summarizeAngleCoverage(site,[...automatic,...browserAngleFindings(attempt.review)],now);
   return {...base,address:location.address,point:location.point,viewerUrl:location.viewerUrl,
     previousOutcome:latestBrowserFollowUp(attempt.review)?.status ?? attempt.review?.status ?? null,automaticCoverageAvailable:available,
+    ...(attempt.review?.status==="inspected" ? {parcelFindingsReviewed:parcelFindingsReviewed(attempt.review)} : {}),
     requiredViews:coverage.views.map(({angle,status,newestCapture,newestClearCapture})=>({angle,status,newestCapture,newestClearCapture})),
     nextView:coverage.nextView?.angle ?? null};
 }

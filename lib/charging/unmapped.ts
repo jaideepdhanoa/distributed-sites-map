@@ -19,7 +19,7 @@ export async function unmappedChargingSite(id:string,stage?:string,catalog?:Spac
   const assessment=resolved?.row ?? result?.entries[0]?.assessment?.row;
   const outlines=catalog ?? await mapCatalog([],assessment ? [[id,assessment]] : []);
   const fit=pipelineFit(outlines.sites.find(s=>s.id===id),assessment,outlines.reviewsAvailable && (resolved?.current ?? result?.observationsAvailable ?? false),inputs?.fit??input.recorded);
-  fit.revision=assessment?.revision;
+  fit.revision=assessment?.browserFindingsOnly ? undefined : assessment?.revision;
   fit.browserReview=resolved?.browserReview ?? result?.browserReviews.get(id);
   return {chargingSpace:fit,opportunityReview:opportunityRegister()?.sites[id],chargingHold:chargingHold(input),deal_id:id,kind:"pipeline",name:id,city:id.split("-")[1],stage:stage??input.stage,stage_group:"desk",
     asking_price:inputs?.ask??null,bays_that_fit:input.recorded,selectionResearch:research,

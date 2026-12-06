@@ -104,10 +104,11 @@ export async function loadMapDeals(role: ActionRole, includePurchase = true, rev
     if (d.kind !== "pipeline") return feature;
     const row = assessments.get(d.deal_id);
     const current = bySite.get(d.deal_id);
-    const view = triage(current && row ? {...row,zones:current.zones} : row);
+    const physicalRow = row?.browserFindingsOnly ? undefined : row;
+    const view = triage(current && physicalRow ? {...physicalRow,zones:current.zones} : physicalRow);
     if (current && !outlines.reviewsAvailable) view.fit = "Current outline needs verification";
     const active = d.stage_group !== "dropped" && !/off[ -]?market/i.test(d.stage || "");
-    const screening = active && (row || selection?.[d.deal_id]) ? screenSummary(d.city,selection?.[d.deal_id],view,d) : undefined;
+    const screening = active && (physicalRow || selection?.[d.deal_id]) ? screenSummary(d.city,selection?.[d.deal_id],view,d) : undefined;
     const track=pipelineTrack(reviews?.[d.deal_id]?.primary.disposition);
     const pausedOperating = operatingReviewEnabled() && selection?.[d.deal_id]?.land ? {operatingReviewPaused: true as const} : {};
     if (!allowed) return {...feature, properties:{...d, ...pausedOperating, screening,pipelineTrack:track}};
@@ -116,7 +117,7 @@ export async function loadMapDeals(role: ActionRole, includePurchase = true, rev
     const showOperating = operatingReviewEnabled() && !selection?.[d.deal_id]?.land && canAssessDistributedDeal({...d, pipelineTrack: track});
     const chargingSpace = pipelineFit(current, row, outlines.reviewsAvailable && resolved.observationsAvailable, inputs?.fit ?? d.bays_that_fit,
       showOperating ? (layout, ids) => { if (ids.length) operatingApproaches[layout] = ids; } : undefined);
-    chargingSpace.revision = layouts.get(d.deal_id)?.revision ?? row?.revision;
+    chargingSpace.revision = layouts.get(d.deal_id)?.revision ?? physicalRow?.revision;
     chargingSpace.browserReview = resolved.browserReviews.get(d.deal_id);
     const pendingDropReason = active && pendingDrops
       ? pendingDrops.get("deal:" + d.deal_id) ?? pendingDrops.get("site:" + d.universe_id) : undefined;

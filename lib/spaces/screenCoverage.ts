@@ -10,10 +10,11 @@ export type ScreenCoverage = {
 };
 
 /** Completeness of the inspection is independent of its result. A documented obstruction counts as reviewed. */
-export function screenCoverage(assessment?: Assessment | null, businessType?: string | null, eligiblePhotoCount = 0): ScreenCoverage {
-  const zones = assessment?.zones.filter(z => z.kind !== "clear") ?? [];
+export function screenCoverage(assessment?: Assessment | null, businessType?: string | null, eligiblePhotoCount = 0,
+  currentZones=assessment?.zones, outlinesCurrent=true): ScreenCoverage {
+  const zones = currentZones?.filter(z => z.kind !== "clear") ?? [];
   const covered = new Set(assessment ? zones.filter(zone => hasGroundCoverage(assessment, zone)) : []);
-  const derived=currentPhotoChecks(assessment ?? undefined,zones);
+  const derived=currentPhotoChecks(assessment ?? undefined,zones,outlinesCurrent);
   for (const zone of zones) if (derived.some(check=>check.anchored && check.area===zone.label)) covered.add(zone);
   const questions = zones.filter(zone => !covered.has(zone)).map(zone => ({
     area:zone.label, check:zone.check?.trim() || kinds[zone.kind].check,

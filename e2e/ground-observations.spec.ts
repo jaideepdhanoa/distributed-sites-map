@@ -239,3 +239,25 @@ test("the all-sites photo filter distinguishes an overdue request from first int
   await expect(page.getByRole("link",{name:intake.name})).toBeVisible();
   await expect(page.getByRole("link",{name:overdue.name})).toHaveCount(0);
 });
+
+test("normal site card ties a Google finding to its layout or next measurement", async ({page}, info)=>{
+  const id="PIPE-PHX-0001";
+  const sourceUrl="https://www.google.com/maps/@?api=1&map_action=pano&pano=fixture";
+  const check={area:"Service apron",observedArea:"Gate corner",effect:"constraint",observation:"Synthetic gate crosses the traced service lane.",
+    nextCheck:"Measure turning clearance beside the gate.",attribution:"Google Street View",date:"2026-08",
+    sourceUrl,browserViewKey:"a".repeat(64),anchored:true,landmark:"Gate pillar and service door"};
+  await page.route("**/api/data/space-options?site="+id,r=>r.fulfill({json:{assessment:{row:{...row,photoChecks:[check]},reviewedOn:"2026-11-20"},
+    photoChecks:[check],browserFit:{value:"Up to 4 conditional",count:null},canDraft:false,linkedSiteIds:[],observationsAvailable:true}}));
+  await page.goto("/?"+new URLSearchParams({city:"PHX",funnel:"pipeline",site:id,sheet:"full"}));
+  const card=page.locator("aside.site-record");
+  await card.getByRole("tab",{name:"Site fit",exact:true}).click();
+  await expect(card.getByText("Parcel fit · Up to 4 conditional")).toBeVisible();
+  const panel=card.getByRole("group",{name:"ChatGPT findings on spare space"});
+  await expect(panel.getByText(check.observation)).toBeVisible();
+  await expect(panel).toContainText(check.nextCheck);
+  await expect(panel).toContainText(check.landmark);
+  await expect(panel.getByRole("link",{name:"Open panorama"})).toHaveAttribute("href",sourceUrl);
+  expect(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  await mkdir("review-shots",{recursive:true});
+  await panel.screenshot({path:"review-shots/"+info.project.name+"-browser-layout-finding.png",animations:"disabled"});
+});

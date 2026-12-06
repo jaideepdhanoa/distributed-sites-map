@@ -2,7 +2,9 @@ import {effectivePhotoHolds} from "./groundLocationLoad";
 import {photoReviewDeferred} from "./groundLocation";
 import {createHash} from "node:crypto";
 import {readGroundScreenReceipts} from "./automatedGround";
-import {readBrowserGroundSummaries} from "./browserGroundLoad";
+import {readBrowserGroundReview} from "./browserGroundLoad";
+import {browserGroundSummary, type BrowserGroundSummary} from "./browserGround";
+import {browserDecisionChecks} from "./browserDecisionChecks";
 import {preparePhotoDecisionChecks} from "./photoAnchors";
 import { actionsEnabled, withSql } from "@/lib/actions/db";
 import { readDeals, overlayDealStages } from "@/lib/changes/read";
@@ -105,15 +107,20 @@ export async function resolveSpaceAssessments(features?: DealFeature[], only?: s
   });
   const receipts=await readGroundScreenReceipts(entries);
   const photos=await preparePhotoDecisionChecks(entries,receipts);
+  const browserReviews=new Map<string,BrowserGroundSummary>();
   const enriched=entries.map(site=>{
-    const checks=photos.checks.get(site.id);
-    if (!checks?.length) return site;
+    const review=readBrowserGroundReview(site.id,site);
+    const summary=browserGroundSummary(review);
+    if (summary) browserReviews.set(site.id,summary);
+    const checks=[...(photos.checks.get(site.id) ?? []),...browserDecisionChecks(review)];
+    if (!checks.length) return site;
     const source=site.assessment ?? {reviewedOn:"",row:{
+      ...(!photos.checks.get(site.id)?.length ? {browserFindingsOnly:true as const} : {}),
       revision:createHash("sha256").update("unregistered:"+site.id).digest("hex").slice(0,12),
       status:"needs-image" as const, summary:"Locate the photo finding on a parcel-matched, scaled image.",
       segment:site.businessType ?? "",cohort:site.cohort,baseline:"unconfirmed" as const,recorded:null,zones:[]}};
     return {...site,assessment:{...source,row:{...source.row,zones:[...source.row.zones,...(photos.added.get(site.id) ?? [])],photoChecks:checks}}};
   });
-  return {entries:enriched,browserReviews:await readBrowserGroundSummaries(entries),groundReceipts:receipts,
+  return {entries:enriched,browserReviews,groundReceipts:receipts,
     photoWork:photos,observationsAvailable:observations !== null,draftsAvailable:drafts.available};
 }

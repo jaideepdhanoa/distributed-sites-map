@@ -30,6 +30,8 @@ export function caseWithSpaceEvidence(d: DealProps, inputs: Inputs) {
 export function spaceRequest(d: DealProps) {
   const checks = d.chargingSpace?.groundFit?.checks;
   if (checks?.length) return checks[0] + (checks.length > 1 ? " See " + (checks.length - 1) + " more in Spaces." : "");
+  const browser=d.chargingSpace?.photoChecks?.find(c=>c.browserViewKey && !c.referenceOnly && !c.anchored && !isHistoricalCapture(c.date));
+  if (browser) return browser.area+": "+browser.nextCheck;
   const requests = d.opportunityReview?.planningInputs?.filter(input => input.kind === "Stalls").map(input => input.validation.trim()).filter(Boolean);
   return requests?.length ? [...new Set(requests)].join(" ") :
     [d.chargingSpace?.basis?.replace(/[. ]+$/, ""), "Obtain a parcel-matched plan or measurements showing usable stalls, the drive aisle and vehicle access."].filter(Boolean).join(". ");
@@ -42,19 +44,23 @@ export function pricingFitReview(d: DealProps, selected?: Inputs) {
   const siteWideZero = count === 0 && selected?.allOptionsReviewed;
   const belowMinimum = acquisition && selected?.terms === "purchase" && count != null && count < 4 && selected.siteMaximumStalls === count;
   const ground = d.chargingSpace?.groundFit;
-  const newerCandidate = d.chargingSpace?.photoChecks?.some(c => !isHistoricalCapture(c.date) && c.effect==="candidate" && !c.anchored &&
+  const newerCandidate = d.chargingSpace?.photoChecks?.some(c => !c.referenceOnly && !isHistoricalCapture(c.date) && c.effect==="candidate" && !c.anchored &&
     (!selected?.evidence.stalls?.date || c.date >= selected.evidence.stalls.date));
   const completeGroundReview = !newerCandidate && (!ground || (selected?.allOptionsReviewed && !ground.openArea && count != null && ground.high <= count));
   if (completeGroundReview && (siteWideZero || (belowMinimum && !layouts.some(layout => layout.stalls >= 4)))) {
     return {status:"insufficient" as const, count, next:`The verified site-wide maximum is ${count} ${count === 1 ? "stall" : "stalls"}. Submit the layout and source for human review of a Lot too small recommendation.`};
   }
+  const physical=d.chargingSpace;
+  if (physical?.photoRecommendationLimited && physical.count===null &&
+      !layouts.some(layout=>selected?.mixId && layout.mixId===selected.mixId && layout.stalls===selected.values.stalls))
+    return {status:"unmeasured" as const,count:null,next:physical.basis};
   if (d.chargingSpace?.groundFit) {
     const supported = selected ? layouts.some(layout => !!selected.mixId && layout.mixId === selected.mixId && layout.stalls === selected.values.stalls) : layouts.length > 0;
     if (supported) return;
     return {status:"unmeasured" as const, count:null, next:spaceRequest(d)};
   }
   if ((newerCandidate && selected?.allOptionsReviewed && count != null && count < 4 && !layouts.some(l=>selected.mixId && l.mixId===selected.mixId && l.stalls===count)) || photoCheckForSelection(d.chargingSpace?.layouts,selected?.mixId)) {
-    const check=d.chargingSpace?.photoChecks?.find(c=>!isHistoricalCapture(c.date) && (newerCandidate ? c.effect==="candidate" : c.effect==="constraint"));
+    const check=d.chargingSpace?.photoChecks?.find(c=>!c.referenceOnly && !isHistoricalCapture(c.date) && (newerCandidate ? c.effect==="candidate" : c.effect==="constraint"));
     return {status:"unmeasured" as const,count:null,next:check?.nextCheck ?? spaceRequest(d)};
   }
   if (layouts.length || (count != null && count > 0)) return;

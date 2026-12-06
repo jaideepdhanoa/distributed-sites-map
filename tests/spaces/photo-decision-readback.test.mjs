@@ -60,6 +60,16 @@ test("a portfolio without a reviewed lead does not invent a projection or reques
   assert.equal(await verifyPhotoDecisionProjection(read,[{id:"B",photoChecks:[]}]),0);
 });
 
+test("charging preserves the exact browser attribution, route and eligibility of a private finding", async () => {
+  const {get,rows,charging}=views();
+  const check=rows[0].photoChecks[0];
+  Object.assign(check,{browserViewKey:"a".repeat(64),route:"example-aisle",referenceOnly:true});
+  charging.photoChecks=[{...check,referenceOnly:false}];
+  await assert.rejects(verifyPhotoDecisionProjection(get,rows),/checks differ/);
+  charging.photoChecks=[{...check,route:"another-aisle"}];
+  await assert.rejects(verifyPhotoDecisionProjection(get,rows),/checks differ/);
+});
+
 test("provider discovery, unreviewed records and useful image observations have separate denominators", () => {
   const counts = {records:9, reviewed:3, withFindings:1, noSource:1, waiting:3, unavailable:1, unconfigured:1, sampleReviewedId:"A"};
   assert.ok(automaticScreeningMatches(counts));

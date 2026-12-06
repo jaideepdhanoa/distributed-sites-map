@@ -369,26 +369,26 @@ jobs:
           bash scripts/private_sync_step.sh node --import tsx scripts/verify-opportunities.mjs --live
       - name: Check whether browser observations have passed signed-in readback
         id: browser-ground
-        if: github.ref == 'refs/heads/main' && hashFiles('data/generated/browser-ground-reviews.json') != '' && (steps.publish.outputs.published == 'true' || steps.same.outputs.unchanged == 'true' || steps.live.outputs.unchanged == 'true')
+        if: always() && !cancelled() && github.ref == 'refs/heads/main' && hashFiles('data/generated/browser-ground-reviews.json') != '' && (steps.publish.outputs.published == 'true' || steps.same.outputs.unchanged == 'true' || steps.live.outputs.unchanged == 'true')
         uses: actions/cache@v4
         with:
           path: .browser-ground-readback
           key: browser-ground-v1-${{ hashFiles('data/generated/browser-ground-reviews.json','lib/spaces/browserGround*.ts','lib/api/handlers/data/space-options.ts','scripts/verify-browser-ground.mjs') }}
       - name: Verify each published browser inspection and blocked attempt
-        if: steps.browser-ground.outcome == 'success' && steps.browser-ground.outputs.cache-hit != 'true'
+        if: always() && !cancelled() && steps.browser-ground.outcome == 'success' && steps.browser-ground.outputs.cache-hit != 'true'
         env:
           E2E_USERNAME: ${{ secrets.E2E_USERNAME }}
           E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
         run: bash scripts/private_sync_step.sh node --import tsx scripts/verify-browser-ground.mjs --live
       - name: Verify browser queue totals by site cohort
         id: browser-queue-totals
-        if: steps.browser-ground.outcome == 'success'
+        if: always() && !cancelled() && steps.browser-ground.outcome == 'success'
         env:
           E2E_USERNAME: ${{ secrets.E2E_USERNAME }}
           E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
         run: bash scripts/private_sync_step.sh node --import tsx scripts/verify-browser-ground.mjs --queue-totals
       - name: Record verified browser queue totals
-        if: steps.browser-queue-totals.outcome == 'success'
+        if: always() && !cancelled() && steps.browser-queue-totals.outcome == 'success'
         run: tee -a "$GITHUB_STEP_SUMMARY" < .browser-queue-totals.md
       - name: Fail when the data checks failed
         if: steps.checks.outcome == 'failure' || steps.gap.outcome == 'failure'

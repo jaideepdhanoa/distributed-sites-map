@@ -2,8 +2,8 @@ import { useId, useState } from "react";
 import type { Aerial, Zone, Point } from "@/lib/spaces/options";
 import { kinds } from "@/lib/spaces/options";
 
-export default function OptionAerial({ image, zones, sketch, focus, active, labels=false, orientationEdge, reviewed = [], onSelect, onPoint, corner, onCorner }: {
-  focus?: Zone[]; sketch?: import("@/lib/spaces/parcelLayout").Sketch | null; image: Aerial; zones: Zone[]; active?: string; labels?:boolean; orientationEdge?:number | null; reviewed?: string[]; onSelect?: (area: string) => void; onPoint?: (point: Point, corner?: number) => void; corner?: number; onCorner?: (corner: number) => void;
+export default function OptionAerial({ image, zones, sketch, focus, active, labels=false, thumbnail=false, orientationEdge, reviewed = [], onSelect, onPoint, corner, onCorner }: {
+  focus?: Zone[]; sketch?: import("@/lib/spaces/parcelLayout").Sketch | null; image: Aerial; zones: Zone[]; active?: string; labels?:boolean; thumbnail?:boolean; orientationEdge?:number | null; reviewed?: string[]; onSelect?: (area: string) => void; onPoint?: (point: Point, corner?: number) => void; corner?: number; onCorner?: (corner: number) => void;
 }) {
   const frameLabel = image.kind === "site-plan" ? "Site plan" : image.kind === "site-photo" ? "Site photo" : "Site aerial";
   const points=focus?.flatMap(z=>z.points);
@@ -25,6 +25,7 @@ export default function OptionAerial({ image, zones, sketch, focus, active, labe
     if (pt.x < 0 || pt.y < 0 || pt.x > image.width || pt.y > image.height) return;
     return [Math.round(pt.x * 1000 / image.width) / 10, Math.round(pt.y * 1000 / image.height) / 10];
   }
+  if (failed === image.id && thumbnail) return <small role="status">Aerial unavailable</small>;
   if (failed === image.id) return <p role="status">The source image could not be displayed. <button type="button" className="text-link" onClick={() => setFailed("")}>Retry image</button></p>;
   return <figure className="option-aerial">
     <svg viewBox={box.join(" ")} role="img" aria-label={zones.length ? frameLabel + " showing " + zones.map(z => z.label).join(", ") : frameLabel}

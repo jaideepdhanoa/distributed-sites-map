@@ -222,7 +222,7 @@ function evaluate(row: SelectionRow): Priority {
     && (option.terms === null || facts.comparableAsk == null || option.price === facts.comparableAsk)));
   if (!best) {
     if (ordered.length && ordered.every(candidate => candidate.tier === 4)) return deferred("The tested layouts exceed depot cost at current terms. Reprice the property or obtain a scoped utility quote before visiting.");
-    return deferred(row.chargingSpace?.groundFit?.checks[0] || row.chargingSpace?.photoChecks?.[0]?.nextCheck || row.charging?.fitReview?.next ||
+    return deferred(row.chargingSpace?.groundFit?.checks[0] || row.chargingSpace?.photoChecks?.find(check=>!check.referenceOnly)?.nextCheck || row.charging?.fitReview?.next ||
       (eligible.length ? "Confirm current transaction terms and an identifiable operational check for the proposed footprint." : "Identify a compatible four-stall footprint on the offered parcel and the access or operating condition a visit would settle."));
   }
   const {option,tier} = best;

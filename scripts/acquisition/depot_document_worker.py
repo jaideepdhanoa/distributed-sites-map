@@ -376,7 +376,9 @@ def api(token, release, payload):
     if payload["action"] != "claim":
         headers["Idempotency-Key"] = hashlib.sha256(body).hexdigest()
     req = urllib.request.Request(API, method="POST", data=body, headers=headers)
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+    # This one fixed first-party origin may use the established managed host egress.
+    # Provider bytes and service credentials continue through the pinned socket path.
+    opener = urllib.request.build_opener(NoRedirect())
     with opener.open(req, timeout=30) as response:
         wire = response.read(2_000_001)
         if len(wire) > 2_000_000:

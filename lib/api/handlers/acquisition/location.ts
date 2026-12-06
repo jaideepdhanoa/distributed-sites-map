@@ -10,6 +10,7 @@ import { canAccessPropertyLinks } from "@/lib/acquisition/propertyLinkAccess";
 import { loadPropertyLinkCatalog } from "@/lib/acquisition/propertyLinkCatalog";
 import { verifiedLinkedPins } from "@/lib/acquisition/propertyLink";
 import { applyDossierLink } from "@/lib/acquisition/locationPortfolio";
+import { measureOperatingAreaAtPin, type VisitGeometryLayer } from "@/lib/selection/visitServiceArea";
 import { nearbyGrid } from "@/lib/acquisition/locationGrid";
 import { currentSnapshotMeta, primeSnapshot, readGeneratedOptional } from "@/lib/snapshot/read";
 import { cookieWriteAllowed } from "@/lib/changes/csrf";
@@ -45,7 +46,17 @@ export async function GET(request:Request) {
     if (dossier.point) {
       try {
         await primeSnapshot();
-        dossier.grid=nearbyGrid(dossier.point,readGeneratedOptional("grid.geojson"),currentSnapshotMeta()?.createdAt ?? null);
+        const snapshotAt=currentSnapshotMeta()?.createdAt ?? null;
+        dossier.grid=nearbyGrid(dossier.point,readGeneratedOptional("grid.geojson"),snapshotAt);
+        if (dossier.operatingMarket) {
+          const areas=readGeneratedOptional("areas.geojson") as VisitGeometryLayer | undefined;
+          const check=measureOperatingAreaAtPin(areas,dossier.operatingMarket,[dossier.point.longitude,dossier.point.latitude],true);
+          if (check) dossier.operatingArea={
+            status:check.serviceArea === "inside" ? "inside" : "outside",
+            distanceMiles:check.serviceAreaDistanceMi, boundary:check.serviceAreaPolygon, snapshotAt, diagram:check.diagram,
+            pointBasis:dossier.status === "linked-pin" ? "reviewed-link" : dossier.status === "geocoded" ? "address-range" : "source-pin",
+          };
+        }
       } catch { dossier.grid=nearbyGrid(dossier.point,null,null); }
     }
     return jsonOk(dossier);

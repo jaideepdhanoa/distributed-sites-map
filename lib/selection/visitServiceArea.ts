@@ -1,3 +1,4 @@
+import { coveredAreaDiagram, localBoundaryDiagram, type FleetAreaDiagram } from "./fleetAreaDiagram";
 import { areaLabel } from "../areas";
 import { milesBetween } from "../geoFilter";
 import type { GeoFeature } from "../types";
@@ -67,14 +68,22 @@ function covers(point: Coordinate, [outer, ...holes]: Polygon) {
 
 // Minimize spherical miles to the linear lon/lat segment defined by GeoJSON.
 // Short edges far from the pin are skipped using the triangle inequality.
-function distanceToArea(point: Coordinate, shapes: Polygon[]) {
+type NearestEdge = { point:Coordinate; ring:Coordinate[]; index:number };
+function distanceToArea(point: Coordinate, shapes: Polygon[], update?: (edge:NearestEdge)=>void) {
   let best = Infinity;
   for (const shape of shapes) for (const boundary of shape) {
     let startMiles = milesBetween(point[0],point[1],boundary[0][0],boundary[0][1]);
     for (let i=1; i<boundary.length; i++) {
       const [x,y] = boundary[i-1], [bx,by] = boundary[i], dx=bx-x, dy=by-y;
       const endMiles = milesBetween(point[0],point[1],bx,by);
-      best = Math.min(best,startMiles,endMiles);
+      if (startMiles < best) {
+        best = startMiles;
+        update?.({point:boundary[i-1],ring:boundary,index:i});
+      }
+      if (endMiles < best) {
+        best = endMiles;
+        update?.({point:boundary[i],ring:boundary,index:i});
+      }
       const pathBound = degreesToMiles * (Math.abs(dx)+Math.abs(dy));
       const lowerBound = Math.max(startMiles,endMiles) - pathBound;
       startMiles = endMiles;
@@ -86,7 +95,11 @@ function distanceToArea(point: Coordinate, shapes: Polygon[]) {
         if (at(lo+third) <= at(hi-third)) hi-=third;
         else lo+=third;
       }
-      best = Math.min(best,at((lo+hi)/2));
+      const t=(lo+hi)/2, distance=at(t);
+      if (distance<best) {
+        best=distance;
+        update?.({point:[x+t*dx,y+t*dy],ring:boundary,index:i});
+      }
     }
   }
   return best;
@@ -124,7 +137,7 @@ function operatingShapes(areas: VisitGeometryLayer | undefined, city: string) {
   const shapes: Polygon[] = [];
   let hasArea = false;
   for (const f of areas.features) {
-    if (f.properties?.city !== city) continue;
+    if (f?.properties?.city !== city) continue;
     const main = f.properties.id === id;
     // Some Vegas exports split core and ring 100 into separate geometries.
     // The core alone cannot establish the full current operating extent.
@@ -141,16 +154,27 @@ function operatingShapes(areas: VisitGeometryLayer | undefined, city: string) {
 export function measureVisitServiceArea(areas: VisitGeometryLayer | undefined, city: string, feature: Pin | undefined,
   parcels?: VisitGeometryLayer): VisitAreaMeasurement | undefined {
   const point = reliablePoint(feature,city,parcels);
-  if (!point) return;
+  return point ? measureOperatingAreaAtPin(areas,city,point) : undefined;
+}
+
+/** Measures only the mapped coordinate against the current fleet boundary.
+ * Callers supply their own pin precision, evidence and operating decision. */
+export function measureOperatingAreaAtPin(areas: VisitGeometryLayer | undefined, city: string, point: Coordinate, draw=false): (VisitAreaMeasurement & { diagram?:FleetAreaDiagram }) | undefined {
+  if (!coordinate(point) || !Array.isArray(areas?.features)) return;
   const shapes = operatingShapes(areas,city);
   if (!shapes) return;
   const inside = shapes.some(shape => covers(point,shape));
-  const miles = inside ? 0 : distanceToArea(point,shapes);
+  const nearest:{edge?:NearestEdge}={};
+  const miles = inside ? 0 : distanceToArea(point,shapes,draw ? edge=>{nearest.edge=edge;} : undefined);
   if (!Number.isFinite(miles)) return;
   // Apply the five- and ten-mile gates before display rounding. The tolerance
   // is less than two micrometers and only absorbs floating point equality noise.
   const serviceArea = inside ? "inside" : miles <= 5 + 1e-9 ? "near_0_5" : miles <= 10 + 1e-9 ? "near_5_10" : "outside";
-  return {serviceArea, serviceAreaDistanceMi:miles, serviceAreaPolygon:areaLabel(currentLayer[city])};
+  const result:VisitAreaMeasurement={serviceArea, serviceAreaDistanceMi:miles, serviceAreaPolygon:areaLabel(currentLayer[city])};
+  if (!draw) return result;
+  if (inside) return {...result,diagram:coveredAreaDiagram(point,shapes)};
+  const edge=nearest.edge;
+  return edge ? {...result,diagram:localBoundaryDiagram(point,edge.point,edge.ring,edge.index)} : result;
 }
 
 export type VisitFrameAreaMeasurement = Omit<VisitAreaMeasurement, "serviceAreaDistanceMi"> & {

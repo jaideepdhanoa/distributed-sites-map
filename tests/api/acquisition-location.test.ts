@@ -12,6 +12,15 @@ const address = "120 Example Street, Phoenix, AZ 85001";
 const where = {latitude:33.4,longitude:-112.1};
 const source:LocationObservation = {address,market:"PHX",facts:{},observedAt:"2026-01-01T00:00:00Z",sourceUpdatedAt:null,
   sourceSystem:"asana",sourceUrl:"https://app.asana.com/1/1/project/2/task/33",recordKind:"lead"};
+test("a fleet polygon needs one supported market in the visible referral sources",()=>{
+  const market=(...rows:LocationObservation[])=>locationInputs(rows).dossier.operatingMarket;
+  assert.equal(market(source,{...source,market:"Phoenix"}),"PHX");
+  assert.equal(market(source,{...source,market:"Osaka",recordKind:"example"}),"PHX");
+  assert.equal(market(source,{...source,market:"Osaka"}),undefined);
+  assert.equal(market({...source,market:"Las Vegas"}),"LAS");
+  assert.equal(market({...source,market:""}),undefined);
+});
+
 const migration=(name:string)=>readFileSync("db/migrations/"+name,"utf8");
 
 test("only an unambiguous civic address goes to the appropriate geocoder",()=>{

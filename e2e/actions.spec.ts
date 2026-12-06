@@ -589,13 +589,55 @@ test("sign-in accepts a username or the alert mailbox", async ({ page, request }
   expect((await wrong.json()).error).toBe(generic);
 
   await page.goto("/login");
+  await page.waitForLoadState("networkidle");
   const field = page.locator("#username");
   await expect(page.getByLabel("Username or email")).toHaveAttribute("name", "username");
   await expect(field).toHaveAttribute("autocomplete", "username");
   await field.fill("REVIEWER@example.com");
   await page.getByLabel("Password").fill(password);
+  const posted = page.waitForResponse((response) => {
+    const req = response.request();
+    return new URL(req.url()).pathname === "/api/login" && req.resourceType() === "fetch";
+  });
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.waitForURL((url) => url.pathname === "/");
+  const response = await posted;
+  expect(response.request().method()).toBe("POST");
+  expect(new URL(response.url()).search).toBe("");
+  expect(response.ok()).toBeTruthy();
+  await page.waitForURL((url) => url.pathname === "/" && url.search === "");
+});
+
+test.describe("sign-in before hydration", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("submits credentials in a POST body and opens the authenticated home", async ({ page }) => {
+    await page.goto("/login");
+    const form = page.locator("form");
+    await expect(form).toHaveAttribute("method", "post");
+    await expect(form).toHaveAttribute("action", "/api/login");
+    await page.getByLabel("Username or email").fill("reviewer");
+    await page.getByLabel("Password").fill(password);
+    const posted = page.waitForResponse((response) =>
+      response.request().isNavigationRequest() && new URL(response.url()).pathname === "/api/login"
+    );
+    await page.getByRole("button", { name: "Sign in" }).click();
+    const response = await posted;
+    expect(response.request().method()).toBe("POST");
+    expect(new URL(response.url()).search).toBe("");
+    expect(response.status()).toBe(303);
+    expect(response.headers()["location"]).toBe("/");
+    await page.waitForURL((url) => url.pathname === "/" && url.search === "");
+    expect((await page.request.get("/api/me")).ok()).toBeTruthy();
+  });
+
+  test("declines a native form from a different origin", async ({ request }) => {
+    const response = await request.post("/api/login", {
+      headers: { Origin: "https://example.invalid" },
+      form: { username: "reviewer", password },
+      maxRedirects: 0,
+    });
+    expect(response.status()).toBe(403);
+  });
 });
 
 test("an admin can preview a sample alert without mailing anyone else", async ({ page, request }) => {

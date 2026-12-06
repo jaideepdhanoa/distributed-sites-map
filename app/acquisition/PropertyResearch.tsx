@@ -9,6 +9,7 @@ import PropertyPhotos from "./PropertyPhotos";
 import PropertyVerification from "./PropertyVerification";
 import { PropertyImagery } from "./LinkedPropertyEvidence";
 import { displayDate, externalSource, systemNames } from "./presentation";
+import FleetBoundaryDiagram from "./FleetBoundaryDiagram";
 import "./propertyResearch.css";
 
 function EvidenceSource({source}:{source:LocationSource}) {
@@ -30,7 +31,45 @@ function NearbyGrid({grid}:{grid:LocalGrid}) {
   </section>;
 }
 
-function LocationResearch({site}:{site:AcquisitionSite}) {
+const locationBasis: Record<LocationDossier["status"], string> = {
+  "source-pin": "Coordinates reported by source", "linked-pin": "Pin from reviewed property match",
+  geocoded: "Approximate Census address match", pending: "Address lookup pending",
+  available: "Address ready for lookup", "needs-review": "Location needs review",
+  "no-address": "Street address unrecorded", "outside-coverage": "Outside Census coverage",
+};
+
+function OperatingAreaFinding({ area }: { area: NonNullable<LocationDossier["operatingArea"]> }) {
+  const position = area.status === "inside" ? "Pin inside "+area.boundary
+    : (area.distanceMiles < 0.01 ? "Less than 0.01" : area.distanceMiles.toLocaleString(undefined, { maximumFractionDigits: area.distanceMiles < 1 ? 2 : 1 }))+" mi outside "+area.boundary;
+  return <>{area.diagram && <FleetBoundaryDiagram diagram={area.diagram}/>}<strong>{position}</strong>
+    <small>{area.pointBasis === "address-range" ? "Approximate street pin" : area.pointBasis === "source-pin" ? "Source-reported pin" : "Reviewed property pin"} · Distributed Sites boundary{area.snapshotAt && " · "+displayDate(area.snapshotAt)}</small>
+  </>;
+}
+
+function LocationChecks({ data }: { data: LocationDossier }) {
+  const grid = data.grid;
+  return <dl className="candidate-location-checks">
+    <div><dt>Location</dt><dd>
+      <span>{data.confirmMunicipality ? "Municipality needs confirmation" : locationBasis[data.status]}</span>
+      {data.source && <EvidenceSource source={data.source}/>}
+    </dd></div>
+    {data.point && <div className={data.operatingArea?.diagram ? "fleet-boundary-check" : undefined}><dt>Mapped fleet area</dt><dd>{data.operatingArea
+      ? <OperatingAreaFinding area={data.operatingArea}/> : "No fleet boundary result for this pin."}</dd></div>}
+    {data.parcels.length > 0 && <div><dt>Parcel reference</dt><dd>{data.parcels.map(parcel =>
+      <div key={parcel.value}><span>{parcel.value}</span><EvidenceSource source={parcel.source}/></div>)}</dd></div>}
+    {grid && <div><dt>Grid proximity</dt><dd>
+      {grid.status === "mapped" ? grid.features.map(feature =>
+        <div key={feature.kind}>{feature.kind === "substation" ? "Substation" : "Line"} · {feature.metres.toLocaleString()} m from pin</div>)
+        : grid.status === "unavailable" ? "Map layer unavailable" : "No features in the mapped layer within "+(grid.searchedMetres/1000)+" km"}
+      {grid.status !== "unavailable" && <>
+        <small>Partial grid map · Straight-line distance. Utility capacity requires a service study.</small>
+        <EvidenceSource source={{ label: "OpenStreetMap", observedAt: grid.snapshotAt || "", url: grid.sourceUrl }}/>
+      </>}
+    </dd></div>}
+  </dl>;
+}
+
+export function LocationResearch({site,compact=false}:{site:AcquisitionSite;compact?:boolean}) {
   const [data,setData]=useState<LocationDossier|null>(null);
   const [error,setError]=useState("");
   const [busy,setBusy]=useState(false);
@@ -61,6 +100,12 @@ function LocationResearch({site}:{site:AcquisitionSite}) {
     } catch(e) {setError(e instanceof Error?e.message:"Could not request the lookup.");}
     finally {sending.current=false;setBusy(false);}
   }
+  if (compact) {
+    if (error) return <p role="alert">{error} <button className="text-link" type="button" onClick={()=>setRefresh(v=>v+1)}>Retry location check</button></p>;
+    return data ? <><LocationChecks data={data}/>{data.point &&
+      <PropertyImagery key={data.point.latitude+","+data.point.longitude} point={data.point} siteId={site.id}/>}</>
+      : <p className="acq-meta" role="status">Checking location evidence…</p>;
+  }
   const directSources=site.sources.filter(row=>row.isCurrent && row.sourceSystem==="manual" && row.sourceUrl && (!data?.source || row.sourceUrl!==data.source.url));
   const seen=new Set<string>();
   const submitted=directSources.flatMap(row=>{
@@ -80,6 +125,7 @@ function LocationResearch({site}:{site:AcquisitionSite}) {
       </div>{mapQuery && <a className="text-link" href={"https://www.google.com/maps/search/?"+new URLSearchParams({api:"1",query:mapQuery})}
         target="_blank" rel="noreferrer">{mapPoint?"Open map":"Find address on map"} ↗</a>}</div>
       <p>{data.message}</p>
+      {data.operatingArea && <dl className="candidate-location-checks"><div className="fleet-boundary-check"><dt>Mapped fleet area</dt><dd><OperatingAreaFinding area={data.operatingArea}/></dd></div></dl>}
       {data.point && <PropertyImagery key={data.point.latitude+","+data.point.longitude} point={data.point} siteId={site.id}/>}
       {data.parcels.length>0 && <dl className="property-facts">{data.parcels.map((parcel,i)=><div key={i}>
         <dt>Reported parcel ID</dt><dd>{parcel.value}<EvidenceSource source={parcel.source}/></dd></div>)}</dl>}

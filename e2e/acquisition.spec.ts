@@ -11,6 +11,7 @@ import "./acquisition-site-ask-flow";
 import "./acquisition-property-link-flow";
 import "./acquisition-property-search-flow";
 import "./acquisition-portfolio-map-flow";
+import "./depot-visual-journey";
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { withConnectionString } from "../lib/actions/db";
 import { migrate } from "../lib/actions/migrate";
@@ -31,7 +32,11 @@ for (const width of [1360,390]) {
     const label = "Example service lot " + randomUUID().slice(0,8);
     await page.setViewportSize({width,height:850});
     await signIn(page.request,"acqreviewer");
-    await page.goto("/acquisition");
+    await page.goto("/");
+    const candidates = page.getByRole("link",{name:"Depot candidates",exact:true});
+    await expect(candidates).toBeInViewport();
+    await candidates.click();
+    await expect(page).toHaveURL(url => url.pathname === "/acquisition");
     await expect(page.getByRole("heading",{name:"Site acquisition",exact:true})).toBeVisible();
     await expect(page.getByRole("combobox",{name:"Site program",exact:true})).toHaveValue("acquisition");
     await page.getByRole("link",{name:"Add referral"}).click();
@@ -52,6 +57,7 @@ for (const width of [1360,390]) {
     await page.getByLabel("Fact name").fill("Charging stalls");
     await page.getByLabel("Observed value").fill("22");
     await page.getByRole("button",{name:"Save evidence"}).click();
+    await expect(page.getByText("Evidence saved.",{exact:true})).toBeVisible();
     await page.getByRole("button",{name:"First review",exact:true}).click();
     await expect(page.getByText("Conflicting",{exact:true})).toBeVisible();
     await page.getByRole("button",{name:"Record decision",exact:true}).click();

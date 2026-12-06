@@ -1,9 +1,21 @@
-.acq-portfolio-map{margin-block:1.25rem;display:grid;gap:.85rem;min-width:0}
-.acq-portfolio-map>p{margin:0}
-.acq-map-canvas{height:clamp(20rem,50vh,38rem);background:var(--paper);border:1px solid var(--line);border-radius:.8rem;overflow:hidden}
-.acq-map-empty{padding:1.25rem;background:var(--paper-card);border:1px solid var(--line);border-radius:.7rem}
-.acq-map-sites{list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr));padding:0;margin:0;gap:.5rem 1.25rem}
-.acq-map-sites li{display:grid;align-content:start;justify-items:start;gap:.1rem;padding:.35rem 0;border-bottom:1px solid var(--line);min-width:0;overflow-wrap:anywhere}
-.acq-map-sites small,.acq-map-pages small{color:var(--muted)}
-.acq-map-overlap,.acq-map-pages{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap}
-.acq-portfolio-map>.segmented{justify-self:start}
+.acq-portfolio-map{position:relative;display:flex;flex-direction:column;min-width:0;min-height:0;height:100%;isolation:isolate;background:#dfe7e5}
+.candidate-geography,.candidate-location-state,.candidate-cartographic-fallback{position:relative;flex:1;min-width:0;min-height:13rem;overflow:hidden;background:#dfe7e5}
+.candidate-canvas,.candidate-cartographic-fallback{position:absolute;inset:0}
+.candidate-canvas[hidden]{display:none}
+.candidate-geography .candidate-basemap{position:absolute;top:5.85rem;right:10px;z-index:2;background:var(--cream-0,#fffdf8);box-shadow:0 1px 6px #20372b26}
+.candidate-geography .maplibregl-ctrl-attrib{max-width:100%}
+.acq-market-bubble{z-index:1;box-shadow:0 2px 7px #233a2c26;border-style:dashed}
+.candidate-map-key{display:flex;align-items:center;gap:.35rem 1.05rem;flex-wrap:wrap;padding:.6rem .9rem;background:var(--cream-0,#fffdf8);border-top:1px solid var(--line,#d5dbd4);font-size:.76rem;color:var(--muted,#4a5753)}
+.candidate-map-key strong{font-weight:650;color:var(--ink,#1f3029)}
+.candidate-map-key span{display:inline-flex;align-items:center;gap:.35rem}
+.candidate-map-key i{width:.65rem;height:.65rem;border-radius:50%;flex:none}
+.candidate-key-area{border:1.5px dashed #527363;background:transparent}
+.candidate-key-match{background:#976c2c}
+.candidate-key-source{background:#1e4636}
+.candidate-world{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:100%;aspect-ratio:2;background:center/100% 100% url('/market-overview.png') no-repeat}
+.candidate-world-dot{position:absolute;width:.55rem;height:.55rem;border-radius:50%;background:#2f5944;border:1px solid #fffdf8;transform:translate(-50%,-50%)}
+.candidate-fallback-note,.acq-map-overlap{position:absolute;z-index:2;top:.75rem;left:.75rem;display:grid;justify-items:start;gap:.25rem;padding:.7rem .85rem;border:1px solid var(--line,#d5dbd4);border-radius:.6rem;background:var(--paper-card,#fffdf8);font-size:.85rem}
+.candidate-fallback-markets{position:absolute;bottom:.65rem;left:.65rem;right:.65rem;display:flex;overflow:auto;gap:.35rem;padding:.2rem}
+.candidate-fallback-markets button{flex:none}
+.acq-map-overlap{max-width:calc(100% - 4rem);max-height:85%;overflow:auto;top:auto;bottom:.75rem}
+@media(max-width:700px){.candidate-map-key{gap:.2rem .6rem;padding:.4rem .55rem;font-size:.69rem}.candidate-geography .candidate-basemap .segmented{min-height:44px}.candidate-map-key i{width:.5rem;height:.5rem}}

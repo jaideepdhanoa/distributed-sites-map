@@ -2,8 +2,10 @@
 import Link from "next/link";
 import { useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import PropertyResearch from "./PropertyResearch";
+import PropertyResearch, { LocationResearch } from "./PropertyResearch";
+import { CandidateEvidence, CandidateSummary } from "./CandidateEvidence";
 import ProjectReadings from "./ProjectReadings";
+import PropertyPhotos from "./PropertyPhotos";
 import type { AcquisitionSite } from "@/lib/acquisition/serverTypes";
 import { rentExcerptsForReview, screenAcquisition } from "@/lib/acquisition/screening";
 import AcquisitionCaseReview from "./AcquisitionCaseReview";
@@ -24,7 +26,8 @@ function SourceLink({url}:{url:string}) {
   return href ? <a className="text-link" href={href} target="_blank" rel="noreferrer">Open source ↗</a> : null;
 }
 
-export default function SiteDetail({propertyPage=false,site,nativeSources,canDecide,canReadSources,canReadPrivateSources,canAddEvidence,mutate,back,backLabel="Intake results",sites,reload}:{
+export default function SiteDetail({notice,setNotice,propertyPage=false,site,nativeSources,canDecide,canReadSources,canReadPrivateSources,canAddEvidence,mutate,back,backLabel="Intake results",sites,reload}:{
+  notice:string;setNotice:(message:string)=>void;
   propertyPage?:boolean;site:AcquisitionSite; nativeSources:AcquisitionSite["sources"]; canDecide:boolean;canReadSources:boolean;canReadPrivateSources:boolean;canAddEvidence:boolean;mutate:Mutate;back:string;backLabel?:string;sites:AcquisitionSite[];reload:()=>void;
 }) {
   const router=useRouter();
@@ -41,7 +44,6 @@ export default function SiteDetail({propertyPage=false,site,nativeSources,canDec
     router.replace(pathname+"?"+query,{scroll:false});
   }
   const [form,setForm]=useState<"evidence"|"decision"|null>(null);
-  const [notice,setNotice]=useState("");
   const [researchEpoch,setResearchEpoch]=useState(0);
   const review = screenAcquisition(site);
   const currentSources = site.sources.filter(s=>s.isCurrent).length;
@@ -84,16 +86,13 @@ export default function SiteDetail({propertyPage=false,site,nativeSources,canDec
         {Object.keys(source.facts).length>0 && <dl className="acq-facts">{Object.entries(source.facts).map(([key,val])=><div key={key}><dt>{key}</dt><dd>{val}</dd></div>)}</dl>}
         <SourceLink url={source.sourceUrl}/>
       </section>)}
-    </> : !canReadSources ? <section className="acq-card"><h3>Source summary</h3><dl className="acq-facts">
-      <div><dt>Record type</dt><dd>{site.recordKind}</dd></div>
-      <div><dt>Source status</dt><dd>{site.sourceStatus || "Unrecorded"}</dd></div>
-      <div><dt>Updated</dt><dd>{displayDate(site.updatedAt)}</dd></div>
-    </dl></section> : <>
-      <div className="acq-grid">
-        <section className="acq-card"><h3>Screening evidence</h3>
-          {review.strongestFact && <div className="acq-finding"><h4>{review.strongestFact.field}</h4><p>{review.strongestFact.value}</p><SourceLink url={review.strongestFact.sourceUrl}/></div>}
-          <p>{review.uncertainty}</p><button className="text-link" type="button" onClick={()=>setTab("Property evidence")}>Inspect location, photos and power</button>{canReadSources && <button className="text-link" type="button" onClick={()=>setTab("Source history")}>View source history ({currentSources})</button>}
-        </section>
+    </> : !canReadSources ? <CandidateSummary site={site} portfolio={propertyPage ? undefined : sites}/> : <>
+      <div className="acq-grid candidate-review-grid">
+        <CandidateEvidence review={review} sources={currentSources}
+          photo={<PropertyPhotos key={site.id+"-"+canReadPrivateSources} siteId={site.id} siteVersion={site.version} canUpload={false} preview/>}
+          onSources={()=>setTab("Source history")} onResearch={()=>setTab("Property evidence")}>
+          <LocationResearch key={site.id+"-"+site.version+"-"+canReadPrivateSources} site={site} compact/>
+        </CandidateEvidence>
         <section className="acq-card"><div className="acq-heading"><h3>First-pass decision</h3>
           {canDecide && actionable && <button className="paper-btn" type="button" onClick={()=>setForm(form==="decision" ? null : "decision")}>{form==="decision" ? "Cancel" : site.decision ? "Update decision":"Record decision"}</button>}</div>
           <dl className="acq-facts">{review.sla.submittedAt && <div><dt>Received</dt><dd>{displayDate(review.sla.submittedAt)}</dd></div>}<div><dt>Review window</dt><dd>{slaNames[review.sla.status]}{review.sla.dueDate && " · "+displayDate(review.sla.dueDate)}</dd></div>

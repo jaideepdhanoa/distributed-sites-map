@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { measureVisitFrameArea, measureVisitServiceArea, type VisitGeometryLayer } from "../../lib/selection/visitServiceArea";
+import { measureOperatingAreaAtPin, measureVisitFrameArea, measureVisitServiceArea, type VisitGeometryLayer } from "../../lib/selection/visitServiceArea";
 import type { GeoFeature } from "../../lib/types";
 
 const ring = (west:number, south:number, east:number, north:number) => [[west,south],[east,south],[east,north],[west,north],[west,south]];
@@ -29,6 +29,16 @@ test("Miami measures current operating coverage independently of acquisition, la
   assert.equal(extendedOnly?.serviceArea,"outside");
   assert.ok(extendedOnly!.serviceAreaDistanceMi>10);
   assert.equal(measureVisitServiceArea({features:layer.features.slice(1)},"MIA",pin(-80.2,26.05)),undefined);
+});
+
+test("a mapped referral pin uses the current boundary without qualifying as a reviewed visit location",()=>{
+  const areas={features:[area("PHX","phx-service",shape(ring(-112.6,32.8,-112.3,33.2)))]};
+  const point:[number,number]=[-112.5,33];
+  assert.equal(measureOperatingAreaAtPin(areas,"PHX",point)?.serviceArea,"inside");
+  assert.equal(measureVisitServiceArea(areas,"PHX",pin(...point,"geocoded")),undefined);
+  assert.equal(measureOperatingAreaAtPin(areas,"LAS",point),undefined);
+  assert.equal(measureOperatingAreaAtPin(areas,"PHX",[NaN,33]),undefined);
+  assert.equal(measureOperatingAreaAtPin(undefined,"PHX",point),undefined);
 });
 
 test("Las Vegas includes its explicit current core and ring 100, excluding rings 200 and 300", () => {
@@ -113,4 +123,23 @@ test("a hole or separate service island wholly inside the reviewed frame prevent
     assert.equal(measureVisitFrameArea({features:[area("MIA","mia-current",geometry)]},"MIA",frame),undefined);
   }
   assert.equal(measureVisitFrameArea({features:[area("MIA","mia-extended",shape(shell))]},"MIA",frame),undefined);
+});
+
+test("review diagrams preserve the actual side and nearest boundary in a synthetic plan", () => {
+  const layer={features:[area("PHX","phx-service",shape(ring(-1,-1,1,1),ring(-.2,-.2,.2,.2)))]};
+  const check=(p:[number,number])=>measureOperatingAreaAtPin(layer,"PHX",p,true);
+  const outer=check([1.2,0]);
+  assert.ok(outer?.diagram?.nearest);
+  assert.ok(outer.diagram.nearest[0]<outer.diagram.pin[0]);
+  assert.ok(Math.abs(outer.diagram.nearest[1]-outer.diagram.pin[1])<=1);
+  assert.ok(outer.diagram.paths.length>0);
+  const hole=check([.18,0]);
+  assert.ok(hole?.diagram?.nearest);
+  assert.ok(hole.diagram.nearest[0]>hole.diagram.pin[0]);
+  const inside=check([.5,0]);
+  assert.equal(inside?.serviceArea,"inside");
+  assert.equal(inside?.diagram?.nearest,undefined);
+  assert.equal(inside?.diagram?.paths[0].split("Z").length,3);
+  assert.equal(measureOperatingAreaAtPin(layer,"PHX",[.5,0])?.diagram,undefined);
+  assert.equal(measureOperatingAreaAtPin(layer,"MIA",[1.2,0],true),undefined);
 });

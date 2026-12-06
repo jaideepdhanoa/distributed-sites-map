@@ -28,7 +28,7 @@ export default function LoginPage() {
 
   return (
     <main className="login">
-      <form className="card" onSubmit={onSubmit}>
+      <form className="card" method="post" action="/api/login" onSubmit={onSubmit}>
         <Wordmark level="p" />
         <h1>Sign in</h1>
         <label htmlFor="username">

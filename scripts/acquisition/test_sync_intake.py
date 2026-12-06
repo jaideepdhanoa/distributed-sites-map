@@ -34,11 +34,15 @@ def message(mid="m1", with_survey=True):
 
 def synthetic_pdf():
     # A two-page text PDF with a valid xref table. No generator or network dependency.
-    pages = [[b"Address: 81 Sample Avenue", b"Market: Example"], [b"Address: 84 Example Lane", b"Market: Sample"]]
+    pages = [[b"Address: 81 Sample Avenue", b"Market: Example", b"Rent:"],
+             [b"Address: 84 Example Lane", b"Market: Sample", b"Rent: $0"]]
     parts = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [4 0 R 6 0 R] /Count 2 >>",
              b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
     for ix, lines in enumerate(pages):
         stream = b"BT /F1 12 Tf 48 720 Td 20 TL " + b" T* ".join(b"(" + line + b") Tj" for line in lines) + b" ET"
+        if ix == 0:
+            # A small raster smudge occupies the first quote's value.
+            stream += b"\nq 20 0 0 8 82 680 cm BI /W 2 /H 2 /BPC 8 /CS /G /F /AHx ID 50703060> EI Q"
         parts.append(b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents " +
                      str(5 + ix * 2).encode() + b" 0 R >>")
         parts.append(b"<< /Length " + str(len(stream)).encode() + b" >>\nstream\n" + stream + b"\nendstream")
@@ -121,6 +125,9 @@ class TestPrivateIntake(unittest.TestCase):
         self.assertEqual(reason, "")
         self.assertEqual([r["address"] for r in opts], ["81 Sample Avenue", "84 Example Lane"])
         self.assertIn("page 2", opts[1]["location"])
+        self.assertEqual(opts[0]["text"].splitlines()[-1].strip(), "Rent:")
+        self.assertEqual(opts[1]["text"].splitlines()[-1].strip(), "Rent: $0")
+        self.assertFalse(opts[0]["reason"])
 
     def test_pdf_without_extractable_options_is_held(self):
         msg = message()

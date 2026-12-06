@@ -16,7 +16,15 @@ import SiteDetail from "./SiteDetail";
 import EvidenceForm from "./EvidenceForm";
 import { decisions, displayDate, isFirstPass, siteStatus, type Mutate } from "./presentation";
 
-interface WorkspaceData { sites: AcquisitionSite[]; canDecide: boolean; canAddEvidence: boolean; canReadPrivateSources: boolean; }
+interface WorkspaceData { nativeDetail?: AcquisitionSite; sites: AcquisitionSite[]; canDecide: boolean; canAddEvidence: boolean; canReadPrivateSources: boolean; }
+
+function reviewedSources(site: AcquisitionSite, native: AcquisitionSite["sources"]) {
+  const group = site.surveyPrimary;
+  const latest = site.sources.find(source => source.surveySourceSiteId === group?.latestSiteId && source.surveySourceSiteId);
+  if (!group || !latest) return native;
+  return [latest, ...native.map(source => source.sourceSystem === "gmail" && source.sourceKey === group.originalSourceKey && source.isCurrent
+    ? { ...source, isCurrent: false } : source)];
+}
 
 type PropertyContext={siteId:string;placeId:string;referrals:{siteId:string;name:string;market:string}[]};
 
@@ -31,6 +39,7 @@ export default function AcquisitionWorkspace({ property }: { property?:PropertyC
   const [historyIssue,setHistoryIssue] = useState("");
 
   // The source-history relationship editor searches all permitted referrals.
+  const siteId = property?.siteId || params.get("site");
   const singleSite=params.get("section")==="history" ? undefined : property?.siteId;
   const read = useCallback(async () => {
     pendingRead.current?.abort();
@@ -54,7 +63,7 @@ export default function AcquisitionWorkspace({ property }: { property?:PropertyC
           const complete = await Promise.all(page.sites.slice(offset,offset+4).map(async site=>{
             if (!page.canReadPrivateSources || (site.currentSourceCount ?? 0) <= site.sources.filter(s=>s.isCurrent).length) return site;
             const detail = await loadSourceHistory(site.id,site.version,control.signal);
-            return {...site,sources:detail.sources.filter(s=>s.isCurrent)};
+            return {...site,sources:reviewedSources(site,detail.sources).filter(s=>s.isCurrent)};
           }));
           for (const site of complete) sites.set(site.id,site);
         }
@@ -62,13 +71,23 @@ export default function AcquisitionWorkspace({ property }: { property?:PropertyC
         if (cursor && cursors.has(cursor)) throw Error("The next page could not be verified. Retry loading the records.");
         if (cursor) cursors.add(cursor);
       } while (cursor);
-      if (!control.signal.aborted) { setData({...first!,sites:[...sites.values()]}); setError(""); }
+      // A reviewed submission still opens at its native URL after it leaves the actionable list.
+      let nativeDetail: AcquisitionSite | undefined;
+      if (!singleSite && first?.canReadPrivateSources && siteId && !sites.has(siteId)) {
+        const direct = await loadAcquisitionPage(null, control.signal, siteId);
+        if (!direct.canReadPrivateSources || first.canDecide !== direct.canDecide || first.canAddEvidence !== direct.canAddEvidence) {
+          setData(null);
+          throw Error("Your acquisition access changed. Reload to see the current records.");
+        }
+        nativeDetail = direct.sites.find(site => site.id === siteId);
+      }
+      if (!control.signal.aborted) { setData({...first!,sites:[...sites.values()],nativeDetail}); setError(""); }
     } catch(err) {
       if (control.signal.aborted) return;
       if (err instanceof Error && err.name === "AccessError") {setData(null);setLoadedHistory(null);}
       throw err;
     }
-  }, [singleSite]);
+  }, [singleSite,siteId]);
   const reload = useCallback(() => {
     read().catch((err: Error) => setError(err.message));
   }, [read]);
@@ -100,7 +119,7 @@ export default function AcquisitionWorkspace({ property }: { property?:PropertyC
   const pageNumber = Math.max(1, Number.parseInt(params.get("page") || "1",10) || 1);
   const projectReviewer = Boolean(data?.sites.some(s=>s.projectReview));
   const defaultState = data?.canReadPrivateSources ? "active" : projectReviewer ? "project" : "leads";
-  const siteId = property?.siteId || params.get("site"), market = params.get("market") || "", state = params.get("state") || defaultState;
+  const market = params.get("market") || "", state = params.get("state") || defaultState;
   const view = params.get("view") || "inbox";
   const query = params.get("q") || "", use = params.get("use") || "", sort = params.get("sort") || "review";
   const all = data?.sites ?? [];
@@ -108,7 +127,7 @@ export default function AcquisitionWorkspace({ property }: { property?:PropertyC
     const screen = screenAcquisition(s);
     return [s.id, { late: screen.sla.status === "overdue", conflict: screen.criteria.some(c => c.state === "conflicting") }];
   })), [data,state]);
-  const selected = siteId ? all.find(s => s.id === siteId) : undefined;
+  const selected = all.find(s => s.id === siteId) ?? (data?.nativeDetail?.id === siteId ? data?.nativeDetail : undefined);
   const selectedVersion = selected?.version;
   const privateDetail = Boolean(siteId && selected && (data?.canReadPrivateSources || selected.projectReview));
   const [historyEpoch, setHistoryEpoch] = useState(0);
@@ -133,7 +152,7 @@ export default function AcquisitionWorkspace({ property }: { property?:PropertyC
       decision:loadedHistory.history[0].decision, reason:loadedHistory.history[0].reason, owner:loadedHistory.history[0].owner,
       nextStep:loadedHistory.history[0].nextStep, dueDate:loadedHistory.history[0].dueDate,
     }),
-    sources:loadedHistory.sources, history:loadedHistory.history,
+    sources:reviewedSources(selected,loadedHistory.sources), history:loadedHistory.history,
   } : selected;
   const leads = all.filter(s => s.recordKind === "lead");
   const markets = Array.from(new Set(all.map(s => s.market).filter(Boolean))).sort();
@@ -206,7 +225,7 @@ export default function AcquisitionWorkspace({ property }: { property?:PropertyC
     {!data && !error && <p role="status">Loading intake records…</p>}
     {data && (siteId ? detail ? privateDetail && historyIssue ? <div role="alert" className="acq-alert">{historyIssue} <button type="button" className="text-link" onClick={()=>setHistoryEpoch(n=>n+1)}>Retry history</button> · <Link className="text-link" href={href({site:null})}>Return to intake</Link></div>
       : privateDetail && !readyHistory && loadedHistory?.id !== siteId ? <p role="status">Loading this property's evidence…</p>
-      : <SiteDetail propertyPage={!!property} key={detail.id} site={detail} sites={all} reload={reload} canDecide={Boolean((data.canDecide || detail.projectReview) && readyHistory)}
+      : <SiteDetail propertyPage={!!property} key={detail.id} site={detail} nativeSources={readyHistory && loadedHistory ? loadedHistory.sources : []} sites={all} reload={reload} canDecide={Boolean((data.canDecide || detail.projectReview) && readyHistory)}
       canReadSources={Boolean(data.canReadPrivateSources || detail.projectReview)} canReadPrivateSources={data.canReadPrivateSources} canAddEvidence={data.canAddEvidence && Boolean(readyHistory)} mutate={mutate} back={href({site:null,section:null})} backLabel={view==="map"?"Property map":"Intake results"} /> :
       <p>Record unavailable. <Link className="text-link" href={href({site:null})}>Return to intake</Link></p>
       : view === "new" ? data.canAddEvidence ? <EvidenceForm mutate={mutate} onSaved={showAfterEvidence} existingSites={all}/> : <p>Only authorized contributors can add referrals.</p>

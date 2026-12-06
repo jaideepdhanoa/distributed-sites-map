@@ -78,7 +78,7 @@ export async function GET(request: Request) {
     if (after !== null && !z.uuid().safeParse(after).success) throw new InputError("Invalid workspace cursor.");
     const limit = pageSize(params,25);
     const read = canReadPrivateSources ? listAcquisitionSites : listAcquisitionSummaries;
-    const sites = await read(sql,{ after, limit:limit+1, siteId });
+    const sites = await read(sql,{ after, limit:limit+1, siteId, actionable:canReadPrivateSources });
     const scope = !canReadPrivateSources ? acquisitionProjectReview(session) : null;
     const { items, hasMore } = boundedPage(scope ? await qualifyProjectSummaries(sql,sites,scope) : sites,limit);
     return {

@@ -38,3 +38,46 @@ for(const width of [390,1280]) {
     expect((await page.request.get("/api/acquisition/location?siteId="+siteId)).status()).toBe(403);
   });
 }
+
+for (const width of [390, 1280]) {
+  test("a reviewer checks an excerpt's rent on the shared property at "+width+"px", async ({page}) => {
+    const key = String(Date.now())+width;
+    const shared = {identityKey:randomUUID(), revision:"1", observedAt:"2030-05-02T12:00:00Z",
+      siteName:"Example rent review "+key, address:"21 Sample Avenue", market:"Example market", recordKind:"lead"};
+    const gmail = { ...shared, sourceSystem:"gmail", sourceKey:key, visibility:"restricted",
+      sourceUrl:"https://mail.google.com/mail/u/0/#all/"+key, sourceText:"Address: 21 Sample Avenue\nRent:" };
+    const asana = { ...shared, sourceSystem:"asana", sourceKey:key, visibility:"workspace",
+      sourceUrl:"https://app.asana.com/1/10001/project/20002/task/"+key, sourceText:"A project referral." };
+    const seeded = await page.request.post("/api/acquisition/import", {headers:{Authorization:"Bearer e2e-acquisition-import",
+      "Idempotency-Key":randomUUID()}, data:{records:[asana,gmail]}});
+    expect(seeded.status()).toBe(200);
+    const [siteId] = (await seeded.json()).sites as string[];
+    async function login(username:string) {
+      const response = await page.request.post("/api/login", {data:{username,password:process.env.E2E_PASSWORD || "e2e-pass-actions"}});
+      expect(response.status()).toBe(200);
+    }
+    await page.setViewportSize({width,height:900});
+    await login("acqreviewer");
+    await page.goto("/properties/"+siteId);
+    const heading = page.getByRole("heading",{name:"Check rent in the original"});
+    await expect(page.getByRole("button",{name:"Property evidence",exact:true})).toHaveAttribute("aria-pressed","true");
+    await expect(heading).toBeVisible();
+    await expect(heading.locator("..").getByRole("link",{name:"Open source"})).toHaveAttribute("href",gmail.sourceUrl);
+    await page.getByRole("button",{name:"First review",exact:true}).click();
+    await expect(page.getByRole("heading",{name:"First-pass decision"})).toBeVisible();
+    await expect(heading).toBeVisible();
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+
+    await login("projectreviewer");
+    await page.goto("/acquisition?section=evidence&site="+siteId);
+    await expect(page.getByRole("heading",{name:"Source summary"})).toBeVisible();
+    await expect(page.getByRole("button",{name:"Property evidence",exact:true})).toHaveCount(0);
+    await expect(heading).toHaveCount(0);
+    await expect(page.locator('a[href*="mail.google.com"]')).toHaveCount(0);
+    await login("acqreader");
+    await page.goto("/acquisition?site="+siteId);
+    await expect(page.getByRole("heading",{name:"Source summary"})).toBeVisible();
+    await expect(heading).toHaveCount(0);
+    await expect(page.locator('a[href*="mail.google.com"]')).toHaveCount(0);
+  });
+}

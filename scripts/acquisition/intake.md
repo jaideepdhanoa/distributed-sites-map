@@ -49,6 +49,16 @@ python3 scripts/acquisition/sync_intake.py --private-dir "$INTAKE_SPOOL" publish
 
 Revisions preserve previously reviewed option IDs and the primary option. A change to a commercial decision remains a separate human action. Retries reuse the same import key and store a receipt after the API acknowledges the record. Replaying a single-channel full inventory against the same spool does not duplicate unchanged records.
 
+## Reviewing a repeated or corrected survey
+
+The production [sealed Gmail relay](gmail-relay.md) delivers the individually admitted excerpt, location or parcel, market, original message time and source link. The local attachment parser and its reviewed-options command can also produce native option observations when an operator runs that separate intake workflow. Each received message keeps its own source identity in both paths.
+
+A full-source reviewer opens an incoming Gmail option, chooses an original survey and compares the two packets. Check the exact suite, offer, proposed use and predecessor against the source before selecting each mapping. A verified repeat keeps the primary referral and its commercial facts. A verified correction displays the changed values on that same referral and retains the earlier evidence. The native entries, reviewer reason and source links are available in survey history. A different deal at the same property remains a separate referral.
+
+Unmatched options, conflicting identifiers, duplicate candidates and incoming referrals with independent work stay in review. Acquiring independent work or receiving a new native revision resurfaces a previously grouped member. The primary continues to show the exact previously reviewed terms and flags the member for review. A change to the primary native source reopens its current native evidence. A full-source reviewer can withdraw the most recent link with a reason, then refresh and compare again. Withdrawing a link preserves both submitted sources and the audit record. The private worklist applies grouping before pagination. Project readers continue to receive only their authorized native sources and published summaries.
+
+The workspace deploy can precede migration 053. Until the migration is applied, the private worklist uses its original query and the comparison endpoint reports that its database update is pending.
+
 ## Offline source replay
 
 `asana-export --input <private-json> --example-id <id>` accepts a full `{project, tasks, capturedAt}` export. Each task includes its custom fields, user comments and attachment references. Repeat `--example-id` for each sample. `gmail-export --input <private-json> --mailbox <mailbox> --label-id <id>` accepts `{mailbox, labelId, capturedAt, messages}` with Gmail full-format messages from the designated label. Include attachment data when available. Offline replay never advances an online Gmail cursor.

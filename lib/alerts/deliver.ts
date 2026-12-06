@@ -218,7 +218,9 @@ async function rollback(sql: Sql): Promise<void> {
  */
 export async function flushInstant(sql: Sql, now = new Date()): Promise<number> {
   const windowMs = batchWindowMs();
-  const cutoff = new Date(now.getTime() - windowMs).toISOString();
+  // With no batching window, every committed pending row is due, including rows
+  // stamped by PostgreSQL later in the same millisecond as the caller's clock.
+  const cutoff = windowMs === 0 ? null : new Date(now.getTime() - windowMs).toISOString();
   await sql.exec("BEGIN");
   let claimed: OutboxRow[] = [];
   try {
@@ -236,7 +238,7 @@ export async function flushInstant(sql: Sql, now = new Date()): Promise<number> 
            SELECT user_id FROM alert_outbox
            WHERE channel = 'instant' AND status = 'pending'
            GROUP BY user_id
-           HAVING MIN(created_at) <= $1::timestamptz
+           HAVING $1::timestamptz IS NULL OR MIN(created_at) <= $1::timestamptz
          )
        ORDER BY created_at ASC, id ASC
        FOR UPDATE SKIP LOCKED`,
@@ -244,7 +246,7 @@ export async function flushInstant(sql: Sql, now = new Date()): Promise<number> 
     );
     const ready: OutboxRow[] = [];
     for (const rows of groupByUser(pending.rows).values()) {
-      if (now.getTime() - oldestStamp(rows) < windowMs) continue;
+      if (windowMs > 0 && now.getTime() - oldestStamp(rows) < windowMs) continue;
       ready.push(...rows);
     }
     if (!ready.length) {

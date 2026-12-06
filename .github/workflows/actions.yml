@@ -9,6 +9,20 @@ on:
 jobs:
   actions:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - "127.0.0.1:55433:5432"
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -35,3 +49,5 @@ jobs:
         run: npx tsx scripts/parity-site-types.ts
       - run: npx playwright install --with-deps chromium
       - run: npm run test:actions
+        env:
+          E2E_POSTGRES_SERVICE: "1"

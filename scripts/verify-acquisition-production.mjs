@@ -134,10 +134,10 @@ try {
       if (pilotSite) {
         requireResult(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(pilotSite));
         const pilotRead = await verifyDocumentRead(client,{siteId:pilotSite});
-        requireResult(pilotRead.documents === "available");
+        requireResult(pilotRead.documents === "available" && pilotRead.matchedEvidence === true);
         await page.goto(origin+"/properties/"+pilotSite,{waitUntil:"domcontentloaded"});
         await page.getByRole("region",{name:"Flyer evidence",exact:true}).waitFor();
-        receipt.pilotDocuments = "available";
+        receipt.pilotDocuments = "matched-page-observations";
         receipt.pilotPreview = pilotRead.preview;
       }
       const links = await client.get("/api/acquisition/property-link?"+new URLSearchParams({siteId:pilotSite || siteId}),{maxRedirects:0});

@@ -34,6 +34,7 @@ export async function verifyDocumentRead(client, selection, restricted = false) 
     return {documents:"migration-pending",preview:"none"};
   }
   let preview = "none";
+  let matchedEvidence = false;
   for (const document of body.documents) {
     check(uuid.test(document.id) && uuid.test(document.siteId) && (shared || document.siteId === selection.siteId));
     check(typeof document.title === "string" && typeof document.premises === "string" &&
@@ -50,6 +51,7 @@ export async function verifyDocumentRead(client, selection, restricted = false) 
           region.box.every(n => Number.isFinite(n) && n >= 0 && n <= 1) &&
           region.box[0] < region.box[2] && region.box[1] < region.box[3]);
       }
+      if (page.match === "matched" && page.regions.length > 0) matchedEvidence = true;
       if (page.imageHref === null) continue;
       check(uuid.test(document.resultId) && page.imageHref === asset+"?"+pageQuery(selection,document,page));
       if (preview !== "none") continue;
@@ -62,7 +64,7 @@ export async function verifyDocumentRead(client, selection, restricted = false) 
       preview = "verified";
     }
   }
-  return {documents:body.documents.length ? "available" : "empty",preview};
+  return {documents:body.documents.length ? "available" : "empty",preview,matchedEvidence};
 }
 
 export async function verifyDocumentQueue(client, release, options = {}) {

@@ -31,10 +31,10 @@ function reader(documents, render=()=>reply(200,Buffer.from([255,216,255,217]),{
 
 test("source document read verifies a private versioned preview without fetching its original source",async()=>{
   const api=reader([{...document,documentHref:"https://example.org/private",sourceHref:"https://example.org/referral"}]);
-  assert.deepEqual(await verifyDocumentRead(api,selection),{documents:"available",preview:"verified"});
+  assert.deepEqual(await verifyDocumentRead(api,selection),{documents:"available",preview:"verified",matchedEvidence:true});
   assert.equal(api.requests.length,3);
   assert.ok(api.requests.every(path=>path.startsWith("/api/acquisition/")));
-  assert.deepEqual(await verifyDocumentRead(reader([]),selection),{documents:"empty",preview:"none"});
+  assert.deepEqual(await verifyDocumentRead(reader([]),selection),{documents:"empty",preview:"none",matchedEvidence:false});
 });
 
 test("release checks reject external previews, wrong versions, mismatched premises and invalid bytes",async()=>{

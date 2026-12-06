@@ -48,8 +48,8 @@ jobs:
         run: node scripts/verify-acquisition-production.mjs 2>/dev/null
       - name: Verify the scoped document worker can read aggregate status
         env:
-          DEPOT_DOCUMENT_QA_TOKEN: ${{ secrets.DEPOT_DOCUMENT_WORKER_TOKEN }}
-          DEPOT_DOCUMENT_QA_CRON_KEY: ${{ secrets.CRON_SECRET }}
+          DEPOT_DOCUMENT_QA_TOKEN: ${{ secrets.DEPOT_DOCUMENT_TOKEN }}
+          DEPOT_DOCUMENT_QA_CRON_KEY: ${{ secrets.DEPOT_DOCUMENT_TOKEN == '' && secrets.CRON_SECRET || '' }}
           EXPECTED_SHA: ${{ github.sha }}
           REQUIRE_DOCUMENT_SCHEMA: ${{ inputs.require_document_schema && '1' || '0' }}
         run: node scripts/verify-acquisition-documents.mjs 2>/dev/null

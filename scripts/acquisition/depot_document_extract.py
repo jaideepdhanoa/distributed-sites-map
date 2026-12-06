@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import unicodedata
 
 from PIL import Image
@@ -66,12 +67,36 @@ def unit_tokens(raw):
             if len(value) == 1 or any(c.isdigit() for c in value)}
 
 
+CONTACT_HEADER = re.compile(r"\b(?:leasing contacts?|broker(?:age)? (?:office|contacts?)|contact (?:the )?(?:agent|broker)|broker information|for (?:further|more) information.{0,20}contact)\b",re.I)
+SUBJECT_HEADER = re.compile(r"\b(?:property (?:address|details|overview)|subject property|site address|offered premises|site plan|floor plan)\b",re.I)
+
+
+def contact_block(lines):
+    """Ignore a bounded same-column contact block only when explicitly identified."""
+    skipped=set()
+    for i,(text,box) in enumerate(lines):
+        if not CONTACT_HEADER.search(text):
+            continue
+        skipped.add(i)
+        for j,(other,row) in enumerate(lines):
+            if j==i or row[1]<box[1] or row[1]>box[3]+.115 or abs(row[0]-box[0])>.09:
+                continue
+            if SUBJECT_HEADER.search(other):
+                continue
+            # Do not cross a separately titled property section in the same column.
+            if any(SUBJECT_HEADER.search(t) and box[1]<=b[1]<=row[1] and abs(b[0]-box[0])<=.09 for t,b in lines):
+                continue
+            skipped.add(j)
+    return skipped
+
+
 def scope(lines, job):
     addr = str(job.get("address") or "")
     target = address_key(addr)
     if not target:
         return None
-    line_norm = [normal(t) for t, _ in lines]
+    contacts=contact_block(lines)
+    line_norm = ["" if i in contacts else normal(t) for i,(t,_) in enumerate(lines)]
     joined = " ".join(line_norm)
     identity = next((i for i,v in enumerate(line_norm) if phrase(v,target)),None)
     if identity is None:
@@ -90,7 +115,7 @@ def scope(lines, job):
                 return None
     premises = str(job.get("premises") or "")
     offered = unit_tokens(addr + " " + premises)
-    printed = unit_tokens(" ".join(t for t,_ in lines))
+    printed = unit_tokens(" ".join(t for i,(t,_) in enumerate(lines) if i not in contacts))
     if offered and not offered <= printed:
         return None
     if offered and printed - offered:
@@ -215,8 +240,9 @@ def page_result(num, dims, source, lines, job, *, pdf=None, img=None, image_budg
     regions = [{"kind":"identity","box":box,"text":text[:250]}]
     if img is not None and plan_page(lines):
         regions.extend(geometry(pdf,img)[:4])
-    for text, box in lines:
-        if PRIVATE.search(text):
+    contacts=contact_block(lines)
+    for line_no,(text,box) in enumerate(lines):
+        if line_no in contacts or PRIVATE.search(text):
             continue
         if PARKING_ROW.fullmatch(text.strip()):
             regions.append({"kind":"parking","text":text[:250],"box":box})
@@ -237,11 +263,44 @@ def page_result(num, dims, source, lines, job, *, pdf=None, img=None, image_budg
     return out
 
 
+def drawing_needs_ocr(page,words,lines):
+    """Find blocks dominated by embedded raster data, including tiled drawings."""
+    if len(words)<6:
+        return True
+    if len(words)>1500 or any(MAP.search(t) for t,_ in lines):
+        return False
+    w,h=page.width,page.height
+    images=page.images
+    if not images or len(images)>400:
+        return False
+    def is_raster(x,y):
+        return any(im["x0"]<=x<=im["x1"] and im["top"]<=y<=im["bottom"] for im in images)
+    # A coordinate grid bounds the work for tiled scans without summing overlaps.
+    points=[(w*(.15+i*.1),h*(.15+j*.1)) for i in range(8) for j in range(8)]
+    if sum(is_raster(x,y) for x,y in points)<28:
+        return False
+    centers=[((v["x0"]+v["x1"])/2,(v["top"]+v["bottom"])/2) for v in words]
+    return sum(1 for x,y in centers if .12*w<x<.88*w and .12*h<y<.88*h and is_raster(x,y))<=22
+
+
+def combine_ocr(native,ocr_lines):
+    def same_line(old,new):
+        if normal(old[0])!=normal(new[0]):
+            return False
+        a,b=old[1],new[1]
+        return abs(a[1]-b[1])<.025 and min(a[2],b[2])>=max(a[0],b[0])
+    # Native lines retain their precise positions when OCR sees the same words.
+    new=[line for line in ocr_lines if not any(same_line(old,line) for old in native)]
+    return sorted(native+new,key=lambda line:(line[1][1],line[1][0])),bool(new)
+
+
 def pdf_pages(path, job, tmp):
     import pdfplumber
     import pypdfium2 as pdfium
     returned = []
     budget = MAX_PREVIEWS
+    ocr_deadline=time.monotonic()+70
+    ocr_count=0
     with pdfplumber.open(path) as pdf, closing(pdfium.PdfDocument(str(path))) as render:
         count = len(pdf.pages)
         if not count or count>MAX_PAGES or len(render)!=count:
@@ -253,10 +312,10 @@ def pdf_pages(path, job, tmp):
             words = page.extract_words() or []
             lines = lines_from_words([(v["x0"],v["top"],v["x1"],v["bottom"],v["text"]) for v in words],w,h)
             source = "text"
-            sparse = len(words)<6
+            needs_ocr = (ocr_count<15 and time.monotonic()<ocr_deadline and drawing_needs_ocr(page,words,lines))
             eligible = scope(lines,job) is not None
             img = None
-            if sparse or (eligible and (job.get("allowPageImages") or plan_page(lines))):
+            if needs_ocr or (eligible and (job.get("allowPageImages") or plan_page(lines))):
                 obj = render[i]
                 try:
                     scale = min(2.5,2000 / max(w,h))
@@ -267,10 +326,13 @@ def pdf_pages(path, job, tmp):
                         bm.close()
                 finally:
                     obj.close()
-            if sparse and img is not None:
-                scan = ocr(img,tmp)
-                if scope(scan,job) is not None or not eligible:
-                    lines,source = scan,"ocr"
+            if needs_ocr and img is not None:
+                ocr_count+=1
+                lines,added=combine_ocr(lines,ocr(img,tmp))
+                if added:
+                    source="ocr"
+                elif not words:
+                    source="image"
             evidence = page_result(i+1,(w,h),source,lines,job,pdf=page,img=img,image_budget=budget)
             if img:
                 img.close()
@@ -291,7 +353,8 @@ def extract(tmp, mime, job):
                 raise ValueError("Unsupported image dimensions")
             img.load()
             img.thumbnail((2200,2200))
-            pg = page_result(1,img.size,"ocr",ocr(img,tmp),job,img=img,image_budget=MAX_PREVIEWS)
+            lines = ocr(img,tmp)
+            pg = page_result(1,img.size,"ocr" if lines else "image",lines,job,img=img,image_budget=MAX_PREVIEWS)
         count,pages = 1,[pg] if pg else []
     else:
         raw = original.read_text(encoding="utf-8-sig").split("\f")

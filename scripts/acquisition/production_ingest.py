@@ -11,6 +11,7 @@ import sys
 import time
 from pathlib import Path
 from urllib.error import HTTPError, URLError
+from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request, build_opener
 
 from sync_intake import NoRedirect, lock, protected_path, save
@@ -158,7 +159,60 @@ def execute(mode, workspace, head, packet, manifest, send=call):
     return audit
 
 
-def observe_document_links(workspace, head, *, observe=None, collect=None):
+def document_policy(workspace, explicit=None):
+    from depot_document_worker import private_read
+    selected=explicit or os.environ.get("DEPOT_DOCUMENT_POLICY_FILE")
+    path=Path(selected) if selected else workspace/"production-ingest"/"depot-document-policy.json"
+    if not selected and not path.exists():
+        return {}
+    if not path.is_absolute():
+        raise ValueError("Document policy must be supplied as an absolute owner-only file.")
+    data=json.loads(private_read(path,4_000_000))
+    if not isinstance(data,dict) or not isinstance(data.get("extractionGrants"),list):
+        raise ValueError("Invalid private document policy.")
+    return data
+
+
+def native_worksheet(row):
+    key=str(row.get("sourceKey") or "").split(":",2)
+    if row.get("sourceSystem")!="sheets" or len(key)!=3 or not key[2] or not key[1].isdigit():
+        return None
+    u=urlsplit(row.get("sourceCell") or "")
+    fragment=parse_qs(u.fragment)
+    if (u.scheme!="https" or u.netloc!="docs.google.com" or u.path!="/spreadsheets/d/"+key[0]+"/edit"
+            or fragment.get("gid")!=[key[1]] or len(fragment.get("range",[]))!=1
+            or not re.fullmatch(r"[A-Z]{1,4}[1-9][0-9]*",fragment["range"][0])):
+        return None
+    return ":".join(key[:2])
+
+
+def native_document_grant(row,policy):
+    from depot_document_register import rights_for
+    from depot_document_worker import DRIVE_HOSTS, Receipt, drive_file_id, split_target
+    worksheet=native_worksheet(row)
+    origin=row.get("origin") or ("archive" if row.get("archiveCell") else "source")
+    if not worksheet or origin not in ("source","archive") or origin=="archive" and not row.get("archiveEvidenceId"):
+        return {}
+    try:
+        u,host=split_target(row["locator"])
+        if host not in DRIVE_HOSTS:
+            return {}
+        drive_file_id(u)
+    except Receipt:
+        return {}
+    grant=rights_for(row,policy)
+    if not grant:
+        return {}
+    fields={"rightsBasis":grant["rightsBasis"]}
+    whole={"extractionGrants":[g for g in policy["extractionGrants"] if g.get("worksheet")==worksheet and not g.get("sourceKey")]}
+    # An exact file grant can override the basis on one file, never its neighbors.
+    standing=rights_for(row,whole)
+    if standing and standing["rightsBasis"]==grant["rightsBasis"]:
+        fields["nativeWorksheet"]=worksheet
+    return fields
+
+
+def observe_document_links(workspace, head, *, observe=None, collect=None, policy_path=None):
     """Reconcile native document metadata after verifying the current intake capture."""
     if collect is None:
         from depot_document_register import capture_records
@@ -168,20 +222,32 @@ def observe_document_links(workspace, head, *, observe=None, collect=None):
         observe = api
     token = credential(workspace/"production-ingest"/"runner.token")
     records, counts = collect(workspace)
-    # Permission changes use the custodian path. Ordinary recaptures only
-    # observe locators and can safely be replayed after an interruption.
+    policy=document_policy(workspace,policy_path)
+    # The owner-only policy can elevate a source-bound Drive original to an internal
+    # reader. Ordinary recaptures never replace an explicit or revoked grant.
     allowed = ("sourceSystem", "sourceKey", "revision", "sourceCell", "locator",
                "sourceValue", "archiveCell", "archiveEvidenceId", "title", "origin", "matchBasis", "sourceDate")
     totals = dict(counts, submitted=0, held=0)
-    for group in batches(records, 12):
-        rows = [{k:row[k] for k in allowed if k in row} for row in group]
-        receipt = observe(token, head, {"action":"observeLinks","records":rows})
-        observed = receipt.get("observed")
-        held = receipt.get("held")
-        if type(observed) is not int or type(held) is not int or min(observed,held)<0 or observed+held!=len(rows):
-            raise ValueError("The document locator reconciliation did not match its private capture.")
-        totals["submitted"] += observed
-        totals["held"] += held
+    by_policy={False:[],True:[]}
+    for record in records:
+        row={k:record[k] for k in allowed if k in record}
+        grant=native_document_grant(row,policy) if policy else {}
+        by_policy[bool(grant)].append({**row,**grant})
+    for scoped,group in by_policy.items():
+        group.sort(key=lambda r:(r["sourceSystem"],r["sourceKey"],r["revision"],r["sourceCell"],r["locator"]))
+        for chunk in batches(group,12):
+            command={"action":"observeLinks","records":chunk}
+            if scoped:
+                command["nativePolicy"]=True
+            receipt=observe(token,head,command)
+            observed=receipt.get("observed")
+            held=receipt.get("held")
+            if type(observed) is not int or type(held) is not int or min(observed,held)<0 or observed+held!=len(chunk):
+                raise ValueError("The document locator reconciliation did not match its private capture.")
+            totals["submitted"]+=observed
+            totals["held"]+=held
+            if scoped:
+                totals["nativePolicySubmitted"]=totals.get("nativePolicySubmitted",0)+observed
     return totals
 
 
@@ -192,6 +258,7 @@ def main():
     parser.add_argument("--release",default="")
     parser.add_argument("--delta",action="store_true")
     parser.add_argument("--grants",type=protected_path)
+    parser.add_argument("--document-policy", type=Path, help="Absolute owner-only native document policy for apply.")
     args=parser.parse_args()
     root=args.private_root
     if root.stat().st_mode&0o077:raise ValueError("Private root must have mode 0700.")
@@ -207,7 +274,7 @@ def main():
             if args.mode=="apply":
                 receipt = folder/"runs"/f'{manifest["packetHash"]}-{args.release}-apply.json'
                 try:
-                    result["documentLinks"] = observe_document_links(root, args.release)
+                    result["documentLinks"] = observe_document_links(root,args.release,policy_path=args.document_policy)
                 except Exception:
                     result["documentLinks"] = {"status":"pending-reconciliation"}
                     save(receipt, result)

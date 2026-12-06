@@ -32,7 +32,7 @@ export const depotJobCommand=z.discriminatedUnion("action",[
   z.object({action:z.literal("complete"),jobId:z.uuid(),leaseToken:z.uuid(),revision:label(500),locatorHash:sha,result:extraction}).strict(),
   z.object({action:z.literal("revoke"),jobId:z.uuid(),revision:label(500)}).strict(),
   z.object({action:z.literal("reviewPages"),jobId:z.uuid(),revision:label(500),expectedResultId:z.uuid(),sha256:sha,reviewer:label(140),
-    pages:z.array(z.object({page:z.number().int().positive(),rationale:label(1200),regions:z.array(region).max(50)}).strict()).min(1).max(32)
+    pages:z.array(z.object({page:z.number().int().positive(),rationale:label(1200),width:z.number().int().min(1).max(50000).optional(),height:z.number().int().min(1).max(50000).optional(),regions:z.array(region).max(50)}).strict()).min(1).max(32)
   }).strict().refine(r=>new Set(r.pages.map(p=>p.page)).size===r.pages.length)
 ]);
 export type DepotJobCommand=z.infer<typeof depotJobCommand>;

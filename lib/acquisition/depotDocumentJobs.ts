@@ -18,6 +18,9 @@ async function register(sql:Sql,r:DepotRegistration,observe:boolean) {
     FROM acq_sources s JOIN acq_observations o ON (o.source_system,o.source_key,o.revision)=(s.source_system,s.source_key,s.current_revision)
     WHERE s.source_system=$1 AND s.source_key=$2 AND s.current_revision=$3 AND o.payload->>'recordKind' IN ('lead','unresolved') FOR UPDATE OF s`,[r.sourceSystem,r.sourceKey,r.revision]);
   if(!src) return null;
+  const revoked=await sql.query("SELECT 1 FROM acq_depot_documents WHERE source_system=$1 AND source_key=$2 AND source_epoch=$3 AND locator_hash=$4 AND status='revoked'",
+    [r.sourceSystem,r.sourceKey,src.epoch,digest(r.locator)]);
+  if(revoked.rows.length) return null;
   if(r.archiveEvidenceId && !(await sql.query("SELECT 1 FROM acq_depot_archive_members WHERE evidence_id=$1 AND source_system=$2 AND source_key=$3",
     [r.archiveEvidenceId,r.sourceSystem,r.sourceKey])).rows.length) return null;
   const key=[r.sourceSystem,r.sourceKey,r.revision,src.epoch,r.sourceCell,digest(r.locator)];
@@ -33,9 +36,9 @@ async function register(sql:Sql,r:DepotRegistration,observe:boolean) {
       rights_basis=excluded.rights_basis,allow_page_images=excluded.allow_page_images,allow_project=excluded.allow_project,allow_shared_property=excluded.allow_shared_property,
       active_result=NULL,last_complete_token=NULL,last_complete_hash=NULL,lease_token=NULL,lease_until=NULL,status=excluded.status,
       reason=excluded.reason,attempts=0,due_at=now(),updated_at=now()
-    WHERE NOT $23::boolean AND d.status<>'revoked' AND (d.registered,d.title,d.archive_cell,d.archive_evidence_id,d.origin,d.match_basis,d.source_date,d.source_value,
+    WHERE NOT $23::boolean AND d.status<>'revoked' AND (d.registered,d.access_mode,d.title,d.archive_cell,d.archive_evidence_id,d.origin,d.match_basis,d.source_date,d.source_value,
       d.rights_basis,d.allow_page_images,d.allow_project,d.allow_shared_property) IS DISTINCT FROM
-      (true,excluded.title,excluded.archive_cell,excluded.archive_evidence_id,excluded.origin,excluded.match_basis,excluded.source_date,excluded.source_value,
+      (true,excluded.access_mode,excluded.title,excluded.archive_cell,excluded.archive_evidence_id,excluded.origin,excluded.match_basis,excluded.source_date,excluded.source_value,
        excluded.rights_basis,excluded.allow_page_images,excluded.allow_project,excluded.allow_shared_property)
     RETURNING id`,[...key,src.site_id,r.locator,r.title??r.locator.slice(0,320),r.archiveCell??null,r.archiveEvidenceId??null,
       rights,r.allowPageImages,r.allowSharedProperty,r.allowProject,rights?"queued":"needs_review",rights?null:"Resolve permission to analyze this document.",
@@ -49,10 +52,11 @@ async function claim(sql:Sql,limit:number) {
     locatorHash:string;rightsBasis:string;allowPageImages:boolean;sourceCell:string;accessMode:string;payload:Payload}>(`
     WITH candidates AS (
       SELECT d.id FROM acq_depot_documents d JOIN acq_current_depot_documents v ON v.id=d.id WHERE d.rights_basis IS NOT NULL AND
-        ((d.status IN ('queued','extracted') OR d.status='unavailable' AND d.attempts<5) AND d.due_at<=now() OR d.status='processing' AND d.lease_until<=now())
+        (d.status IN ('queued','extracted','unavailable','unsupported','needs_review') AND d.due_at<=now() OR d.status='processing' AND d.lease_until<=now())
         AND (d.registered OR NOT EXISTS (SELECT 1 FROM acq_depot_documents peer WHERE peer.site_id=d.site_id AND peer.source_system=d.source_system
           AND peer.source_key=d.source_key AND peer.source_epoch=d.source_epoch AND peer.registered AND (peer.locator_hash=d.locator_hash OR peer.source_value=d.locator)))
-      ORDER BY (lower(v.payload->>'market')='las vegas') DESC NULLS LAST,d.due_at,d.id LIMIT $1 FOR UPDATE OF d SKIP LOCKED
+      ORDER BY (lower(v.payload->>'market')='las vegas' AND d.origin='publisher' AND d.registered AND d.status='queued') DESC NULLS LAST,
+        (d.status='queued' AND d.registered) DESC,(lower(v.payload->>'market')='las vegas') DESC NULLS LAST,d.due_at,d.id LIMIT $1 FOR UPDATE OF d SKIP LOCKED
     ), leased AS (
       UPDATE acq_depot_documents d SET status='processing',lease_token=gen_random_uuid(),lease_until=now()+interval '30 minutes',
         attempts=attempts+1,updated_at=now() FROM candidates WHERE candidates.id=d.id RETURNING d.*
@@ -105,23 +109,28 @@ async function complete(sql:Sql,c:Extract<DepotJobCommand,{action:"complete"}>) 
   }
   const status=prior && prior.input_hash===hash && prior.review?"extracted":c.result.status;
   await sql.query(`UPDATE acq_depot_documents SET status=$2,reason=$3,active_result=$4,last_complete_token=$5,last_complete_hash=$6,lease_token=NULL,lease_until=NULL,
-    attempts=CASE WHEN $2='extracted' THEN 0 ELSE attempts END,due_at=CASE WHEN $2='extracted' OR $2='needs_review' AND $7 THEN now()+interval '1 day'
+    attempts=CASE WHEN $2='extracted' THEN 0 ELSE attempts END,due_at=CASE WHEN $2='extracted' THEN now()+interval '1 day'
+    WHEN $2 IN ('unsupported','needs_review') OR attempts>=5 THEN now()+interval '30 days'
     ELSE now()+make_interval(mins=>LEAST(1440,5*(1<<LEAST(attempts,8)))) END,updated_at=now() WHERE id=$1`,
-    [job.id,status,c.result.reason??null,resultId,c.leaseToken,hash,!!c.result.sha256]);
+    [job.id,status,c.result.reason??null,resultId,c.leaseToken,hash]);
   return {completed:1,replayed:false};
 }
 async function reviewPages(sql:Sql,c:Extract<DepotJobCommand,{action:"reviewPages"}>) {
   const job=await boundJob(sql,c.jobId,c.revision);
   if(!job.active_result || !["extracted","needs_review"].includes(job.status)) throw stale();
   const hash=digest(JSON.stringify(c));
-  const {rows:[r]}=await sql.query<{id:string;pages:Page[];previous_id:string;result_hash:string}>(`SELECT r.* FROM acq_depot_document_results r
+  const {rows:[r]}=await sql.query<{id:string;pages:Page[];previous_id:string;page_count:number;result_hash:string}>(`SELECT r.* FROM acq_depot_document_results r
     JOIN acq_depot_documents d ON d.active_result=r.id WHERE r.id=$1 AND r.sha256=$2 AND d.due_at>now()`,[job.active_result,c.sha256]);
   if(!r) throw stale();
   if(r.previous_id===c.expectedResultId && r.result_hash===hash) return {resultId:r.id,replayed:true};
   if(r.id!==c.expectedResultId) throw stale();
   for(const p of c.pages) {
-    const current=r.pages.find(x=>x.page===p.page);
-    if(!current) throw new InputError("Choose a page in the extracted document.");
+    let current=r.pages.find(x=>x.page===p.page);
+    if(!current) {
+      if(!r.page_count || p.page>r.page_count || !p.width || !p.height) throw new InputError("Choose an existing page and record its dimensions.");
+      current={page:p.page,width:p.width,height:p.height,source:"image",match:"unresolved",regions:[],hasImage:false};
+      r.pages.push(current);
+    }
     current.match="matched";
     for(const region of p.regions) if(!current.regions.some(x=>JSON.stringify(x)===JSON.stringify(region))) current.regions.push(region);
   }

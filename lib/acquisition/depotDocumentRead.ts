@@ -71,7 +71,7 @@ export async function depotDocumentRead(sql:Sql,selection:DepotSelection,scope:P
   } catch(error) {await sql.exec("ROLLBACK");throw error;}
 }
 export async function depotDocumentStatus(sql:Sql) {
-  const counts:Record<string,number>={documents:0,queued:0,processing:0,extracted:0,needs_review:0,unavailable:0,unsupported:0,revoked:0,matchedPages:0,regions:0};
+  const counts:Record<string,number>={eligibleReferrals:0,referralsWithReferences:0,referralsWithMatchedPages:0,referralsWithoutReferences:0,documents:0,queued:0,processing:0,extracted:0,needs_review:0,unavailable:0,unsupported:0,revoked:0,matchedPages:0,regions:0};
   if(!await depotDocumentsInstalled(sql)) return {status:"migration-pending",counts};
   const {rows}=await sql.query<{status:string;n:number;pages:number;regions:number}>(`WITH docs AS (
     SELECT CASE WHEN d.status='extracted' AND d.due_at<=now() THEN 'queued' ELSE d.status END AS status,
@@ -81,5 +81,13 @@ export async function depotDocumentStatus(sql:Sql) {
     CROSS JOIN LATERAL (SELECT count(*) AS n,COALESCE(sum(jsonb_array_length(p->'regions')),0) AS regions
       FROM jsonb_array_elements(docs.pages) p WHERE p->>'match'='matched') m GROUP BY status`);
   for(const r of rows) {counts.documents+=r.n;counts[r.status]=r.n;counts.matchedPages+=r.pages;counts.regions+=r.regions;}
+  const {rows:[coverage]}=await sql.query<{eligible:number;with_refs:number;with_matches:number}>(`SELECT
+    (SELECT count(*)::int FROM acq_research_eligible_referrals) AS eligible,
+    count(DISTINCT d.site_id) FILTER(WHERE d.status<>'revoked')::int AS with_refs,
+    count(DISTINCT d.site_id) FILTER(WHERE d.status='extracted' AND d.due_at>now()
+      AND EXISTS(SELECT 1 FROM jsonb_array_elements(r.pages) p WHERE p->>'match'='matched'))::int AS with_matches
+    FROM acq_current_depot_documents d LEFT JOIN acq_depot_document_results r ON r.id=d.active_result`);
+  counts.eligibleReferrals=coverage.eligible;counts.referralsWithReferences=coverage.with_refs;
+  counts.referralsWithMatchedPages=coverage.with_matches;counts.referralsWithoutReferences=coverage.eligible-coverage.with_refs;
   return {status:"ready",counts};
 }

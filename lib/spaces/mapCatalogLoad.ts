@@ -61,6 +61,7 @@ export async function mapCatalog(deals: Deal[], rows = assessedLayouts(), withCo
     const cases=withCounts && reviewsAvailable ? assessedCases(zones,row.image,row) : [];
     const ground = withCounts && reviewsAvailable ? reconcileGroundEvidence(row,zones,cases)?.summary : undefined;
     const counts=cases.filter(c=>c.system).map(c=>c.rows.reduce((n,r)=>n+r.count,0));
+    const drawnMaximum=Math.max(0,...counts);
     const entry:MapSpaceSite={
       id,
       name: String(props?.name || props?.address || row.segment || id),
@@ -69,7 +70,7 @@ export async function mapCatalog(deals: Deal[], rows = assessedLayouts(), withCo
       revision: row.revision,
       frame: { id: frameId, bounds, date, source, kind, width, height, metersPerPixel },
       center: bounds ? [(bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2] : pin,
-      zones, ...(row.photoChecks?.length ? {photoChecks:currentPhotoChecks(row,zones,reviewsAvailable && observationsAvailable)} : {}), ...(counts.length || (ground && ground.high > 0) ? {assessed:{stalls:ground?.low ?? counts[0],maximum:ground?.high ?? Math.max(...counts),combinations:counts.length}} : {}),
+      zones, ...(row.photoChecks?.length ? {photoChecks:currentPhotoChecks(row,zones,reviewsAvailable && observationsAvailable)} : {}), ...(counts.length || (ground && ground.high > 0) ? {assessed:{stalls:ground?.low ?? counts[0],maximum:ground?.high ?? drawnMaximum,drawnMaximum,combinations:counts.length}} : {}),
     };
     if (withCounts && entry.photoChecks?.length && entry.assessed) {
       const fit=pipelineFit(entry,row,reviewsAvailable && observationsAvailable,row.recorded);

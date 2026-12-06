@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { mapChargingRangeMatches } from "../../scripts/map-charging-range.cjs";
 import { automaticScreeningMatches, verifyPhotoDecisionProjection } from "../../scripts/verify-ground-rollout.mjs";
 
 function views() {
@@ -78,4 +79,22 @@ test("provider discovery, unreviewed records and useful image observations have 
   assert.equal(automaticScreeningMatches({...counts, reviewed:4}),false);
   assert.equal(automaticScreeningMatches({...counts,sampleReviewedId:null}),false);
   assert.ok(automaticScreeningMatches({...counts,reviewed:0,withFindings:0,waiting:6,sampleReviewedId:null}));
+});
+
+test("the drawn maximum, supported stalls and conditional ceiling reconcile independently", () => {
+  const layouts = [4, 8].map(stalls => ({system:true, stalls, parts:[{area:"Example court",stalls}]}));
+  const groundFit = {status:"conditional",low:2,high:6,checks:["Confirm the shared exit."]};
+  const fit = {count:2,layouts,groundFit,photoChecks:[{effect:"constraint"}]};
+  const map = {stalls:2,maximum:6,drawnMaximum:8,combinations:2};
+  assert.ok(mapChargingRangeMatches(map,fit,{groundFit}));
+  for (const change of [{stalls:4},{maximum:8},{drawnMaximum:6},{combinations:1}])
+    assert.equal(mapChargingRangeMatches({...map,...change},fit,{groundFit}),false);
+  assert.equal(mapChargingRangeMatches(map,fit,{groundFit:{...groundFit,high:8}}),false);
+  assert.equal(mapChargingRangeMatches(map,{...fit,layouts:[layouts[0],{...layouts[1],stalls:7}]},{groundFit}),false);
+
+  const pending = {count:null,layouts,photoChecks:[{effect:"constraint"}]};
+  const unselected = {...map,stalls:0,maximum:8};
+  assert.ok(mapChargingRangeMatches(unselected,pending,{}));
+  assert.equal(mapChargingRangeMatches({...unselected,stalls:4},pending,{}),false);
+  assert.ok(mapChargingRangeMatches({...unselected,stalls:4},{count:4,layouts},{}));
 });

@@ -1,3 +1,4 @@
+import {mapChargingRangeMatches} from "../scripts/map-charging-range.cjs";
 import {preliminaryCost} from "../lib/charging/preliminary";
 import type {DealProps} from "../lib/types";
 import type {PurchaseAssumptions} from "../lib/purchaseReview";
@@ -357,10 +358,13 @@ test("released small-layout outliers reconcile to their annual costs and complet
 
 test("open released charging combinations at equal utilization",async({page})=>{
   test.skip(process.env.MAP_PRODUCTION_CHECK!=="1","Reads the released private assessment catalog.");
-  const [mapReply,dealsReply]=await Promise.all([
+  const [mapReply,dealsReply,portfolioReply]=await Promise.all([
     page.request.get("/api/data/space-options?view=map"),page.request.get("/api/data/deals"),
+    page.request.get("/api/data/space-options?view=portfolio"),
   ]);
-  expect(mapReply.ok() && dealsReply.ok()).toBe(true);
+  expect(mapReply.ok() && dealsReply.ok() && portfolioReply.ok()).toBe(true);
+  const portfolio=await portfolioReply.json() as {rows:{id:string;groundFit?:import("../lib/spaces/groundEvidence").GroundFit}[]};
+  const portfolioById=new Map(portfolio.rows.map(row=>[row.id,row]));
   const catalog=await mapReply.json() as import("../lib/spaces/mapCatalog").SpaceCatalog;
   const {features}=await dealsReply.json() as {features:{properties:import("../lib/types").DealProps}[]};
   const deals=new Map(features.map(f=>[f.properties.deal_id,f.properties]));
@@ -369,8 +373,7 @@ test("open released charging combinations at equal utilization",async({page})=>{
     const deal=deals.get(site.id);
     if (!site.assessed || deal?.kind!=="pipeline") continue;
     const mixes=deal.chargingSpace?.layouts?.filter(l=>l.system)??[];
-    expect(mixes.length===site.assessed.combinations && mixes[0]?.stalls===site.assessed.stalls &&
-      Math.max(...mixes.map(l=>l.stalls))===site.assessed.maximum).toBe(true);
+    expect(mapChargingRangeMatches(site.assessed,deal.chargingSpace,portfolioById.get(site.id))).toBe(true);
     count+=mixes.length;
     const estimate=deal.charging?.preliminary;
     if (estimate && "layouts" in estimate) {

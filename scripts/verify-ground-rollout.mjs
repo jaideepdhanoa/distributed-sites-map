@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 import { pathToFileURL } from "node:url";
 import { collectBrowserWork } from "./export-browser-review-queue.mjs";
 import { signedInReleaseReader } from "./signed-in-release-reader.mjs";
+export { mapChargingRangeMatches } from "./map-charging-range.cjs";
 
 function checkProjection(expected, actual) {
   if (!Array.isArray(actual)) throw Error("Photo decision checks missing from a consumer.");

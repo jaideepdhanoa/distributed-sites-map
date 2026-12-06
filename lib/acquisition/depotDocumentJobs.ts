@@ -9,7 +9,7 @@ import { offeredDocumentPremises } from "./depotDocumentPremises";
 const digest=(s:string)=>createHash("sha256").update(s).digest("hex");
 const stale=()=>new InputError("The source revision, permission or work lease changed.",409);
 type Page=Omit<DepotDocumentPage,"imageHref"> & {hasImage:boolean};
-type Payload=Parameters<typeof offeredDocumentPremises>[0] & {market?:string};
+type Payload=Parameters<typeof offeredDocumentPremises>[0] & {market?:string;sourceUrl?:string};
 type Job={id:string;source_revision:string;status:string;rights_basis:string|null;allow_page_images:boolean;
   lease_token:string|null;locator_hash:string;active_result:string|null;last_complete_token:string|null;last_complete_hash:string|null};
 
@@ -63,7 +63,7 @@ async function claim(sql:Sql,limit:number) {
     ) SELECT d.id AS "jobId",d.lease_token AS "leaseToken",d.source_system AS "sourceSystem",d.source_key AS "sourceKey",d.source_revision AS revision,
       d.locator,d.locator_hash AS "locatorHash",d.rights_basis AS "rightsBasis",d.allow_page_images AS "allowPageImages",d.source_cell AS "sourceCell",
       d.access_mode AS "accessMode",v.payload FROM leased d JOIN acq_current_depot_documents v ON v.id=d.id`,[limit]);
-  return {jobs:rows.map(({payload,...j})=>({...j,siteName:payload.siteName??"",address:payload.address??"",market:payload.market??"",premises:offeredDocumentPremises(payload)}))};
+  return {jobs:rows.map(({payload,...j})=>({...j,...(j.accessMode==="asana-task"?{sourceUrl:payload.sourceUrl??null}:{}),siteName:payload.siteName??"",address:payload.address??"",market:payload.market??"",premises:offeredDocumentPremises(payload)}))};
 }
 async function pagesFor(result:DepotExtraction,permitsImages:boolean) {
   const pages:Page[]=[], images:{page:number;jpeg:Buffer}[]=[];

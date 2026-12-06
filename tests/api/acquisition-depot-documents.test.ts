@@ -57,4 +57,14 @@ test("backfills the source, leases once, retains an immutable reviewed result an
   assert.equal((await list())[0].revision,"r2");
   assert.equal((await list())[0].status,"needs_review");
   await assert.rejects(()=>run(complete));
+  const attachment="https://app.asana.com/app/asana/-/get_asset?asset_id=123";
+  const fixture={...row,sourceSystem:"asana",sourceKey:"987",siteName:"Fabricated garage",
+    sourceUrl:"https://app.asana.com/1/11/project/22/task/987",facts:{"Attachment 1":"plan.pdf "+attachment,"Site plan":"Option A https://example.org/a.pdf, option B https://example.org/b.pdf."}};
+  await importAcquisitionRecords(sql,"source","attachment-seed",{records:[fixture]});
+  const batch=await run({action:"claim",limit:8}) as {jobs:{accessMode:string;locator:string;sourceUrl?:string}[]};
+  assert.equal(batch.jobs.length,3);
+  assert.equal(batch.jobs.find(x=>x.locator===attachment)?.accessMode,"asana-task");
+  assert.equal(batch.jobs.find(x=>x.locator===attachment)?.sourceUrl,fixture.sourceUrl);
+  assert.deepEqual(batch.jobs.filter(x=>x.accessMode==="public-source").map(x=>x.locator).sort(),["https://example.org/a.pdf","https://example.org/b.pdf"]);
+  assert.ok(batch.jobs.filter(x=>x.accessMode==="public-source").every(x=>!x.sourceUrl));
 });

@@ -7,7 +7,7 @@ CREATE TABLE acq_depot_documents (
   origin text NOT NULL DEFAULT 'source' CHECK(origin IN ('source','archive','publisher')),
   source_date date, match_basis text, source_value text,
   locator text NOT NULL, locator_hash text NOT NULL, title text NOT NULL, registered boolean NOT NULL DEFAULT false,
-  access_mode text NOT NULL DEFAULT 'public-source' CHECK(access_mode IN ('public-source','registered')),
+  access_mode text NOT NULL DEFAULT 'public-source' CHECK(access_mode IN ('public-source','registered','asana-task')),
   rights_basis text, allow_page_images boolean NOT NULL DEFAULT false, allow_project boolean NOT NULL DEFAULT false,
   allow_shared_property boolean NOT NULL DEFAULT false,
   status text NOT NULL DEFAULT 'needs_review' CHECK(status IN ('needs_review','queued','processing','extracted','unavailable','unsupported','revoked')),
@@ -34,17 +34,28 @@ CREATE TABLE acq_depot_document_images (
 
 CREATE VIEW acq_depot_archive_members AS
   WITH matches AS (
-    SELECT l.*, NULLIF(lower(trim(h.fields->>'Index')),'')=lower(trim(COALESCE(o.payload->'facts'->>'Site ID',o.payload->'facts'->>'Index'))) AND
-      NULLIF(lower(trim(h.fields->>'Source')),'')=lower(trim(o.payload->'facts'->>'Source')) AND
-      NULLIF(lower(trim(COALESCE(h.fields->>'Flyer',h.fields->>'Flyer / Links'))),'')=
+    SELECT l.*,lower(trim(o.payload->>'market')) AS native_market,
+      NULLIF(lower(trim(h.fields->>'Index')),'') IS NOT NULL
+      AND h.fields->>'Index' ~* '^([a-z]{1,12}[-_ ]*)?[0-9]+$'
+      AND COALESCE(o.payload->'facts'->>'Site ID',o.payload->'facts'->>'Index') ~* '^([a-z]{1,12}[-_ ]*)?[0-9]+$'
+      AND ltrim(substring(h.fields->>'Index' FROM '[0-9]+$'),'0')=
+        ltrim(substring(COALESCE(o.payload->'facts'->>'Site ID',o.payload->'facts'->>'Index') FROM '[0-9]+$'),'0')
+      AND NULLIF(regexp_replace(lower(h.fields->>'Address'),'[^[:alnum:]]','','g'),'')=
+        regexp_replace(lower(COALESCE(o.payload->'facts'->>'Address',o.payload->>'address')),'[^[:alnum:]]','','g')
+      AND NULLIF(lower(trim(o.payload->>'market')),'') IS NOT NULL
+      AND (NULLIF(trim(h.fields->>'Market'),'') IS NOT NULL AND lower(trim(h.fields->>'Market'))=lower(trim(o.payload->>'market'))
+        OR NULLIF(trim(h.fields->>'Market'),'') IS NULL AND split_part(h.source_key,':',1)=split_part(l.source_key,':',1))
+      AND NULLIF(lower(trim(h.fields->>'Source')),'')=lower(trim(o.payload->'facts'->>'Source'))
+      AND NULLIF(lower(trim(COALESCE(h.fields->>'Flyer',h.fields->>'Flyer / Links'))),'')=
         lower(trim(COALESCE(o.payload->'facts'->>'Flyer / Links',o.payload->'facts'->>'Flyer'))) AS exact
     FROM acq_sheet_history_links l JOIN acq_sheet_history h USING(evidence_id)
       JOIN acq_sources s ON (s.source_system,s.source_key)=(l.source_system,l.source_key)
       JOIN acq_observations o ON (o.source_system,o.source_key,o.revision)=(s.source_system,s.source_key,s.current_revision)
   ), counted AS (
-    SELECT *, count(*) FILTER (WHERE exact) OVER (PARTITION BY evidence_id) AS exact_count FROM matches
+    SELECT *, count(*) FILTER (WHERE exact) OVER (PARTITION BY evidence_id) AS exact_count,
+      min(native_market) OVER(PARTITION BY evidence_id)=max(native_market) OVER(PARTITION BY evidence_id) AS same_market FROM matches
   )
-  SELECT evidence_id,source_system,source_key FROM counted WHERE match='unique-address-match' OR exact AND exact_count=1;
+  SELECT evidence_id,source_system,source_key FROM counted WHERE match='unique-address-match' OR exact AND exact_count=1 AND same_market;
 
 CREATE VIEW acq_current_depot_documents AS
   SELECT d.*,o.payload FROM acq_depot_documents d
@@ -57,15 +68,27 @@ CREATE VIEW acq_current_depot_documents AS
     AND (d.archive_evidence_id IS NULL OR EXISTS (SELECT FROM acq_depot_archive_members l WHERE l.evidence_id=d.archive_evidence_id
       AND l.source_system=d.source_system AND l.source_key=d.source_key));
 
+-- Recover each URL from labeled source fields. An unresolved filename stays visible.
+CREATE FUNCTION acq_depot_document_locators(raw text) RETURNS TABLE(locator text) LANGUAGE sql IMMUTABLE AS $$
+  WITH urls AS (
+    SELECT DISTINCT rtrim(part[1],'.:)]}') AS value FROM regexp_matches(raw,'https://[^[:space:]<>"|,;]+','gi') part
+  )
+  SELECT value FROM urls UNION ALL SELECT trim(raw) WHERE NOT EXISTS(SELECT FROM urls);
+$$;
 CREATE FUNCTION stage_acq_depot_document_refs(system_name text,native_key text) RETURNS void LANGUAGE sql AS $$
-  INSERT INTO acq_depot_documents(site_id,source_system,source_key,source_revision,source_epoch,source_cell,locator,locator_hash,title,status,rights_basis,reason)
-  SELECT s.site_id,s.source_system,s.source_key,s.current_revision,s.photo_binding_epoch,pair.key,
-    trim(pair.value),encode(sha256(convert_to(trim(pair.value),'UTF8')),'hex'),left(trim(pair.value),320),
-    CASE WHEN trim(pair.value) ~* '^https://[^[:space:]]+$' THEN 'queued' ELSE 'needs_review' END,
-    CASE WHEN trim(pair.value) ~* '^https://[^[:space:]]+$' THEN 'Public source screening only' END,
-    CASE WHEN trim(pair.value) !~* '^https://[^[:space:]]+$' THEN 'Resolve the source reference to an accessible document.' END
+  INSERT INTO acq_depot_documents(site_id,source_system,source_key,source_revision,source_epoch,source_cell,source_value,
+    locator,locator_hash,title,status,rights_basis,reason,access_mode)
+  SELECT s.site_id,s.source_system,s.source_key,s.current_revision,s.photo_binding_epoch,pair.key,trim(pair.value),
+    found.locator,encode(sha256(convert_to(found.locator,'UTF8')),'hex'),left(trim(pair.value),320),
+    CASE WHEN found.locator ~* '^https://' THEN 'queued' ELSE 'needs_review' END,
+    CASE WHEN policy.asana THEN 'Asana task attachment screening only' WHEN found.locator ~* '^https://' THEN 'Public source screening only' END,
+    CASE WHEN found.locator !~* '^https://' THEN 'Resolve the source reference to an accessible document.' END,
+    CASE WHEN policy.asana THEN 'asana-task' ELSE 'public-source' END
   FROM acq_sources s JOIN acq_observations o ON (o.source_system,o.source_key,o.revision)=(s.source_system,s.source_key,s.current_revision)
     CROSS JOIN LATERAL jsonb_each_text(COALESCE(o.payload->'facts','{}'::jsonb)) pair
+    CROSS JOIN LATERAL acq_depot_document_locators(pair.value) found
+    CROSS JOIN LATERAL (SELECT s.source_system='asana' AND pair.key ~* '^attachment [0-9]+$'
+      AND found.locator ~ '^https://app[.]asana[.]com/app/asana/-/get_asset[?]asset_id=[0-9]+$' AS asana) policy
   WHERE s.source_system=system_name AND s.source_key=native_key AND o.payload->>'recordKind' IN ('lead','unresolved')
     AND pair.key ~* '(^|[^[:alnum:]])(flyers?|brochures?|attachments?|floor[ -]?plans?|site[ -]?plans?|offering memorandum|property documents?)([^[:alnum:]]|$)'
     AND trim(pair.value)<>'' AND trim(pair.value) !~* '^(n/?a|null|none|tbd|[-–—]+)$'

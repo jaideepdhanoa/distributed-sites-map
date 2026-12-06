@@ -37,11 +37,11 @@ function PageArea({box}:{box:Box}) {
 function NumberedArea({onSelect}:{onSelect:(box:Box)=>void}) {
   const [edge,setEdge]=useState(["","","",""]);
   const [error,setError]=useState("");
-  return <details className="depot-coordinates">
-    <summary>Enter area coordinates</summary>
+  return <details className="disclosure depot-coordinates">
+    <summary className="disclosure">Enter area coordinates</summary>
     <p>Enter the four edges as percentages of the page, measured from the top left.</p>
     <div>{["Left","Top","Right","Bottom"].map((label,index)=><label key={label}>{label} (%)
-      <input type="number" min="0" max="100" step="any" value={edge[index]} onChange={e=>{
+      <input className="field" type="number" min="0" max="100" step="any" value={edge[index]} onChange={e=>{
         const next=[...edge];next[index]=e.currentTarget.value;setEdge(next);setError("");
       }}/></label>)}</div>
     <button type="button" className="paper-btn" onClick={()=>{
@@ -98,7 +98,7 @@ export default function DocumentPage({item,page,initial,onReview,distributed}:{
     </div>}
     {(!href || imageState==="unavailable") && <p className="acq-meta">The source page image is unavailable.</p>}
     {page.regions.length>0 && <ol className="depot-passages" aria-label="Source passages">{page.regions.map((region,index)=><li key={index}>
-      <button type="button" className="depot-passage" aria-pressed={mark?.region===index} onClick={()=>{setMark({region:index});setDrawing(false);setDrag(null);}}>
+      <button type="button" className="paper-btn depot-passage" aria-pressed={mark?.region===index} onClick={()=>{setMark({region:index});setDrawing(false);setDrag(null);}}>
         <strong>Passage {index+1} · {region.kind}</strong><span>{region.text}</span>
       </button></li>)}</ol>}
     {canDraw && <>

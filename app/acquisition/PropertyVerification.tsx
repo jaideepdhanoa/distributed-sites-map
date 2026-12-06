@@ -104,10 +104,11 @@ function Checklist({site,family,use,charging,chooseUse,onSaved,draft,onCloseDraf
     } catch(err){if(!controller.signal.aborted)setError(err instanceof Error?err.message:"Could not load history.");}
     finally{if(!controller.signal.aborted)setLoadingHistory(false);}
   }
-  return <>
-    <UseAssessmentReadings site={site} family={family} findings={data?.rows ?? []} charging={charging} onReview={use ? id=>{
+  const readings=<UseAssessmentReadings site={site} family={family} findings={data?.rows ?? []} charging={charging} onReview={use ? id=>{
       changeCheck(id);selectRef.current?.focus();
-    } : undefined}/>
+    } : undefined}/>;
+  return <>
+    {!draft && readings}
     <section className="assessment-verification" aria-label="Verification checklist"><h3>Verification checklist</h3>
     <label>Use to verify<select className="secondary" value={use} onChange={e=>chooseUse(e.target.value as ScreeningUse)}>
       <option value="">Choose an intended use</option>{Object.entries(screeningUseLabels).map(([k,v])=><option value={k} key={k}>{v}</option>)}</select></label>
@@ -129,6 +130,7 @@ function Checklist({site,family,use,charging,chooseUse,onSaved,draft,onCloseDraf
       {history && <><h4>Finding history</h4>{history.rows.map(row=><Finding key={row.id} row={row} siteId={siteId}/>)}{history.nextCursor && <button className="text-link" type="button" disabled={loadingHistory} onClick={loadHistory}>Earlier findings</button>}</>}
     </>}
     {notice && <p role="status">{notice}</p>}</>}</section>
+    {draft && readings}
   </>;
 }
 
@@ -172,6 +174,7 @@ function ReviewForm({siteId,siteVersion,use,criterion,previous,suggestedSource,o
         setConflict({siteVersion:page.siteVersion,row:page.rows.find(r=>r.criterion===criterion && r.scope===page.ownScope)});
         return;
       }
+      if(citation && (res.status===403 || res.status===404)) throw Error("This page is unavailable under its current source revision or access. Cancel this review and choose a current source.");
       if(!res.ok)throw Error("The finding could not be saved.");
       const saved=await res.json();
       const reread=await fetch("/api/acquisition/verification?"+new URLSearchParams({siteId,use,criterion}),{cache:"no-store"});

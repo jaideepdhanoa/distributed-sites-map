@@ -36,7 +36,7 @@ test("backfills the source, leases once, retains an immutable reviewed result an
   await assert.rejects(()=>run({...review,sha256:"b".repeat(64)}));
   const verified=await run(review) as {resultId:string};
   assert.deepEqual(await run(review),{resultId:verified.resultId,replayed:true});
-  assert.deepEqual((await list())[0].pages[0].regions,[region]);
+  assert.deepEqual((await list())[0].pages[0].regions,[{...region,basis:"reviewed"}]);
   let status=await depotDocumentStatus(sql);
   assert.equal(status.counts.referralsWithMatchedPages,1);
   assert.equal(status.counts.eligibleReferrals,1);

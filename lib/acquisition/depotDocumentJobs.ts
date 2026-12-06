@@ -132,7 +132,11 @@ async function reviewPages(sql:Sql,c:Extract<DepotJobCommand,{action:"reviewPage
       r.pages.push(current);
     }
     current.match="matched";
-    for(const region of p.regions) if(!current.regions.some(x=>JSON.stringify(x)===JSON.stringify(region))) current.regions.push(region);
+    current.reviewRationale=p.rationale;
+    for(const region of p.regions) {
+      const existing=current.regions.find(x=>x.kind===region.kind && x.text===region.text && JSON.stringify(x.box)===JSON.stringify(region.box));
+      if(existing) existing.basis="reviewed";else current.regions.push({...region,basis:"reviewed"});
+    }
   }
   const id=randomUUID();
   await sql.query(`INSERT INTO acq_depot_document_results(id,document_id,previous_id,result_hash,input_hash,sha256,mime_type,page_count,pages,review)

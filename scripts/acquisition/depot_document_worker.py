@@ -27,6 +27,7 @@ API = "https://distributedsites.com/api/acquisition/depot-document-jobs"
 MAX_BYTES = 20 * 1024 * 1024
 DRIVE_HOSTS = {"drive.google.com", "docs.google.com"}
 GOOGLE_API = "www.googleapis.com"
+ASANA_HOST = "app.asana.com"
 
 
 class Receipt(Exception):
@@ -86,12 +87,14 @@ def tenant_path_ok(u, host):
             and "%" not in path and "\\" not in path and not u.query and len(path) > len(prefix))
 
 
-def public_request(url, allowed, *, bearer=None, limit=MAX_BYTES, redirect=True):
+def public_request(url, allowed, *, bearer=None, limit=MAX_BYTES, redirect=True, auth_host=GOOGLE_API, native_asset=False):
     """Connect TLS to a validated public IP, retaining the approved hostname for SNI."""
     deadline = time.monotonic() + 45
     for _ in range(5):
         u, host = split_target(url)
-        if host not in allowed or not tenant_path_ok(u, host) or (bearer and (host != GOOGLE_API or redirect)):
+        if (host not in allowed or (not native_asset and not tenant_path_ok(u, host)) or
+                (native_asset and (bearer or redirect or not asana_asset(u,host))) or
+                (bearer and (host != auth_host or auth_host not in (ASANA_HOST, GOOGLE_API) or redirect))):
             raise Receipt("needs_review", "Source host requires review.")
         results = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
         if not results or any(not ipaddress.ip_address(x[4][0]).is_global or
@@ -165,19 +168,7 @@ def drive_token():
     return credentials.token
 
 
-def download(job):
-    locator = job.get("locator")
-    if not isinstance(locator, str) or not hmac.compare_digest(hashlib.sha256(locator.encode()).hexdigest(), str(job.get("locatorHash") or "")):
-        raise Receipt("needs_review", "Registered source locator failed integrity validation.")
-    u, host = split_target(locator)
-    private = job.get("accessMode") == "registered"
-    if not job.get("rightsBasis") or job.get("accessMode") not in ("public-source", "registered"):
-        raise Receipt("needs_review", "A source access basis is required.")
-    if host not in DRIVE_HOSTS:
-        allowed = {x.strip().lower() for x in os.environ.get("DEPOT_DOCUMENT_PUBLISHER_HOSTS", "").split(",") if x.strip()}
-        return public_request(job["locator"], allowed)
-    if not private:
-        raise Receipt("needs_review", "Drive sources require a registered reader scope.")
+def drive_download(u):
     file_id = drive_file_id(u)
     token = drive_token()
     base = "https://" + GOOGLE_API + "/drive/v3/files/" + file_id
@@ -194,6 +185,111 @@ def download(job):
     else:
         path = "?alt=media&supportsAllDrives=true"
     return public_request(base + path, {GOOGLE_API}, **options)
+
+
+def asana_asset_id(u):
+    query=urllib.parse.parse_qs(u.query)
+    values=query.get("asset_id",[])
+    if (u.path not in ("/app/asana/-/get_asset","/-/get_asset") or u.fragment or set(query)!={"asset_id"}
+            or len(values)!=1 or not re.fullmatch(r"[1-9][0-9]{0,29}",values[0])):
+        raise Receipt("needs_review","Asana attachment requires a canonical permanent file reference.")
+    return values[0]
+
+
+def asana_asset(u, host):
+    # Only use this predicate for a native Asana attachment's fresh API response.
+    # No authority is sent to the asset origin and no redirect is followed.
+    if (host.endswith(".asanausercontent.com") or host=="asanausercontent.com") and len(u.path)>1:
+        return True
+    aws=re.fullmatch(r"(?:[a-z0-9.-]+\.)?s3(?:[.-][a-z0-9-]+)?\.amazonaws\.com",host)
+    params=urllib.parse.parse_qs(u.query)
+    v4=bool(params.get("X-Amz-Signature") and params.get("X-Amz-Credential"))
+    v2=bool(params.get("Signature") and params.get("AWSAccessKeyId"))
+    return bool(aws and len(u.path)>1 and (v4 or v2))
+
+
+def asana_metadata(endpoint, fields, token):
+    url="https://"+ASANA_HOST+"/api/1.0/"+endpoint+"?"+urllib.parse.urlencode({"opt_fields":fields})
+    wire,_=public_request(url,{ASANA_HOST},bearer=token,redirect=False,auth_host=ASANA_HOST,limit=100_000)
+    return json.loads(wire)["data"]
+
+
+def asana_source_project(job, task_id):
+    src=job.get("sourceUrl")
+    if not src:
+        return None
+    u,host=split_target(src)
+    if host!=ASANA_HOST:
+        raise Receipt("needs_review","Asana task source needs review.")
+    m=(re.fullmatch(r"/0/([0-9]+)/([0-9]+)(?:/f)?/?",u.path) or
+       re.fullmatch(r"/1/[0-9]+/project/([0-9]+)/task/([0-9]+)(?:/f)?/?",u.path))
+    if m and m[2]!=task_id:
+        raise Receipt("needs_review","Asana task source identifier changed.")
+    return m[1] if m and m[1]!="0" else None
+
+
+def asana_download(job, u):
+    if job.get("sourceSystem")!="asana" or job.get("accessMode") not in ("registered","asana-task"):
+        raise Receipt("needs_review","Asana source requires its task-scoped reader.")
+    match=re.fullmatch(r"([1-9][0-9]{0,29})(?:/option/[a-f0-9]{24})?",str(job.get("sourceKey") or ""))
+    if not match:
+        raise Receipt("needs_review","Asana task identifier requires review.")
+    task_id=match[1]
+    asset_id=asana_asset_id(u)
+    project=asana_source_project(job,task_id)
+    token=os.environ.get("DEPOT_DOCUMENT_ASANA_TOKEN")
+    if not token:
+        raise Receipt("unavailable","Asana attachment reader is unavailable.")
+    task=asana_metadata("tasks/"+task_id,"gid,resource_type,memberships.project.gid",token)
+    if task.get("gid")!=task_id or task.get("resource_type")!="task" or (project and project not in
+            {(m.get("project") or {}).get("gid") for m in task.get("memberships",[])}):
+        raise Receipt("unavailable","Original Asana task is outside the current reader scope.")
+    att=asana_metadata("attachments/"+asset_id,"gid,resource_type,parent.gid,parent.resource_type,permanent_url,host,resource_subtype,size,download_url,view_url",token)
+    parent=att.get("parent") or {}
+    if (att.get("gid")!=asset_id or att.get("resource_type")!="attachment" or parent.get("resource_type")!="task"
+            or parent.get("gid")!=task_id):
+        raise Receipt("unavailable","Attachment no longer belongs to the registered task.")
+    permanent, ahost=split_target(att.get("permanent_url") or "")
+    if ahost!=ASANA_HOST or asana_asset_id(permanent)!=asset_id:
+        raise Receipt("needs_review","Attachment source identity changed.")
+    kind=att.get("resource_subtype") or att.get("host")
+    if kind=="gdrive":
+        if job.get("accessMode")!="registered":
+            raise Receipt("needs_review","The underlying Drive source requires an explicit internal extraction grant.")
+        backing,host=split_target(att.get("view_url") or "")
+        if host not in DRIVE_HOSTS:
+            raise Receipt("needs_review","Underlying Drive locator requires review.")
+        return drive_download(backing)
+    if kind!="asana":
+        raise Receipt("unsupported","This attachment provider requires source-specific review.")
+    size=att.get("size")
+    if type(size) is int and size>MAX_BYTES:
+        raise Receipt("needs_review","Source exceeds the review size limit.")
+    fresh=att.get("download_url") or ""
+    target,host=split_target(fresh)
+    if not asana_asset(target,host):
+        raise Receipt("needs_review","Asana returned a download host or format requiring review.")
+    return public_request(fresh,{host},redirect=False,native_asset=True)
+
+
+def download(job):
+    locator = job.get("locator")
+    if not isinstance(locator, str) or not hmac.compare_digest(hashlib.sha256(locator.encode()).hexdigest(), str(job.get("locatorHash") or "")):
+        raise Receipt("needs_review", "Registered source locator failed integrity validation.")
+    u, host = split_target(locator)
+    private = job.get("accessMode") == "registered"
+    if not job.get("rightsBasis") or job.get("accessMode") not in ("public-source", "registered", "asana-task"):
+        raise Receipt("needs_review", "A source access basis is required.")
+    if host == ASANA_HOST:
+        return asana_download(job,u)
+    if job.get("accessMode") == "asana-task":
+        raise Receipt("needs_review","Task-scoped access requires the original Asana attachment.")
+    if host not in DRIVE_HOSTS:
+        allowed = {x.strip().lower() for x in os.environ.get("DEPOT_DOCUMENT_PUBLISHER_HOSTS", "").split(",") if x.strip()}
+        return public_request(job["locator"], allowed)
+    if not private:
+        raise Receipt("needs_review", "Drive sources require a registered reader scope.")
+    return drive_download(u)
 
 
 def sniff(data, advertised):

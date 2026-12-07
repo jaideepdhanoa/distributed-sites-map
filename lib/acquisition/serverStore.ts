@@ -6,7 +6,7 @@ import { projectSourceSummary } from "./serverSummary";
 
 import { authorizeProjectDecision, projectKey, type ProjectReview } from "./serverProjectReview";
 
-function stableJson(value: unknown): string {
+export function stableJson(value: unknown): string {
   if (Array.isArray(value)) return "[" + value.map(stableJson).join(",") + "]";
   if (value !== null && typeof value === "object") {
     const obj = value as Record<string, unknown>;

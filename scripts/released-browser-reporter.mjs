@@ -30,7 +30,18 @@ const chargingSteps = new Map([
   ["Reconcile small-layout annual ledger", "annual-ledger"],
   ["Reconcile small-layout headline", "layout-headline"],
 ]);
-const phaseCodes = new Set([...phases.values(), ...chargingSteps.values(), "execution", "startup", "completion"]);
+const sharedSteps = new Map([
+  ["Load published acquisition rows", "published-rows"],
+  ["Check published acquisition order", "roster-order"],
+  ["Compare exported acquisition rows", "csv"],
+  ["Check acquisition card costs and links", "card-links"],
+  ["Check filed ledger costs", "ledger-costs"],
+  ["Open filed parcel preview", "parcel-preview"],
+  ["Count rendered parcel stalls", "rendered-stalls"],
+  ["Open shared parcel on the map", "map-open"],
+  ["Return from parcel to its filed ledger", "map-return"],
+]);
+const phaseCodes = new Set([...sharedSteps.values(), ...phases.values(), ...chargingSteps.values(), "execution", "startup", "completion"]);
 const statuses = new Map([["passed","passed"], ["failed","failed"], ["timedOut","timed-out"],
   ["interrupted","interrupted"], ["skipped","skipped"]]);
 const statusCodes = new Set([...statuses.values(), "unavailable", "unexpected-pass"]);
@@ -38,6 +49,9 @@ const unavailable = ["run","browser","startup","unavailable"];
 
 function failurePhase(steps, code) {
   for (const step of steps ?? []) {
+    if (code === "shared-acquisition" && step.category === "test.step" && step.error && sharedSteps.has(step.title)) {
+      return sharedSteps.get(step.title);
+    }
     if (code === "charging-outliers" && step.category === "test.step" && step.error && chargingSteps.has(step.title)) {
       return chargingSteps.get(step.title);
     }
@@ -55,9 +69,14 @@ export default class ReleasedBrowserReporter {
   onEnd(run) {
     const rows = [];
     for (const test of this.suite?.allTests() ?? []) {
-      if (test.outcome() !== "unexpected") continue;
       const result = test.results.at(-1);
       const project = test.parent.project()?.name;
+      if (test.outcome() !== "unexpected") {
+        if (process.env.SHARED_LAYOUT_READBACK === "1" && tests.get(test.title) === "shared-acquisition" && projects.has(project)) {
+          rows.push(["shared-acquisition", project, "completion", statuses.get(result?.status) ?? "unavailable"]);
+        }
+        continue;
+      }
       const status = result?.status === "passed" ? "unexpected-pass" : statuses.get(result?.status) ?? "failed";
       const code = tests.get(test.title) ?? "other-test";
       rows.push([code, projects.has(project) ? project : "browser", failurePhase(result?.steps, code) ?? "execution", status]);
@@ -86,5 +105,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   try { raw = readFileSync(process.env.RELEASE_BROWSER_STATUS_FILE, "utf8"); } catch { /* Startup failure. */ }
   const lines = publicBrowserStatus(raw);
   for (const line of lines) console.log(line);
-  if (lines.length !== 1 || lines[0] !== "run browser completion passed") process.exitCode = 1;
+  if (process.env.SHARED_LAYOUT_READBACK === "1") {
+    const required = ["desktop", "mobile"].map(project => `shared-acquisition ${project} completion passed`);
+    if (lines.length !== required.length || !required.every(line => lines.includes(line))) process.exitCode = 1;
+  } else if (lines.length !== 1 || lines[0] !== "run browser completion passed") process.exitCode = 1;
 }

@@ -134,6 +134,7 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - name: Verify the released revision and signed-in journeys
+        id: journeys
         env:
           E2E_BASE_URL: https://distributedsites.com
           E2E_EXPECTED_SHA: ${{ github.sha }}
@@ -152,8 +153,26 @@ jobs:
           bash scripts/private_sync_step.sh npx playwright test \
             e2e/acquisition-navigation.spec.ts e2e/charging-parity.spec.ts \
             e2e/layout-options.spec.ts e2e/map-journey.spec.ts e2e/ground-observations.spec.ts \
-            e2e/purchase-review.spec.ts e2e/selection-review.spec.ts e2e/visit-shortlist.spec.ts e2e/shared-layout-release.spec.ts --grep "released" \
+            e2e/purchase-review.spec.ts e2e/selection-review.spec.ts e2e/visit-shortlist.spec.ts --grep "released" \
             --reporter=./scripts/released-browser-reporter.mjs || status=$?
+          node scripts/released-browser-reporter.mjs || exit 1
+          exit "$status"
+      - name: Verify the shared acquisition drawings on desktop and phone
+        if: ${{ !cancelled() && (steps.journeys.outcome == 'success' || steps.journeys.outcome == 'failure') }}
+        env:
+          E2E_BASE_URL: https://distributedsites.com
+          E2E_EXPECTED_SHA: ${{ github.sha }}
+          E2E_USERNAME: ${{ secrets.E2E_USERNAME }}
+          E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+          MAP_PRODUCTION_CHECK: "1"
+          SHARED_LAYOUT_READBACK: "1"
+        run: |
+          export RELEASE_BROWSER_STATUS_FILE
+          RELEASE_BROWSER_STATUS_FILE=$(mktemp)
+          trap 'rm -f "$RELEASE_BROWSER_STATUS_FILE"' EXIT
+          status=0
+          bash scripts/private_sync_step.sh npx playwright test e2e/shared-layout-release.spec.ts \
+            --project=desktop --project=mobile --workers=1 --reporter=./scripts/released-browser-reporter.mjs || status=$?
           node scripts/released-browser-reporter.mjs || exit 1
           exit "$status"
       - name: Verify released portfolio coverage and ground evidence

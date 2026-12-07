@@ -292,6 +292,13 @@ def download(job):
     private = job.get("accessMode") == "registered"
     if not job.get("rightsBasis") or job.get("accessMode") not in ("public-source", "registered", "asana-task"):
         raise Receipt("needs_review", "A source access basis is required.")
+    if job.get("permittedPublisherFile") and private and host not in DRIVE_HOSTS | {ASANA_HOST, GOOGLE_API}:
+        if not u.path.lower().endswith(".pdf") or u.query or u.fragment:
+            raise Receipt("needs_review", "Approved original must be a direct publisher PDF.")
+        data, declared = public_request(locator, {host}, redirect=False)
+        if not data.startswith(b"%PDF-"):
+            raise Receipt("needs_review", "Approved original did not return a PDF. Confirm the publisher's current document.")
+        return data, declared
     if host == ASANA_HOST:
         return asana_download(job,u)
     if job.get("accessMode") == "asana-task":

@@ -268,18 +268,24 @@ test("claims by current offer priority across markets and recovers only a specif
     observedAt:"2030-01-01T00:00:00Z",facts:{Status:s.stage}}));
   await importAcquisitionRecords(sql,"source","offer-priority",{records:sources});
   const records=sources.map(s=>({sourceSystem:s.sourceSystem,sourceKey:s.sourceKey,revision:s.revision,sourceCell:s.sourceUrl,
-    locator:"https://example.org/"+s.sourceKey+".pdf",rightsBasis:"Internal review of the source."}));
+    locator:"https://example.org/"+s.sourceKey+".pdf",rightsBasis:"Internal review of the source.",
+    origin:"publisher",matchBasis:"Exact fictional premises",sourceDate:"2030-01-01"}));
   const {ids}=await run({action:"register",records}) as {ids:string[]};
-  const lookup=records.map(({locator,rightsBasis,...binding})=>({...binding,locatorHash:createHash("sha256").update(locator).digest("hex")}));
+  const lookup=records.map(r=>({sourceSystem:r.sourceSystem,sourceKey:r.sourceKey,revision:r.revision,sourceCell:r.sourceCell,
+    locatorHash:createHash("sha256").update(r.locator).digest("hex")}));
   const open=lookup[1];
   const {documents}=await run({action:"sourceProgress",sources:[{...open,sourceCell:"wrong"},open]}) as
     {documents:{idx:number;jobId:string;siteId:string;status:string}[]};
   assert.deepEqual(documents.map(d=>[d.idx,d.jobId,d.status]),[[1,ids[1],"queued"]]);
-  type Lease={jobId:string;revision:string;leaseToken:string;locatorHash:string};
+  const pin={action:"permitPublisherOriginal",jobId:ids[1],revision:open.revision,locatorHash:open.locatorHash};
+  await assert.rejects(()=>run({...pin,locatorHash:"0".repeat(64)}));
+  assert.deepEqual(await run(pin),{permitted:1});
+  assert.deepEqual(await run(pin),{permitted:1});
+  type Lease={jobId:string;revision:string;leaseToken:string;locatorHash:string;permittedPublisherFile:boolean};
   const claim=async()=>(await run({action:"claim",queuedOnly:true}) as {jobs:Lease[]}).jobs;
   assert.deepEqual(await run({action:"claim",queuedOnly:true,jobIds:["00000000-0000-4000-8000-000000000000"]}),{jobs:[]});
   const [first]=await claim();
-  assert.equal(first.jobId,ids[1]);
+  assert.equal(first.jobId,ids[1]);assert.equal(first.permittedPublisherFile,true);
   const failed={status:"unavailable",reason:"Fixture original requires source access.",pages:[]};
   const complete=(j:Lease)=>run({action:"complete",jobId:j.jobId,revision:j.revision,locatorHash:j.locatorHash,leaseToken:j.leaseToken,result:failed});
   await complete(first);
@@ -297,7 +303,7 @@ test("claims by current offer priority across markets and recovers only a specif
   const {documents:[readback]}=await run({action:"sourceProgress",sources:[open]}) as
     {documents:{attempts:number;reason:string}[]};
   assert.deepEqual([readback.attempts,readback.reason],[2,failed.reason]);
-  const [closed]=await claim();assert.equal(closed.jobId,ids[0]);
+  const [closed]=await claim();assert.equal(closed.jobId,ids[0]);assert.equal(closed.permittedPublisherFile,false);
   await sql.query("UPDATE acq_depot_documents SET due_at=now()-interval '1 minute' WHERE id=$1",[first.jobId]);
   assert.deepEqual(await claim(),[]);
   await run({action:"revoke",jobId:first.jobId,revision:"r1"});

@@ -102,7 +102,11 @@ async function claim(sql:Sql,limit:number,queuedOnly:boolean,jobIds?:string[]) {
         attempts=attempts+1,updated_at=now() FROM candidates WHERE candidates.id=d.id RETURNING d.*
     ) SELECT d.id AS "jobId",d.lease_token AS "leaseToken",d.source_system AS "sourceSystem",d.source_key AS "sourceKey",d.source_revision AS revision,
       d.locator,d.locator_hash AS "locatorHash",d.rights_basis AS "rightsBasis",d.allow_page_images AS "allowPageImages",d.source_cell AS "sourceCell",
-      d.access_mode AS "accessMode",CASE WHEN consent.sha256 IS NOT NULL THEN jsonb_build_object(
+      d.access_mode AS "accessMode",EXISTS (
+        SELECT 1 FROM acq_receipts pin WHERE pin.actor='depot-source-custodian' AND pin.operation='approved-publisher-file'
+          AND pin.request_key=d.id::text AND pin.request_hash=d.locator_hash AND pin.result->>'revision'=d.source_revision
+          AND pin.result->>'basis'=d.rights_basis AND d.registered AND d.origin='publisher' AND d.access_mode='registered'
+      ) AS "permittedPublisherFile",CASE WHEN consent.sha256 IS NOT NULL THEN jsonb_build_object(
         'sha256',consent.sha256,'basis',consent.basis,'reference',consent.reference) END AS "writtenConsent",v.payload
       FROM leased d JOIN acq_current_depot_documents v ON v.id=d.id
       LEFT JOIN acq_depot_document_written_consent consent ON (consent.document_id,consent.sha256)=(d.id,d.written_consent_sha256)`,[limit,queuedOnly,jobIds??null]);
@@ -275,6 +279,23 @@ export async function runDepotDocumentCommand(sql:Sql,c:DepotJobCommand) {
               =(s."sourceSystem",s."sourceKey",s.revision,s."sourceCell",s."locatorHash")
           ORDER BY s.idx`,[JSON.stringify(c.sources.map((s,idx)=>({...s,idx})))]);
         result={documents:rows};break;
+      }
+      case "permitPublisherOriginal": {
+        // This records permission for one reviewed, anonymously accessible original.
+        // It cannot approve a host, an unverified referral URL, a listing or a folder.
+        const {rows:[d]}=await sql.query<{locator:string;rights_basis:string}>(`SELECT d.locator,d.rights_basis FROM acq_depot_documents d
+          JOIN acq_current_depot_documents v ON v.id=d.id WHERE d.id=$1 AND d.source_revision=$2 AND d.locator_hash=$3
+          AND d.registered AND d.origin='publisher' AND d.access_mode='registered' AND d.match_basis IS NOT NULL
+          AND d.source_date IS NOT NULL AND d.rights_basis IS NOT NULL AND d.blocked_sha256 IS NULL FOR UPDATE OF d`,
+          [c.jobId,c.revision,c.locatorHash]);
+        const u=d && URL.canParse(d.locator)?new URL(d.locator):null;
+        if(!d || !u || u.protocol!=="https:" || u.port || u.username || u.password || u.search || u.hash || !/\.pdf$/i.test(u.pathname))
+          throw new InputError("A current independently verified direct publisher PDF is required.",409);
+        await sql.query(`INSERT INTO acq_receipts(actor,operation,request_key,request_hash,result)
+          VALUES('depot-source-custodian','approved-publisher-file',$1,$2,$3)
+          ON CONFLICT(actor,operation,request_key) DO UPDATE SET request_hash=excluded.request_hash,result=excluded.result,created_at=now()
+            WHERE acq_receipts.request_hash<>excluded.request_hash OR acq_receipts.result<>excluded.result`,
+          [c.jobId,c.locatorHash,JSON.stringify({revision:c.revision,basis:d.rights_basis})]);result={permitted:1};break;
       }
       case "retrySources": {
         // A retry consumes a specific failed attempt. Replays after another claim,

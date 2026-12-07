@@ -154,9 +154,10 @@ export async function readPropertyLinks(sql: Sql, siteId: string, catalog: Prope
   const candidates: PropertyLinkTarget[] = [];
   for (const {target} of catalog.targets.values()) {
     if (target.siteId === linked?.siteId || site.recordKind !== "lead") continue;
-    const searchable = [target.name, target.siteId, target.address, target.market].join(" ").toLowerCase();
+    const searchable = [target.name, target.siteId, target.address, target.market, target.parcelNumber].join(" ").toLowerCase();
     const candidate = { ...target, id:target.siteId, recordKind:"lead" as const };
-    if (q ? searchable.includes(q) : matchHint(site,candidate) === "Matching address" && /\d/.test(target.address)) {
+    const exactParcel=q && /^[a-z0-9 .-]*\d[a-z0-9 .-]*$/i.test(q) && q.replace(/[ .-]/g,"") === target.parcelNumber?.toLowerCase().replace(/[ .-]/g,"");
+    if (q ? searchable.includes(q) || exactParcel : matchHint(site,candidate) === "Matching address" && /\d/.test(target.address)) {
       candidates.push(target);
     }
   }

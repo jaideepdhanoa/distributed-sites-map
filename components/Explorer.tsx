@@ -3141,7 +3141,7 @@ export default function Explorer() {
           />
         ) : selectedDeal ? (
           <DealDetail
-            acquisitionLinks={!isProtectedId(selectedDeal.deal_id) && selectedDeal.kind==="pipeline" ? <LinkedAcquisitions key={selectedDeal.deal_id} distributedSiteId={selectedDeal.deal_id} shared={Boolean(me?.canReadLinkedProperties)}/> : null}
+            acquisitionLinks={!isProtectedId(selectedDeal.deal_id) && (selectedDeal.kind==="pipeline" || (selectedDeal.address && selectedDeal.apn)) ? <LinkedAcquisitions key={selectedDeal.deal_id} distributedSiteId={selectedDeal.deal_id} shared={Boolean(me?.canReadLinkedProperties)}/> : null}
             power={{deal:pinPowerDeal,site:pinPowerSite}}
             deal={selectedDeal}
             peers={dealRows.filter((deal) => deal.city === selectedDeal.city && deal.kind === selectedDeal.kind)}

@@ -145,6 +145,7 @@ test("a current filed alternative reopens only an automated desk size screen", (
     assert.equal(projected.suggested_drop, "Lot too small");
     const review = siteMerit(projected,example(),false,false,false);
     assert.equal(review.action,"Suggest drop");
+    assert.match(review.next,/^Earlier workbook size screen: Lot too small\./);
     assert.match(review.next,reason);
     assert.match(review.next,/4 stalls.*tenant release/);
   }

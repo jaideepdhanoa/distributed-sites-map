@@ -134,6 +134,7 @@ test("a current filed alternative reopens only an automated desk size screen", (
   assert.equal(merit().action,"Verify a condition");
   for (const [change, reason] of [
     [{pendingDrop:true}, /open drop proposal/],
+    [{pendingDrop:true,pendingDropReason:"Confirm the purchase terms."}, /open drop proposal.*Filed reason: Confirm the purchase terms\. One measured layout/],
     [{pendingDrop:undefined}, /whether a drop proposal is open/],
     [{listing_removed:true}, /offering is available/],
     [{stage_pending:"Approved"}, /pending stage change/],

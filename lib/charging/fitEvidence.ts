@@ -26,9 +26,10 @@ export function workbookSizeReview(deal: DealProps): Partial<Pick<DealProps, "su
       (stageKey(deal.stage) || deal.stage_group) !== "desk" ||
       !disposition || (!filedSizeDrop && !["Investigate", "Shortlist", "Reserve"].includes(disposition))) return {};
 
+  const proposalReason = deal.pendingDropReason?.trim().replace(/[.!?]+$/, "");
   const holds = [
     filedSizeDrop ? "A filed drop recommendation needs a reviewer decision." : undefined,
-    deal.pendingDrop ? "An open drop proposal needs a reviewer decision." :
+    deal.pendingDrop ? "An open drop proposal needs a reviewer decision." + (proposalReason ? ` Filed reason: ${proposalReason}.` : "") :
       deal.pendingDrop === undefined ? "Check whether a drop proposal is open." : undefined,
     deal.stage_pending ? "Confirm the pending stage change." : undefined,
     deal.stage_group !== "desk" ? "Reconcile the desk screen with the recorded stage group." : undefined,

@@ -41,6 +41,14 @@ export async function enrollDeskEditions(sql:Sql,assessmentId:string,binding:str
   await save(sql,assessmentId,binding,{kind:"publisher",...a.recheck});
 }
 
+// An additive edit keeps every previously enrolled publisher and its observation
+// window. Move the live watch, including an in-flight lease or withdrawn state.
+export async function moveDeskEditionCheck(sql:Sql,oldId:string,oldHash:string,newId:string,newHash:string) {
+  await sql.query(`UPDATE acq_receipts SET request_key=$4,request_hash=$5
+    WHERE actor=$1 AND operation='publisher' AND request_key=$2 AND request_hash=$3`,
+    [actor,oldId,oldHash,newId,newHash]);
+}
+
 export async function enrollDeskOwner(sql:Sql,c:Grant,readerHash:string) {
   const key=c.resourceHash+":"+readerHash;
   if(!c.ownerCheck) {
@@ -57,11 +65,12 @@ export async function enrollDeskOwner(sql:Sql,c:Grant,readerHash:string) {
 // A watch is an additional gate immediately, including on failure. Only an
 // unchanged edition or named ownership observation can keep the old finding visible.
 const fresh="r.result->>'state'='verified' AND (r.result->>'checkedAt')::timestamptz>now()-interval '24 hours' AND (r.result->'check'->>'until')::timestamptz>now()";
-export const ownerCurrent=`g.allowed AND CASE WHEN EXISTS (SELECT FROM acq_receipts r WHERE
+export const currentOwnerGrant=(emailParameter:"$3"|"$6")=>`g.allowed AND CASE WHEN EXISTS (SELECT FROM acq_receipts r WHERE
   r.actor='${actor}' AND r.operation='owner' AND r.request_key=g.resource_hash||':'||g.reader_hash) THEN
   EXISTS (SELECT FROM acq_receipts r WHERE r.actor='${actor}' AND r.operation='owner'
-    AND r.request_key=g.resource_hash||':'||g.reader_hash AND r.request_hash=g.permission_snapshot_hash AND r.result->'check'->>'emailSha256'=$6::text AND ${fresh})
+    AND r.request_key=g.resource_hash||':'||g.reader_hash AND r.request_hash=g.permission_snapshot_hash AND r.result->'check'->>'emailSha256'=${emailParameter}::text AND ${fresh})
   ELSE g.checked_at>=now()-interval '24 hours' END`;
+export const ownerCurrent=currentOwnerGrant("$6");
 export const editionCurrent=`CASE WHEN part.key='independent' AND part.value ? 'recheck' THEN
   EXISTS (SELECT FROM acq_receipts r WHERE r.actor='${actor}' AND r.operation='publisher' AND r.request_key=a.id::text
     AND r.request_hash=a.record_hash AND ${fresh})

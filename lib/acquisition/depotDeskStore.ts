@@ -1,11 +1,11 @@
 import {createHash} from "node:crypto";
 import type {Sql} from "../actions/db";
 import {InputError} from "../actions/text";
-import {claimDeskCheck,deskReaderEmails,editionCurrent,enrollDeskEditions,enrollDeskOwner,finishDeskCheck,inspectDeskChecks,ownerCurrent} from "./depotDeskChecks";
+import {claimDeskCheck,currentOwnerGrant,deskReaderEmails,editionCurrent,enrollDeskEditions,enrollDeskOwner,finishDeskCheck,inspectDeskChecks,moveDeskEditionCheck,ownerCurrent} from "./depotDeskChecks";
 import {deskIntake} from "./depotDeskIntake";
 import {researchSourceUrl} from "./propertyResearch";
-import {publicDeskSource} from "./depotDeskTypes";
-import type {DeskAssessment,DeskAssessmentView,DeskBinding,DeskCommand} from "./depotDeskTypes";
+import {deskAssessment,publicDeskSource} from "./depotDeskTypes";
+import type {DeskAssessment,DeskAssessmentView,DeskBinding,DeskCommand,DeskPatch} from "./depotDeskTypes";
 
 const digest=(input:unknown)=>createHash("sha256").update(JSON.stringify(input)).digest("hex");
 const conflict=()=>new InputError("The referral, evidence, or previous assessment changed. Resolve this version again.",409);
@@ -19,12 +19,79 @@ const latest=`LEFT JOIN LATERAL (SELECT a.* FROM acq_depot_desk_assessments a
 type Bound={siteVersion:number;sourceEpoch:string;recordHash:string|null};
 const installed=async(sql:Sql)=>(await sql.query<{ready:boolean}>("SELECT to_regclass('acq_depot_desk_assessments') IS NOT NULL AS ready")).rows[0].ready;
 
-async function resolve(sql:Sql,b:DeskBinding,lock:boolean) {
-  const {rows:[row]}=await sql.query<Bound>(`SELECT p.version AS "siteVersion",s.photo_binding_epoch::text AS "sourceEpoch",
-    a.record_hash AS "recordHash" FROM acq_sites p ${bindingJoin} ${latest}
-    WHERE p.id=$1 AND s.source_system=$2 AND s.source_key=$3 AND s.current_revision=$4 AND ${currentSource}
-    ${lock?"FOR SHARE OF p,s":""}`,[b.siteId,b.sourceSystem,b.sourceKey,b.revision]);
-  return row;
+type SourceSelector=Pick<DeskBinding,"siteId"|"sourceSystem">&Partial<Pick<DeskBinding,"sourceKey"|"revision">>;
+type Resolved=Bound & DeskBinding & {assessmentId:string|null;assessment?:DeskAssessment|null};
+async function resolve(sql:Sql,b:SourceSelector,lock:boolean,withAssessment=false) {
+  const {rows}=await sql.query<Resolved>(`SELECT p.id AS "siteId",s.source_system AS "sourceSystem",
+    s.source_key AS "sourceKey",s.current_revision AS revision,p.version AS "siteVersion",
+    s.photo_binding_epoch::text AS "sourceEpoch",a.record_hash AS "recordHash",a.id::text AS "assessmentId"
+    ${withAssessment?",a.assessment":""} FROM acq_sites p ${bindingJoin} ${latest}
+    WHERE p.id=$1 AND s.source_system=$2 AND ($3::text IS NULL OR s.source_key=$3)
+      AND ($4::text IS NULL OR s.current_revision=$4) AND ${currentSource}
+    LIMIT 2 ${lock?"FOR SHARE OF p,s":""}`,[b.siteId,b.sourceSystem,b.sourceKey??null,b.revision??null]);
+  return rows.length===1?rows[0]:undefined;
+}
+
+function appendReading(previous:string,addition:string,asOf:string,priorLabel:string) {
+  const passage=`Reviewed ${asOf}\n${addition}`;
+  return previous===passage || previous.startsWith(passage+"\n\n") ? previous : passage+"\n\n"+priorLabel+"\n"+previous;
+}
+
+async function amendedAssessment(sql:Sql,bound:Resolved,patch:DeskPatch) {
+  const parsed=deskAssessment.safeParse(bound.assessment);
+  if(!parsed.success || !bound.recordHash || !bound.assessmentId) throw conflict();
+  const value=parsed.data;
+  if(patch.kind==="work-order") {
+    const work=value.privateWorkOrder;
+    if(!work || work.resourceHash!==patch.resourceHash) throw conflict();
+    const readerHash=digest(patch.reader);
+    const grant=await sql.query(`SELECT 1 FROM acq_depot_desk_readers g WHERE g.resource_hash=$1
+      AND g.reader_hash=$2 AND ${currentOwnerGrant("$3")} FOR SHARE OF g`,
+      [patch.resourceHash,readerHash,deskReaderEmails()[readerHash]??null]);
+    if(!grant.rows.length || Date.parse(patch.asOf)>Date.now()+86400000) throw conflict();
+    const priorLabel=`Earlier ${work.kind==="intake"?"intake":"source review"} (${work.asOf})`;
+    work.note=appendReading(work.note,patch.note,patch.asOf,priorLabel);
+    work.question=appendReading(work.question,patch.question,patch.asOf,priorLabel);
+    work.kind="source-review";
+    for(const c of patch.citations) if(!work.citations.some(existing=>existing.url===c.url)) work.citations.push(c);
+  } else {
+    const independent=value.independent;
+    if(!independent || (independent.layout && digest(independent.layout)!==digest(patch.layout))) throw conflict();
+    const existing=independent.documents.find(d=>d.jobId===patch.layout.jobId);
+    if(existing && existing.sha256!==patch.sha256) throw conflict();
+    if(!existing) independent.documents.push({jobId:patch.layout.jobId,sha256:patch.sha256});
+    independent.layout=patch.layout;
+  }
+  // Validate the combined record, including text limits, source scope and layout bindings.
+  const updated=deskAssessment.safeParse(value);
+  if(!updated.success) throw conflict();
+  return updated.data;
+}
+
+async function validateDocuments(sql:Sql,row:DeskBinding,assessment:DeskAssessment|null) {
+  const docs=[...(assessment?.independent?.documents??[]),...(assessment?.privateWorkOrder?.documents??[])];
+  if(docs.length) {
+    const {rows}=await sql.query<{id:string;locator:string;origin:string}>(`SELECT d.id,d.locator,d.origin FROM acq_current_depot_documents d
+      WHERE d.site_id=$1 AND d.source_system=$2 AND d.source_key=$3 AND d.source_revision=$4
+      AND d.id=ANY($5::uuid[]) AND d.registered AND d.status<>'revoked' AND d.rights_basis IS NOT NULL`,
+      [row.siteId,row.sourceSystem,row.sourceKey,row.revision,docs.map(d=>d.jobId)]);
+    if(rows.length!==new Set(docs.map(d=>d.jobId)).size) throw conflict();
+    const independentIds=new Set(assessment?.independent?.documents.map(d=>d.jobId));
+    if(rows.some(d=>independentIds.has(d.id) && (d.origin!=="publisher" || !publicDeskSource(d.locator)))) throw conflict();
+    for(const layer of [assessment?.independent,assessment?.privateWorkOrder]) {
+      const layout=layer?.layout;
+      if(!layout) continue;
+      const binding=layer.documents.find(d=>d.jobId===layout.jobId);
+      const {rows:matched}=await sql.query(`SELECT 1 FROM acq_current_depot_documents d
+        JOIN acq_depot_document_results r ON (r.document_id,r.id)=(d.id,d.active_result)
+        WHERE d.id=$1 AND r.id=$2 AND r.sha256=$3 AND d.status='extracted' AND d.due_at>now()
+          AND d.blocked_sha256 IS NULL AND NOT EXISTS(SELECT FROM acq_depot_document_rights_holds h
+            WHERE h.sha256=r.sha256 AND d.written_consent_sha256 IS DISTINCT FROM r.sha256)
+          AND EXISTS(SELECT FROM jsonb_array_elements(r.pages) page WHERE page->>'page'=$4 AND page->>'match'='matched')`,
+        [layout.jobId,layout.resultId,binding?.sha256,String(layout.page)]);
+      if(!matched.length) throw conflict();
+    }
+  }
 }
 
 export async function runDeskCommand(sql:Sql,c:DeskCommand) {
@@ -53,47 +120,49 @@ export async function runDeskCommand(sql:Sql,c:DeskCommand) {
         if(!binding) {reports.push({idx,current:false});continue;}
         const views=await readDeskAssessments(sql,b.siteId,c.reader,b);
         const checks=await inspectDeskChecks(sql,b,digest(c.reader));
-        reports.push({idx,current:true,checks,views:views.map(v=>({kind:v.kind,withheld:v.withheld,hasNote:!!v.note,hasQuestion:!!v.question,hasLayout:!!v.layout,citations:v.citations.length}))});
+        reports.push({idx,current:true,checks,views:views.map(v=>({kind:v.kind,withheld:v.withheld,hasNote:!!v.note,hasQuestion:!!v.question,hasLayout:!!v.layout,...(v.provenance && {provenance:v.provenance}),citations:v.citations.length}))});
       }
     } else if(c.action==="resolveDesk") {
-      for(const [idx,s] of c.sources.entries()) reports.push({idx,...await resolve(sql,s,false)});
+      for(const [idx,s] of c.sources.entries()) {
+        const bound=await resolve(sql,s,false);
+        reports.push(bound?{idx,siteVersion:bound.siteVersion,sourceEpoch:bound.sourceEpoch,recordHash:bound.recordHash}:{idx});
+      }
     } else {
-      // Stable order permits overlapping batches to serialize without deadlocks.
-      const ordered=c.changes.map((row,idx)=>({row,idx})).sort((a,b)=>a.row.siteId.localeCompare(b.row.siteId) || a.row.sourceKey.localeCompare(b.row.sourceKey));
+      const preview=c.action==="previewDeskPatch";
+      const seen=new Set<string>();
+      // Stable locking order permits overlapping batches without deadlocks.
+      const ordered=c.changes.map((row,idx)=>({row,idx})).sort((a,b)=>a.row.siteId.localeCompare(b.row.siteId)
+        || (a.row.sourceKey??"").localeCompare(b.row.sourceKey??""));
       for(const {idx,row} of ordered) {
-        await sql.query("SELECT pg_advisory_xact_lock(hashtext($1))",["depot-desk:"+row.siteId]);
-        const bound=await resolve(sql,row,true);
-        if(!bound || bound.siteVersion!==row.siteVersion || bound.sourceEpoch!==row.sourceEpoch) throw conflict();
-        const hash=digest(row.assessment);
-        if(hash===bound.recordHash) {reports.push({idx,hash,replayed:true});continue;}
-        if(bound.recordHash!==row.expectedHash || (!row.assessment && !bound.recordHash)) throw conflict();
-        const docs=[...(row.assessment?.independent?.documents??[]),...(row.assessment?.privateWorkOrder?.documents??[])];
-        if(docs.length) {
-          const {rows}=await sql.query<{id:string;locator:string;origin:string}>(`SELECT d.id,d.locator,d.origin FROM acq_current_depot_documents d
-            WHERE d.site_id=$1 AND d.source_system=$2 AND d.source_key=$3 AND d.source_revision=$4
-            AND d.id=ANY($5::uuid[]) AND d.registered AND d.status<>'revoked' AND d.rights_basis IS NOT NULL`,
-            [row.siteId,row.sourceSystem,row.sourceKey,row.revision,docs.map(d=>d.jobId)]);
-          if(rows.length!==new Set(docs.map(d=>d.jobId)).size) throw conflict();
-          const independentIds=new Set(row.assessment?.independent?.documents.map(d=>d.jobId));
-          if(rows.some(d=>independentIds.has(d.id) && (d.origin!=="publisher" || !publicDeskSource(d.locator)))) throw conflict();
-          for(const layer of [row.assessment?.independent,row.assessment?.privateWorkOrder]) {
-            const layout=layer?.layout;
-            if(!layout) continue;
-            const binding=layer.documents.find(d=>d.jobId===layout.jobId);
-            const {rows:matched}=await sql.query(`SELECT 1 FROM acq_current_depot_documents d
-              JOIN acq_depot_document_results r ON (r.document_id,r.id)=(d.id,d.active_result)
-              WHERE d.id=$1 AND r.id=$2 AND r.sha256=$3 AND d.status='extracted' AND d.due_at>now()
-                AND d.blocked_sha256 IS NULL AND NOT EXISTS(SELECT FROM acq_depot_document_rights_holds h
-                  WHERE h.sha256=r.sha256 AND d.written_consent_sha256 IS DISTINCT FROM r.sha256)
-                AND EXISTS(SELECT FROM jsonb_array_elements(r.pages) page WHERE page->>'page'=$4 AND page->>'match'='matched')`,
-              [layout.jobId,layout.resultId,binding?.sha256,String(layout.page)]);
-            if(!matched.length) throw conflict();
+        if(!preview) await sql.query("SELECT pg_advisory_xact_lock(hashtext($1))",["depot-desk:"+row.siteId]);
+        const patch="patch" in row ? row.patch : null;
+        const bound=await resolve(sql,row,!preview,!!patch);
+        if(!bound) throw conflict();
+        if("siteVersion" in row && (bound.siteVersion!==row.siteVersion || bound.sourceEpoch!==row.sourceEpoch)) throw conflict();
+        const key=JSON.stringify([bound.siteId,bound.sourceSystem,bound.sourceKey,bound.revision]);
+        if(patch && seen.has(key)) throw conflict();
+        seen.add(key);
+        const assessment="assessment" in row?row.assessment:await amendedAssessment(sql,bound,row.patch);
+        const hash=digest(assessment);
+        if(patch) {
+          // Replay and preview must still respect a withdrawn workbook grant or original.
+          await validateDocuments(sql,bound,assessment);
+          if(preview) {
+            const {siteId,sourceSystem,sourceKey,revision,siteVersion,sourceEpoch,recordHash:expectedHash}=bound;
+            reports.push({idx,siteId,sourceSystem,sourceKey,revision,siteVersion,sourceEpoch,expectedHash,targetHash:hash});
+            continue;
           }
+          if(!("targetHash" in row) || row.targetHash!==hash) throw conflict();
         }
+        if(hash===bound.recordHash) {reports.push({idx,hash,replayed:true});continue;}
+        if(!("expectedHash" in row) || bound.recordHash!==row.expectedHash || (!assessment && !bound.recordHash)) throw conflict();
+        if(!patch) await validateDocuments(sql,bound,assessment);
         const {rows:[saved]}=await sql.query<{id:string}>(`INSERT INTO acq_depot_desk_assessments(site_id,site_version,source_system,source_key,source_revision,source_epoch,record_hash,assessment)
-          VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb) RETURNING id::text`,[row.siteId,row.siteVersion,row.sourceSystem,row.sourceKey,row.revision,row.sourceEpoch,hash,
-            row.assessment?JSON.stringify(row.assessment):null]);
-        if(row.assessment?.independent) await enrollDeskEditions(sql,saved.id,hash,row.assessment.independent);
+          VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb) RETURNING id::text`,[bound.siteId,bound.siteVersion,bound.sourceSystem,bound.sourceKey,bound.revision,bound.sourceEpoch,hash,
+            assessment?JSON.stringify(assessment):null]);
+        if(patch && assessment?.independent?.recheck) {
+          await moveDeskEditionCheck(sql,bound.assessmentId!,bound.recordHash!,saved.id,hash);
+        } else if(!patch && assessment?.independent) await enrollDeskEditions(sql,saved.id,hash,assessment.independent);
         reports.push({idx,hash,replayed:false});
       }
     }

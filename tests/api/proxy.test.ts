@@ -4,6 +4,7 @@ import { GET as spaceReview } from "../../lib/api/handlers/cron/space-review";
 import test from "node:test";
 import { NextRequest } from "next/server";
 import { proxy } from "../../proxy";
+import { POST as deskResearch } from "../../lib/api/handlers/acquisition/depot-desk";
 import { signSession } from "../../lib/session";
 
 function call(path: string, headers?: HeadersInit) {
@@ -160,4 +161,19 @@ test("the scheduled space review still validates the shared secret inside its ha
     if (savedSecret === undefined) delete process.env.CRON_SECRET; else process.env.CRON_SECRET = savedSecret;
     if (savedEnv === undefined) delete process.env.VERCEL_ENV; else process.env.VERCEL_ENV = savedEnv;
   }
+});
+
+test("the desk import bearer reaches its own source-custodian and release checks", async t => {
+  const path = "/api/acquisition/depot-desk-research";
+  assert.equal((await call(path)).status, 401);
+  assert.equal((await call(path, { authorization: "Basic unsupported" })).status, 401);
+  const unauthorized = { authorization: "Bearer synthetic-unknown" };
+  assert.equal((await call(path, unauthorized)).headers.get("x-middleware-next"), "1");
+  assert.equal((await deskResearch(new Request("http://local"+path, {method:"POST",headers:unauthorized}))).status, 403);
+  const prior = process.env.ACQUISITION_IMPORT_TOKEN_SHA256;
+  process.env.ACQUISITION_IMPORT_TOKEN_SHA256 = (await import("node:crypto")).createHash("sha256").update("synthetic-desk-custodian").digest("hex");
+  t.after(()=>{if(prior===undefined) delete process.env.ACQUISITION_IMPORT_TOKEN_SHA256; else process.env.ACQUISITION_IMPORT_TOKEN_SHA256=prior;});
+  const headers={authorization:"Bearer synthetic-desk-custodian"};
+  assert.equal((await deskResearch(new Request("http://local"+path, {method:"POST",headers}))).status, 409);
+  assert.equal((await call(path+"/other", headers)).status, 401);
 });

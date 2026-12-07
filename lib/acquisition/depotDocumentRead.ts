@@ -1,4 +1,5 @@
 import type { Sql } from "../actions/db";
+import {readDriveViewerRequestDates} from "./depotAccessRequests";
 import { InputError } from "../actions/text";
 import { isProtectedId } from "../protectedSite";
 import { resolveResearchProperty } from "./researchIdentity";
@@ -63,6 +64,7 @@ export async function depotDocumentRead(sql:Sql,selection:DepotSelection,scope:P
       CASE WHEN d.status='extracted' AND d.due_at<=now() THEN 'queued' ELSE d.status END AS status,d.reason,d.source_revision,d.source_cell,
       d.archive_cell,d.locator,d.source_system,d.allow_page_images,d.rights_basis,d.active_result,d.payload,
       CASE WHEN d.status='extracted' AND d.due_at>now() THEN r.pages END AS pages ${base} ORDER BY d.id`,params);
+    const requests=await readDriveViewerRequestDates(sql,scope || !selection.siteId?[]:rows.filter(r=>r.site_id===selection.siteId && !!r.rights_basis).map(r=>r.id));
     const documents=rows.flatMap((r):DepotDocumentView[]=>{
       const shared=r.site_id!==selection.siteId;
       const pages=(r.pages??[]).filter(p=>!shared || p.match==="matched");
@@ -71,7 +73,7 @@ export async function depotDocumentRead(sql:Sql,selection:DepotSelection,scope:P
       const locator=shared?null:researchSourceUrl(r.locator);
       const origin=r.origin==="publisher"?"Independent publisher":r.origin==="archive"?"Archived reference":sourceLabels[r.source_system];
       return [{id:r.id,siteId:r.site_id,resultId:r.status==="extracted"?r.active_result:null,title:r.title,origin:r.origin,matchBasis:r.match_basis,
-        status:r.status,reason:r.reason,revision:r.source_revision,premises:offeredDocumentPremises(r.payload),
+        status:r.status,reason:r.reason,...(requests.has(r.id)?{viewerRequestObservedAt:requests.get(r.id)}:{}),revision:r.source_revision,premises:offeredDocumentPremises(r.payload),
         sourceLabel:[origin,r.source_cell,r.archive_cell].filter(Boolean).join(" · "),sourceDate:r.source_date??r.payload.sourceUpdatedAt??r.payload.observedAt??null,
         sourceHref:researchSourceUrl(r.payload.sourceUrl),documentHref:linkedOriginal??locator,...(linkedOriginal?{listingHref:locator}:{}),rightsBasis:r.rights_basis,
         pages:pages.map(({hasImage,originalUrl:_sourceLink,...p})=>({...p,imageHref:hasImage && r.allow_page_images && r.active_result?"/api/acquisition/depot-document-page?"+

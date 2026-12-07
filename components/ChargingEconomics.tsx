@@ -21,7 +21,7 @@ import type { DealProps } from "@/lib/types";
 
 import {ChargingLink} from "./ChargingLink";
 import {ChargingExplanation} from "./ChargingExplanation";
-import {changeValue,explanationUrl,planning,reviseSource,sourceValue,trialValue} from "@/lib/charging/evidence";
+import {changeValue,explanationUrl,workingEconomicsHref,planning,reviseSource,sourceValue,trialValue} from "@/lib/charging/evidence";
 
 import {listScreen} from "@/lib/charging/listScreen";
 import {readListTrial} from "@/lib/charging/listTrial";
@@ -59,7 +59,7 @@ export function ChargingEditor({site,revision,explain=false,screenId,basis:reque
   const defaultWorking = working && explain && !requestedBasis && !revision && !screenId && !utilityCase && !layoutName && !visitRow && !pinnedLayout;
   if (requestedBasis === "working" || defaultWorking) {
     if (!working || (layoutName && layoutName !== working.mixId)) return <p role="status">This shared layout has changed. <ChargingLink site={site}>Open current site economics</ChargingLink></p>;
-    const returnTo = "/charging?" + new URLSearchParams({site,basis:"working",view:"explain"});
+    const returnTo = workingEconomicsHref(site, working.mixId, new URLSearchParams(window.location.search).get("returnTo") ?? undefined);
     return <section className="charging-editor" aria-label="Charging economics editor">
       <h2 className="charging-title">{payload.site.name || site}</h2>
       <WorkingAcquisitionLayout site={site} working={working} returnTo={returnTo} inLedger preview/>

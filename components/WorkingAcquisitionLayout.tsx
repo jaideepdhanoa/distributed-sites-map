@@ -65,6 +65,6 @@ export function WorkingAcquisitionLayout({site, working, returnTo, inLedger = fa
         <div><dt>Depot benchmark per charge</dt><dd>{amounts(working.benchmark, 2)}</dd></div>
       </dl>
       <p><a className="text-link" href={working.source} target="_blank" rel="noreferrer">Acquisition assumptions ↗</a> · <time dateTime={working.asOf}>{working.asOf}</time></p>
-    </> : <ChargingLink site={site} returnTo={returnTo} basis="working">{trial ? "Open original shared assumptions" : "See shared cost assumptions"}</ChargingLink>}
+    </> : <ChargingLink site={site} returnTo={returnTo} basis="working" workingMix={working.mixId}>{trial ? "Open original shared assumptions" : "See shared cost assumptions"}</ChargingLink>}
   </section>;
 }

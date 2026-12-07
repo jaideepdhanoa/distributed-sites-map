@@ -1,4 +1,4 @@
-import { explanationUrl } from "@/lib/charging/evidence";
+import { explanationUrl, workingEconomicsHref } from "@/lib/charging/evidence";
 import { amounts } from "@/lib/charging/model";
 import { currentUtilityRates } from "@/lib/charging/utility";
 import { pipelineCost, pricedCaseContext, pricedCaseLabel } from "@/lib/charging/pipelineCost";
@@ -75,7 +75,7 @@ export function VisitAssessment({row,recommendation:r,origin,showNextCheck=true}
       {shared && <div><b>Shared acquisition layout</b> · {shared.stalls} {shared.drawingAvailable ? "drawn" : "filed"} stalls
         {shared.status==="priced" ? <> · {shared.support} fit · Base {money(shared.baseCost,2)} / charge · Higher {money(shared.higherCost,2)} / charge</> : " · "+shared.reason}
         <p>{shared.drawingAvailable && <><a className="text-link" href={workingDrawingHref(row.id,shared.mixId,origin)}>Open shared drawing</a>{" · "}</>}
-          <a className="text-link" href={explanationUrl(row.id,undefined,origin)+"&basis=working"}>Shared purchase assumptions</a></p>
+          <a className="text-link" href={workingEconomicsHref(row.id,shared.mixId,origin)}>Shared purchase assumptions</a></p>
       </div>}
       {lead && <p><b>{lead===maximum ? "Recommended visit layout · largest measured" : "Recommended visit layout"}</b> · {lead.stalls} {lead.stalls===1?"stall":"stalls"} · {supportLabels[lead.support]}
         {" · Base "+money(lead.baseCost,2)+" / charge · Higher utility "+money(lead.highCost,2)+" / charge"}</p>}

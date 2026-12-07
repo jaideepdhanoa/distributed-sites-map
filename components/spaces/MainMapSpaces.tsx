@@ -652,7 +652,7 @@ export default function MainMapSpaces({
                 <small>{utilityPrice ? "Central to higher site utility estimate" : "Workbook utility allowance trial"} · excludes electricity{price.operatingConversion && !price.ledger.conversionRecorded ? " and unquoted conversion works" : ""}.</small></p>}
               {selectedCase && sketch && omitted.length>0 && !range && <p>Price the retained areas in the ledger.</p>}
               {sketch && sketch.stalls.length>20 && <p>Verify construction and utility costs for this larger layout.</p>}
-              {showingWorking && <ChargingLink site={site.id} basis="working" returnTo={"/?" + query}>See shared cost assumptions</ChargingLink>}
+              {showingWorking && working && <ChargingLink site={site.id} basis="working" workingMix={working.mixId} returnTo={"/?" + query}>See shared cost assumptions</ChargingLink>}
               {!showingWorking && selectedCase && sketch && <a className="text-link" href={"/charging?"+new URLSearchParams([
                 ["site",site.id],["view","explain"],["basis",fullLayout ? "utility" : "screen"],["layout",fullLayout ? (fullLayout.mix || fullLayout.condition) : costCase?.mixId ?? selectedCase.name],
                 ...(matchingCase ? [] : omitted).map(p=>["omit",p]),["returnTo","/?"+params.toString()]])}>See cost per charge</a>}

@@ -1,9 +1,9 @@
 "use client";
 import type {ReactNode} from "react";
-import {explanationUrl} from "@/lib/charging/evidence";
+import {explanationUrl, workingEconomicsHref} from "@/lib/charging/evidence";
 
-export function ChargingLink({site,revision,returnTo,children,basis}:{site:string;revision?:string|null;returnTo?:string;basis?:"screen"|"detail"|"utility"|"working";children?:ReactNode}){
-  const href=explanationUrl(site,!basis || basis==="detail"?revision:undefined,returnTo)+(basis?"&basis="+basis:"");
+export function ChargingLink({site,revision,returnTo,children,basis,workingMix}:{site:string;workingMix?:string;revision?:string|null;returnTo?:string;basis?:"screen"|"detail"|"utility"|"working";children?:ReactNode}){
+  const href=basis === "working" && workingMix ? workingEconomicsHref(site, workingMix, returnTo) : explanationUrl(site,!basis || basis==="detail"?revision:undefined,returnTo)+(basis?"&basis="+basis:"");
   return <a className="text-link" href={href} onClick={event=>{
     event.stopPropagation();
     if (returnTo) return;

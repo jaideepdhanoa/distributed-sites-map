@@ -1,5 +1,5 @@
 import { amounts } from "@/lib/charging/model";
-import { explanationUrl } from "@/lib/charging/evidence";
+import { workingEconomicsHref } from "@/lib/charging/evidence";
 import { setReviewFilter } from "@/lib/reviewNavigation";
 import { sharedAcquisitionRows } from "@/lib/selection/sharedAcquisition";
 import { workingDrawingHref } from "@/lib/spaces/reviewLink";
@@ -50,7 +50,7 @@ export default function SharedAcquisitionReview({data,error,retry,back,query}:{
             {status==="needs-review" && <p><b>Needs review</b> · {reason}</p>}
             {row.visitHold && <p><b>Before booking</b> · {row.visitHold}</p>}
             <p className="shared-review-links">{working?.drawingAvailable && <a className="text-link" href={workingDrawingHref(row.id,filed.mixId,from)}>Open parcel drawing</a>}
-              <a className="text-link" href={explanationUrl(row.id,undefined,from)+"&basis=working"}>View cost assumptions</a>
+              <a className="text-link" href={workingEconomicsHref(row.id,filed.mixId,from)}>View cost assumptions</a>
               <a className="text-link" href={filed.source} target="_blank" rel="noreferrer">Source · {filed.asOf} ↗</a></p>
           </article></li>;
         })}</ol>}

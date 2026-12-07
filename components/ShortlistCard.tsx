@@ -5,7 +5,7 @@ import { currentUtilityRates } from "@/lib/charging/utility";
 import { chargingActionLabel } from "@/lib/charging/merit";
 import { AcquisitionOfferTerms, compactMoney as compact, offerStatus } from "./AcquisitionOfferTerms";
 import type { AcquisitionOfferCase } from "@/lib/charging/acquisitionOffer";
-import { explanationUrl } from "@/lib/charging/evidence";
+import { explanationUrl, workingEconomicsHref } from "@/lib/charging/evidence";
 import { DiligenceLayout } from "./DiligenceLayout";
 import SiteCoverageReview from "./SiteCoverageReview";
 import type { SelectionRow } from "@/lib/selection/screen";
@@ -94,7 +94,7 @@ export default function ShortlistCard({ row, review, option, origin }:Props) {
     </header>
     {shared && <p className="shortlist-open-review"><b>{shared.status==="priced" ? shared.support+" fit" : "Needs review"}</b> · {shared.reason}{" · "}
       {shared.drawingAvailable && <><a className="text-link" href={workingDrawingHref(row.id,shared.mixId,origin)}>Open parcel drawing</a>{" · "}</>}
-      <a className="text-link" href={explanationUrl(row.id,undefined,origin)+"&basis=working"}>Shared cost assumptions</a></p>}
+      <a className="text-link" href={workingEconomicsHref(row.id,shared.mixId,origin)}>Shared cost assumptions</a></p>}
     {!shared && fit?.groundFit && <p className="shortlist-open-review">Site-wide stall evidence · <a className="text-link" href={reviewedSpaceHref(row.id, origin)}>{fit.value}</a> · {fit.basis}</p>}
     <PhotoFitChecks checks={row.chargingSpace?.photoChecks}/>
     {review.shortlistConcern && <p className="shortlist-open-review"><b>Conditional shortlist</b> · {previewAtWord(review.shortlistConcern,150).preview}

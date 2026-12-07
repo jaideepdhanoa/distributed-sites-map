@@ -173,7 +173,7 @@ export default function CompareTray({
     if (signedIn && label === "Charging spaces" && working?.drawingAvailable && column.deal) {
       return <a className="text-link" href={workingDrawingHref(column.deal.deal_id, working.mixId)}>{value}<small>Open shared acquisition drawing</small></a>;
     }
-    if(column.deal?.charging && chargingLabels.includes(label))return <ChargingLink site={column.deal.deal_id} basis={label==="Site cost per charge" || label==="Depot cost per charge" ? screenBasis(column.deal.charging) : "detail"} revision={column.deal.charging.selected}>{value}<small>{row?.basis} · Explain cost per charge</small></ChargingLink>;
+    if(column.deal?.charging && chargingLabels.includes(label))return <ChargingLink site={column.deal.deal_id} basis={label==="Site cost per charge" || label==="Depot cost per charge" ? screenBasis(column.deal.charging) : "detail"} workingMix={working?.mixId} revision={column.deal.charging.selected}>{value}<small>{row?.basis} · Explain cost per charge</small></ChargingLink>;
     if (onInspect && column.deal?.kind==="pipeline" && purchaseLabels.some(p=>p===label)) {
       return <button type="button" className="text-link compare-evidence" onClick={event=>{
         inspectedCell.current=event.currentTarget;onInspect(column.id,label,baseline ? new URLSearchParams({caseView:"baseline"}) : undefined);

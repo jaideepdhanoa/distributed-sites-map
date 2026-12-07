@@ -5,6 +5,7 @@ import { Camera, Fence, Layers, Zap } from "lucide-react";
 import type { AcquisitionSite } from "@/lib/acquisition/serverTypes";
 import { researchSourceUrl, type PropertyResearchView } from "@/lib/acquisition/propertyResearch";
 import { researchPhoto } from "@/lib/acquisition/researchPhotos";
+import DepotDeskAssessments from "./DepotDeskAssessments";
 import DepotDocumentPanel from "./DepotDocumentPanel";
 import type { DepotReviewDraft } from "./DepotFinding";
 import PropertyVerification from "./PropertyVerification";
@@ -36,12 +37,14 @@ export default function SharedPropertyResearch({site,revision,canUpload,canRevie
   const [draft,setDraft] = useState<DepotReviewDraft|null>(null);
   const [receipt,setReceipt] = useState("");
   const [active,setActive] = useState<typeof domains[number]["key"]>("parcel");
-  const [data,setData] = useState<PropertyResearchView|null>(null);
+  const [read,setRead] = useState<{key:string;view:PropertyResearchView}|null>(null);
   const [error,setError] = useState("");
   const [refresh,setRefresh] = useState(0);
+  const readKey=JSON.stringify([site.id,site.version,site.projectReview,revision,refresh]);
+  const data=read?.key===readKey ? read.view : null;
   useEffect(()=>{
     const controller = new AbortController();
-    setData(null);
+    setRead(null);
     setError("");
     async function load() {
       const response = await fetch("/api/acquisition/property-research?" + new URLSearchParams({siteId:site.id}),
@@ -49,11 +52,11 @@ export default function SharedPropertyResearch({site,revision,canUpload,canRevie
       if (!response.ok) throw Error(response.status === 403 ? "Shared research is unavailable for your current source access." : "Could not load shared property research.");
       const view:PropertyResearchView = await response.json();
       if (view.siteId !== site.id) throw Error("The property changed. Refresh its research.");
-      if (!controller.signal.aborted) setData(view);
+      if (!controller.signal.aborted) setRead({key:readKey,view});
     }
     load().catch((err:Error)=>{ if (!controller.signal.aborted) setError(err.message); });
     return ()=>controller.abort();
-  },[site.id,site.version,site.projectReview,revision,refresh]);
+  },[site.id,readKey]);
 
   // Re-read the current grants, identity and findings when a reviewer returns
   // from a source. Also pick up a completed queued pass in an open dossier.
@@ -131,6 +134,7 @@ export default function SharedPropertyResearch({site,revision,canUpload,canRevie
     </section>
     <DepotDocumentPanel key={site.id} siteId={site.id} uses={site.uses} draft={draft}
       onStaleDraft={()=>{setDraft(null);setReceipt("The cited page changed or its access ended. Select a current page to continue.");}} onReview={canReview ? value=>{setReceipt("");setDraft(value);} : undefined}/>
+    <DepotDeskAssessments assessments={data?.deskAssessments ?? []}/>
     {receipt && <p role="status">{receipt}</p>}
     <PropertyVerification site={site} draft={draft} onCloseDraft={()=>setDraft(null)} charging={data?.linkedCharging ?? null} onSaved={()=>{setRefresh(n=>n+1);if(draft)setReceipt("Page-based finding saved.");}}/>
   </>;

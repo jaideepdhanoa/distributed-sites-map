@@ -508,7 +508,7 @@ span.listing-link.muted {
   z-index: 3;
   top: 92px;
   right: 10px;
-  width: 228px;
+  width: 420px;
   max-height: calc(100dvh - 300px);
   overflow: auto;
   background: #faf7f1;
@@ -3682,6 +3682,8 @@ span.listing-link.muted { text-decoration: none; }
 }
 .layers .segmented, .popover .segmented { display: flex; width: 100%; }
 .layers .segmented > button, .popover .segmented > button { flex: 1; white-space: nowrap; padding: 4px 4px; font-size: var(--type-cap); }
+.pin-modes { flex-wrap: nowrap; overflow: hidden; }
+.pin-modes > button.segmented { flex: 1 1 0; min-width: 0; padding: 4px 3px; font-size: 11px; }
 .layers label i { flex: none; }
 .map-corner {
   position: absolute;

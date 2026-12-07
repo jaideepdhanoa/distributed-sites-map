@@ -343,11 +343,13 @@ class SyncFetchTest(unittest.TestCase):
         self.assertNotIn("workingLayout", build(book)["sites"]["PIPE-PHX-9001"])
         tab = book.create_sheet("Working layouts")
         tab.append(["Site ID", *WORKING_LAYOUT_COLUMNS])
-        values = ["mix-abc-def", 4, 500, 20, None, -10, 0, 5, "Subject to access",
-                  "https://example.org/drawing", "2026-01-15", 1]
+        values = ["mix-abc-def", 4.0, 500, 20, None, -10, 0, 5, "Subject to access",
+                  "https://example.org/drawing", "2026-01-15", 1.0]
         tab.append(["PIPE-PHX-9001", *values])
         site = build(book)["sites"]["PIPE-PHX-9001"]
         self.assertEqual(site["workingLayout"], dict(zip(WORKING_LAYOUT_COLUMNS.values(), values)))
+        for key in ("stalls", "order"):
+            self.assertIs(type(site["workingLayout"][key]), int)
         self.assertEqual(site["primary"]["disposition"], "Investigate")
         self.assertIsNone(site["primary"]["rank"])
         for site_id in ("PIPE-PHX-9001", "PIPE-PHX-9002", "PIPE-PHX-9003"):
@@ -356,8 +358,9 @@ class SyncFetchTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     build(book)
                 tab.delete_rows(3)
-        for column, invalid in (("B", "unmatched label"), ("C", 1.5), ("D", False), ("F", 1),
-                                ("H", -10), ("K", "http://example.org"), ("L", "yesterday")):
+        for column, invalid in (("B", "unmatched label"), ("C", 1.5), ("C", 0), ("C", True),
+                                ("D", False), ("F", 1), ("H", -10), ("K", "http://example.org"),
+                                ("L", "yesterday"), ("M", -1.0), ("M", "1"), ("M", float("inf"))):
             with self.subTest(column=column):
                 cell = tab[f"{column}2"]
                 previous, cell.value = cell.value, invalid

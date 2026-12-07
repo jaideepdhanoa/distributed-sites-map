@@ -97,6 +97,9 @@ def attach_working_layouts(book, sites):
         if not isinstance(row["mixId"], str) or not re.fullmatch(r"(?:mix|filed)-[a-z0-9]+-[a-z0-9]+", row["mixId"]):
             raise ValueError("Working layouts need the native drawing mix ID.")
         for key in ("stalls", "order"):
+            # Google XLSX exports can store whole numbers as decimal literals.
+            if type(row[key]) is float and row[key].is_integer():
+                row[key] = int(row[key])
             if type(row[key]) is not int or row[key] <= 0:
                 raise ValueError("Working layout stalls and review order must be positive whole numbers.")
         if row["order"] in orders:

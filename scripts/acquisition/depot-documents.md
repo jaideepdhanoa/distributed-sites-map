@@ -49,6 +49,16 @@ The scheduler receives aggregate counts. An unavailable original follows the ser
 
 A baseline custodian can POST `{"action":"progress","jobIds":[...]}` to the release-pinned jobs endpoint to reconcile up to 40 exact registration receipt IDs. Each known ID returns its stored status, attempt count, whether the source binding is current, whether a rights basis was recorded, and whether the original is subject to a rights hold. A superseded binding can retain its last status. Unknown IDs are omitted. Use `inspect` to retrieve still-authorized extraction evidence.
 
+## Recover a known source
+
+Normal scheduled runs rank the latest offer decision and source stage across all markets. Fresh work runs ahead of periodic checks at the same priority. A manual dispatch defaults to queued-only mode, which stops when newly queued sources have been processed.
+
+A source custodian can request `sourceProgress` with up to 100 known bindings. Each requires its source system, key, current revision, original cell and locator SHA-256. A match returns its input index, document and property IDs, recorded result and reason, attempt count and rights state. Missing or superseded bindings are omitted. This command reads no original content. The scheduled worker credential cannot call it.
+
+After the original becomes available, or an applicable reader changes, `retrySources` accepts up to 40 exact current registered documents with the status, attempt number, revision and locator hash just read. It only queues previously unsuccessful jobs with a current analysis grant and no rights hold. A stale or repeated request is skipped. It cannot grant access or reopen a revoked document. The worker's `--queued-only --job-ids <owner-only JSON file>` restricts local processing to those exact jobs without waiting for scheduled retries. Keep job IDs and all source and per-offer receipts private.
+
+For a directly verified publisher PDF on a new host, the source custodian can call `permitPublisherOriginal` with that registered publisher job’s ID, source revision and exact URL hash. The original must have a recorded right to analyze the file, a premises match basis and a source date. Its anonymous HTTPS request accepts only that exact PDF path, without query strings or redirects, using the same public-IP pinning, tenant boundary and file limits as other publisher downloads. The permission follows only this document, revision and rights basis. It does not enable sibling paths, other tenants, or the whole host.
+
 ## Confirmed Drive viewer requests
 
 A source custodian can record an observed Google Drive “Request sent” confirmation for the exact enrolled worksheet reference and current source revision. POST `recordDriveViewerRequests` with `requests`. Each entry has `sourceKey`, `sourceCell`, `revision`, the SHA-256 `locatorHash`, `requesterAccount`, `observedAt`, `role: "Viewer"`, and `providerConfirmation: "Request sent"`. Include `submittedAt` only when a submission timestamp was observed. A confirmation records no document grant or outreach action. Replaying the same binding and requester preserves the first recorded acknowledgment.

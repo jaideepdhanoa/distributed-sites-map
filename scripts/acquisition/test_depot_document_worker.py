@@ -189,6 +189,20 @@ class Documents(unittest.TestCase):
         self.assertFalse(result["allowPageImages"])
         self.assertEqual(len(result["sha256"]),64)
 
+    def test_registered_publisher_pin_reads_only_its_exact_pdf_without_redirect_or_credentials(self):
+        url = "https://publisher.example/exact.pdf"
+        job = register_locator({**JOB, "accessMode": "registered", "permittedPublisherFile": True}, url)
+        with patch.object(worker, "public_request", return_value=(SAMPLE, "application/pdf")) as fetch:
+            self.assertEqual(worker.download(job), (SAMPLE, "application/pdf"))
+            fetch.assert_called_once_with(url, {"publisher.example"}, redirect=False)
+        with patch.object(worker, "public_request", return_value=(b"<html>fixture</html>", "text/html")):
+            with self.assertRaisesRegex(worker.Receipt, "did not return a PDF"):
+                worker.download(job)
+        with patch.object(worker, "public_request", side_effect=AssertionError("No credential or network request permitted")):
+            for invalid in ("https://publisher.example/share", url + "?token=sample", url + "#page=1"):
+                with self.assertRaises(worker.Receipt):
+                    worker.download(register_locator(job, invalid))
+
     def test_source_network_boundaries(self):
         for url in ("http://example.org/a", "https://example.org:444/a", "https://u:p@example.org/a",
                     "https://127.0.0.1/a","https://example.org:bogus/a","https://example.org/a\nb"):

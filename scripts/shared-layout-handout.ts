@@ -3,7 +3,8 @@ import { columnLetters, SPREADSHEET_ID } from "../lib/changes/mirror";
 import { sheetBatchUrl, sheetsFetch } from "../lib/changes/sheetTable";
 import { sharedAcquisitionTable } from "../lib/selection/sharedAcquisition";
 import type { SelectionRow } from "../lib/selection/screen";
-import { readGrids, writeFormulaBatch } from "./power-sheet-read";
+import { writeFormulaBatch } from "./power-sheet-read";
+import { checkRosterReadback, readHandoutStructure, readRosterRows, rosterChanges } from "./shared-layout-roster";
 
 const tab = "App layout data";
 type Cell = number | string | null;
@@ -30,33 +31,57 @@ async function readHandout(token: string, destination: string, columns: number):
   return payload.valueRanges[0].values ?? [];
 }
 
+export function handoutLayoutTable(rows: readonly SelectionRow[]) {
+  const table = sharedAcquisitionTable(rows, new URL("https://distributedsites.com"));
+  // Broker and mailbox provenance stays on the signed-in financial projection.
+  const source = table.header.indexOf("Source URL");
+  if (source < 0) throw Error("Review the external handout schema before publication.");
+  return {...table, rows:table.rows.map(row=>row.map((value,i)=>i===source ? null : value))};
+}
+
 export async function mirrorSharedLayoutHandout(token: string, destination: string, rows: readonly SelectionRow[], dryRun: boolean) {
   if (!/^[\w-]+$/.test(destination) || destination === SPREADSHEET_ID) throw Error("Invalid shared handout destination.");
-  const table = sharedAcquisitionTable(rows, new URL("https://distributedsites.com"));
+  const table = handoutLayoutTable(rows);
   const expected = [table.header, ...table.rows];
-  const grids = await readGrids(token, destination);
+  const {grids, roster} = await readHandoutStructure(token, destination);
   const existing = grids.find(grid => grid.title === tab);
-  const previous = existing ? await readHandout(token,destination,existing.columnCount) : [];
+  const [previous, visible] = await Promise.all([
+    existing ? readHandout(token,destination,existing.gridProperties.columnCount) : Promise.resolve([]),
+    roster ? readRosterRows(token,destination,roster.range) : Promise.resolve([]),
+  ]);
   if (existing && (!existing.hidden || !sameHandoutRows(previous.slice(0,1), [table.header]))) {
     throw Error("The shared layout data tab must be hidden with its expected header. The existing data was preserved.");
   }
-  if (sameHandoutRows(previous, expected) || dryRun) return;
-
-  const sheetId = existing?.sheetId ?? randomInt(1, 2 ** 31 - 1);
-  if (!existing && grids.some(grid => grid.sheetId === sheetId)) throw Error("Shared handout grid conflict. Retry.");
-  const height = Math.max(previous.length,expected.length);
-  const width = table.header.length;
+  const ids = table.rows.map(row => String(row[table.header.indexOf("Site ID")]));
+  const change = roster ? rosterChanges(roster,visible,ids) : undefined;
+  const updateData = !sameHandoutRows(previous,expected);
+  if (dryRun || (!updateData && !change?.requests.length)) return;
   const requests: object[] = [];
-  if (!existing) {
-    requests.push({addSheet:{properties:{sheetId, title:tab, hidden:true,
-      gridProperties:{frozenRowCount:1, rowCount:Math.max(2,height), columnCount:width}}}});
-  } else {
-    if (height > existing.rowCount) requests.push({appendDimension:{sheetId,dimension:"ROWS",length:height-existing.rowCount}});
-    if (width > existing.columnCount) requests.push({appendDimension:{sheetId,dimension:"COLUMNS",length:width-existing.columnCount}});
+  if (updateData) {
+    const sheetId = existing?.sheetId ?? randomInt(1, 2 ** 31 - 1);
+    if (!existing && grids.some(grid => grid.sheetId === sheetId)) throw Error("Shared handout grid conflict. Retry.");
+    const height = Math.max(previous.length,expected.length);
+    const width = table.header.length;
+    if (!existing) {
+      requests.push({addSheet:{properties:{sheetId, title:tab, hidden:true,
+        gridProperties:{frozenRowCount:1, rowCount:Math.max(2,height), columnCount:width}}}});
+    } else {
+      const {rowCount,columnCount} = existing.gridProperties;
+      if (height > rowCount) requests.push({appendDimension:{sheetId,dimension:"ROWS",length:height-rowCount}});
+      if (width > columnCount) requests.push({appendDimension:{sheetId,dimension:"COLUMNS",length:width-columnCount}});
+    }
+    requests.push({updateCells:{range:{sheetId,startRowIndex:0,endRowIndex:height,startColumnIndex:0,endColumnIndex:width},
+      rows:expected.map(line => ({values:line.map(value => value == null || value === "" ? {} :
+        {userEnteredValue:typeof value === "number" ? {numberValue:value} : {stringValue:value}})})), fields:"userEnteredValue"}});
   }
-  requests.push({updateCells:{range:{sheetId,startRowIndex:0,endRowIndex:height,startColumnIndex:0,endColumnIndex:width},
-    rows:expected.map(line => ({values:line.map(value => value == null || value === "" ? {} :
-      {userEnteredValue:typeof value === "number" ? {numberValue:value} : {stringValue:value}})})), fields:"userEnteredValue"}});
+  requests.push(...(change?.requests??[]));
   await writeFormulaBatch(token, requests, destination);
-  if (!sameHandoutRows(await readHandout(token,destination,width), expected)) throw Error("Shared layout handout readback mismatch.");
+  if (updateData && !sameHandoutRows(await readHandout(token,destination,table.header.length), expected))
+    throw Error("Shared layout handout readback mismatch.");
+  if (change?.requests.length && roster) {
+    const check = (await readHandoutStructure(token,destination)).roster;
+    if (!check || check.namedRangeId !== roster.namedRangeId || check.range.startRowIndex!==roster.range.startRowIndex ||
+      check.range.endRowIndex!==change.newEnd) throw Error("Could not verify the shared roster range.");
+    checkRosterReadback(visible,await readRosterRows(token,destination,check.range),change.desired,ids.length);
+  }
 }

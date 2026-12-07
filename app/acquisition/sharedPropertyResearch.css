@@ -48,3 +48,20 @@
 .research-documents {margin-top:1rem;padding-top:.75rem;border-top:1px solid var(--line)}
 .research-documents h4 {margin:0 0 .5rem;font-size:.9rem}
 .research-domain-findings .research-documents li {display:block}
+
+.property-offers {min-width:0}
+.property-offers .acq-table-wrap {max-width:100%;overscroll-behavior-x:contain}
+.property-offers .acq-table {font-size:.87rem}
+.property-offers th,.property-offers td {vertical-align:top;min-width:11rem;white-space:normal;overflow-wrap:anywhere}
+.property-offers th:first-child {min-width:6.5rem}
+.property-offers small {display:block;color:var(--ink-2);font-weight:400}
+.property-offers .offer-term + .offer-term {margin-top:.55rem}
+
+@media (max-width:600px) {
+  .property-offers table.acq-table {display:block;width:max(100%,calc(var(--offer-count) * 8.25rem))}
+  .property-offers thead,.property-offers tbody {display:block}
+  .property-offers tr {display:grid;grid-template-columns:repeat(var(--offer-count),minmax(0,1fr))}
+  .property-offers th,.property-offers td {min-width:0;padding:7px 8px}
+  .property-offers thead th:first-child {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  .property-offers th[scope=row] {grid-column:1/-1;padding-bottom:2px;border-bottom:0}
+}

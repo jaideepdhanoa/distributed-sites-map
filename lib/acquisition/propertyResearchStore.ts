@@ -11,6 +11,7 @@ import { resolveResearchProperty } from "./researchIdentity";
 type QueueInput = { siteId:string; version:string; processed:string; runId:string|null; attempts:number; survey:string; savedSurvey:string; targetId:string|null; savedTarget:string|null };
 type Run = { id:string; placeId:string; members:string[]; snapshotKey:string; checkedAt:Date|string; report:PropertyResearchResult };
 export type ResearchRead = {
+  memberIds:string[];
   placeId:string;
   distributedSiteId:string|null;
   state:"pending"|"ready"|"retry";
@@ -48,11 +49,11 @@ const sameMembers = (left:string[],right:string[]) =>
 /** Caller must hold all full-source grants. Project and summary routes never read this cache. */
 export async function readPropertyResearch(sql:Sql,siteId:string,catalog:PropertyLinkCatalog): Promise<ResearchRead> {
   if (!(await sql.query("SELECT 1 FROM acq_research_eligible_referrals WHERE site_id=$1",[siteId])).rows.length)
-    return {placeId:siteId,distributedSiteId:null,state:"ready",checkedAt:null,report:emptyPropertyResearch()};
+    return {memberIds:[siteId],placeId:siteId,distributedSiteId:null,state:"ready",checkedAt:null,report:emptyPropertyResearch()};
   const place=await resolveResearchProperty(sql,siteId,catalog);
   const members=[...place.memberIds].sort();
   const {rows}=await currentInputs(sql,members);
-  const waiting:ResearchRead={placeId:place.placeId,distributedSiteId:place.distributedSiteId,state:rows.some(row=>row.attempts>0)?"retry":"pending",checkedAt:null,report:null};
+  const waiting:ResearchRead={memberIds:members,placeId:place.placeId,distributedSiteId:place.distributedSiteId,state:rows.some(row=>row.attempts>0)?"retry":"pending",checkedAt:null,report:null};
   const runId=rows[0]?.runId;
   if (!runId || rows.length!==members.length || rows.some(row=>row.processed!==row.version || row.runId!==runId ||
     row.savedSurvey!==row.survey || row.savedTarget!==targetDigest(row,catalog))) return waiting;
@@ -60,7 +61,7 @@ export async function readPropertyResearch(sql:Sql,siteId:string,catalog:Propert
     `SELECT id::text,place_id AS "placeId",member_ids AS members,snapshot_key AS "snapshotKey",
        checked_at AS "checkedAt",report FROM acq_property_research_runs WHERE id=$1`,[runId]);
   if (!run || run.placeId!==place.placeId || !sameMembers(members,run.members) || run.snapshotKey!==layerKey()) return waiting;
-  return {placeId:place.placeId,distributedSiteId:place.distributedSiteId,state:"ready",checkedAt:new Date(run.checkedAt).toISOString(),report:run.report};
+  return {memberIds:members,placeId:place.placeId,distributedSiteId:place.distributedSiteId,state:"ready",checkedAt:new Date(run.checkedAt).toISOString(),report:run.report};
 }
 
 // Only the native Asana source revisions and independently permitted materials

@@ -125,14 +125,7 @@ export function markResearchConflicts(report:PropertyResearchResult) {
   }
 }
 
-// Build the private property report plus strictly separate native project packets.
-// Live API reads authorize the input grant and project only that packet's categories.
-type ProjectPacket = PropertyResearchResult & {scopeKey:string};
-type StoredResearch = PropertyResearchResult & {projectPackets:Record<string,ProjectPacket>};
-export async function buildPropertyResearch(sql: Sql, memberIds: string[], _catalog: PropertyLinkCatalog | null, _distributedSiteId: string | null): Promise<PropertyResearchResult> {
-  const report: StoredResearch = { ...emptyPropertyResearch(), projectPackets:{} };
-  const scope = configuredReviewProject();
-  if (!memberIds.length) return report;
+export async function currentResearchSources(sql:Sql,memberIds:string[]) {
   const sources = await sql.query<{siteId:string; effectiveId:string; payload:AcquisitionSource}>(`
     SELECT s.site_id AS "siteId",coalesce(replacement.incoming_id,s.site_id) AS "effectiveId",
       coalesce(replacement.payload,o.payload) || jsonb_build_object('isCurrent',true,'sourceSystem',s.source_system,'sourceKey',s.source_key,'revision',coalesce(replacement.incoming_revision,s.current_revision)) AS payload
@@ -144,9 +137,22 @@ export async function buildPropertyResearch(sql: Sql, memberIds: string[], _cata
   const bySite = new Map<string,NativeSource[]>();
   for (const row of sources.rows) {
     const src = { ...row.payload, siteId:row.siteId,effectiveId:row.effectiveId };
-    bySite.set(src.siteId,[...(bySite.get(src.siteId) || []),src]);
-
+    const group = bySite.get(src.siteId);
+    if (group) group.push(src);
+    else bySite.set(src.siteId,[src]);
   }
+  return bySite;
+}
+
+// Build the private property report plus strictly separate native project packets.
+// Live API reads authorize the input grant and project only that packet's categories.
+type ProjectPacket = PropertyResearchResult & {scopeKey:string};
+type StoredResearch = PropertyResearchResult & {projectPackets:Record<string,ProjectPacket>};
+export async function buildPropertyResearch(sql: Sql, memberIds: string[], _catalog: PropertyLinkCatalog | null, _distributedSiteId: string | null): Promise<PropertyResearchResult> {
+  const report: StoredResearch = { ...emptyPropertyResearch(), projectPackets:{} };
+  const scope = configuredReviewProject();
+  if (!memberIds.length) return report;
+  const bySite = await currentResearchSources(sql,memberIds);
   // A packet is structurally limited to one Asana referral. GET additionally checks
   // the complete live lineage including older revisions, published summary and decisions.
   for (const [id,group] of bySite) {

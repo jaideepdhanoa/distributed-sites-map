@@ -7,7 +7,7 @@ export default function DepotDeskAssessments({assessments}:{assessments:DeskAsse
   return <section className="shared-research" aria-label="Depot desk assessment">
     <h3>Depot desk assessment</h3>
     {assessments.map((entry,index)=><article className="assessment-reading" key={entry.kind+entry.asOf+index}>
-      <small className="research-basis">{entry.kind==="intake" ? "Referral intake" : "Source review"} · <time dateTime={entry.asOf}>{displayDate(entry.asOf)}</time></small>
+      <small className="research-basis">{entry.provenance==="work-order" ? "Private work order" : entry.kind==="intake" ? "Referral intake" : "Source review"} · <time dateTime={entry.asOf}>{displayDate(entry.asOf)}</time></small>
       {entry.withheld ? <p>The supporting source is unavailable under current access.</p> : <>
         {entry.note && <p>{entry.note}</p>}
         {entry.citations.map((citation,i)=>{

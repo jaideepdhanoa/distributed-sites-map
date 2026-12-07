@@ -35,7 +35,7 @@ test("native, independently cited and private workbook evidence respect current 
   assert.equal((await view())[0].note,proof.note);
   const readerGrant={action:"deskReader",resourceHash,reader:"owner",checkedAt:new Date().toISOString(),permissionSnapshotHash:hash("native ACL"),allowed:true};
   await run(readerGrant);
-  assert.equal((await view("owner"))[0].note,personal.note);
+  assert.deepEqual((await view("owner")).map(v=>[v.provenance,v.note]),[["work-order",personal.note],["independent",proof.note]]);
   assert.equal((await view("other"))[0].note,proof.note);
   await assert.rejects(()=>update({privateWorkOrder:personal},hash("conflicting edit")));
   const doc=async(cmd:unknown)=>runDepotDocumentCommand(sql,depotJobCommand.parse(cmd));

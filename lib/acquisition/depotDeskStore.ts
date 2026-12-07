@@ -107,12 +107,13 @@ export async function readDeskAssessments(sql:Sql,siteId:string,reader:string,bi
     ORDER BY s.source_system,s.source_key`,[siteId,digest(reader),binding?.sourceSystem??null,binding?.sourceKey??null,binding?.revision??null]);
   return rows.flatMap(({payload,sourceSystem,layers})=>{
     const intake=deskIntake(payload,sourceSystem);
-    const available=layers.find(v=>v.available);
-    if(!available) return intake?[{...intake,withheld:layers.length>0}]:[];
-    const a=available.assessment;
+    const available=layers.filter(v=>v.available);
+    if(!available.length) return intake?[{...intake,withheld:layers.length>0}]:[];
     const url=researchSourceUrl(payload.sourceUrl);
-    const cites=[...a.citations,...available.documents,...(url?[{label:sourceSystem==="asana"?"Referral task":"Referral worksheet",url}]:[])];
-    return [{kind:a.kind,note:a.note,question:a.question,asOf:a.asOf,withheld:false,
-      citations:cites.filter((item,i)=>researchSourceUrl(item.url) && cites.findIndex(c=>c.url===item.url)===i)}];
+    return available.map(({assessment:a,documents}):DeskAssessmentView=>{
+      const cites=[...a.citations,...documents,...(url?[{label:sourceSystem==="asana"?"Referral task":"Referral worksheet",url}]:[])];
+      return {provenance:"resourceHash" in a?"work-order":"independent",kind:a.kind,note:a.note,question:a.question,asOf:a.asOf,withheld:false,
+        citations:cites.filter((item,i)=>researchSourceUrl(item.url) && cites.findIndex(c=>c.url===item.url)===i)};
+    });
   });
 }

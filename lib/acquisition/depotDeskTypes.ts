@@ -30,4 +30,4 @@ export const deskCommand=z.discriminatedUnion("action",[
 export type DeskAssessment=z.infer<typeof assessment>;
 export type DeskCommand=z.infer<typeof deskCommand>;
 export type DeskBinding=z.infer<typeof binding>;
-export type DeskAssessmentView={kind:"source-review"|"intake";note:string|null;question:string;asOf:string;citations:{label:string;url:string}[];withheld:boolean};
+export type DeskAssessmentView={provenance?:"work-order"|"independent";kind:"source-review"|"intake";note:string|null;question:string;asOf:string;citations:{label:string;url:string}[];withheld:boolean};

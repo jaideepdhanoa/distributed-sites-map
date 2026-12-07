@@ -55,7 +55,7 @@ class Listing(list):
         super().__init__()
         self.files = files
 
-    def get(self, url: str, token: str) -> bytes:
+    def get(self, url: str, token: str, *, limit=None) -> bytes:
         self.append(url)
         if "drive/v3/files?" in url and "q=" in url:
             if CHILD_FOLDER in url:
@@ -74,6 +74,7 @@ class Listing(list):
 
 class SyncFetchTest(unittest.TestCase):
     def setUp(self) -> None:
+        self.addCleanup(setattr, sync, "_get", sync._get)
         self._env = sync.os.environ.get("MAP_SYNC_INPUTS_FOLDER_ID")
         sync.os.environ["MAP_SYNC_INPUTS_FOLDER_ID"] = FOLDER_ID
         self.stdout = io.StringIO()
@@ -235,7 +236,7 @@ class SyncFetchTest(unittest.TestCase):
 
     def test_pipeline_refresh_preserves_the_separate_opportunity_workbook(self) -> None:
         listing = Listing(_files([{"id": "review-sheet", "name": "opportunity-reviews", "mimeType": SHEET}]))
-        def fake_get(url, token):
+        def fake_get(url, token, *, limit=None):
             if f"/{sync.FILE_ID}?fields=" in url:
                 return b'{"modifiedTime":"2026-01-02"}'
             return listing.get(url, token)
@@ -389,8 +390,37 @@ class DriftReasonTest(unittest.TestCase):
 
 
 class ExportLimitTest(unittest.TestCase):
+    def download(self, payload, url, name, declared=None):
+        response = io.BytesIO(payload)
+        response.headers = {} if declared is None else {"Content-Length": str(declared)}
+        with patch.object(sync.urllib.request, "urlopen", return_value=response):
+            return sync._download(url, "fixture", name)
+
+    def test_raw_snapshot_and_native_export_apply_separate_limits(self) -> None:
+        media = "https://example.test/files/sample?alt=media"
+        export = "https://example.test/files/sample/export?mimeType=text"
+        with patch.object(sync, "EXPORT_LIMIT", 5), patch.object(sync, "SNAPSHOT_FILE_LIMIT", 9):
+            for target in sync.SNAPSHOT_JSON:
+                self.assertEqual(self.download(b"123456789", media, target), b"123456789")
+                with self.assertRaisesRegex(SystemExit, "raw input limit"):
+                    self.download(b"1234567890", media, target)
+                with self.assertRaisesRegex(SystemExit, "real file"):
+                    self.download(b"123456", export, target)
+            self.assertEqual(self.download(b"12345", export, "table.csv"), b"12345")
+            with self.assertRaisesRegex(SystemExit, "raw input limit"):
+                self.download(b"123456", media, "table.csv")
+
+    def test_chunked_and_incomplete_responses(self) -> None:
+        media = "https://example.test/files/sample?alt=media"
+        payload = b"x" * 300_000
+        self.assertEqual(self.download(payload, media, "space-layouts.json"), payload)
+        with self.assertRaisesRegex(EOFError, "Incomplete"):
+            self.download(payload, media, "space-layouts.json", len(payload) + 1)
+        with self.assertRaisesRegex(SystemExit, "raw input limit"):
+            self.download(b"", media, "space-layouts.json", sync.SNAPSHOT_FILE_LIMIT + 1)
+
     def test_oversized_sheet_export_asks_for_a_real_file(self) -> None:
-        def boom(url: str, token: str) -> bytes:
+        def boom(url: str, token: str, *, limit=None) -> bytes:
             if "/export?" not in url:
                 return b""
             raise urllib.error.HTTPError(
@@ -401,8 +431,7 @@ class ExportLimitTest(unittest.TestCase):
                 fp=io.BytesIO(b'{"error":{"errors":[{"reason":"exportSizeLimitExceeded"}]}}'),
             )
 
-        sync._get = boom
-        with self.assertRaises(SystemExit) as raised:
+        with patch.object(sync, "_get", boom), self.assertRaises(SystemExit) as raised:
             sync._download("https://www.googleapis.com/drive/v3/files/x/export?mimeType=text", "token", "universe_v3.csv")
         self.assertEqual(str(raised.exception), "Upload universe_v3.csv as a real file.")
 

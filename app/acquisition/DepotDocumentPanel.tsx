@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { DepotDocumentView } from "@/lib/acquisition/depotDocuments";
 import { researchSourceUrl } from "@/lib/acquisition/propertyResearch";
 import DepotDocumentGap from "./DepotDocumentGap";
@@ -10,7 +10,9 @@ import type { DepotReviewDraft, PageSelection } from "./DepotFinding";
 import { displayDate } from "./presentation";
 import "./depotDocuments.css";
 
-type Props = {siteId?:string;distributedSiteId?:string;uses?:string[];compact?:boolean;onReview?:(draft:DepotReviewDraft)=>void;draft?:DepotReviewDraft|null;onStaleDraft?:()=>void};
+type Props = {
+  sourceVersion?: string; renderAssessments?: (documents: DepotDocumentView[])=>ReactNode;
+  siteId?:string;distributedSiteId?:string;uses?:string[];compact?:boolean;onReview?:(draft:DepotReviewDraft)=>void;draft?:DepotReviewDraft|null;onStaleDraft?:()=>void};
 type ResponseData = {documents:DepotDocumentView[];status:"ready"|"migration-pending"};
 const labels:Record<DepotDocumentView["status"],string> = {
   needs_review:"Needs source review",queued:"Queued for extraction",processing:"Reading pages",
@@ -83,7 +85,7 @@ function DocumentCollection({documents,distributed,siteId,uses,onReview,referenc
   </>;
 }
 
-export default function DepotDocumentPanel({siteId,distributedSiteId,uses=[],compact=false,onReview,draft,onStaleDraft}:Props) {
+export default function DepotDocumentPanel({siteId,distributedSiteId,uses=[],compact=false,onReview,draft,onStaleDraft,sourceVersion,renderAssessments}:Props) {
   const query=siteId ? new URLSearchParams({siteId}).toString() : distributedSiteId ? new URLSearchParams({distributedSiteId}).toString() : "";
   const [read,setRead]=useState<{key:string;data:ResponseData}|null>(null);
   const [error,setError]=useState("");
@@ -91,7 +93,8 @@ export default function DepotDocumentPanel({siteId,distributedSiteId,uses=[],com
   const [epoch,setEpoch]=useState(0);
   const [reference,setReference]=useState<PageSelection|null>(null);
   const [open,setOpen]=useState(!compact);
-  const data=read?.key===query ? read.data : null;
+  const readKey=JSON.stringify([query,sourceVersion,epoch]);
+  const data=read?.key===readKey ? read.data : null;
   useEffect(()=>{
     const locate=()=>setReference(requestedPage());
     locate();window.addEventListener("popstate",locate);
@@ -109,10 +112,10 @@ export default function DepotDocumentPanel({siteId,distributedSiteId,uses=[],com
           throw Error(lost ? "Document evidence is unavailable under current access." : "Could not load the document register.");
         }
         const result:ResponseData=await response.json();
-        if (!abort.signal.aborted) setRead({key:query,data:result});
+        if (!abort.signal.aborted) setRead({key:readKey,data:result});
       }).catch((err:Error)=>{if (!abort.signal.aborted) setError(err.message);});
     return ()=>abort.abort();
-  },[query,epoch,open]);
+  },[query,readKey,open]);
   useEffect(()=>{
     if(!draft || !onStaleDraft || (!data && !denied)) return;
     const current=data?.documents.find(d=>d.id===draft.documentId && d.resultId===draft.resultId && d.status==="extracted");
@@ -127,7 +130,7 @@ export default function DepotDocumentPanel({siteId,distributedSiteId,uses=[],com
     const timer=pending ? window.setTimeout(refresh,30000) : undefined;
     return ()=>{document.removeEventListener("visibilitychange",refresh);window.clearTimeout(timer);};
   },[open,pending,epoch]);
-  return <section id="depot-documents" className="depot-documents shared-research" aria-label="Depot flyer evidence">
+  return <><section id="depot-documents" className="depot-documents shared-research" aria-label="Depot flyer evidence">
     {compact ? <button type="button" className="text-link" aria-expanded={open} onClick={()=>setOpen(!open)}>{open?"Hide linked depot documents":"View linked depot documents"}</button> :
       <h3>Flyer page evidence</h3>}
     {open && <>
@@ -137,5 +140,7 @@ export default function DepotDocumentPanel({siteId,distributedSiteId,uses=[],com
       {data?.status==="ready" && <DocumentCollection key={query+JSON.stringify(reference)} documents={data.documents}
         reference={reference} siteId={siteId} uses={uses} distributed={Boolean(distributedSiteId)} onReview={onReview}/>}
     </>}
-  </section>;
+  </section>
+    {renderAssessments?.(open && data?.status==="ready" ? data.documents : [])}
+  </>;
 }

@@ -3,7 +3,9 @@ import type { PropertyResearchView } from "@/lib/acquisition/propertyResearch";
 import { referralUseAssessment, type ScreeningFact } from "@/lib/acquisition/screening";
 import type { AssessmentUse } from "@/lib/acquisition/useAssessment";
 import { verificationStates, type VerificationRow } from "@/lib/acquisition/verification";
-import { DepotFinding } from "./DepotFinding";
+import type { DepotDocumentView } from "@/lib/acquisition/depotDocuments";
+import { depotAssessmentPassages, type AssessmentPassage } from "@/lib/acquisition/depotAssessmentPassages";
+import { depotPageHref, DepotFinding } from "./DepotFinding";
 import { displayDate, externalSource, systemNames } from "./presentation";
 
 function SourceReading({fact}:{fact:ScreeningFact}) {
@@ -16,11 +18,23 @@ function SourceReading({fact}:{fact:ScreeningFact}) {
   </div>;
 }
 
-export default function UseAssessmentReadings({site,family,findings,charging,onReview}:{
-  site:AcquisitionSite;family:AssessmentUse;findings:VerificationRow[];
+function FlyerPassage({siteId,passage}:{siteId:string;passage:AssessmentPassage}) {
+  return <div className="assessment-reading">
+    <small className="research-basis">{passage.annotation ? "Reviewer annotation on matched page" : "Passage from matched flyer"}</small>
+    <p>{passage.text}</p>
+    <small className="research-citation"><a className="text-link" href={depotPageHref(siteId,passage)}>
+      {passage.title} · Page {passage.page} · Passage {passage.region+1}
+    </a>{passage.sourceDate && " · "+displayDate(passage.sourceDate)}</small>
+  </div>;
+}
+
+export default function UseAssessmentReadings({site,family,documents,findings,charging,onReview}:{
+  site:AcquisitionSite;family:AssessmentUse;documents:DepotDocumentView[];findings:VerificationRow[];
   charging:PropertyResearchView["linkedCharging"];onReview?:(criterion:string)=>void;
 }) {
+  const passages=depotAssessmentPassages(documents,site.id,family);
   return <ul className="assessment-readings">{referralUseAssessment(site,family).map(check=>{
+    const [passage,...morePassages]=passages.get(check.id) ?? [];
     const entries=findings.filter(row=>row.criterion===check.id);
     const reviewed=entries.filter(row=>row.currentSource && !row.withheld);
     const unavailable=entries.some(row=>row.withheld);
@@ -47,6 +61,11 @@ export default function UseAssessmentReadings({site,family,findings,charging,onR
       </div>)}
       {unavailable && <small className="research-citation">A previous finding is unavailable under current source access.</small>}
       {hasEarlier && <small className="research-citation">Earlier reviewer evidence is available in the finding history.</small>}
+      {passage && <FlyerPassage siteId={site.id} passage={passage}/>}
+      {morePassages.length>0 && <details className="disclosure">
+        <summary className="disclosure">{morePassages.length} more matched {morePassages.length===1?"passage":"passages"}</summary>
+        {morePassages.map(entry=><FlyerPassage key={[entry.documentId,entry.resultId,entry.page,entry.region].join("/")} siteId={site.id} passage={entry}/>)}
+      </details>}
       {first && <SourceReading fact={first}/>}
       {others.length>0 && <details className="disclosure"><summary className="disclosure">{others.length} more {others.length===1?"source entry":"source entries"}</summary>
         {others.map(fact=><SourceReading key={fact.sourceSystem+fact.sourceKey+fact.revision+fact.field} fact={fact}/>)}</details>}

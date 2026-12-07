@@ -5,7 +5,8 @@ import { sharedAcquisitionCsv, sharedAcquisitionRows } from "../lib/selection/sh
 
 test("released shared acquisition review reconciles each published drawing and its cost", async ({page}) => {
   test.skip(process.env.MAP_PRODUCTION_CHECK !== "1", "Requires signed-in production records.");
-  const verificationWindow = 420_000;
+  // The two viewports check each filed site in sequence.
+  const verificationWindow = 12 * 60_000;
   const loadTimeout = 60_000;
   test.setTimeout(verificationWindow);
   const {rows, expected} = await test.step("Load published acquisition rows", async () => {

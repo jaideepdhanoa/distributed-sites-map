@@ -23,12 +23,15 @@ export async function POST(request:Request) {
     const cmd=parsed.data;
     const workerAction=cmd.action==="claimDeskCheck" || cmd.action==="finishDeskCheck";
     if(!baseline && !workerAction) return jsonError("A source custodian is required.",403);
-    if(cmd.action==="inspectDesk" || (cmd.action==="deskReader" && cmd.allowed)) {
-      const principal=getUsers().find(u=>u.u===cmd.reader);
+    const readers=cmd.action==="inspectDesk" || (cmd.action==="deskReader" && cmd.allowed) ? [cmd.reader]
+      : cmd.action==="previewDeskPatch" || cmd.action==="patchDesk"
+      ? cmd.changes.flatMap(c=>c.patch.kind==="work-order"?[c.patch.reader]:[]) : [];
+    for(const reader of new Set(readers)) {
+      const principal=getUsers().find(u=>u.u===reader);
       if(!principal || !canReadPrivateAcquisitionSources({u:principal.u,role:principal.role,actionRole:principal.actionRole??"viewer"}))
         return jsonError("An existing private source reader is required.",403);
     }
-    if(workerAction || cmd.action==="saveDesk" || cmd.action==="deskReader") assertEventsWritable();
+    if(workerAction || cmd.action==="patchDesk" || cmd.action==="saveDesk" || cmd.action==="deskReader") assertEventsWritable();
     return jsonOk(await withSql(sql=>runDeskCommand(sql,parsed.data)));
   } catch(error) {
     if(error instanceof InputError) return jsonError(error.message,error.status);

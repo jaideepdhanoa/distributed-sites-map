@@ -300,7 +300,7 @@ for (const width of [1360,390]) {
     const useCard=page.locator(".assessment-readings > li").filter({has:page.getByRole("heading",{name:"Gates and entrances"})});
     await expect(useCard).toContainText(width===390 ? "Conditional" : "Measured · 24 ft");
     await expect(useCard).toContainText("Survey the gate during operations.");
-    const citation=useCard.getByRole("link",{name:width===390?"Page 1 · Passage 1":"Page 1 · Marked area"});
+    const citation=useCard.getByRole("link",{name:width===390?"Page 1 · Passage 1":"Page 1 · Marked area",exact:true});
     const href=await citation.getAttribute("href");
     expect(href).toContain("result="+resultId);
     await citation.click();

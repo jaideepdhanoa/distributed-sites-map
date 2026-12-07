@@ -2,16 +2,12 @@
 
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import type { DepotDocumentPage, DepotDocumentView, DepotRegion } from "@/lib/acquisition/depotDocuments";
+import { depotRegionCriterion } from "@/lib/acquisition/depotAssessmentPassages";
 import { depotPageHref, type DepotReviewDraft, type PageSelection } from "./DepotFinding";
 
 type Box = DepotRegion["box"];
 type Mark = {region: number | null; box?: Box};
 type Point = [number, number];
-
-const criteria: Record<DepotRegion["kind"], string> = {
-  identity:"location", plan:"vehicle-path", parking:"parking-fit", service:"service-bays",
-  power:"power", access:"access", charging:"stall-fit",
-};
 
 export function validBox(values: number[]): values is Box {
   return values.length === 4 && values.every(n => Number.isFinite(n) && n >= 0 && n <= 1) &&
@@ -136,7 +132,7 @@ export default function DocumentPage({item,page,initial,onReview,distributed}:{
       <NumberedArea onSelect={markArea}/>
     </>}
     {selection && (onReview ? <button type="button" className="primary" onClick={()=>onReview({...selection,title:item.title,date:item.sourceDate,
-      criterion:passage ? criteria[passage.kind] ?? "vehicle-path" : "vehicle-path"})}>Review {selection.region===null?"marked area":"selected passage"} for a use</button> :
+      criterion:passage ? depotRegionCriterion[passage.kind] : "vehicle-path"})}>Review {selection.region===null?"marked area":"selected passage"} for a use</button> :
       distributed && <a className="text-link" href={depotPageHref(item.siteId,selection)}>Open this page in the depot offer</a>)}
     {!matched && <p className="acq-meta">Confirm that this page covers the offered premises before citing it in a use assessment.</p>}
   </section>;

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import {recordDriveRequests,readDriveRequests} from "./depotAccessRequests";
 
 const label=(max:number)=>z.string().trim().min(1).max(max).refine(s=>!s.includes("\0"));
 const sha=z.string().regex(/^[a-f0-9]{64}$/);
@@ -38,6 +39,7 @@ const extraction=z.object({status:z.enum(["extracted","needs_review","unavailabl
   r.pages.length===0 || r.status==="needs_review" && !!r.sha256 && r.pages.every(p=>p.match==="unresolved" && !p.image && !p.regions.length));
 export type DepotExtraction=z.infer<typeof extraction>;
 export const depotJobCommand=z.discriminatedUnion("action",[
+  recordDriveRequests,readDriveRequests,
   z.object({action:z.literal("register"),records:z.array(registration).min(1).max(200)}).strict().refine(c=>c.records.every(r=>!r.nativeWorksheet)),
   z.object({action:z.literal("observeLinks"),nativePolicy:z.boolean().default(false),records:z.array(registration).min(1).max(200)}).strict()
     .refine(c=>c.records.every(r=>!r.allowPageImages && !r.allowSharedProperty && !r.allowProject && r.origin!=="publisher" &&

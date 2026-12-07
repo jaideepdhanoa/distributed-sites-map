@@ -4,6 +4,7 @@ import type { Point } from "@/lib/spaces/options";
 
 const uses:AssessmentUse[]=["parking","service","charging"];
 const colors={parking:"#52705d",service:"#875638",charging:"#466786"} as const;
+const supportedFill={parking:"#b7d0bb",service:"#d8b69e",charging:"#acc6db"} as const;
 const points=(polygon:Point[])=>polygon.map(point=>point.join(",")).join(" ");
 const cm=(value:number)=>Number((value/100).toFixed(2))+" m";
 const sourceBasis={"dimensioned-plan":"Dimensioned plan","measured-survey":"Measured survey",illustrative:"Illustrative geometry"};
@@ -26,7 +27,7 @@ export default function DepotLayoutReview({plan}:{plan:DepotLayout}) {
         {rows.map((row,i)=><g key={i} fill="#c8d7da">{row.connector && <polygon points={points(row.connector)}/>}<polygon points={points(row.aisle)}/></g>)}
         {plan.gate && <polygon points={points(plan.gate)} fill="#7c9399"><title>Gate</title></polygon>}
         {rows.map(row=><g key={row.label}><title>{row.label}</title>{row.slots.map((slot,i)=><polygon key={i} points={points(slot.outline)}
-          fill={slot.outcome==="supported"?colors[row.use]:slot.outcome==="excluded"?"#c98273":"#fbf4df"} stroke={colors[row.use]} vectorEffect="non-scaling-stroke">
+          fill={slot.outcome==="supported"?supportedFill[row.use]:slot.outcome==="excluded"?"#c98273":"#fbf4df"} stroke={colors[row.use]} vectorEffect="non-scaling-stroke">
           <title>{row.label+" · Position "+(i+1)+" · "+slot.outcome}</title></polygon>)}</g>)}
       </svg>
       <figcaption>Proposed positions share one footprint. Cream positions are conditional, red positions are excluded, and blue-grey areas carry vehicles.</figcaption>

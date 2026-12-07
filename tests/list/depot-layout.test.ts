@@ -17,6 +17,7 @@ test("one concurrent mix tests footprint, retained activity, connected access an
   assert.equal(run({vehicleEnvelope:{widthCm:250,lengthCm:300,minPassageCm:250}}).parking?.excluded,2);
   assert.equal(run({vehicleEnvelope:undefined}).parking?.conditional,2);
   assert.equal(run({gate:box(50,0,51,160)}).parking?.excluded,2,"a narrow join cannot carry the vehicle");
+  assert.equal(run({gate:box(100,5,240,190)}).parking?.conditional,2,"interior gate needs a connection to the site perimeter");
   assert.equal(run({gate:undefined}).parking?.conditional,2);
   assert.equal(run({gate:box(50,0,50,20)}).parking?.excluded,2,"corner-only gate contact");
   assert.equal(run({retainedOperations:{status:"unavailable",detail:"Active loading."}}).parking?.excluded,2);
@@ -33,7 +34,7 @@ test("opposite rows can use a common clear aisle; charging needs sufficient net 
   const charger={...baseRow,label:"Charging",use:"charging" as const,origin:[100,260] as Point,side:"left" as const,depthCm:150,kwPerPosition:30};
   const commonRoute=box(100,260,240,240);
   const rows=[{...baseRow,connector:commonRoute},{...charger,connector:commonRoute}];
-  const gate=box(100,270,220,220);
+  const gate=box(0,270,270,220);
   assert.equal(reviewDepotLayout({...plan,gate,rows}).counts.charging?.conditional,2);
   const netChargingSupply={kw:60,evidence:"Example committed supply net of simultaneous service and retained loads."};
   assert.equal(reviewDepotLayout({...plan,gate,rows,netChargingSupply}).counts.charging?.supported,2);

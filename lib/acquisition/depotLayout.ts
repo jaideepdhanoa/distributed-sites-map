@@ -49,15 +49,20 @@ const disjoint=(a:Point[],b:Point[])=>[0,1].some(i=>Math.max(...a.map(p=>p[i]))<
 const overlaps=(a:Point[],b:Point[])=>!disjoint(a,b) && clip.intersection([a],[b]).length>0;
 const inside=(a:Point[],boundary:Point[])=>!clip.difference([a],[boundary]).length;
 // A single corner cannot be driven through. Shared access must join along a segment or area.
-function connected(a:Point[],b:Point[]) {
-  if(disjoint(a,b)) return false;
-  if(overlaps(a,b)) return true;
-  return a.some((p,i)=>b.some((q,j)=>{
+function sharedEdge(a:Point[],b:Point[]) {
+  let longest=0;
+  for(const [i,p] of a.entries()) for(const [j,q] of b.entries()) {
     const r=a[(i+1)%a.length],s=b[(j+1)%b.length];
-    if(turn(p,r,q)!==0 || turn(p,r,s)!==0) return false;
-    const axis=p[0]===r[0]?1:0;
-    return Math.max(Math.min(p[axis],r[axis]),Math.min(q[axis],s[axis]))<Math.min(Math.max(p[axis],r[axis]),Math.max(q[axis],s[axis]));
-  }));
+    if(turn(p,r,q)!==0 || turn(p,r,s)!==0) continue;
+    const dx=r[0]-p[0],dy=r[1]-p[1],length=Math.hypot(dx,dy);
+    const along=(v:Point)=>((v[0]-p[0])*dx+(v[1]-p[1])*dy)/length;
+    const c=along(q),d=along(s);
+    longest=Math.max(longest,Math.min(length,Math.max(c,d))-Math.max(0,Math.min(c,d)));
+  }
+  return longest;
+}
+function connected(a:Point[],b:Point[]) {
+  return !disjoint(a,b) && (overlaps(a,b) || sharedEdge(a,b)>0);
 }
 // For aligned rectangular corridors the join must admit the design width. More complex
 // swept paths retain their reviewed notes and stay conditional until a width check is modeled.
@@ -116,6 +121,9 @@ export function reviewDepotLayout(plan:DepotLayout) {
       excluded=true;reasons.add("The drawn gate and route do not provide a continuous clear approach to this aisle.");
     }
     else if(envelope) {
+      const mouth=sharedEdge(plan.gate,plan.footprint);
+      if(mouth===0) {conditional=true;reasons.add("Trace the connection from the site perimeter to the gate, including any setback.");}
+      else if(mouth<envelope.minPassageCm) {excluded=true;reasons.add("The gate opening at the site perimeter is narrower than the required clear passage.");}
       const joins=[rectangularJoin(plan.gate,row.connector,envelope.minPassageCm),rectangularJoin(row.connector,aisle,envelope.minPassageCm)];
       if(joins.includes(false)) {excluded=true;reasons.add("The gate or approach junction is too narrow for the design vehicle.");}
       if(joins.includes(null)) {conditional=true;reasons.add("Check the clear width through the non-rectangular approach on a measured swept path.");}

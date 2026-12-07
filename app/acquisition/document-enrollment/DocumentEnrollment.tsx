@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { readEnrollmentManifest, requestEnrollment, type EnrollmentManifest, type EnrollmentReceipt } from "./manifest";
 
@@ -84,6 +85,13 @@ export default function DocumentEnrollment() {
         <p>{receipt.batch.current} current · {receipt.batch.held} held · {receipt.batch.superseded} superseded</p>
         <dl className="acq-facts">{Object.entries(receipt.batch.statuses ?? {}).filter(([status]) => Object.hasOwn(documentStates, status))
           .map(([status,count]) => <div key={status}><dt>{documentStates[status]}</dt><dd>{count}</dd></div>)}</dl>
+        {receipt.batch.reasons && <div className="acq-table-wrap"><table className="acq-table">
+          <caption>Recorded reasons for the enrolled links</caption>
+          <thead><tr><th>Result</th><th>Recorded reason</th><th>Links</th></tr></thead>
+          <tbody>{receipt.batch.reasons.map((item,i)=><tr key={i}><td>{documentStates[item.status] ?? item.status}</td>
+            <td>{item.reason ?? "No additional reason recorded"}</td><td>{item.count}</td></tr>)}</tbody>
+        </table></div>}
+        <Link className="text-link" href="/acquisition?view=source-review&cohort=enrolled&sourceState=all">Review enrolled sources by offer</Link>
       </div>}
       {receipt.workspace?.status === "ready" && <div>
         <h3>Depot document coverage</h3>

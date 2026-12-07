@@ -6,7 +6,7 @@ export type EnrollmentReceipt = {
   digest: string;
   counts: { worksheets: number; ordinaryLinks: number; nativeLinks: number };
   receipt?: { actor: string; when: string; appliedRelease?: string };
-  batch?: { current: number; held: number; superseded: number; statuses?: Record<string, number> };
+  batch?: { current: number; held: number; superseded: number; statuses?: Record<string, number>; reasons?: {status:string; reason:string|null; count:number}[] };
   workspace?: { status: string; counts: { eligibleReferrals: number; referralsWithReferences: number; referralsWithMatchedPages: number } };
 };
 
@@ -48,6 +48,11 @@ export async function requestEnrollment(action?: "preview" | "apply", manifest?:
   const totals = [counts?.worksheets, counts?.ordinaryLinks, counts?.nativeLinks];
   if (value?.batch) {
     totals.push(value.batch.current, value.batch.held, value.batch.superseded);
+    if (value.batch.reasons !== undefined) {
+      if (!Array.isArray(value.batch.reasons) || !value.batch.reasons.every((row: {status?:unknown;reason?:unknown;count?:unknown}) =>
+        row && typeof row.status === "string" && (row.reason === null || typeof row.reason === "string") && Number.isSafeInteger(row.count) && Number(row.count)>0))
+        throw new Error("The service returned an incomplete enrollment receipt.");
+    }
     if (value.batch.statuses) totals.push(...Object.values(value.batch.statuses));
   }
   if (value?.workspace) totals.push(value.workspace.counts?.eligibleReferrals, value.workspace.counts?.referralsWithReferences,

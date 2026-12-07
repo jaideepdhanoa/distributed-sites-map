@@ -112,6 +112,11 @@ test("a current filed alternative reopens only an automated desk size screen", (
   assert.equal(merit().action,"Suggest drop");
   fit.layouts!.push({...footprint(7),system:true});
   assert.equal(merit().action,"Suggest drop");
+  const combined: ChargingFootprint = {...footprint(5), system:true, componentIds:{Court:"court-rows", Bay:"bay-rows"},
+    parts:[{area:"Court",stalls:3},{area:"Bay",stalls:2}]};
+  fit.layouts!.push(combined);
+  assert.match(merit().next,/5 stalls/);
+  fit.layouts!.pop();
   const four = footprint(4);
   fit.layouts!.push(four);
   assert.equal(current().suggested_drop,undefined);

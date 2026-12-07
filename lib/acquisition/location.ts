@@ -1,10 +1,11 @@
+import type { VerificationFinding } from "./verification";
 import { sourceStreetAddresses } from "./sourceStreetAddresses";
 import type { AcquisitionSource } from "./serverTypes";
 
 export type LocationPoint = { latitude: number; longitude: number };
 export type LocationSource = { label: string; observedAt: string; url: string };
 export type LocationDossier = {
-  status: "source-pin" | "linked-pin" | "geocoded" | "pending" | "available" | "needs-review" | "no-address" | "outside-coverage";
+  status: "source-pin" | "official-pin" | "linked-pin" | "geocoded" | "pending" | "available" | "needs-review" | "no-address" | "outside-coverage";
   address: string | null;
   point: LocationPoint | null;
   source: LocationSource | null;
@@ -19,7 +20,7 @@ export type LocationDossier = {
   operatingArea?: {
     status: "inside" | "outside"; distanceMiles: number; boundary: string;
     diagram?: import("../selection/fleetAreaDiagram").FleetAreaDiagram;
-    snapshotAt: string | null; pointBasis: "address-range" | "source-pin" | "reviewed-link";
+    snapshotAt: string | null; pointBasis: "address-range" | "source-pin" | "reviewed-link" | "official-parcel";
   };
 };
 export type LocationObservation = Pick<AcquisitionSource, "sourceSystem"|"address"|"recordKind"|"market"|"facts"|"observedAt"|"sourceUrl"|"sourceUpdatedAt"> & Partial<Pick<AcquisitionSource,"siteName"|"sourceText">>;
@@ -187,4 +188,47 @@ export function locationInputs(rows: LocationObservation[]): {dossier:LocationDo
   if (query.municipalityFromMarket) return {dossier:{...base,status:"available",confirmMunicipality:query.city,
     message:"The source gives a street but no municipality. The market suggests "+query.city+". Confirm that city before sending the displayed civic address to the U.S. Census Geocoder, or correct the referral."},query};
   return {dossier:{...base,status:"available",message:"A lookup sends the street, city, state and postal code to the U.S. Census Geocoder for an approximate street location."},query};
+}
+
+export function officialParcelSource(value:string|null) {
+  if (!value) return false;
+  try {
+    const url=new URL(value);
+    return url.protocol==="https:" && url.hostname.endsWith(".gov") && !url.username && !url.password;
+  } catch { return false; }
+}
+
+function sameParcelAddress(native:StreetQuery,official:StreetQuery) {
+  return clean(native.street)===clean(official.street) && native.state===official.state &&
+    (native.municipalityFromMarket || clean(native.city)===clean(official.city)) &&
+    (!native.zip || !official.zip || native.zip===official.zip);
+}
+
+/** A current, authorized official record may resolve a market hint for the same street and state. */
+export function applyOfficialParcelLocations(input:ReturnType<typeof locationInputs>,reviews:VerificationFinding[]):ReturnType<typeof locationInputs> {
+  const {dossier,query}=input;
+  if (!reviews.length || dossier.conflictingSources) return input;
+  const native=query ?? (dossier.address && streetQuery(dossier.address,"",{}));
+  if (!native) return input;
+  const verified=reviews.flatMap(finding=>{
+    const location=finding.officialLocation;
+    if (!location || finding.state!=="verified" || finding.method!=="official-record" || finding.depotCitation ||
+        !finding.sourceUrl || !officialParcelSource(finding.sourceUrl)) return [];
+    const address=streetQuery(location.address,"",{});
+    const point=locationPoint(location.latitude,location.longitude);
+    const source={label:finding.source,url:finding.sourceUrl,observedAt:finding.asOf};
+    return address && point ? [{location,address,point,source}] : [];
+  });
+  if (!verified.length) return input;
+  const {location,address,point,source}=verified[0];
+  const parcelKey=(value:string)=>value.toLowerCase().replace(/[^a-z0-9]/g,"");
+  const samePoint=(a:LocationPoint,b:LocationPoint)=>Math.abs(a.latitude-b.latitude)<=0.0001 && Math.abs(a.longitude-b.longitude)<=0.0001;
+  const disagreement=!sameParcelAddress(native,address) || (dossier.point && !samePoint(dossier.point,point)) ||
+    dossier.parcels.some(p=>parcelKey(p.value)!==parcelKey(location.parcel)) || verified.some(other=>
+      !sameParcelAddress(address,other.address) || parcelKey(other.location.parcel)!==parcelKey(location.parcel) || !samePoint(other.point,point));
+  if (disagreement) return {dossier:{...dossier,status:"needs-review",point:null,canRequest:false,confirmMunicipality:undefined,
+    conflictingSources:true,message:"The current referral and official parcel records disagree on the location. Review the street, municipality, parcel and coordinates."},query:null};
+  const civicAddress=[address.street,address.city,address.state+(address.zip?" "+address.zip:"")].join(", ");
+  return {query:null,dossier:{...dossier,status:"official-pin",point,source,address:civicAddress,parcels:[{value:location.parcel,source}],
+    confirmMunicipality:undefined,canRequest:false,message:"An official parcel record identifies this address and a point inside its boundary. Verify the entrance and the offered area separately."}};
 }

@@ -54,7 +54,7 @@ export async function GET(request:Request) {
           if (check) dossier.operatingArea={
             status:check.serviceArea === "inside" ? "inside" : "outside",
             distanceMiles:check.serviceAreaDistanceMi, boundary:check.serviceAreaPolygon, snapshotAt, diagram:check.diagram,
-            pointBasis:dossier.status === "linked-pin" ? "reviewed-link" : dossier.status === "geocoded" ? "address-range" : "source-pin",
+            pointBasis:dossier.status === "official-pin" ? "official-parcel" : dossier.status === "linked-pin" ? "reviewed-link" : dossier.status === "geocoded" ? "address-range" : "source-pin",
           };
         }
       } catch { dossier.grid=nearbyGrid(dossier.point,null,null); }

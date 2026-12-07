@@ -55,7 +55,7 @@ export async function compareBrowserGround(read,records) {
 }
 
 /** Serialize fixed labels and validated integers only. The signed-in response also carries private site data. */
-export function browserQueueTotals(response) {
+export function browserQueueTotals(response,scope="all") {
   const states=["ready","revisit","waiting","current","held"];
   const valid=count=>Number.isSafeInteger(count) && count>=0;
   const kinds=["pipeline","universe"],markets=["PHX","LAS","MIA","SNA"];
@@ -72,9 +72,14 @@ export function browserQueueTotals(response) {
   const first=buckets=>buckets.reduce((sum,b)=>sum+b.first,0);
   const total=counts=>states.reduce((sum,state)=>sum+counts[state],0);
   if (total(response.counts)!==response.totalRecords || first(byKind)!==first(byMarket)) return null;
-  const rows=[["Pipeline",byKind[0]],["Universe",byKind[1]],["All",{...response.counts,first:first(byKind)}],
-    ...markets.map((market,i)=>[market,byMarket[i]])];
-  return ["### Signed-in Google Street View queue","",
+  if(scope==="due" && (total(byKind[1])!==0 || !Array.isArray(response.rows) ||
+      response.rows.some(row=>row.kind!=="pipeline" || row.cohort!=="active" || !["ready","revisit"].includes(row.state)))) return null;
+  if(scope==="due" && Boolean(response.counts.ready || response.counts.revisit)!==Boolean(response.rows.length)) return null;
+  const rows=scope==="due" ? [["Active acquisition Pipeline",byKind[0]]] :
+    [["Pipeline",byKind[0]],["Universe",byKind[1]],["All",{...response.counts,first:first(byKind)}]];
+  rows.push(...markets.map((market,i)=>[market,byMarket[i]]));
+  const title=scope==="due" ? "Scheduled inspections" : "Historical inspection inventory";
+  return ["### "+title,"",
     "| Scope | Registered | Eligible | Awaiting first attempt | Eligible previously attempted | Ready after earlier attempt | Revisit due | Waiting | Current | Held |",
     "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ...rows.map(([label,b])=>{
@@ -95,8 +100,11 @@ if (file!==undefined) {
     let summary=null;
     for(let attempt=0;attempt<4 && !summary;attempt++) {
       if(attempt) await pause(15000*attempt);
-      const response=await read("/api/data/space-options?view=browser-queue&scope=all&limit=1");
-      if(response.ok) summary=browserQueueTotals(await response.json());
+      const totals=await Promise.all(["due","all"].map(async scope=>{
+        const response=await read("/api/data/space-options?view=browser-queue&scope="+scope+"&limit=1");
+        return response.ok ? browserQueueTotals(await response.json(),scope) : null;
+      }));
+      if(totals.every(Boolean)) summary=totals.join("\n");
     }
     if(!summary) throw Error("Signed-in browser queue counts did not reconcile.");
     await writeFile(".browser-queue-totals.md",summary,{mode:0o600});

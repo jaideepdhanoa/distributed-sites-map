@@ -5,6 +5,7 @@ import type { SiteProps } from "../../lib/types";
 import type { Assessment } from "../../lib/spaces/options";
 import { inventorySpaceSites, mergeSpaceAssessment, type SpaceSite } from "../../lib/spaces/spacePortfolio";
 import { promotedAssessment } from "../../lib/spaces/spacePromotion";
+import { eligibleInspectionSite } from "../../lib/spaces/inspectionScope";
 import { nextGroundJobs } from "../../lib/spaces/groundQueue";
 
 const id = "PIPE-PHX-9100", universe = "PHX-U9100";
@@ -63,12 +64,16 @@ test("queue prioritizes ground sources, rotates past failed jobs, handles remova
 
 test("same-parcel promotion retains physical geometry and permitted input metadata, while use rights stay offer-specific", () => {
   const ground = {role:"site_visit",view_url:"/api/data/photos/"+"c".repeat(20)+".jpg"};
-  const deals = [{properties:{deal_id:id,kind:"pipeline",city:"PHX",universe_id:universe,stage:"Active",
+  const deals = [{properties:{deal_id:id,kind:"pipeline",city:"PHX",universe_id:universe,stage:"Active",address:"100 Sample Avenue",
     apn:"12-345-067",parcel_match:"parcel number"}}];
   const peer=site(universe,{linked_deal_id:id,apn:"12345067",parcel_match:"parcel number",photos:[ground],
     service_area_class:"inside",business_type:"Car Wash"});
   const rows=inventorySpaceSites(deals,[peer],[]);
   const active=rows.find(s=>s.id===id)!;
+  assert.deepEqual(rows.filter(eligibleInspectionSite).map(s=>s.id),[id]);
+  const parked=inventorySpaceSites(deals,[peer],[],{},new Set(),{[id]:{primary:{disposition:"Service diligence"}}});
+  assert.deepEqual(parked.filter(eligibleInspectionSite),[]);
+  assert.equal(parked.find(s=>s.id===id)?.inheritedFrom,universe);
   assert.equal(active.inheritedFrom,universe);
   assert.equal(active.physicalSiteId,universe);
   assert.equal(active.serviceArea,"inside");

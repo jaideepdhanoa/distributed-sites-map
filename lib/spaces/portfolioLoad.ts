@@ -11,6 +11,7 @@ import { readDeals, overlayDealStages } from "@/lib/changes/read";
 import { loadMapSites } from "@/lib/api/handlers/data/sites";
 import { readGeneratedOptional } from "@/lib/snapshot/read";
 import type { Inputs } from "@/lib/selection/screen";
+import { opportunityRegister } from "@/lib/selection/opportunityLoad";
 import { redisCommand } from "@/lib/redisCommand";
 import { assessedLayouts, layoutAssessment } from "./assessmentLoad";
 import { generationSource, draftEvidenceRevision, validatedDraft } from "./generateOptions";
@@ -33,7 +34,7 @@ export async function readSpaceInventory(features?: DealFeature[]) {
   const filed = assessedLayouts();
   const selection = readGeneratedOptional("selection-inputs.json") as Record<string,Inputs> | undefined;
   const universe=sites.features ?? [];
-  return inventorySpaceSites(deals,universe,filed,selection,effectivePhotoHolds(deals,universe));
+  return inventorySpaceSites(deals,universe,filed,selection,effectivePhotoHolds(deals,universe),opportunityRegister()?.sites);
 }
 
 export async function readSpaceDrafts(sources: Source[]) {
@@ -70,8 +71,8 @@ export function prepareSpaceSource(site: SpaceSite) {
   return {...site,linkCheck:promotion.check ?? site.linkCheck,original,filed,generation};
 }
 
-export async function resolveSpaceAssessments(features?: DealFeature[], only?: string | ReadonlySet<string>) {
-  const universe = await readSpaceInventory(features);
+export async function resolveSpaceAssessments(features?: DealFeature[], only?: string | ReadonlySet<string>, inventory?: SpaceSite[]) {
+  const universe = inventory ?? await readSpaceInventory(features);
   const requested = universe.filter(s => only === undefined || (typeof only === "string" ? s.id === only : only.has(s.id)));
   // Read the promoted parcel's current draft even when only its Pipeline record was requested.
   const needed = new Set(requested.flatMap(s => s.inheritedFrom ? [s.id,s.inheritedFrom] : [s.id]));

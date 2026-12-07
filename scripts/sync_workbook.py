@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import io
 import json
 import os
 import sys
@@ -23,6 +24,9 @@ SHEET = "application/vnd.google-apps.spreadsheet"
 DOC = "application/vnd.google-apps.document"
 NATIVE = "application/vnd.google-apps."
 EXPORT_LIMIT = 10 * 1024 * 1024
+# Raw snapshot JSON is served by Drive as media. Match lib/snapshot/pack.ts.
+SNAPSHOT_FILE_LIMIT = 20_000_000
+SNAPSHOT_JSON = {"space-layouts.json", "browser-ground-reviews.json", "selection-evidence.json"}
 MISSING_FOLDER = "Set MAP_SYNC_INPUTS_FOLDER_ID to the Map sync inputs folder."
 # Allowlisted names only. Anything else in the folder is skipped and never logged.
 REQUIRED_SOURCE = (
@@ -88,23 +92,42 @@ def _token(info: dict) -> str:
     return token
 
 
-def _get(url: str, token: str) -> bytes:
+class DownloadTooLarge(ValueError):
+    pass
+
+
+def _get(url: str, token: str, *, limit: int | None = None) -> bytes:
     request = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
     with urllib.request.urlopen(request, timeout=120) as response:
-        return response.read()
+        if limit is None:
+            return response.read()
+        declared = response.headers.get("Content-Length")
+        length = int(declared) if declared is not None else None
+        if length is not None and length > limit:
+            raise DownloadTooLarge
+        body = io.BytesIO()
+        while chunk := response.read(min(256 * 1024, limit + 1 - body.tell())):
+            body.write(chunk)
+            if body.tell() > limit:
+                raise DownloadTooLarge
+        if length is not None and body.tell() != length:
+            raise EOFError("Incomplete Drive download.")
+        return body.getvalue()
 
 
 def _download(url: str, token: str, target: str) -> bytes:
+    is_export = urllib.parse.urlsplit(url).path.endswith("/export")
+    limit = SNAPSHOT_FILE_LIMIT if target in SNAPSHOT_JSON and not is_export else EXPORT_LIMIT
     try:
-        blob = _get(url, token)
+        return _get(url, token, limit=limit)
+    except DownloadTooLarge:
+        if is_export:
+            raise SystemExit(f"Upload {target} as a real file.") from None
+        raise SystemExit(f"{target} exceeds the raw input limit of {limit} bytes.") from None
     except urllib.error.HTTPError as error:
-        detail = error.read()
-        if error.code == 403 and b"exportSizeLimitExceeded" in detail:
+        if is_export and error.code == 403 and b"exportSizeLimitExceeded" in error.read(8192):
             raise SystemExit(f"Upload {target} as a real file.") from None
         raise
-    if len(blob) > EXPORT_LIMIT:
-        raise SystemExit(f"Upload {target} as a real file.")
-    return blob
 
 
 def _list_children(token: str, folder_id: str) -> list[dict]:
@@ -131,7 +154,7 @@ def _target_for(name: str, mime: str) -> str | None:
         return None
     if mime == SHEET:
         return _STEM.get(name)
-    if name in {BUNDLE, "space-layouts.json", "browser-ground-reviews.json", "selection-evidence.json", "opportunity-reviews.xlsx"} or name in _REQUIRED or name.lower().endswith(".kmz"):
+    if name in SNAPSHOT_JSON or name in {BUNDLE, "opportunity-reviews.xlsx"} or name in _REQUIRED or name.lower().endswith(".kmz"):
         return name
     return None
 

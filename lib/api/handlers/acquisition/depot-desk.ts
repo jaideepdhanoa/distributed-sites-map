@@ -1,3 +1,5 @@
+import {getUsers} from "@/lib/users";
+import {canReadPrivateAcquisitionSources} from "@/lib/acquisition/serverAccess";
 import {withSql} from "@/lib/actions/db";
 import {jsonError,jsonOk} from "@/lib/actions/http";
 import {InputError} from "@/lib/actions/text";
@@ -16,7 +18,13 @@ export async function POST(request:Request) {
   try {
     const parsed=deskCommand.safeParse(await readBody(request));
     if(!parsed.success) return jsonError("The desk assessment request is invalid.",400);
-    if(parsed.data.action==="saveDesk") assertEventsWritable();
+    const cmd=parsed.data;
+    if(cmd.action==="inspectDesk" || (cmd.action==="deskReader" && cmd.allowed)) {
+      const principal=getUsers().find(u=>u.u===cmd.reader);
+      if(!principal || !canReadPrivateAcquisitionSources({u:principal.u,role:principal.role,actionRole:principal.actionRole??"viewer"}))
+        return jsonError("An existing private source reader is required.",403);
+    }
+    if(cmd.action==="saveDesk" || cmd.action==="deskReader") assertEventsWritable();
     return jsonOk(await withSql(sql=>runDeskCommand(sql,parsed.data)));
   } catch(error) {
     if(error instanceof InputError) return jsonError(error.message,error.status);

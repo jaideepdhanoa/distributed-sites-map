@@ -1,6 +1,8 @@
 "use client";
 import { useEffect,useRef,useState, type FormEvent } from "react";
 import { PlugZap, Warehouse, SquareParking } from "lucide-react";
+import type { DepotDocumentView } from "@/lib/acquisition/depotDocuments";
+import { depotCriterionForUse } from "@/lib/acquisition/depotAssessmentPassages";
 import UseAssessmentReadings from "./UseAssessmentReadings";
 import type { PropertyResearchView } from "@/lib/acquisition/propertyResearch";
 import { assessmentUse, assessmentUses, type AssessmentUse } from "@/lib/acquisition/useAssessment";
@@ -24,7 +26,7 @@ function Finding({row,siteId}:{row:VerificationRow;siteId:string}) {
 }
 
 const useIcons = {charging:PlugZap,service:Warehouse,parking:SquareParking};
-export default function PropertyVerification({site,charging,draft,onCloseDraft,onSaved}:{site:AcquisitionSite;charging:PropertyResearchView["linkedCharging"];draft:DepotReviewDraft|null;onCloseDraft:()=>void;onSaved:()=>void}) {
+export default function PropertyVerification({site,documents,charging,draft,onCloseDraft,onSaved}:{site:AcquisitionSite;documents:DepotDocumentView[];charging:PropertyResearchView["linkedCharging"];draft:DepotReviewDraft|null;onCloseDraft:()=>void;onSaved:()=>void}) {
   const labels=[...new Set(site.sources.filter(source=>source.isCurrent && source.recordKind==="lead").flatMap(source=>source.uses))];
   const suggested=[...new Set(labels.flatMap(label=>screeningUses([label])))];
   const [family,setFamily]=useState<AssessmentUse>(suggested[0] ? assessmentUse(suggested[0]) :
@@ -51,16 +53,16 @@ export default function PropertyVerification({site,charging,draft,onCloseDraft,o
         onClick={()=>chooseFamily(key)}><Icon size={15} aria-hidden="true"/>{assessmentUses[key]}</button>;
     })}</div>
     <p className="assessment-intent">{reported.length ? "Reported use on this referral · "+reported.join(", ") : "Exploring an additional use · "+assessmentUses[family]}</p>
-    <Checklist key={[site.id,family,use,draft?.resultId,draft?.page,draft?.region,draft?.box].join(":")} site={site} family={family} use={use} draft={draft} onCloseDraft={onCloseDraft} charging={charging} chooseUse={chooseUse} onSaved={onSaved}/>
+    <Checklist key={[site.id,family,use,draft?.resultId,draft?.page,draft?.region,draft?.box].join(":")} site={site} documents={documents} family={family} use={use} draft={draft} onCloseDraft={onCloseDraft} charging={charging} chooseUse={chooseUse} onSaved={onSaved}/>
   </section>;
 }
 
-function Checklist({site,family,use,charging,chooseUse,onSaved,draft,onCloseDraft}:{site:AcquisitionSite;family:AssessmentUse;use:ScreeningUse|"";
+function Checklist({site,documents,family,use,charging,chooseUse,onSaved,draft,onCloseDraft}:{site:AcquisitionSite;documents:DepotDocumentView[];family:AssessmentUse;use:ScreeningUse|"";
   draft:DepotReviewDraft|null;onCloseDraft:()=>void;
   charging:PropertyResearchView["linkedCharging"];chooseUse:(use:ScreeningUse|"")=>void;onSaved:()=>void}) {
   const siteId=site.id,siteVersion=site.version;
   const checks=use ? verificationChecklist(use) : [];
-  const suggestedCriterion = draft?.criterion === "power" ? ({charging:"power",service:"shop-power",parking:"lot-power"})[family] : draft?.criterion;
+  const suggestedCriterion = depotCriterionForUse(draft?.criterion,family);
   const [criterion,setCriterion]=useState(checks.find(c => c.id === suggestedCriterion)?.id ?? checks[0]?.id ?? "");
   const selectRef=useRef<HTMLSelectElement>(null);
   const [data,setData]=useState<VerificationPage|null>(null);
@@ -117,7 +119,7 @@ function Checklist({site,family,use,charging,chooseUse,onSaved,draft,onCloseDraf
     } catch(err){if(!controller.signal.aborted)setError(err instanceof Error?err.message:"Could not load history.");}
     finally{if(!controller.signal.aborted)setLoadingHistory(false);}
   }
-  const readings=<UseAssessmentReadings site={site} family={family} findings={data?.rows ?? []} charging={charging} onReview={use ? id=>{
+  const readings=<UseAssessmentReadings site={site} documents={documents} family={family} findings={data?.rows ?? []} charging={charging} onReview={use ? id=>{
       changeCheck(id);selectRef.current?.focus();
     } : undefined}/>;
   return <>

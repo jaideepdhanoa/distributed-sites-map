@@ -1,6 +1,7 @@
 import {createHash} from "node:crypto";
 import type {Sql} from "../actions/db";
 import {InputError} from "../actions/text";
+import {claimDeskCheck,deskReaderEmails,editionCurrent,enrollDeskEditions,enrollDeskOwner,finishDeskCheck,inspectDeskChecks,ownerCurrent} from "./depotDeskChecks";
 import {deskIntake} from "./depotDeskIntake";
 import {researchSourceUrl} from "./propertyResearch";
 import {publicDeskSource} from "./depotDeskTypes";
@@ -31,7 +32,11 @@ export async function runDeskCommand(sql:Sql,c:DeskCommand) {
   await sql.exec("BEGIN");
   try {
     const reports=[];
-    if(c.action==="deskReader") {
+    if(c.action==="claimDeskCheck") {
+      reports.push(...await claimDeskCheck(sql));
+    } else if(c.action==="finishDeskCheck") {
+      reports.push(...await finishDeskCheck(sql,c));
+    } else if(c.action==="deskReader") {
       const age=Date.now()-Date.parse(c.checkedAt);
       if(age< -30_000 || age>600_000) throw conflict();
       const {rows}=await sql.query(`INSERT INTO acq_depot_desk_readers AS existing(resource_hash,reader_hash,permission_snapshot_hash,checked_at,allowed)
@@ -40,13 +45,15 @@ export async function runDeskCommand(sql:Sql,c:DeskCommand) {
           (existing.checked_at=excluded.checked_at AND existing.allowed=excluded.allowed AND existing.permission_snapshot_hash=excluded.permission_snapshot_hash) RETURNING 1`,
         [c.resourceHash,digest(c.reader),c.permissionSnapshotHash,c.checkedAt,c.allowed]);
       if(!rows.length) throw conflict();
+      await enrollDeskOwner(sql,c,digest(c.reader));
       reports.push({recorded:1});
     } else if(c.action==="inspectDesk") {
       for(const [idx,b] of c.sources.entries()) {
         const binding=await resolve(sql,b,false);
         if(!binding) {reports.push({idx,current:false});continue;}
         const views=await readDeskAssessments(sql,b.siteId,c.reader,b);
-        reports.push({idx,current:true,views:views.map(v=>({kind:v.kind,withheld:v.withheld,hasNote:!!v.note,hasQuestion:!!v.question,citations:v.citations.length}))});
+        const checks=await inspectDeskChecks(sql,b,digest(c.reader));
+        reports.push({idx,current:true,checks,views:views.map(v=>({kind:v.kind,withheld:v.withheld,hasNote:!!v.note,hasQuestion:!!v.question,citations:v.citations.length}))});
       }
     } else if(c.action==="resolveDesk") {
       for(const [idx,s] of c.sources.entries()) reports.push({idx,...await resolve(sql,s,false)});
@@ -70,9 +77,10 @@ export async function runDeskCommand(sql:Sql,c:DeskCommand) {
           const independentIds=new Set(row.assessment?.independent?.documents.map(d=>d.jobId));
           if(rows.some(d=>independentIds.has(d.id) && (d.origin!=="publisher" || !publicDeskSource(d.locator)))) throw conflict();
         }
-        await sql.query(`INSERT INTO acq_depot_desk_assessments(site_id,site_version,source_system,source_key,source_revision,source_epoch,record_hash,assessment)
-          VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb)`,[row.siteId,row.siteVersion,row.sourceSystem,row.sourceKey,row.revision,row.sourceEpoch,hash,
+        const {rows:[saved]}=await sql.query<{id:string}>(`INSERT INTO acq_depot_desk_assessments(site_id,site_version,source_system,source_key,source_revision,source_epoch,record_hash,assessment)
+          VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb) RETURNING id::text`,[row.siteId,row.siteVersion,row.sourceSystem,row.sourceKey,row.revision,row.sourceEpoch,hash,
             row.assessment?JSON.stringify(row.assessment):null]);
+        if(row.assessment?.independent) await enrollDeskEditions(sql,saved.id,hash,row.assessment.independent);
         reports.push({idx,hash,replayed:false});
       }
     }
@@ -92,12 +100,12 @@ export async function readDeskAssessments(sql:Sql,siteId:string,reader:string,bi
     FROM acq_sites p ${bindingJoin} ${latest}
     LEFT JOIN LATERAL (
       SELECT jsonb_agg(jsonb_build_object('assessment',part.value,'documents',proof.links,'available',
-        proof.n=jsonb_array_length(part.value->'documents') AND (part.value->>'asOf')::date BETWEEN CURRENT_DATE-30 AND CURRENT_DATE+1)
+        proof.n=jsonb_array_length(part.value->'documents') AND ${editionCurrent})
         ORDER BY (part.key='privateWorkOrder') DESC) AS layers
       FROM jsonb_each(a.assessment) part
       CROSS JOIN LATERAL (SELECT count(*)::int AS n,COALESCE(jsonb_agg(jsonb_build_object('label',d.title,'url',d.locator,'origin',d.origin,'readerGranted',EXISTS(
           SELECT FROM acq_depot_desk_readers g WHERE g.resource_hash=d.locator_hash AND g.reader_hash=$2
-            AND g.allowed AND g.checked_at>=now()-interval '24 hours'))),'[]'::jsonb) AS links
+            AND ${ownerCurrent}))),'[]'::jsonb) AS links
         FROM jsonb_array_elements(part.value->'documents') item
         JOIN acq_current_depot_documents d ON d.id=(item->>'jobId')::uuid AND d.site_id=p.id
           AND (d.source_system,d.source_key,d.source_revision)=(s.source_system,s.source_key,s.current_revision)
@@ -105,11 +113,11 @@ export async function readDeskAssessments(sql:Sql,siteId:string,reader:string,bi
         WHERE d.registered AND d.rights_basis IS NOT NULL AND d.blocked_sha256 IS NULL AND d.status IN ('extracted','needs_review')
           AND d.due_at>now() AND NOT EXISTS(SELECT FROM acq_depot_document_rights_holds h WHERE h.sha256=r.sha256 AND d.written_consent_sha256 IS DISTINCT FROM r.sha256)) proof
       WHERE part.key='independent' OR (part.key='privateWorkOrder' AND EXISTS(SELECT FROM acq_depot_desk_readers g
-        WHERE g.resource_hash=part.value->>'resourceHash' AND g.reader_hash=$2 AND g.allowed AND g.checked_at >= now()-interval '24 hours'))
+        WHERE g.resource_hash=part.value->>'resourceHash' AND g.reader_hash=$2 AND ${ownerCurrent}))
     ) permitted ON true
     WHERE p.id=$1 AND ${currentSource} AND s.source_system IN ('sheets','asana')
       AND ($3::text IS NULL OR (s.source_system,s.source_key,s.current_revision)=($3,$4,$5))
-    ORDER BY s.source_system,s.source_key`,[siteId,digest(reader),binding?.sourceSystem??null,binding?.sourceKey??null,binding?.revision??null]);
+    ORDER BY s.source_system,s.source_key`,[siteId,digest(reader),binding?.sourceSystem??null,binding?.sourceKey??null,binding?.revision??null,deskReaderEmails()[digest(reader)]??null]);
   return rows.flatMap(({payload,sourceSystem,layers})=>{
     const intake=deskIntake(payload,sourceSystem);
     const available=layers.filter(v=>v.available && v.documents.every(d=>

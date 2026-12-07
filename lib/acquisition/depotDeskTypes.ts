@@ -11,19 +11,35 @@ export function publicDeskSource(value:string) {
   return !/(^|\.)(?:googleusercontent\.com|docs\.google\.com|drive\.google\.com|asana\.com|sharepoint\.com|onedrive\.live\.com|1drv\.ms|dropbox\.com|box\.com|gmail\.com|mail\.google\.com)$/.test(host);
 }
 const citation=z.strictObject({label:text(110),url:text(2000).refine(publicDeskSource)});
+const edition=z.strictObject({url:citation.shape.url,sha256:sha});
+const recheck=z.strictObject({until:z.iso.datetime(),editions:z.array(edition).min(1).max(6)});
+const providerId=z.string().regex(/^[A-Za-z0-9_-]{8,180}$/);
+const ownerCheck=z.strictObject({fileId:providerId,permissionId:providerId,emailSha256:sha,until:z.iso.datetime()});
 const doc=z.strictObject({jobId:z.uuid(),sha256:sha});
 const evidence=z.strictObject({kind:z.enum(["source-review","intake"]),asOf:z.iso.date(),note:text(1800),
   question:text(950),citations:z.array(citation).max(6),documents:z.array(doc).max(3)});
 const assessment=z.strictObject({
   // Derived only from a separately observed public source for private internal factual use.
-  independent:evidence.extend({basis:text(600)}).refine(v=>v.kind==="source-review" && v.citations.length+v.documents.length>0).optional(),
+  independent:evidence.extend({basis:text(600),recheck:recheck.optional()}).refine(v=>{
+    if(v.kind!=="source-review" || !v.citations.length && !v.documents.length) return false;
+    if(!v.recheck) return true;
+    const urls=new Set(v.citations.map(c=>c.url));
+    return urls.size===v.recheck.editions.length && new Set(v.recheck.editions.map(c=>c.url)).size===urls.size
+      && v.recheck.editions.every(c=>urls.has(c.url));
+  }).optional(),
   privateWorkOrder:evidence.extend({resourceHash:sha}).optional()
 }).refine(v=>!!v.independent || !!v.privateWorkOrder);
 const change=binding.extend({siteVersion:z.number().int().positive(),sourceEpoch:z.string().regex(/^\d{1,20}$/),
   expectedHash:sha.nullable(),assessment:assessment.nullable()});
 export const deskCommand=z.discriminatedUnion("action",[
   z.strictObject({action:z.literal("deskReader"),resourceHash:sha,reader:z.string().regex(/^[A-Za-z0-9._@-]{1,100}$/),
-    permissionSnapshotHash:sha,checkedAt:z.iso.datetime(),allowed:z.boolean()}),
+    permissionSnapshotHash:sha,checkedAt:z.iso.datetime(),allowed:z.boolean(),ownerCheck:ownerCheck.optional()}),
+  z.strictObject({action:z.literal("claimDeskCheck")}),
+  z.strictObject({action:z.literal("finishDeskCheck"),lease:z.uuid(),observed:z.discriminatedUnion("kind",[
+    z.strictObject({kind:z.literal("publisher"),hashes:z.array(sha).min(1).max(6)}),
+    z.strictObject({kind:z.literal("owner"),emailSha256:sha,fileId:providerId,permissionId:providerId}),
+    z.strictObject({kind:z.enum(["changed","unavailable"])})
+  ])}),
   z.strictObject({action:z.literal("inspectDesk"),reader:z.string().regex(/^[A-Za-z0-9._@-]{1,100}$/),sources:z.array(binding).min(1).max(80)}),
   z.strictObject({action:z.literal("resolveDesk"),sources:z.array(binding).min(1).max(100)}),
   z.strictObject({action:z.literal("saveDesk"),changes:z.array(change).min(1).max(40)})

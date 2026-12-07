@@ -83,6 +83,10 @@ def run(action, manifest, checkpoint, execute, reader=None):
         rows=ordered(execute({"action":"inspectDesk","reader":reader,"sources":group}),len(group))
         for row in rows:
             counts["current"]+=int(row["current"])
+            for observed in row.get("checks", []):
+                key = observed["kind"] + ":" + observed["state"]
+                checks = counts.setdefault("sourceChecks", {})
+                checks[key] = checks.get(key, 0) + 1
             views=row.get("views",[])
             counts["visible"]+=bool(views)
             counts["withNotes"]+=any(v["hasNote"] for v in views)

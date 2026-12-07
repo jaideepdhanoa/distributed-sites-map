@@ -74,14 +74,14 @@ export default function PropertyMatch({siteId,siteVersion,onChange}:{siteId:stri
         {data.canEdit && data.siteVersion===siteVersion && <details className="disclosure property-match-editor" open={editorOpen} onToggle={e=>setEditorOpen(e.currentTarget.open)}>
           <summary className="disclosure">{linked?"Review property link":"Match a Distributed Sites property"}</summary>
           {!linked && <form className="property-search" onSubmit={e=>{e.preventDefault();setSearch(query.trim());setSelected("");setNotice("");}}>
-            <label>Find a property<input type="search" className="field" value={query} maxLength={150} onChange={e=>setQuery(e.target.value)} placeholder="Address, property name or ID"/></label>
+            <label>Find a property<input type="search" className="field" value={query} maxLength={150} onChange={e=>setQuery(e.target.value)} placeholder="Address, name, parcel or site ID"/></label>
             <button className="paper-btn" type="submit" disabled={busy}>Search</button>
           </form>}
           {!linked && data.candidates.length>0 && <label>Compare with<select className="secondary" value={selected} onChange={e=>{setSelected(e.target.value);setReason("");setNotice("");}}>
             <option value="">Choose a property</option>{data.candidates.map(item=><option key={item.siteId} value={item.siteId}>{item.name} · {item.address || item.siteId} · {item.market}</option>)}</select></label>}
           {!linked && search && !data.candidates.length && <p>No property matches that search.</p>}
           {target && <form className="property-review-match" onSubmit={e=>save(e)}>
-            <p><strong>{target.name}</strong> · {[target.address,target.market,target.siteId].filter(Boolean).join(" · ")}</p>
+            <p><strong>{target.name}</strong> · {[target.address,target.market,target.siteId,target.parcelNumber && "Parcel "+target.parcelNumber].filter(Boolean).join(" · ")}</p>
             <label>{linked?"Why should this link be removed?":"What identifies this as the same property?"}
               <textarea className="field" rows={2} maxLength={1000} value={reason} disabled={busy} required onChange={e=>setReason(e.target.value)}/></label>
             <button className="paper-btn" type="submit" disabled={busy || !reason.trim()}>{busy?"Saving…":linked?"Remove link":"Confirm same property"}</button>

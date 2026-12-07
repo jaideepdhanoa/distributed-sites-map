@@ -5,7 +5,7 @@ import { resolveResearchProperty } from "../../lib/acquisition/researchIdentity"
 import test from "node:test";
 import { canAccessPropertyLinks } from "../../lib/acquisition/propertyLinkAccess";
 import { currentPlaceForDistributed, currentPlaceForReferral, currentSharedPlace, nativeProperty } from "../../lib/acquisition/propertyWorkspace";
-import { buildPropertyLinkCatalog } from "../../lib/acquisition/propertyLinkCatalog";
+import { buildPropertyLinkCatalog, isDistributedTargetId } from "../../lib/acquisition/propertyLinkCatalog";
 import { propertyLinkCommand,readLinkedProperty,readPropertyLinks,reversePropertyLinks,savePropertyLink,verifiedLinkedPins } from "../../lib/acquisition/propertyLink";
 import { importAcquisitionRecords } from "../../lib/acquisition/serverStore";
 import { EXCLUDED_SITE_ID } from "../../lib/alerts/excluded";
@@ -82,6 +82,40 @@ test("new and existing referrals have persistent native places; linking or undoi
   assert.equal(removed.placeId,b);
   assert.equal(await currentSharedPlace(sql,peer.placeId,catalog),null);
   await assert.rejects(readPropertyLinks(sql,"00000000-0000-4000-8000-000000000000",catalog,""),/not found/);
+});
+
+test("a reviewer links parcel-identified off-market and land records outside the charging inventory", async t => {
+  const sql = await memorySql(t);
+  await sql.exec(await readFile("db/migrations/040_acquisition_workspace.sql","utf8"));
+  await sql.exec(await readFile("db/migrations/047_acquisition_property_links.sql","utf8"));
+  const [referral] = (await importAcquisitionRecords(sql,"reader","standalone",{records:[base]})).sites;
+  const offId = "OFF-PHX-9501", landId = "LAND-PHX-9502";
+  const off = {...universe,properties:{...universe.properties,site_id:offId,apn:"90-021",linked_deal_id:""}};
+  const land = {...deal,properties:{...deal.properties,kind:"land" as const,deal_id:landId,universe_id:"",apn:"90-022"}};
+  const standalones = buildPropertyLinkCatalog([land],[off]);
+  const reason = "Source survey and offered parcel agree.";
+  for (const [revision,id,parcel] of [[0,offId,"90021"],[2,landId,"90022"]] as const) {
+    assert.equal(isDistributedTargetId(id),true);
+    const target = (await readPropertyLinks(sql,referral,standalones,parcel)).candidates[0];
+    assert.equal(target?.siteId,id);
+    assert.equal((await readPropertyLinks(sql,referral,standalones,id)).candidates[0]?.parcelNumber,target.parcelNumber);
+    const cmd = propertyLinkCommand.parse({action:"link",siteId:referral,siteVersion:1,expectedRevision:revision,
+      distributedSiteId:id,distributedVersion:target.version,reason});
+    await savePropertyLink(sql,"reviewer","link-"+id,cmd,standalones);
+    assert.equal((await readPropertyLinks(sql,referral,standalones,"")).linked?.siteId,id);
+    assert.deepEqual((await reversePropertyLinks(sql,id,standalones)).acquisitions.map(x=>x.siteId),[referral]);
+    const changed=buildPropertyLinkCatalog([{...land,properties:{...land.properties,apn:"90-122"}}],
+      [{...off,properties:{...off.properties,apn:"90-121"}}]);
+    assert.equal((await readPropertyLinks(sql,referral,changed,"")).needsReview,true);
+    await savePropertyLink(sql,"reviewer","undo-"+id,propertyLinkCommand.parse({...cmd,action:"unlink",
+      expectedRevision:revision+1}),standalones);
+  }
+  const quarantined = {...off,properties:{...off.properties,quarantine:true,linked_deal_id:landId}};
+  assert.equal(buildPropertyLinkCatalog([land],[quarantined]).targets.size,0);
+  const mismatched = {...off,properties:{...off.properties,site_id:landId}};
+  assert.equal(buildPropertyLinkCatalog([land],[mismatched]).targets.size,0);
+  assert.equal(buildPropertyLinkCatalog([],[{...off,properties:{...off.properties,apn:""}}]).targets.size,0);
+  assert.equal(isDistributedTargetId("OFF-PHX-INVALID"),false);
 });
 
 test("protects linked aliases, excludes uncertain parcel inheritance and omits unverified coordinates", () => {

@@ -14,7 +14,7 @@ test("backfills the source, leases once, retains an immutable reviewed result an
   const sql=await memorySql(t);
   const migrate=(f:string)=>sql.exec(readFileSync("db/migrations/"+f,"utf8"));
   for(const f of readdirSync("db/migrations").filter(f=>/^0(?:4\d|5[0-4])_/.test(f)).sort()) await migrate(f);
-  const locator="https://example.org/site.pdf";
+  const locator="https://example.org/listing", file="https://example.org/site.pdf";
   const row={sourceSystem:"sheets",sourceKey:"example",sourceUrl:"https://example.org/sheet",revision:"r1",recordKind:"lead",visibility:"restricted",
     siteName:"Depot sample offer A",address:"Example unit A",observedAt:"2030-01-01T00:00:00Z",market:"Example",facts:{"Flyer / Links":locator}};
   const {sites:[siteId]}=await importAcquisitionRecords(sql,"source","sample-a",{records:[row]});
@@ -28,7 +28,7 @@ test("backfills the source, leases once, retains an immutable reviewed result an
   assert.deepEqual(await run({action:"claim"}),{jobs:[]});
   const sha="a".repeat(64);
   const complete={action:"complete",jobId:job.jobId,leaseToken:job.leaseToken,revision:"r1",locatorHash:job.locatorHash,result:{
-    status:"needs_review",sha256:sha,mimeType:"application/pdf",pageCount:2,pages:[],reason:"Multi-offer document requires a premises match."}};
+    status:"needs_review",sha256:sha,mimeType:"application/pdf",pageCount:2,pages:[{page:2,width:800,height:600,source:"text",match:"unresolved",regions:[],originalUrl:file}],reason:"Multi-offer document requires a premises match."}};
   assert.deepEqual(await run(complete),{completed:1,replayed:false});
   assert.deepEqual(await run(complete),{completed:1,replayed:true});
   assert.deepEqual((await list())[0].pages,[]);
@@ -39,6 +39,10 @@ test("backfills the source, leases once, retains an immutable reviewed result an
   const verified=await run(review) as {resultId:string};
   assert.deepEqual(await run(review),{resultId:verified.resultId,replayed:true});
   assert.deepEqual((await list())[0].pages[0].regions,[{...region,basis:"reviewed"}]);
+  const [readback]=await list();
+  assert.equal(readback.documentHref,file);
+  assert.equal(readback.listingHref,locator);
+  assert.ok(!("originalUrl" in readback.pages[0]));
   let status=await depotDocumentStatus(sql);
   assert.equal(status.counts.referralsWithMatchedPages,1);
   assert.equal(status.counts.eligibleReferrals,1);

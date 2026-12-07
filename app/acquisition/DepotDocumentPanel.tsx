@@ -62,6 +62,7 @@ function DocumentCollection({documents,distributed,siteId,uses,onReview,referenc
       <div className="depot-doc-links">{filePage && <a className="text-link" rel="noreferrer" target="_blank" href={filePage}>Open original document ↗</a>}
         {listing && listing!==file && <a className="text-link" rel="noreferrer" target="_blank" href={listing}>Open listing ↗</a>}
         {original && original!==file && original!==listing && <a className="text-link" rel="noreferrer" target="_blank" href={original}>Open source referral ↗</a>}</div>
+      {item.viewerRequestObservedAt && <p className="acq-meta">Drive confirmed a Viewer access request by {displayDate(item.viewerRequestObservedAt)}.</p>}
       {item.reason && <p className="acq-meta">{item.reason}</p>}
       {item.status==="extracted" && <DepotEvidenceChecks document={item} onSelect={(pageNumber,regionIndex)=>{
         const selectedPage=item.pages.find(p=>p.page===pageNumber && p.match==="matched");

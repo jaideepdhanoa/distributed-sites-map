@@ -1,3 +1,4 @@
+import { workingDrawingHref } from "../spaces/reviewLink";
 import { visitRecordHref } from "./visitRecordLink";
 import { hasAreaEvidence } from "./visitAreaEvidence";
 import { csvCell } from "../acquisition/periodReport";
@@ -91,12 +92,14 @@ export function visitExport(items:readonly VisitListItem[], visits:Record<string
     "Largest measured layout","Largest measured stalls","Largest layout support","Largest layout supported stalls","Largest layout additional conditional stalls",
     "Largest layout areas","Largest layout checks","Largest layout terms","Largest layout modeled price","Largest layout price basis","Largest layout price date",
     "Largest layout base utility allowance","Largest layout higher utility allowance","Largest layout base cost per charge","Largest layout higher-utility cost per charge",
-    "Largest layout cash basis","Largest layout conversion works","Largest layout annual displaced income","Largest layout price evidence","Largest layout footprint ID","Largest layout scenario key"];
+    "Largest layout cash basis","Largest layout conversion works","Largest layout annual displaced income","Largest layout price evidence","Largest layout footprint ID","Largest layout scenario key",
+    "Shared acquisition order","Shared footprint ID","Shared drawing URL","Shared modeled price","Shared filed stalls","Shared base cost per charge","Shared higher cost per charge","Shared case status"];
   const lines=items.map(({row,recommendation:r})=>{
     const {lead:layout,maximum,checks}=visitLayoutSummary({row,recommendation:r});
     const visit=visits?.[row.id],area=visitAreaEvidence(row.visitFacts);
     const link=new URL(visitRecordHref(row),origin).href;
     const unavailable="Visit records unavailable";
+    const shared=row.financeVisible ? row.charging?.workingLayout : undefined;
     return [row.city,row.id,row.name,link,r.status,r.rank,r.reasons.join(" · "),r.nextCheck,row.asking,layout?.condition,layout?.price,
       layout?.stalls,layout?.supportedStalls,layout?.conditionalStalls,layout?.support,layout?.baseUtility,layout?.highUtility,layout?.baseCost,
       layout?.highCost,layout?.benchmark,layout?.basePriceCeiling,layout?.highPriceCeiling,layout?.offerPrice,layout && (layout.netCashCredit ?? "Unmodeled"),layout && (layout.retainedCash ?? "Unmodeled"),layout?.cashBasis,
@@ -107,7 +110,9 @@ export function visitExport(items:readonly VisitListItem[], visits:Record<string
       area.frame?.reviewedOn,area.frame?.countyCheckedOn,area.frame?.countySource,area.frame?.layoutSource,
       maximum?.condition,maximum?.stalls,maximum?.support,maximum?.supportedStalls,maximum?.conditionalStalls,maximum?.areas.join(" · "),checks.join(" · "),
       maximum?.terms,maximum?.price,maximum?.priceBasis,maximum?.priceDate,maximum?.baseUtility,maximum?.highUtility,maximum?.baseCost,maximum?.highCost,
-      maximum?.cashBasis,maximum?.conversionCost,maximum?.displacedIncome,maximum?.sourceUrl,maximum?.footprintId,maximum?.key];
+      maximum?.cashBasis,maximum?.conversionCost,maximum?.displacedIncome,maximum?.sourceUrl,maximum?.footprintId,maximum?.key,
+      shared?.order,shared?.mixId,shared?.drawingAvailable ? new URL(workingDrawingHref(row.id,shared.mixId),origin).href : null,
+      shared?.price,shared?.stalls,shared?.baseCost?.toFixed(2),shared?.higherCost?.toFixed(2),shared?.status];
   });
   return "\uFEFF"+[headers,...lines].map(line=>line.map(cell=>csvCell(cell ?? null)).join(",")).join("\r\n")+"\r\n";
 }

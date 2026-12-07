@@ -1,3 +1,4 @@
+import {workingDrawingHref} from "@/lib/spaces/reviewLink";
 import {screenBasis} from "@/lib/charging/pipelineCost";
 import {ChargingLink} from "@/components/ChargingLink";
 import { catalogPowerRecords } from "@/lib/powerLinkIndex";
@@ -168,6 +169,10 @@ export default function CompareTray({
     const row = column.rows.find(row => row.label === label);
     const canFollowUp = column.followUps && column.deal?.kind !== "land" && column.deal?.stage_group !== "dropped";
     const statement = options.get(column.id+"|"+label);
+    const working = column.deal?.charging?.workingLayout;
+    if (signedIn && label === "Charging spaces" && working?.drawingAvailable && column.deal) {
+      return <a className="text-link" href={workingDrawingHref(column.deal.deal_id, working.mixId)}>{value}<small>Open shared acquisition drawing</small></a>;
+    }
     if(column.deal?.charging && chargingLabels.includes(label))return <ChargingLink site={column.deal.deal_id} basis={label==="Site cost per charge" || label==="Depot cost per charge" ? screenBasis(column.deal.charging) : "detail"} revision={column.deal.charging.selected}>{value}<small>{row?.basis} · Explain cost per charge</small></ChargingLink>;
     if (onInspect && column.deal?.kind==="pipeline" && purchaseLabels.some(p=>p===label)) {
       return <button type="button" className="text-link compare-evidence" onClick={event=>{

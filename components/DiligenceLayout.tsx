@@ -5,6 +5,7 @@ import { amounts } from "@/lib/charging/model";
 import { costRange, counted } from "@/lib/charging/pipelineCost";
 
 export function DiligenceLayout({site,charging}:{site:string;charging?:ChargingSummary}) {
+  if (charging?.workingLayout) return null;
   if(charging?.utility){
     const u=charging.utility;
     if (u.groundBasis === "conditional") return <p className="layer-meta">The {u.stalls}-stall price depends on the field check. {" "}

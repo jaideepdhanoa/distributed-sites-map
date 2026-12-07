@@ -538,3 +538,36 @@ test("released market cost buckets partition the visible operating sites", async
     await reconcile();
   }
 });
+
+test("shared acquisition economics open the priced drawing and preserve an unknown higher case", async ({page}) => {
+  const id = "PIPE-PHX-9998", mix = "example-court";
+  const working = {
+    mixId:mix, stalls:3, price:600000, baseUtility:90000, higherUtility:null,
+    retainedCash:0, conversionCost:0, annualDisplaced:0, condition:"Confirm the common aisle.",
+    source:"https://example.org/terms", asOf:"2026-11-01", status:"priced", drawingAvailable:true,
+    support:"conditional", supportedStalls:0, baseCost:12.34, higherCost:null, benchmark:15,
+    reason:"Confirm the common aisle.", parts:[{area:"Example court",stalls:3}], layoutRevision:"example-revision",
+  };
+  await page.route("**/api/actions/charging?site=*", route => route.fulfill({json:{
+    site:{deal_id:id, name:"Example site", charging:{workingLayout:working}},
+    source:"synthetic-source", history:[], screens:[], canWrite:false,
+  }}));
+  const polygon = [[1,1],[8,1],[8,15],[1,15]];
+  await page.route("**/api/data/space-options?*", route => {
+    const params = new URL(route.request().url()).searchParams;
+    return route.fulfill({json:{drawing:params.get("mix") === mix ? {
+      mixId:mix, image:{id:"example", src:"/favicon.ico", kind:"aerial", source:"Example plan", date:"2026-11-01", width:200,height:180},
+      zones:[], sketch:{stalls:[polygon,polygon.map(([x,y])=>[x+9,y]),polygon.map(([x,y])=>[x+18,y])],aisles:[polygon]},
+    }:null}});
+  });
+  await page.goto("/charging?site="+id);
+  const shared = page.getByRole("region", {name:"Shared acquisition layout"});
+  await expect(shared).toContainText("$12.34 / charge");
+  await expect(shared).toContainText("Unverified");
+  await expect(shared).toContainText("Conditional fit");
+  const drawing = shared.getByRole("link", {name:"Open the 3-stall drawing"});
+  await expect(drawing).toHaveAttribute("href", /spaces=1&spaceSite=PIPE-PHX-9998&mix=example-court/);
+  await expect(shared.locator('[aria-label="3-stall parcel drawing"] svg')).toBeVisible();
+  await page.goto("/charging?site="+id+"&basis=working&layout=old-mix");
+  await expect(page.getByRole("status")).toContainText("shared layout has changed");
+});

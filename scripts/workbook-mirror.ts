@@ -55,6 +55,7 @@ import {
 } from "../lib/changes/mirror";
 import { loadSheetTable, readBackCells, readBackOutcome, readSheetRanges, sheetsFetch } from "../lib/changes/sheetTable";
 import { mirrorCharging } from "./charging-mirror";
+import { mirrorSharedLayoutHandout } from "./shared-layout-handout";
 import { checkSelectionFormulas, formulaRequests, planSelectionFormulas, reviewFields } from "../lib/selection/formulas";
 import { writeFormulaBatch, readGrids } from "./power-sheet-read";
 
@@ -151,10 +152,21 @@ async function main(): Promise<void> {
   const raw = process.env.GOOGLE_SERVICE_ACCOUNT_JSON?.trim() || "";
   if (!raw) throw new Error("GOOGLE_SERVICE_ACCOUNT_JSON is not set.");
   const token = await sheetsToken(raw);
+  const failed: FailedMirrorTab[] = [];
   if (selected.includes("site")) {
     const load = () => loadTable(token, "Pipeline", 4, reviewFields, true);
     const pipeline = await load();
-    await mirrorCharging(token,url,pipeline,dryRun);
+    const portfolio = await mirrorCharging(token,url,pipeline,dryRun);
+    const handout = process.env.SHARED_LAYOUT_HANDOUT_ID?.trim();
+    if (handout) {
+      try {
+        if (!portfolio?.registerUrl || new URL(portfolio.registerUrl).pathname.split("/").includes(handout))
+          throw Error("The private register and handout must be available as separate workbooks.");
+        await mirrorSharedLayoutHandout(token,handout,portfolio.rows,dryRun);
+      } catch {
+        failed.push({tab:"Shared layout handout",message:"Check destination access, hidden data tab headers and readback."});
+      }
+    }
     const edits = planSelectionFormulas(pipeline);
     if (edits.length && !dryRun) {
       const grid = (await readGrids(token)).find(g => g.title === "Pipeline");
@@ -171,7 +183,6 @@ async function main(): Promise<void> {
   let appended = 0;
   let unmatched = 0;
   let activitySheetFloor = 0;
-  const failed: FailedMirrorTab[] = [];
   const tasks: { tab: string; run: () => Promise<MirrorPlan> }[] = [];
   if (selected.includes("stage")) {
     tasks.push({

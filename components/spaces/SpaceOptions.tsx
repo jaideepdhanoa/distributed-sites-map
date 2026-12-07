@@ -13,6 +13,7 @@ import GroundReviewPanel from "./GroundReviewPanel";
 import AutomatedGroundReview, { type AutomatedReview, type BrowserReview } from "./AutomatedGroundReview";
 import type { ScreenCoverage } from "@/lib/spaces/screenCoverage";
 import { imageCandidates, isPanoUrl, type PhotoCard } from "@/lib/photos";
+import { workingDrawingHref } from "@/lib/spaces/reviewLink";
 import { spacesMapHref } from "@/lib/spaces/mapCatalog";
 import { outlineId, findOutline } from "@/lib/spaces/outlineAnchor";
 import { reviewBody } from "@/lib/spaces/optionReview";
@@ -150,7 +151,7 @@ function Workspace({ site, data, photos, onOverlay, refreshGround, coverage }: {
     <p className="space-date">Layout review · {reviewedOn}{row.cohort !== "active" ? " · " + (row.cohort === "dropped" ? "Dropped record" : "Off-market record") : ""}</p>
   </div>;
 }
-export default function SpaceOptions({ site, photos, compact, onOpen, onOverlay }: { site: string; photos?: PhotoCard; compact?: boolean; onOpen?: () => void; onOverlay?: (v: MapOutline | null) => void }) {
+export default function SpaceOptions({ site, photos, compact, onOpen, onOverlay, workingMix }: { site: string; workingMix?:string; photos?: PhotoCard; compact?: boolean; onOpen?: () => void; onOverlay?: (v: MapOutline | null) => void }) {
   const params = useSearchParams();
   const linked = params.get("panel") === "space-options";
   const groundLink = params.get("ground") === "1";
@@ -210,7 +211,7 @@ export default function SpaceOptions({ site, photos, compact, onOpen, onOverlay 
   }
   return <section ref={ref} data-evidence="space-options" aria-labelledby={titleId} className="space-options" data-testid="space-options">
     <div className="space-heading"><Layers3 size={19} aria-hidden="true"/><h3 id={titleId}>Space options</h3></div>
-    {row?.zones.some(z=>z.kind!=="clear") && <a className="paper-btn" href={spacesMapHref(site)}>Open spaces on main map</a>}
+    {row?.zones.some(z=>z.kind!=="clear") && <a className="paper-btn" href={workingMix ? workingDrawingHref(site, workingMix) : spacesMapHref(site)}>{workingMix ? "Open shared acquisition drawing" : "Open spaces on main map"}</a>}
     {row && !open && <div className="space-top">
       {row.image && <div className="space-thumb"><OptionAerial image={row.image} zones={row.zones} thumbnail/><button type="button" className="text-link" aria-label="Open annotated layout" onClick={() => setOpen(true)} /></div>}
       <div><strong>{row.inventory ? "Whole-parcel assessment" : first ? first.label : row.status === "hold" ? "Parcel or imagery check" : row.status === "needs-image" ? "Aerial needed" : "Layout needs measurement"}</strong>

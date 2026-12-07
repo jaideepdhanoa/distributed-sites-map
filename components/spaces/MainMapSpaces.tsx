@@ -23,6 +23,7 @@ import { amounts } from "@/lib/charging/model";
 import { costRange, counted, pipelineCost, screenBasis } from "@/lib/charging/pipelineCost";
 import { headlineLayout } from "@/lib/charging/headlineLayout";
 import { defaultUtilityTrial, priceLayout, utilityLayouts } from "@/lib/charging/utility";
+import { WorkingAcquisitionLayout } from "../WorkingAcquisitionLayout";
 import { ChargingLink } from "../ChargingLink";
 import { rememberSearch } from "@/lib/navSearch";
 import { navigateSpaces } from "@/lib/spaces/navigation";
@@ -85,7 +86,7 @@ export default function MainMapSpaces({
 }) {
   const estimate=charging?.preliminary;
   const params = useSearchParams();
-  const back = reviewReturn(params.get("returnTo"), ["/space-review", "/selection-review"], "");
+  const back = reviewReturn(params.get("returnTo"), ["/space-review", "/selection-review", "/charging", "/site-review", "/"], "");
   const open = params.get("spaces") === "1";
   const id = params.get("spaceSite") || "",
     area = params.get("spaceArea") || "";
@@ -145,9 +146,12 @@ export default function MainMapSpaces({
   };
   const headline = charging?.fitReview ? undefined : headlineLayout(estimate, charging?.utility?.key,charging?.decisionFootprint);
   const recommended = headline?.mixId;
-  const preferred=recommended ?? (charging?.selected && !charging.stale ? charging.selectedMix : undefined);
+  const working = charging?.workingLayout;
+  const preferred = working?.mixId ?? recommended ?? (charging?.selected && !charging.stale ? charging.selectedMix : undefined);
   const namedIndex=cases.findIndex(c=>c.mixId===namedCase || c.name===namedCase);
-  const caseIndex = study === "default" ? namedCase ? namedIndex : Math.max(0,cases.findIndex(c=>c.mixId===preferred)) : Number(study);
+  const preferredIndex = cases.findIndex(c => c.mixId === preferred && (!working || working.drawingAvailable && c.rows.reduce((n, row) => n + row.count, 0) === working.stalls));
+  const defaultIndex = namedCase ? namedIndex : working ? preferredIndex : Math.max(0, preferredIndex);
+  const caseIndex = study === "default" ? defaultIndex : Number(study);
   const selectedCase = filter === "all" && !area && cases && Number.isInteger(caseIndex) ? cases[caseIndex] : undefined;
   const parts=selectedCase ? areaCounts(selectedCase.rows) : [];
   const attached=!!selectedCase && (selectedCase.mixId===namedCase || selectedCase.name===namedCase);
@@ -169,6 +173,7 @@ export default function MainMapSpaces({
   const siteCost = pipelineCost(charging);
   const utilityLayoutsForSite = useMemo(() => charging?.grid ? utilityLayouts(estimate) : [], [charging, estimate]);
   const costCase=matchingCase || selectedCase;
+  const showingWorking = Boolean(working?.drawingAvailable && selectedCase?.mixId === working.mixId && selectedCase.rows.reduce((n, row) => n + row.count, 0) === working.stalls && !omitted.length);
   const price=costCase && estimate && "layouts" in estimate ? estimate.layouts.find(l=>
     l.mixId ? l.mixId===costCase.mixId : l.condition===costCase.name+". "+costCase.condition && l.stalls===costCase.rows.reduce((n,r)=>n+r.count,0)) : undefined;
   const subset=price && !matchingCase && omitted.length ? remainingBasis(price.ledger,omitted,estimate && "layouts" in estimate ? estimate.layouts.map(l=>l.ledger):[]) : undefined;
@@ -595,16 +600,19 @@ export default function MainMapSpaces({
               </>
             )}
             {site && filter==="all" && !area && !draft && assessment && !cases.length && <p className="layer-meta">{catalog?.reviewsAvailable ? "No system combination fits the currently usable, scaled outlines." : "Latest outline edits are unavailable."}</p>}
-            {site && !draft && headline && siteCost.amount != null && <p className="layer-meta">
+            {site && !draft && !working && headline && siteCost.amount != null && <p className="layer-meta">
               <b>{headline.ledger.validation ? "Conditional site estimate" : "Site estimate"}</b> · {counted(headline.stalls,"stall","stalls")} · {siteCost.value}/charge.
               {charging?.utility && <> {amounts(charging.utility.central)} central utility budget.</>} {headline.ledger.validation}{" "}
               <ChargingLink site={site.id} basis={screenBasis(charging)} returnTo={"/?"+params.toString()}>Compare assumptions</ChargingLink>
             </p>}
+            {site && working && !area && !draft && !showingWorking && <WorkingAcquisitionLayout site={site.id} working={working} returnTo={back || undefined}/>}
+            {site && filter === "all" && !area && !draft && cases.length > 0 && study === "default" && defaultIndex < 0 &&
+              <p role="status">The requested drawing is unavailable on the current parcel. Choose another layout to inspect.</p>}
             {site && !area && !draft && <PhotoFitChecks checks={site.photoChecks}/>}
             {site && !area && !draft && <BrowserReviewLink site={site.id} review={site.browserReview}/>}
             {site && filter==="all" && !draft && <ParcelInventory inventory={assessment?.inventory} zones={site.zones}/>}
             {site && !draft && (filter==="all" && !area && cases?.length || rowTrial || canTestRow) ? <div className="parcel-sketch">
-              {charging?.selected && <p><b>Selected site case</b> · {charging.name} · {charging.selectedStalls??"Unknown"} stalls · {charging.stale?"Needs recalculation":amounts(charging.result.siteCost,2)+"/charge"} <a className="text-link" href={"/charging?"+new URLSearchParams({site:site.id,case:charging.selected,view:"explain",basis:"detail"})}>Open saved case</a></p>}
+              {charging?.selected && <p><b>Saved operating case</b> · {charging.name} · {charging.selectedStalls??"Unknown"} stalls · {charging.stale?"Needs recalculation":amounts(charging.result.siteCost,2)+"/charge"} <a className="text-link" href={"/charging?"+new URLSearchParams({site:site.id,case:charging.selected,view:"explain",basis:"detail"})}>Open saved case</a></p>}
               <label>Charging layout<select aria-label="Charging layout" className="secondary" value={selectedCase ? String(caseIndex) : rowTrial ? "row" : "none"} onChange={event=>{
                 const value=event.target.value;
                 if(value==="row" && active) {
@@ -622,8 +630,8 @@ export default function MainMapSpaces({
                 {active.points.map((_,i)=><option key={i} value={i}>Corners {i+1}–{(i+1)%active.points.length+1}</option>)}</select></label>
                 <label>Stall angle<select aria-label="Stall angle" className="secondary" value={angle} onChange={e=>setAngle(Number(e.target.value) as Angle)}>{[90,60,45].map(a=><option key={a} value={a}>{a}°</option>)}</select></label></div>}
               {selectedCase && <div className="assessed-mix">
-                <strong>{omitted.length ? "Your combination" : selectedCase.system ? "System recommendation" : "Filed alternative"}</strong>
-                {selectedCase.system && <small>Highest stall count found under these operating assumptions.</small>}
+                <strong>{omitted.length ? "Your combination" : showingWorking ? "Shared acquisition layout" : selectedCase.system ? "System recommendation" : "Filed alternative"}</strong>
+                {!showingWorking && selectedCase.system && <small>Highest stall count found under these operating assumptions.</small>}
                 {parts.map(p=><label key={p.area}><input className="check" type="checkbox" checked={!omitted.includes(p.area)}
                   onChange={e=>writeMix(selectedCase.mixId ?? selectedCase.name,e.target.checked ? omitted.filter(x=>x!==p.area) : [...omitted,p.area])}/><span>{p.area}</span><b>{p.stalls}</b></label>)}
                 {omitted.length>0 && <button type="button" className="text-link" onClick={()=>writeMix(selectedCase.mixId ?? selectedCase.name,[])}>Restore full combination</button>}
@@ -633,11 +641,19 @@ export default function MainMapSpaces({
                 {sketch && " · Blue stalls and amber drive aisle."} {sketch?.approach && "Dashed line shows the proposed entry route."} {selectedCase?.condition || (rowTrial && (angle===90 ? "Verify the two-way approach and peak availability." : "Verify one-way entry, exit and peak availability."))} {rowTrial && active?.kind === "ground" && "Development scenario. Verify buildable limits, drainage and paving cost."}</p>}
               {sketch && rights && <div className="space-gate"><strong>Right to use</strong><p>{rightsSummary(rights)}</p>
                 {rights.checks.map(check=><p key={check}>{check}</p>)}</div>}
-              {selectedCase && sketch && price && range && <p className="mix-price"><b>{range}</b> per completed charge
+              {showingWorking && working && <div className="mix-price">
+                {working.status === "priced" ? <>
+                  <p><b>{amounts(working.baseCost, 2)}</b> per charge at {amounts(working.baseUtility)} base utility</p>
+                  <p>{working.higherCost == null ? "Higher utility unverified" : amounts(working.higherCost, 2) + " per charge at " + amounts(working.higherUtility) + " higher utility"}</p>
+                </> : <p role="status">{working.reason}</p>}
+                <small>Modeled purchase price {amounts(working.price)} · {working.condition}</small>
+              </div>}
+              {!showingWorking && selectedCase && sketch && price && range && <p className="mix-price"><b>{range}</b> per completed charge
                 <small>{utilityPrice ? "Central to higher site utility estimate" : "Workbook utility allowance trial"} · excludes electricity{price.operatingConversion && !price.ledger.conversionRecorded ? " and unquoted conversion works" : ""}.</small></p>}
               {selectedCase && sketch && omitted.length>0 && !range && <p>Price the retained areas in the ledger.</p>}
               {sketch && sketch.stalls.length>20 && <p>Verify construction and utility costs for this larger layout.</p>}
-              {selectedCase && sketch && <a className="text-link" href={"/charging?"+new URLSearchParams([
+              {showingWorking && <ChargingLink site={site.id} basis="working" returnTo={"/?" + query}>See shared cost assumptions</ChargingLink>}
+              {!showingWorking && selectedCase && sketch && <a className="text-link" href={"/charging?"+new URLSearchParams([
                 ["site",site.id],["view","explain"],["basis",fullLayout ? "utility" : "screen"],["layout",fullLayout ? (fullLayout.mix || fullLayout.condition) : costCase?.mixId ?? selectedCase.name],
                 ...(matchingCase ? [] : omitted).map(p=>["omit",p]),["returnTo","/?"+params.toString()]])}>See cost per charge</a>}
             </div> : null}

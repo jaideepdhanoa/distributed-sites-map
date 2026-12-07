@@ -8,6 +8,20 @@ const offer: Opportunity = {route:"Operating acquisition", disposition:"Shortlis
   evidence:"https://example.org/record", offering:null};
 const entry = {name:"Example premises", primary:offer, alternatives:[]};
 const file = {version:1, register:null, sites:{"PIPE-LAS-9001":entry}};
+test("shared drawing assumptions have their own order and can retain an unknown upper utility budget", () => {
+  const workingLayout = {mixId:"filed-abc-def", stalls:4, price:500, baseUtility:20, higherUtility:null,
+    retainedCash:-10, conversionCost:0, annualDisplaced:5, condition:"Subject to access",
+    source:"https://example.org/drawing", asOf:"2026-01-15", order:1};
+  const site = {...entry, workingLayout};
+  const parse = (sites:unknown) => parseOpportunities({...file, sites});
+  assert.deepEqual(parse({"PIPE-LAS-9001":site}).sites["PIPE-LAS-9001"].workingLayout, workingLayout);
+  const other = {...site, primary:{...offer,rank:null}};
+  assert.throws(() => parse({"PIPE-LAS-9001":site,"PIPE-PHX-9002":other}), /unique review order/);
+  for (const invalid of [{mixId:"4 stalls"}, {price:0}, {conversionCost:-2}, {higherUtility:5},
+    {stalls:3.2}, {asOf:"01/15/26"}, {order:0}, {source:"javascript:void(0)"}]) {
+    assert.throws(() => parse({"PIPE-LAS-9001":{...site,workingLayout:{...workingLayout,...invalid}}}));
+  }
+});
 test("each reviewed site has a primary opportunity and independently evaluated routes", () => {
   const host = {...offer, route:"Host agreement", disposition:"Conditional", rank:null};
   const primary = {...offer,disposition:"Close offering", rank:null};

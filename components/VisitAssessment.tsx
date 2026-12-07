@@ -6,6 +6,7 @@ import { reviewLink } from "@/lib/reviewNavigation";
 import type { SelectionRow } from "@/lib/selection/screen";
 import type { VisitRecommendation } from "@/lib/selection/visitRecommendations";
 import { savedVisitCase, visitAreaEvidence, visitLayoutSummary } from "@/lib/selection/visitShortlist";
+import { workingDrawingHref } from "@/lib/spaces/reviewLink";
 import "./site-visit.css";
 
 export const visitLabels={recommended:"Recommended","evidence-needed":"Evidence needed",hold:"On hold"} as const;
@@ -56,6 +57,7 @@ export function VisitAssessment({row,recommendation:r,origin,showNextCheck=true}
   const cost=pipelineCost(row.charging),siteCase=pricedCaseContext(row.charging);
   const {lead,maximum,checks}=visitLayoutSummary({row,recommendation:r});
   const area=visitAreaEvidence(row.visitFacts);
+  const shared=row.financeVisible ? row.charging?.workingLayout : undefined;
   return <>
     {r.reasons.length>0 && <div className="visit-rationale"><h3>Why this site</h3><ul>{r.reasons.map(reason=><li key={reason}>{reason}</li>)}</ul></div>}
     {showNextCheck && <p><b>Next check</b> · {r.nextCheck}</p>}
@@ -70,6 +72,11 @@ export function VisitAssessment({row,recommendation:r,origin,showNextCheck=true}
       <div><dt>Decision owner</dt><dd>{row.review?.primary.owner || "Unassigned"}</dd></div>
       <div><dt>Broker contact</dt><dd>{row.visitContact || "Unconfirmed"}</dd></div></dl>
     <section><h3>Charging economics</h3>
+      {shared && <div><b>Shared acquisition layout</b> · {shared.stalls} {shared.drawingAvailable ? "drawn" : "filed"} stalls
+        {shared.status==="priced" ? <> · {shared.support} fit · Base {money(shared.baseCost,2)} / charge · Higher {money(shared.higherCost,2)} / charge</> : " · "+shared.reason}
+        <p>{shared.drawingAvailable && <><a className="text-link" href={workingDrawingHref(row.id,shared.mixId,origin)}>Open shared drawing</a>{" · "}</>}
+          <a className="text-link" href={explanationUrl(row.id,undefined,origin)+"&basis=working"}>Shared purchase assumptions</a></p>
+      </div>}
       {lead && <p><b>{lead===maximum ? "Recommended visit layout · largest measured" : "Recommended visit layout"}</b> · {lead.stalls} {lead.stalls===1?"stall":"stalls"} · {supportLabels[lead.support]}
         {" · Base "+money(lead.baseCost,2)+" / charge · Higher utility "+money(lead.highCost,2)+" / charge"}</p>}
       {lead && <p><b>Net annual operating cash credited</b> · {money(lead.netCashCredit)}{lead.cashBasis && " · "+lead.cashBasis}</p>}
@@ -79,7 +86,7 @@ export function VisitAssessment({row,recommendation:r,origin,showNextCheck=true}
         <p>{maximum.condition}{maximum.price!=null && " · "+money(maximum.price)+(maximum.terms ? " "+maximum.terms : "")}
           {maximum.priceBasis && " · "+maximum.priceBasis}</p>
         {checks.length>0 && <p><b>Layout checks</b> · {checks.join(" · ")}</p>}</div>}
-      <p><b>Site-wide charging estimate</b> · {cost.value}{cost.amount!=null && " / charge"}{cost.basis && " · "+cost.basis}{siteCase && " · "+pricedCaseLabel(siteCase)}</p>
+      {!shared && <p><b>Site-wide charging estimate</b> · {cost.value}{cost.amount!=null && " / charge"}{cost.basis && " · "+cost.basis}{siteCase && " · "+pricedCaseLabel(siteCase)}</p>}
       <p><b>Saved charging case</b> · {savedVisitCase(row.charging)}{row.charging?.selected && <> · <a className="text-link" href={explanationUrl(row.id,row.charging.selected,origin)}>Open saved revision</a></>}</p>
       <NativeLayouts recommendation={r} origin={origin} utility={Boolean(row.charging?.grid)}/>
     </section>

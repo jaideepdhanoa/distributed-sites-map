@@ -330,6 +330,41 @@ class SyncFetchTest(unittest.TestCase):
         self.assertIn("Fetched universe_v3.csv", log)
         self.assertIn("Fetched service-area-PHX.kmz", log)
 
+    def test_working_layouts_join_by_site_and_preserve_unverified_upper_utility(self) -> None:
+        from openpyxl import Workbook
+        from scripts.opportunity_reviews import HEADERS, WORKING_LAYOUT_COLUMNS, build
+        book = Workbook()
+        book.active.title = "Opportunities"
+        book.active.append(HEADERS)
+        for site_id in ("PIPE-PHX-9001", "PIPE-PHX-9002"):
+            book.active.append([site_id, "Example property", "Primary", "Property only", "Investigate",
+                                None, "Review example", "Check access", "2026-01-01", None, None,
+                                "https://example.org/source", None])
+        self.assertNotIn("workingLayout", build(book)["sites"]["PIPE-PHX-9001"])
+        tab = book.create_sheet("Working layouts")
+        tab.append(["Site ID", *WORKING_LAYOUT_COLUMNS])
+        values = ["mix-abc-def", 4, 500, 20, None, -10, 0, 5, "Subject to access",
+                  "https://example.org/drawing", "2026-01-15", 1]
+        tab.append(["PIPE-PHX-9001", *values])
+        site = build(book)["sites"]["PIPE-PHX-9001"]
+        self.assertEqual(site["workingLayout"], dict(zip(WORKING_LAYOUT_COLUMNS.values(), values)))
+        self.assertEqual(site["primary"]["disposition"], "Investigate")
+        self.assertIsNone(site["primary"]["rank"])
+        for site_id in ("PIPE-PHX-9001", "PIPE-PHX-9002", "PIPE-PHX-9003"):
+            with self.subTest(site=site_id):
+                tab.append([site_id, *values])
+                with self.assertRaises(ValueError):
+                    build(book)
+                tab.delete_rows(3)
+        for column, invalid in (("B", "unmatched label"), ("C", 1.5), ("D", False), ("F", 1),
+                                ("H", -10), ("K", "http://example.org"), ("L", "yesterday")):
+            with self.subTest(column=column):
+                cell = tab[f"{column}2"]
+                previous, cell.value = cell.value, invalid
+                with self.assertRaises(ValueError):
+                    build(book)
+                cell.value = previous
+
 
 class TimelineCommentTest(unittest.TestCase):
     def test_sheet_links_are_not_called_drive_matches(self) -> None:

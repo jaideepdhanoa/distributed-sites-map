@@ -5,7 +5,7 @@ import type { PipelineFit } from "@/lib/spaces/pipelineFit";
 /** The two prices can rely on different operating areas. Keep each beside its own count. */
 export function GroundFitPrices({fit, charging}:{fit?:PipelineFit; charging?:ChargingSummary}) {
   const review = fit?.groundFit;
-  if (!review || review.status === "hold") return null;
+  if (!review || review.status === "hold" || charging?.workingLayout) return null;
   const prices = charging?.groundPrices;
   const figures = [
     {label:"Supported", count:review.low, price:prices?.supported},

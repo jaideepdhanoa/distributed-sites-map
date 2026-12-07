@@ -128,6 +128,12 @@ function costCase(d: DealProps, a?: PurchaseAssumptions, selected?: ScreenTenure
     years:a.horizon, capital:a.capital, closing:a.closing, tax:c.tax};
 }
 
+/** Use the same ledger defaults as other measured purchase scenarios. Commercial terms
+ * can be filed for an exact footprint before a supported underwriting case exists. */
+export function filedPurchaseLedger(site: DealProps, assumptions: PurchaseAssumptions | undefined, price: PlanningPrice) {
+  const estimate = costCase(site, assumptions, undefined, undefined, price);
+  return "reason" in estimate ? estimate : {ledger: estimate.layouts[0].ledger};
+}
 
 export function preliminaryCost(d:DealProps, a?:PurchaseAssumptions, selected?:ScreenTenure, trial?:Trial):PreliminaryCost {
   const original=costCase(d,a,selected,trial);

@@ -49,15 +49,15 @@ export async function readColumn(token: string, title: string, column: number, k
   return (grids[0] || []).map((row) => String(row[0] ?? ""));
 }
 
-export async function readGrids(token: string): Promise<SheetGrid[]> {
+export async function readGrids(token: string, workbook = SPREADSHEET_ID): Promise<SheetGrid[]> {
   const response = await sheetsFetch(
-    `https://sheets.googleapis.com/v4/spreadsheets/${SPREADSHEET_ID}?fields=sheets.properties(sheetId,title,gridProperties(rowCount,columnCount))`,
+    `https://sheets.googleapis.com/v4/spreadsheets/${workbook}?fields=sheets.properties(sheetId,title,hidden,gridProperties(rowCount,columnCount))`,
     { headers: { Authorization: `Bearer ${token}` } },
   );
   const body = await response.text();
   if (!response.ok) throw new Error(sheetsFailureText(response.status, body));
   const payload = JSON.parse(body) as {
-    sheets?: { properties?: { sheetId?: number; title?: string; gridProperties?: { rowCount?: number; columnCount?: number } } }[];
+    sheets?: { properties?: { sheetId?: number; title?: string; hidden?: boolean; gridProperties?: { rowCount?: number; columnCount?: number } } }[];
   };
   return (payload.sheets || []).flatMap((sheet) => {
     const title = String(sheet.properties?.title || "");
@@ -65,14 +65,14 @@ export async function readGrids(token: string): Promise<SheetGrid[]> {
     const rowCount = sheet.properties?.gridProperties?.rowCount;
     const columnCount = sheet.properties?.gridProperties?.columnCount;
     if (!title || typeof sheetId !== "number" || typeof rowCount !== "number" || typeof columnCount !== "number") return [];
-    return [{ title, sheetId, rowCount, columnCount }];
+    return [{ title, sheetId, rowCount, columnCount, ...(sheet.properties?.hidden ? {hidden:true} : {}) }];
   });
 }
 
 /** One spreadsheets.batchUpdate. It grows the grid and writes the cells together. */
-export async function writeFormulaBatch(token: string, requests: object[]): Promise<void> {
+export async function writeFormulaBatch(token: string, requests: object[], workbook = SPREADSHEET_ID): Promise<void> {
   if (!requests.length) return;
-  const response = await sheetsFetch(`https://sheets.googleapis.com/v4/spreadsheets/${SPREADSHEET_ID}:batchUpdate`, {
+  const response = await sheetsFetch(`https://sheets.googleapis.com/v4/spreadsheets/${workbook}:batchUpdate`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: JSON.stringify({ requests }),

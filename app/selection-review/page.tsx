@@ -15,6 +15,8 @@ import PhotoFitChecks from "@/components/spaces/PhotoFitChecks";
 import { GroundFitPrices } from "@/components/GroundFitPrices";
 import ShortlistCard from "@/components/ShortlistCard";
 import VisitShortlist, { ReviewViews, type VisitResult } from "@/components/VisitShortlist";
+import SharedAcquisitionReview from "@/components/SharedAcquisitionReview";
+import { sharedAcquisitionRows } from "@/lib/selection/sharedAcquisition";
 import "./shortlist.css";
 import { visitRecordHref } from "@/lib/selection/visitRecordLink";
 import OpportunityReview from "@/components/OpportunityReview";
@@ -55,6 +57,9 @@ function SelectionList() {
   if (params.get("view") === "visits") {
     return <VisitShortlist data={data} error={error} retry={()=>setAttempt(n=>n+1)} back={back}/>;
   }
+  if (params.get("view") === "shared") {
+    return <SharedAcquisitionReview data={data} error={error} retry={()=>setAttempt(n=>n+1)} back={back} query={new URLSearchParams(params.toString())}/>;
+  }
   const serviceView = params.get("disposition") === "Service diligence";
   const explicitDecision=params.get("disposition");
   const explicitRoute=params.get("route");
@@ -82,7 +87,7 @@ function SelectionList() {
   const showFiled = !check && !params.get("stalls") && !params.get("charging") && !investment;
   const shortlist = decision === "Shortlist";
   const droppedView = decision === "Dropped";
-  const baseCost = (row:SelectionRow) => (shortlist ? row.charging?.offerCase?.central.atAsk : undefined) ?? row.charging?.utility?.price ?? (shortlist ? diligenceLayout(row.charging?.preliminary,true)?.base.perCharge : undefined) ?? pipelineCost(row.charging).amount ?? Infinity;
+  const baseCost = (row:SelectionRow) => row.charging?.workingLayout ? (row.charging.workingLayout.baseCost ?? Infinity) : (shortlist ? row.charging?.offerCase?.central.atAsk : undefined) ?? row.charging?.utility?.price ?? (shortlist ? diligenceLayout(row.charging?.preliminary,true)?.base.perCharge : undefined) ?? pipelineCost(row.charging).amount ?? Infinity;
   const scoped = rows.filter(r => evidenceMatches(r.review) && (!investment || sequence.has(r.id)) && matchesPlace(r,r.name + " " + (r.review?.name || "")) && matchesDecision(r.review) && (!check || r.priority === check) &&
     (!params.get("stalls") || r.chargingSpace?.layouts?.some(c=>c.stalls===Number(params.get("stalls")))) &&
     (!params.get("charging") || r.charging?.merit.action===params.get("charging"))).sort((a,b)=>{
@@ -121,9 +126,9 @@ function SelectionList() {
   const dataDetails = data?.hasInputs && <details className="disclosure"><summary className="disclosure">Data details{data.mismatches > 0 && " · Stage differences"}</summary><p>{data.mismatches} stage differences across the joined records. The application stage is shown when available.</p></details>;
   return <main ref={pane} className={shortlist ? "space-review-page shortlist-page" : "space-review-page"}>
     <a className="text-link" href={back}>← Pipeline list</a>
-    <ReviewViews visits={false} query={new URLSearchParams(params.toString())}/>
+    <ReviewViews visits={false} query={new URLSearchParams(params.toString())} sharedCount={data ? sharedAcquisitionRows(data.rows,new URLSearchParams()).length : undefined}/>
     {shortlist ? <header className="shortlist-intro"><h1>Acquisition shortlist</h1>
-      <p>Available sites need at least four drawn stalls. Where ground evidence has been reviewed, four stalls must have supported access and operating use. We include sites that match depot cost at current terms or with a price cut of up to {MAX_ACQUISITION_DISCOUNT*100}%. Some also need the utility upgrade to come in at the low estimate. A qualifying site with an open drop recommendation stays on the shortlist for review.</p>
+      <p>This screen ranks sites against the acquisition criteria. The shared acquisition review carries the purchase assumptions and drawings used in the handout. Available sites need at least four drawn stalls. Where ground evidence has been reviewed, four stalls must have supported access and operating use. We include sites that match depot cost at current terms or with a price cut of up to {MAX_ACQUISITION_DISCOUNT*100}%. Some also need the utility upgrade to come in at the low estimate. A qualifying site with an open drop recommendation stays on the shortlist for review.</p>
       <details className="disclosure"><summary className="disclosure">How we calculate the offer</summary>
         <p>We test the central utility estimate first. A site can also qualify at the low end of its upgrade estimate. In the default order, those sites follow the ones that work at the central estimate.</p>
         <p>Max offer is the highest price we can pay, up to the asking price, and still match the depot cost per charge. Open a site’s details to compare offers at different upgrade costs for the same layout. If the asking price needs confirmation, we show the price assumed in the model.</p>

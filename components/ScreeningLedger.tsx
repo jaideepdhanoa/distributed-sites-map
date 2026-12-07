@@ -17,8 +17,8 @@ type Line={key:keyof ReturnType<typeof screenLedger>["costs"];label:string;fact:
 function selectFields(changes:Changes,local:boolean):Changes{
   return Object.fromEntries(Object.entries(changes).filter(([k])=>localFields.has(k as LedgerKey)===local));
 }
-export function ScreeningLedger({bases,initialIndex,excluded,saveContext,initial}:{
-  bases:LedgerBasis[];initialIndex:number;excluded:string[];saveContext?:SaveContext;initial?:SavedScreen;
+export function ScreeningLedger({bases,initialIndex,excluded,saveContext,initial,higherUtility}:{
+  bases:LedgerBasis[];initialIndex:number;excluded:string[];saveContext?:SaveContext;initial?:SavedScreen;higherUtility?:number|null;
 }){
   const first=bases[initialIndex];
   const selectedParts=first.parts?.filter(p=>!excluded.includes(p.area));
@@ -99,7 +99,12 @@ export function ScreeningLedger({bases,initialIndex,excluded,saveContext,initial
   const layoutCount=currentParts?.length?currentParts.reduce((n,p)=>n+p.stalls,0):basis.inputs.stalls;
   const nameOf=(b:LedgerBasis)=>b.condition.split(". ")[0];
   const comparisons=projected.map((b,i)=>screenLedger(b,{...common,...locals[i]}));
-  const higherUpgrades=projected.map((b,i)=>higherUpgradeCase(b,{...common,...locals[i]}));
+  const higherUpgrades = projected.map((b, i) => {
+    const overrides = {...common, ...locals[i]};
+    if (higherUtility === undefined) return higherUpgradeCase(b, overrides);
+    return higherUtility === null ? null : screenLedger(b, {...overrides, upgrade:higherUtility});
+  });
+  const higher = higherUpgrades[index];
   const columns=Math.ceil(bases.length/Math.ceil(bases.length/4));
   const diff=(n:number|null)=>n==null || r.perCharge==null?null:displayedPriceDelta(n,r.perCharge);
   const stallTrials=[-1,1].map(step=>{
@@ -144,11 +149,11 @@ export function ScreeningLedger({bases,initialIndex,excluded,saveContext,initial
     {v.stalls>20 && <p>Verify construction and utility costs for this larger layout.</p>}
     {initial && !basis.siteDrivers && <p>Historical case · original utilization of {num(v.volume)}% of the workbook benchmark.</p>}
     <section className="layout-ledger" aria-label="Stall configuration"><h3>Stall configuration</h3>
-      <p className="layout-legend">Base utility upgrade <b>{amounts(r.upgrade)}</b>{!initial && r.upgrade>0 && <> · Higher utility <b>{amounts(higherUpgrades[index].upgrade)}</b> (+50%). Each pair uses the same layout and utilization. Only the utility allowance changes.</>}</p>
+      <p className="layout-legend">Base utility upgrade <b>{amounts(r.upgrade)}</b>{!initial && higher && (higherUtility !== undefined || r.upgrade > 0) && <> · Higher utility <b>{amounts(higher.upgrade)}</b>{higherUtility === undefined && " (+50%)"}. Both use the same layout and utilization.</>}{higherUtility === null && " · Higher utility unverified"}</p>
       <div className="layout-choices" style={{"--layout-columns":columns} as CSSProperties}>{bases.map((b,i)=>{
         const c=comparisons[i],higher=higherUpgrades[i],stalls=locals[i]?.stalls??projected[i].inputs.stalls;
         const content=<><b className="layout-count">{stalls} {stalls===1?"stall":"stalls"}</b><span className="layout-name">{nameOf(b)}</span>{b.validation && <span>{b.priceBasis} · {amounts(b.inputs.price)}</span>}
-          <span className="layout-price">{c.perCharge==null?"Unpriced":amounts(c.perCharge,2)}{!initial && c.upgrade>0 && higher.perCharge!=null && <> → {amounts(higher.perCharge,2)}</>}</span></>;
+          <span className="layout-price">{c.perCharge==null?"Unpriced":amounts(c.perCharge,2)}{!initial && (higherUtility !== undefined || c.upgrade>0) && higher?.perCharge!=null && <> → {amounts(higher.perCharge,2)}</>}</span></>;
         return bases.length===1?<div className="layout-only" key={i}>{content}</div>:
           <button type="button" className="paper-btn layout-choice" key={i} aria-pressed={index===i} onClick={()=>{setIndex(i);clearStatus();}}>{content}</button>;
       })}</div>

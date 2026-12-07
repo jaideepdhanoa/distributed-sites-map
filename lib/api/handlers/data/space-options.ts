@@ -1,3 +1,5 @@
+import { assessedCases } from "@/lib/spaces/assessedMix";
+import { sketchCase } from "@/lib/spaces/parcelLayout";
 import { currentPhotoChecks } from "@/lib/spaces/photoChecks";
 import { NextResponse } from "next/server";
 import { roleAllows } from "@/lib/actions/roles";
@@ -102,9 +104,19 @@ export async function GET(request: Request) {
   const {entries,groundReceipts,observationsAvailable,draftsAvailable} = await resolveSpaceAssessments(undefined,id);
   const site = entries[0];
   const selected=site?.assessment;
-  const outlines=selected?.row.image && selected.row.photoChecks?.length ? await mapCatalog([],[[id,selected.row]]) : undefined;
+  const outlines=selected?.row.image && (selected.row.photoChecks?.length || view === "drawing") ? await mapCatalog([],[[id,selected.row]]) : undefined;
   const mapped=outlines?.sites.find(s=>s.id===id), edited=mapped?.zones;
   const outlinesCurrent=observationsAvailable && (outlines?.reviewsAvailable ?? true);
+  if (view === "drawing") {
+    const requested = params.get("mix");
+    if (!selected?.row.image || !mapped || !outlinesCurrent || !requested) return json({drawing:null});
+    const layouts = assessedCases(mapped.zones, mapped.frame, selected.row);
+    const layout = layouts.find(candidate => candidate.mixId === requested);
+    const sketch = layout && sketchCase(layout, mapped.zones, mapped.frame);
+    if (!layout || !sketch) return json({drawing:null});
+    const areas = new Set(layout.rows.map(row => row.area));
+    return json({drawing:{mixId:layout.mixId, image:selected.row.image, sketch, zones:mapped.zones.filter(zone => areas.has(zone.label))}});
+  }
   const photoChecks=currentPhotoChecks(selected?.row,edited,outlinesCurrent);
   const browserFit=photoChecks.some(c=>c.browserViewKey && c.anchored && !c.referenceOnly && c.effect==="constraint")
     ? pipelineFit(mapped,selected?.row,outlinesCurrent,site?.source?.bays_that_fit) : undefined;

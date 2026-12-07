@@ -40,11 +40,15 @@ async function verifyOpportunities() {
       const visitsMatch = nativeVisitsMatch(selection, mapDeals, preferences) && visitReachMatches(rows, features, areas, parcels,frames);
       const projectionsMatch = rows.every(row => {
         const deal = mapDeals.get(row.id);
+        const filed = row.review?.workingLayout, applied = row.charging?.workingLayout;
+        if (filed && row.charging && (!applied ||
+          !Object.entries(filed).every(([key, value]) => isDeepStrictEqual(applied[key],value)))) return false;
         if (!deal) return !row.hasRecord;
         return (row.pipelineTrack==="service") === (expected.sites[row.id]?.primary.disposition === "Service diligence")
           && row.pipelineTrack === deal.pipelineTrack
           && isDeepStrictEqual(row.review,deal.opportunityReview)
           && isDeepStrictEqual(row.charging?.preliminary,deal.charging?.preliminary)
+          && isDeepStrictEqual(row.charging?.workingLayout,deal.charging?.workingLayout)
           && isDeepStrictEqual(row.charging?.offerCase,deal.charging?.offerCase)
           && isDeepStrictEqual(row.chargingSpace, deal.chargingSpace)
           && row.charging?.sourceRevision === deal.charging?.sourceRevision

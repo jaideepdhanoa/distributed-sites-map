@@ -1,5 +1,5 @@
 import { readGrids,writeFormulaBatch } from "./power-sheet-read";
-import { SPREADSHEET_ID,PROTECTED_ROW,PROTECTED_SITE_ID,type SheetTable } from "../lib/changes/mirror";
+import { columnLetters,SPREADSHEET_ID,PROTECTED_ROW,PROTECTED_SITE_ID,type SheetTable } from "../lib/changes/mirror";
 import { readSheetRanges } from "../lib/changes/sheetTable";
 import { marketSequence,meritVersion } from "../lib/charging/merit";
 import { activeCases } from "../lib/charging/store";
@@ -7,10 +7,13 @@ import { type ChargingSummary } from "../lib/charging/summary";
 import { primeSnapshot } from "../lib/snapshot/read";
 import { loadSelectionReview } from "../lib/api/handlers/data/selection-review";
 import { withConnectionString } from "../lib/actions/db";
+import { workingDrawingHref } from "../lib/spaces/reviewLink";
 
 const tab="Charging cases";
 const oldHeaders=["Site ID","Selected case","Revision","Decision when saved","Site cost per charge","Depot cost per charge","Peak charges per shift","Earlier charges (conservative)","Parity ceiling","Terms","Model version","Evidence revision","Next check when saved","Scoring basis","Gap eligible for economics points","Conditional filed downside gap per charge","Hypothetical stalls at or below recorded fit"];
-const headers=[...oldHeaders,"Site action","Decision check","Downside gap per charge","Downside offer ceiling","Standalone downside value","Market sequence","Marginal downside value","Marginal peak charges","Decision version"];
+const decisionHeaders=[...oldHeaders,"Site action","Decision check","Downside gap per charge","Downside offer ceiling","Standalone downside value","Market sequence","Marginal downside value","Marginal peak charges","Decision version"];
+const headers=[...decisionHeaders,"Working layout ID","Working drawn stalls","Working purchase price","Working base cost per charge",
+  "Working higher cost per charge","Working layout status","Working drawing URL"];
 type Value=string|number;
 export function chargingMirrorRows(table:SheetTable,saved:Awaited<ReturnType<typeof activeCases>>,current:Map<string,ChargingSummary>,activeIds?:Set<string>):Value[][] {
   const bySite=new Map(saved.map(r=>[r.site_id,r]));
@@ -36,8 +39,13 @@ export function chargingMirrorRows(table:SheetTable,saved:Awaited<ReturnType<typ
   const sequence=marketSequence([...current].map(([id,c])=>({id,city:id.split("-")[1],merit:c.merit})));
   return [headers,...data.map(row=>{
     const id=String(row[0]),m=current.get(id)?.merit,r=sequence.get(id);
+    const working=current.get(id)?.workingLayout;
+    const priced=working?.status==="priced" ? working : undefined;
     return [...row,m?.action??"Evidence needed",m?.next??"Reconcile current site and stage.",m?.downsideGap??"",m?.downsideCeiling??"",
-      m?.netValue??"",r?.rank??"",r?.value??"",r?.peak??"",meritVersion];
+      m?.netValue??"",r?.rank??"",r?.value??"",r?.peak??"",meritVersion,working?.mixId??"",priced?.stalls??"",working?.price??"",
+      priced?.baseCost==null?"":Number(priced.baseCost.toFixed(2)),priced?.higherCost==null?"":Number(priced.higherCost.toFixed(2)),
+      priced ? priced.support??"drawn" : working?.reason??"",
+      priced ? new URL(workingDrawingHref(id,priced.mixId),"https://distributedsites.com").href : ""];
   })];
 }
 const scorecardNote="Historical workbook points are shown below. For site actions, downside economics and the investment sequence by market, see Charging cases. Current site cases use a comparable local depot at parity.";
@@ -70,18 +78,18 @@ export async function mirrorCharging(token:string,url:string,table:SheetTable,dr
   const grids=await readGrids(token);
   const grid=grids.find(g=>g.title===tab);
   const scorecard=grids.find(g=>g.title==="Scorecard");
-  const read=async()=>(await readSheetRanges(token,SPREADSHEET_ID,["'Charging cases'!A:Z"],"unformatted"))[0]??[];
-  const previous=grid?await read():[];
+  const read=async(columns:number)=>(await readSheetRanges(token,SPREADSHEET_ID,["'Charging cases'!A:"+columnLetters(columns)],"unformatted"))[0]??[];
+  const previous=grid?await read(Math.min(grid.columnCount,headers.length)):[];
   // Sheets may round the last digits of calculated numbers on readback.
-  const numeric=new Set([2,4,5,6,7,8,14,15,16,19,20,21,22,23,24]);
+  const numeric=new Set([2,4,5,6,7,8,14,15,16,19,20,21,22,23,24,27,28,29,30]);
   const normalize=(a:Value[][])=>a.map((row,i)=>row.map((v,col)=>i>0 && numeric.has(col) && v!=="" && Number.isFinite(Number(v))?Number(v).toPrecision(12):String(v)).join("\t").replace(/\t+$/,"")).join("\n");
-  if(grid && previous.length && normalize(previous.slice(0,1))!==normalize([headers]) && normalize(previous.slice(0,1))!==normalize([oldHeaders]))throw Error("Charging mirror headers changed.");
+  if(grid && previous.length && ![oldHeaders,decisionHeaders,headers].some(head=>normalize(previous.slice(0,1))===normalize([head])))throw Error("Charging mirror headers changed.");
   if(normalize(previous)===normalize(rows)){
     if(scorecard)await updateScorecardNote(token,scorecard.sheetId,dryRun);
-    return;
+    return portfolio;
   }
   console.log(JSON.stringify({event:"charging_mirror",records:rows.length-1,selected:cases.length,dryRun}));
-  if(dryRun)return;
+  if(dryRun)return portfolio;
   if(!grid)await writeFormulaBatch(token,[{addSheet:{properties:{title:tab,gridProperties:{frozenRowCount:1}}}}]);
   const created=grid??(await readGrids(token)).find(g=>g.title===tab);
   if(!created)throw Error("Charging worksheet unavailable.");
@@ -92,6 +100,7 @@ export async function mirrorCharging(token:string,url:string,table:SheetTable,dr
   requests.push({updateCells:{range:{sheetId:created.sheetId,startRowIndex:0,endRowIndex,startColumnIndex:0,endColumnIndex:headers.length},
     rows:rows.map(row=>({values:row.map(v=>v===""?{}:{userEnteredValue:typeof v==="number"?{numberValue:v}:{stringValue:v}})})),fields:"userEnteredValue"}});
   await writeFormulaBatch(token,requests);
-  if(normalize(await read())!==normalize(rows))throw Error("Charging case mirror readback mismatch.");
+  if(normalize(await read(headers.length))!==normalize(rows))throw Error("Charging case mirror readback mismatch.");
   if(scorecard)await updateScorecardNote(token,scorecard.sheetId,dryRun);
+  return portfolio;
 }

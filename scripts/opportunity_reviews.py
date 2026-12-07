@@ -1,7 +1,10 @@
 """Build the private opportunity register for the signed-in selection review."""
 from datetime import date
 import json
+from math import isfinite
 from pathlib import Path
+import re
+from urllib.parse import urlsplit
 from openpyxl import load_workbook
 
 HEADERS = ("Site ID", "Site name", "Role", "Route", "Disposition", "Rank", "Rationale",
@@ -48,6 +51,12 @@ CASE_COLUMNS = {
     "Base cost per charge": "base", "Downside cost per charge": "downside",
     "Downside parity price": "ceiling", "Replica count": "replicas",
 }
+WORKING_LAYOUT_COLUMNS = {
+    "Mix ID": "mixId", "Stalls": "stalls", "Purchase price": "price", "Base utility": "baseUtility",
+    "Higher utility": "higherUtility", "Retained cash per year": "retainedCash",
+    "Conversion cost": "conversionCost", "Displaced cash per year": "annualDisplaced",
+    "Condition": "condition", "Source": "source", "As of": "asOf", "Review order": "order",
+}
 
 
 def coverage_rows(book, tab, columns):
@@ -75,6 +84,45 @@ def attach_coverage(book, sites):
         if evidence is None or any(row["stalls"] == case["stalls"] for row in evidence["cases"]):
             raise ValueError("Invalid or duplicate evidence footprint.")
         evidence["cases"].append(case)
+
+
+def attach_working_layouts(book, sites):
+    if "Working layouts" not in book:
+        return
+    orders = set()
+    for site_id, row in coverage_rows(book, "Working layouts", WORKING_LAYOUT_COLUMNS):
+        site = sites.get(site_id)
+        if site is None or "workingLayout" in site:
+            raise ValueError("Unknown or duplicate working layout site.")
+        if not isinstance(row["mixId"], str) or not re.fullmatch(r"(?:mix|filed)-[a-z0-9]+-[a-z0-9]+", row["mixId"]):
+            raise ValueError("Working layouts need the native drawing mix ID.")
+        for key in ("stalls", "order"):
+            if type(row[key]) is not int or row[key] <= 0:
+                raise ValueError("Working layout stalls and review order must be positive whole numbers.")
+        if row["order"] in orders:
+            raise ValueError("Each working layout needs a unique review order.")
+        orders.add(row["order"])
+        for key in ("price", "baseUtility", "higherUtility", "retainedCash", "conversionCost", "annualDisplaced"):
+            value = row[key]
+            if key == "higherUtility" and value is None:
+                continue
+            if type(value) not in (int, float) or not isfinite(value) or (key != "retainedCash" and value < 0):
+                raise ValueError("Check the working layout price, utility, costs and cash inputs.")
+        if row["price"] == 0 or (row["higherUtility"] is not None and row["higherUtility"] < row["baseUtility"]):
+            raise ValueError("Check the purchase price and upper utility budget for the working layout.")
+        if not isinstance(row["condition"], str) or not 0 < len(row["condition"].strip()) <= 2200:
+            raise ValueError("Record the operating or access condition for the working layout.")
+        source = urlsplit(row["source"]) if isinstance(row["source"], str) else None
+        if not source or source.scheme != "https" or not source.hostname:
+            raise ValueError("A working layout needs its HTTPS source URL.")
+        row["asOf"] = date_text(row["asOf"])
+        try:
+            canonical_date = date.fromisoformat(row["asOf"]).isoformat()
+        except (TypeError, ValueError):
+            raise ValueError("A working layout needs its dated source.") from None
+        if canonical_date != row["asOf"]:
+            raise ValueError("A working layout needs its dated source.")
+        site["workingLayout"] = row
 
 
 def build(book, register=None):
@@ -107,6 +155,7 @@ def build(book, register=None):
         raise ValueError("Each site needs one primary opportunity.")
     attach_visit_plans(book, sites)
     attach_coverage(book, sites)
+    attach_working_layouts(book, sites)
     if "Planning inputs" in book:
         columns = {"Input": "kind", "Label": "label", "Value": "value",
                    "Validate": "validation", "Source": "source"}

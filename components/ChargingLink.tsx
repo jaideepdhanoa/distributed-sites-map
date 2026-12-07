@@ -2,7 +2,7 @@
 import type {ReactNode} from "react";
 import {explanationUrl} from "@/lib/charging/evidence";
 
-export function ChargingLink({site,revision,returnTo,children,basis}:{site:string;revision?:string|null;returnTo?:string;basis?:"screen"|"detail"|"utility";children?:ReactNode}){
+export function ChargingLink({site,revision,returnTo,children,basis}:{site:string;revision?:string|null;returnTo?:string;basis?:"screen"|"detail"|"utility"|"working";children?:ReactNode}){
   const href=explanationUrl(site,!basis || basis==="detail"?revision:undefined,returnTo)+(basis?"&basis="+basis:"");
   return <a className="text-link" href={href} onClick={event=>{
     event.stopPropagation();

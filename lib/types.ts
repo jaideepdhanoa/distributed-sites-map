@@ -199,6 +199,7 @@ export type DealProps = {
   stage_pending?: string;
   /** Knock-out rationale. Present only while Stage is not Dropped. */
   suggested_drop?: string;
+  chargingSizeCheck?: string;
   pendingDrop?: boolean;
   pendingDropReason?: string;
   /** Accepted drop. Reason, proposer, approver, and the exact decision time. */

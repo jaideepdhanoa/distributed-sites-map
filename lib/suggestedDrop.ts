@@ -43,10 +43,10 @@ export function loadSuggestedDrops(): SuggestedDrop[] {
   }
 }
 
-export function withSuggestedDrops<T extends DealFile>(file: T): T {
+export function withSuggestedDrops<T extends DealFile>(file: T, suggestions = loadSuggestedDrops()): T {
   const features = file.features;
   if (!features) return file;
-  const drops = new Map(loadSuggestedDrops().map((row) => [row.id, row]));
+  const drops = new Map(suggestions.map((row) => [row.id, row]));
   return {
     ...file,
     features: features.map((feature) => {

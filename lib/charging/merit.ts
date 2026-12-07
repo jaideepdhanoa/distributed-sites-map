@@ -88,7 +88,10 @@ export function siteMerit(deal:DealProps,c:Inputs,selected:boolean,stale:boolean
     m.downsideGap=stress.difference;
     m.downsideCeiling=stress.offer;
   }
-  function result(action:Action,next:string,order:number):Merit {return {...m,action,next,order};}
+  function result(action:Action,next:string,order:number):Merit {
+    const sizeCheck = action === "Verify a condition" ? deal.chargingSizeCheck : undefined;
+    return {...m,action,next:[next, sizeCheck].filter(Boolean).join(" "),order};
+  }
   const commercial=deal.opportunityReview?.primary;
   if(commercial?.disposition==="Suggest drop")return result("Suggest drop",commercial.rationale,7);
   if(commercial){
@@ -111,6 +114,7 @@ export function siteMerit(deal:DealProps,c:Inputs,selected:boolean,stale:boolean
   if(gate && ["Check disposition","Resolve site rights","Check service area","Confirm operating business","Resolve parcel","Outside mandate","Land paused"].includes(gate))
     return result("Verify a condition",deal.screening!.instruction,2);
   if(stale)return result("Verify a condition","Refresh the selected revision against the latest site evidence.",2);
+  if(!selected && deal.chargingSizeCheck)return result("Verify a condition","",2);
   if(!selected)return result(conditional?"Verify a condition":"Evidence needed",check,conditional?1:5);
   if(c.rights==="unavailable" && r.decision==="Suggest drop")return result("Suggest drop",r.next,7);
   if(c.rights!=="controlled" || !c.rightsDate || !c.rightsSource.trim())return result("Verify a condition",check,conditional?1:3);

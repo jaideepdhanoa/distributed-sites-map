@@ -29,10 +29,10 @@ export default async function DepotSourceQueue({scope,query,enrolled}:{scope:Pro
       <form action="/acquisition" method="get" className="acq-filters">
         <input type="hidden" name="view" value="source-review"/>
         {enrolled && <input type="hidden" name="cohort" value="enrolled"/>}
-        <label>Market<select className="secondary" name="market" defaultValue={market}>
+        <label>Market<select aria-label="Market" className="secondary" name="market" defaultValue={market}>
           <option value="">All markets</option>{markets.map(value=><option key={value}>{value}</option>)}
         </select></label>
-        <label>Source status<select className="secondary" name="sourceState" defaultValue={activeState}>
+        <label>Source status<select aria-label="Source status" className="secondary" name="sourceState" defaultValue={activeState}>
           <option value="unresolved">All unresolved</option><option value="all">All source statuses</option>
           {Object.entries(sourceStates).map(([value,label])=><option key={value} value={value}>{label}</option>)}
         </select></label>

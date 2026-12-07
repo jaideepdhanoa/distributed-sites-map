@@ -110,7 +110,7 @@ jobs:
           E2E_POSTGRES_SERVICE: "1"
         run: >-
           npx playwright test e2e/acquisition.spec.ts
-          --grep "the property map preserves filters, pin provenance and access at 390px|a reviewed property shares one research run|a reviewer compares three uses of the same property|a reviewer cites a protected flyer page"
+          --grep "the property map preserves filters, pin provenance and access at 390px|a reviewed property shares one research run|a reviewer compares three uses of the same property|a reviewer cites a protected flyer page|open offer source review preserves market"
           --retries=0
       - uses: actions/upload-artifact@v4
         if: success()

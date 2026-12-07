@@ -4,12 +4,13 @@ import { researchSourceUrl } from "./propertyResearch";
 const text=(max:number)=>z.string().trim().min(1).max(max).refine(v=>!v.includes("\0"));
 const sha=z.string().regex(/^[a-f0-9]{64}$/);
 const binding=z.strictObject({siteId:z.uuid(),sourceSystem:z.enum(["sheets","asana"]),sourceKey:text(500),revision:text(500)});
-const citation=z.strictObject({label:text(110),url:text(2000).refine(value=>{
+export function publicDeskSource(value:string) {
   const safe=researchSourceUrl(value);
   if(!safe) return false;
   const host=new URL(safe).hostname;
-  return !/(^|\.)(?:googleusercontent\.com|docs\.google\.com|drive\.google\.com|asana\.com|sharepoint\.com|1drv\.ms|gmail\.com|mail\.google\.com)$/.test(host);
-})});
+  return !/(^|\.)(?:googleusercontent\.com|docs\.google\.com|drive\.google\.com|asana\.com|sharepoint\.com|onedrive\.live\.com|1drv\.ms|dropbox\.com|box\.com|gmail\.com|mail\.google\.com)$/.test(host);
+}
+const citation=z.strictObject({label:text(110),url:text(2000).refine(publicDeskSource)});
 const doc=z.strictObject({jobId:z.uuid(),sha256:sha});
 const evidence=z.strictObject({kind:z.enum(["source-review","intake"]),asOf:z.iso.date(),note:text(1800),
   question:text(950),citations:z.array(citation).max(6),documents:z.array(doc).max(3)});

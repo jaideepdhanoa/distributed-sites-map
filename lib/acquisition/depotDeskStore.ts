@@ -3,6 +3,7 @@ import type {Sql} from "../actions/db";
 import {InputError} from "../actions/text";
 import {deskIntake} from "./depotDeskIntake";
 import {researchSourceUrl} from "./propertyResearch";
+import {publicDeskSource} from "./depotDeskTypes";
 import type {DeskAssessment,DeskAssessmentView,DeskBinding,DeskCommand} from "./depotDeskTypes";
 
 const digest=(input:unknown)=>createHash("sha256").update(JSON.stringify(input)).digest("hex");
@@ -61,11 +62,13 @@ export async function runDeskCommand(sql:Sql,c:DeskCommand) {
         if(bound.recordHash!==row.expectedHash || (!row.assessment && !bound.recordHash)) throw conflict();
         const docs=[...(row.assessment?.independent?.documents??[]),...(row.assessment?.privateWorkOrder?.documents??[])];
         if(docs.length) {
-          const {rows}=await sql.query(`SELECT d.id FROM acq_current_depot_documents d
+          const {rows}=await sql.query<{id:string;locator:string;origin:string}>(`SELECT d.id,d.locator,d.origin FROM acq_current_depot_documents d
             WHERE d.site_id=$1 AND d.source_system=$2 AND d.source_key=$3 AND d.source_revision=$4
             AND d.id=ANY($5::uuid[]) AND d.registered AND d.status<>'revoked' AND d.rights_basis IS NOT NULL`,
             [row.siteId,row.sourceSystem,row.sourceKey,row.revision,docs.map(d=>d.jobId)]);
           if(rows.length!==new Set(docs.map(d=>d.jobId)).size) throw conflict();
+          const independentIds=new Set(row.assessment?.independent?.documents.map(d=>d.jobId));
+          if(rows.some(d=>independentIds.has(d.id) && (d.origin!=="publisher" || !publicDeskSource(d.locator)))) throw conflict();
         }
         await sql.query(`INSERT INTO acq_depot_desk_assessments(site_id,site_version,source_system,source_key,source_revision,source_epoch,record_hash,assessment)
           VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb)`,[row.siteId,row.siteVersion,row.sourceSystem,row.sourceKey,row.revision,row.sourceEpoch,hash,
@@ -83,7 +86,7 @@ export async function runDeskCommand(sql:Sql,c:DeskCommand) {
 export async function readDeskAssessments(sql:Sql,siteId:string,reader:string,binding?:DeskBinding):Promise<DeskAssessmentView[]> {
   if(!await installed(sql)) return [];
   type Layer={assessment:NonNullable<DeskAssessment["independent"]>|NonNullable<DeskAssessment["privateWorkOrder"]>;
-    available:boolean;documents:{label:string;url:string}[]};
+    available:boolean;documents:{label:string;url:string;origin:string;readerGranted:boolean}[]};
   const {rows}=await sql.query<{payload:Parameters<typeof deskIntake>[0];sourceSystem:string;layers:Layer[]}>(`
     SELECT o.payload,s.source_system AS "sourceSystem",COALESCE(permitted.layers,'[]'::jsonb) AS layers
     FROM acq_sites p ${bindingJoin} ${latest}
@@ -92,7 +95,9 @@ export async function readDeskAssessments(sql:Sql,siteId:string,reader:string,bi
         proof.n=jsonb_array_length(part.value->'documents') AND (part.value->>'asOf')::date BETWEEN CURRENT_DATE-30 AND CURRENT_DATE+1)
         ORDER BY (part.key='privateWorkOrder') DESC) AS layers
       FROM jsonb_each(a.assessment) part
-      CROSS JOIN LATERAL (SELECT count(*)::int AS n,COALESCE(jsonb_agg(jsonb_build_object('label',d.title,'url',d.locator)),'[]'::jsonb) AS links
+      CROSS JOIN LATERAL (SELECT count(*)::int AS n,COALESCE(jsonb_agg(jsonb_build_object('label',d.title,'url',d.locator,'origin',d.origin,'readerGranted',EXISTS(
+          SELECT FROM acq_depot_desk_readers g WHERE g.resource_hash=d.locator_hash AND g.reader_hash=$2
+            AND g.allowed AND g.checked_at>=now()-interval '24 hours'))),'[]'::jsonb) AS links
         FROM jsonb_array_elements(part.value->'documents') item
         JOIN acq_current_depot_documents d ON d.id=(item->>'jobId')::uuid AND d.site_id=p.id
           AND (d.source_system,d.source_key,d.source_revision)=(s.source_system,s.source_key,s.current_revision)
@@ -107,11 +112,12 @@ export async function readDeskAssessments(sql:Sql,siteId:string,reader:string,bi
     ORDER BY s.source_system,s.source_key`,[siteId,digest(reader),binding?.sourceSystem??null,binding?.sourceKey??null,binding?.revision??null]);
   return rows.flatMap(({payload,sourceSystem,layers})=>{
     const intake=deskIntake(payload,sourceSystem);
-    const available=layers.filter(v=>v.available);
+    const available=layers.filter(v=>v.available && v.documents.every(d=>
+      d.origin==="publisher" && publicDeskSource(d.url) || ("resourceHash" in v.assessment && d.readerGranted)));
     if(!available.length) return intake?[{...intake,withheld:layers.length>0}]:[];
     const url=researchSourceUrl(payload.sourceUrl);
     return available.map(({assessment:a,documents}):DeskAssessmentView=>{
-      const cites=[...a.citations,...documents,...(url?[{label:sourceSystem==="asana"?"Referral task":"Referral worksheet",url}]:[])];
+      const cites=[...a.citations,...documents.map(d=>({label:d.label,url:d.url})),...(url?[{label:sourceSystem==="asana"?"Referral task":"Referral worksheet",url}]:[])];
       return {provenance:"resourceHash" in a?"work-order":"independent",kind:a.kind,note:a.note,question:a.question,asOf:a.asOf,withheld:false,
         citations:cites.filter((item,i)=>researchSourceUrl(item.url) && cites.findIndex(c=>c.url===item.url)===i)};
     });

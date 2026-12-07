@@ -49,9 +49,17 @@ test("native, independently cited and private workbook evidence respect current 
   await doc({action:"complete",jobId,revision:j.revision,leaseToken:j.leaseToken,locatorHash:j.locatorHash,result:{
     status:"needs_review",sha256,mimeType:"application/pdf",pageCount:1,reason:"Offered suite unconfirmed.",pages:[]}});
   assert.equal((await view())[0].note,proof.note);
-  await doc({action:"revoke",jobId,revision:record.revision});
+  await sql.query("UPDATE acq_depot_documents SET origin='source' WHERE id=$1",[jobId]);
   assert.equal((await view())[0].withheld,true);
-  await update({privateWorkOrder:personal},updated.hash);
+  await assert.rejects(()=>update({independent:{...withDoc,note:"Mistaken private source"}},updated.hash));
+  const {records:[privateOriginal]}=await update({privateWorkOrder:{...personal,documents:[{jobId,sha256}]}},updated.hash) as {records:{hash:string}[]};
+  assert.equal((await view("owner"))[0].note,null);
+  await run({...readerGrant,resourceHash:j.locatorHash});
+  assert.equal((await view("owner"))[0].note,personal.note);
+  assert.equal((await view("other"))[0].note,null);
+  await doc({action:"revoke",jobId,revision:record.revision});
+  assert.equal((await view("owner"))[0].withheld,true);
+  await update({privateWorkOrder:personal},privateOriginal.hash);
   assert.equal((await view("reader"))[0].withheld,false);
   assert.equal((await view("reader"))[0].note,null);
   await run({...readerGrant,allowed:false,checkedAt:new Date(Date.now()+1).toISOString()});

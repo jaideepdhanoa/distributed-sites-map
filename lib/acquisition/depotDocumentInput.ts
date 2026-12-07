@@ -62,6 +62,13 @@ export const depotJobCommand=z.discriminatedUnion("action",[
   z.object({action:z.literal("claim"),limit:z.number().int().min(1).max(8).default(1),
     queuedOnly:z.boolean().default(false),jobIds:z.array(z.uuid()).min(1).max(40).optional()}).strict(),
   z.object({action:z.literal("complete"),jobId:z.uuid(),leaseToken:z.uuid(),revision:label(500),locatorHash:sha,result:extraction}).strict(),
+  z.object({action:z.literal("completeDriveGrant"),jobId:z.uuid(),leaseToken:z.uuid(),revision:label(500),locatorHash:sha,
+    providerFileId:z.string().regex(/^[A-Za-z0-9_-]{8,180}$/),providerVersion:z.string().regex(/^[1-9][0-9]{0,20}$/),
+    readerHash:sha,sha256:sha,size:z.number().int().positive().max(20*1024*1024),checkedAt:z.iso.datetime(),
+    rightsBasisHash:sha,internalFactsPermission:z.object({basis:label(600),reference:label(1000),sha256:sha}).strict().optional(),
+    result:extraction
+  }).strict().refine(c=>!c.result.allowPageImages && c.result.pages.every(p=>!p.image) &&
+    (!c.internalFactsPermission || c.internalFactsPermission.sha256===c.sha256) && (!c.result.sha256 || c.result.sha256===c.sha256)),
   z.object({action:z.literal("consent"),jobId:z.uuid(),revision:label(500),sha256:sha,basis:label(600),reference:label(1200)}).strict(),
   z.object({action:z.literal("revoke"),jobId:z.uuid(),revision:label(500)}).strict(),
   z.object({action:z.literal("reviewPages"),jobId:z.uuid(),revision:label(500),expectedResultId:z.uuid(),sha256:sha,reviewer:label(140),

@@ -40,6 +40,10 @@ KINDS = (
     ("access", r"\b(?:access|curb cuts?|ingress|egress|truck courts?|gates?|turning radius|driveways?)\b"),
     ("identity", r"\b(?:exclud(?:e[sd]?|ing)|not included|separately leased|separate lease|except(?:ing)?)\b.{0,70}\b(?:suite|unit|lot|parcel|building|area|parking)\b|\b(?:suite|unit|lot|parcel|building|area|parking)\b.{0,70}\b(?:excluded|not included|separately leased|separate lease)\b"),
     ("plan", PLAN.pattern),
+    ("plan", r"平面図|配置図|敷地図|区画図|車両軌跡図|縮尺|寸法線|寸法矢印|案内図|位置図|周辺地図|周辺図|目次|\b(?:plano (?:de (?:la )?)?(?:planta|emplazamiento|sitio|parcela|nave|conjunto|implantación|situación)|mapa de ubicación|escala|línea de cota)\b|^\s*1\s*:\s*[1-9][\d,]{1,5}\s*$"),
+    ("access", r"設計車両|ホイールベース|車両全長|車両全幅|車両動線|進入路幅|出入口幅|回転半径|\b(?:radio de giro|vehículo de diseño|distancia entre ejes|ancho de acceso|ruta vehicular)\b"),
+    ("access", r"\b(?:swept[- ]path|design vehicle|wheelbase|vehicle envelope|front overhang|rear overhang|turning circle|vehicle route|fire lane|dock apron)\b"),
+    ("plan", r"\b(?:drawing scale|scale bar|dimension (?:line|arrow|callout)s?|line of demise|demised boundary|lease exhibit)\b|\bscale\s*[:=]?\s*\d|\b(?:not to scale|do not scale|regional map|vicinity map|location map|table of contents)\b"),
 )
 PRIVATE = re.compile(r"[\w.+-]+@[\w.-]+|\b(?:\+1[ .-]?)?(?:\(\d{3}\)|\d{3})[ .-]\d{3}[ .-]\d{4}\b|\b(?:fax|broker|cell phone|contact us)\b", re.I)
 
@@ -276,8 +280,9 @@ def page_result(num, dims, source, lines, job, *, pdf=None, img=None, image_budg
         if PARKING_ROW.fullmatch(text.strip()):
             regions.append({"kind":"parking","text":text[:250],"box":box})
             continue
+        searchable=unicodedata.normalize("NFKC",text)
         for kind, pattern in KINDS:
-            if re.search(pattern,text,re.I):
+            if re.search(pattern,searchable,re.I):
                 regions.append({"kind":kind,"text":text[:250],"box":box})
                 break
         if len(regions)>=MAX_REGIONS:

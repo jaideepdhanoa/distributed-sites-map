@@ -243,7 +243,9 @@ for (const width of [1360,390]) {
       const sourcePage={page:1,width:480,height:320,source:"text",match:"matched",hasImage:true,
         regions:[{kind:"access",text:"Synthetic gate and vehicle aisle",box:[0.25,0.05,0.7,0.3]},
           {kind:"plan",text:"Reviewer located the synthetic loading door.",box:[0.71,0.31,0.94,0.5],basis:"reviewed"},
-          {kind:"parking",text:"Parking for 24 vehicles inside and outside.",box:[0.15,0.75,0.85,0.85]}]};
+          {kind:"parking",text:"Parking for 24 vehicles inside and outside.",box:[0.15,0.75,0.85,0.85]},
+          {kind:"plan",text:"Example site plan",box:[0.08,0.89,0.34,0.94]},
+          {kind:"plan",text:"Drawing scale 1:200",box:[0.42,0.89,0.72,0.94]}]};
       const schedule={page:3,width:480,height:320,source:"text",match:"matched",hasImage:false,
         regions:["Parking schedule","18 regular spaces","2 accessible spaces","3 loading spaces"].map((text,i)=>({kind:"parking",text,box:[0.1,0.1+i*0.2,0.8,0.2+i*0.2]}))};
       await sql.query("INSERT INTO acq_depot_document_results(id,document_id,result_hash,input_hash,pages) VALUES($1,$2,$3,$3,$4::jsonb)",
@@ -256,6 +258,20 @@ for (const width of [1360,390]) {
     await page.goto("/properties/"+siteId+"?section=evidence");
     const panel=page.getByRole("region",{name:"Depot flyer evidence",exact:true});
     await expect(panel.getByRole("heading",{name:"Example yard plan"})).toBeVisible();
+    const readiness=panel.getByRole("region",{name:"Layout evidence"});
+    await expect(readiness).toContainText("Drawing to check for scale");
+    await expect(readiness).toContainText("Still to locate on this page");
+    await expect(readiness.getByText(/Page 2/)).toHaveCount(0);
+    const scalePassage=readiness.getByRole("link",{name:"Passage 5"});
+    await expect(scalePassage).toHaveAttribute("href","/properties/"+siteId+"?section=evidence&doc="+docId+"&result="+resultId+"&docPage=1&passage=4#depot-documents");
+    expect(await readiness.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+    if(process.env.PROPERTY_RESEARCH_SCREENSHOTS==="1") {
+      const directory="review-shots/property-research";
+      await mkdir(directory,{recursive:true});
+      await readiness.screenshot({path:join(directory,"layout-source-readiness-"+width+".png"),animations:"disabled"});
+    }
+    await scalePassage.click();
+    await expect(panel.locator(".depot-position.selected")).toHaveText("5");
     const gateReading=page.locator(".assessment-readings > li").filter({has:page.getByRole("heading",{name:"Gates and entrances"})});
     await expect(gateReading.getByText("Synthetic gate and vehicle aisle",{exact:true})).toBeVisible();
     await expect(gateReading.getByText("Open question",{exact:true})).toBeVisible();
@@ -334,10 +350,12 @@ for (const width of [1360,390]) {
     }
     await withConnectionString(database,sql=>sql.query("UPDATE acq_depot_documents SET status='revoked' WHERE id=$1",[docId]));
     await page.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));
+    await expect(readiness).toHaveCount(0);
     await expect(panel).toContainText("The cited page or area is unavailable");
     await expect(useCard).not.toContainText("Synthetic review of the allocated gate.");
     await expect(useCard).not.toContainText("Synthetic gate and vehicle aisle");
     await page.reload();
+    await expect(readiness).toHaveCount(0);
     await expect(panel).toContainText("The cited page or area is unavailable");
     await expect(panel.getByRole("img")).toHaveCount(0);
     await expect(useCard).not.toContainText("Synthetic review of the allocated gate.");

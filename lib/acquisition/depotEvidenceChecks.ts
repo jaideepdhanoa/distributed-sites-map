@@ -1,4 +1,4 @@
-import type { DepotDocumentView, DepotDocumentPage } from "./depotDocuments";
+import { matchedDepotPages, type DepotDocumentView, type DepotDocumentPage } from "./depotDocuments";
 
 export type EvidencePassage = {page:number; region:number; label:string};
 export type DepotEvidenceCheck = {title:string; detail:string; passages:EvidencePassage[]};
@@ -111,8 +111,7 @@ const boundary=/\b(?:except(?:ing)?|exclud(?:e[ds]?|ing)|not (?:included|availab
 
 /** Recalculate from the currently authorized result for one offer and document. */
 export function depotEvidenceChecks(doc:DepotDocumentView):DepotEvidenceCheck[] {
-  if (doc.status!=="extracted" || !doc.resultId || !doc.rightsBasis?.trim()) return [];
-  const pages=doc.pages.filter(p=>p.match==="matched").map(page=>({page,
+  const pages=matchedDepotPages(doc).map(page=>({page,
     readings:page.regions.flatMap((r,region):Reading[]=>{
       const text=r.text.replace(/\s+/g," ").trim();
       return text ? [{page:page.page,region,text,label:text}] : [];

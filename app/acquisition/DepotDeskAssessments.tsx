@@ -6,7 +6,7 @@ import { displayDate } from "./presentation";
 
 export default function DepotDeskAssessments({assessments,documents=[]}:{assessments:DeskAssessmentView[];documents?:DepotDocumentView[]}) {
   if (!assessments.length) return null;
-  return <section className="shared-research" aria-label="Depot desk assessment">
+  return <section id="depot-desk-assessments" className="shared-research" aria-label="Depot desk assessment">
     <h3>Depot desk assessment</h3>
     {assessments.map((entry,index)=>{
       const layout=entry.layout;

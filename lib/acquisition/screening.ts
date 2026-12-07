@@ -211,6 +211,10 @@ function assessRule(rule:Requirement,sources:AcquisitionSource[]):ScreeningCrite
   return { id: rule.id, label: rule.label, question: rule.question, state, evidence };
 }
 
+export function reportedOfferTerms(sources:AcquisitionSource[]) {
+  return evidenceFor(requirements.find(rule => rule.id === "terms")!, sources);
+}
+
 // Physical observations can be useful before a reviewer chooses an operating use.
 export function propertyResearchCriteria(site:AcquisitionSite):ScreeningCriterion[] {
   const sources=site.sources.filter(s=>s.isCurrent && s.recordKind!=="example");

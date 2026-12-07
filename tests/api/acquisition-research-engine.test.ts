@@ -7,6 +7,7 @@ import { buildPropertyResearch, addSourceResearch, markResearchConflicts } from 
 import { emptyPropertyResearch, type PropertyResearchResult } from "../../lib/acquisition/propertyResearch";
 import type { AcquisitionSource } from "../../lib/acquisition/serverTypes";
 import { addLinkedResearch, canReadLinkedCharging, linkedChargingResearch } from "../../lib/acquisition/linkedResearch";
+import { referralOffer } from "../../lib/acquisition/propertyOffers";
 import type { DealProps } from "../../lib/types";
 import type { VerificationFinding } from "../../lib/acquisition/verification";
 
@@ -196,4 +197,17 @@ test("reviewed email repeats preserve a measurement, a corrected offer requires 
   const [fresh]=await verification();
   assert.equal(fresh.value,"Reading 2");
   assert.equal(fresh.premises,"800 Mock Court · Suite B");
+});
+
+test("comparison assigns terms and monetary units to the current offered premises",()=>{
+  const observation:AcquisitionSource={sourceSystem:"sheets",sourceKey:"sample",siteVersion:1,actor:"fixture",revision:"current",
+    sourceUrl:"https://example.test/terms",siteName:"Sample yard offer",address:"Example Yard",recordKind:"lead",
+    observedAt:"2030-01-02",sourceUpdatedAt:null,market:"Example",isCurrent:true,sourceText:"",uses:["Parking"],
+    facts:{Suite:"East","Lease term":"Seasonal",Currency:"USD","Monthly rent":"0"}};
+  const offer=referralOffer("sample",[observation,{...observation,isCurrent:false,facts:{"Lease term":"Obsolete"}}])!;
+  assert.deepEqual(offer.premises,["Example Yard · Suite East"]);
+  assert.deepEqual(offer.terms,[{label:"Lease term",value:"Seasonal",currency:null,date:"2030-01-02",source:"Regional tracker",href:observation.sourceUrl}]);
+  const rent=referralOffer("sample",[{...observation,facts:{"Quoted rent":"Quoted per stall/month",Currency:"USD"}}])!;
+  assert.equal(rent.terms[0].currency,"USD");
+  assert.equal(offer.charging,undefined);
 });

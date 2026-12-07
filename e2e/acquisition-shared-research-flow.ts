@@ -62,13 +62,13 @@ async function sharedRunCount(a: string, b: string) {
 
 const researchUrl = (siteId: string) => "/api/acquisition/property-research?" + new URLSearchParams({siteId});
 
-test("a reviewed property shares one research run and refreshes it after a source correction", async ({request, baseURL}) => {
+test("a reviewed property shares one research run and refreshes it after a source correction", async ({request, page, baseURL}) => {
   expect(baseURL).toBe(origin);
   const batch = String(Date.now());
-  const first = referral(batch+"1","Example charging workshop",["Pit stop"],{"Parcel ID":"EXAMPLE-300"});
+  const first = referral(batch+"1","Example charging workshop",["Pit stop"],{"Parcel ID":"EXAMPLE-300","Lease term":"Synthetic short lease"});
   const power = "300 A at the workshop panel";
   const second = {
-    ...referral(batch+"2","Example maintenance offer",["Service center"],{"Power availability":power}),
+    ...referral(batch+"2","Example maintenance offer",["Service center"],{"Power availability":power,"Lease term":"Synthetic long lease"}),
     sourceSystem:"gmail",visibility:"restricted",sourceUrl:"https://mail.google.com/mail/u/0/#all/"+batch+"2",
   };
   const [a,b] = await importReferrals(request, first, second);
@@ -104,7 +104,27 @@ test("a reviewed property shares one research run and refreshes it after a sourc
   const shared = await complete(request,[a,b]);
   expect(shared[0].run_id).toBe(shared[1].run_id);
   expect(JSON.stringify(await bySite(a))).toContain(power);
+  const offers = (await bySite(a)).offerComparison;
+  expect(offers.find((offer:{id:string})=>offer.id===a).terms[0].value).toBe("Synthetic short lease");
+  expect(offers.find((offer:{id:string})=>offer.id===b).terms[0].value).toBe("Synthetic long lease");
+  await signIn(page.request,"acqreviewer");
+  await page.goto("/properties/"+a+"?section=evidence");
+  for (const width of [1360,390]) {
+    await page.setViewportSize({width,height:900});
+    const comparison = page.getByRole("region",{name:"Offer comparison",exact:true});
+    await expect(comparison.getByRole("rowheader",{name:"Quoted terms"})).toBeVisible();
+    await expect(comparison.getByRole("row",{name:/Quoted terms/})).toContainText("Synthetic short lease");
+    await expect(comparison.getByRole("row",{name:/Quoted terms/})).toContainText("Synthetic long lease");
+    expect(await comparison.evaluate(el=>el.getBoundingClientRect().right<=window.innerWidth)).toBe(true);
+    expect(await comparison.locator("td").evaluateAll(cells=>cells.every(cell=>cell.scrollWidth<=cell.clientWidth+1))).toBe(true);
+    if (process.env.PROPERTY_RESEARCH_SCREENSHOTS==="1") {
+      const dir="review-shots/property-research";
+      await mkdir(dir,{recursive:true});
+      await page.getByRole("region",{name:"Offers at this property",exact:true}).screenshot({path:join(dir,"flyer-review-offers-"+width+".png"),animations:"disabled"});
+    }
+  }
   await signIn(request,"projectreviewer");
+  expect((await bySite(a)).offerComparison).toBeUndefined();
   expect(JSON.stringify(await bySite(a))).not.toContain(power);
   expect((await request.get(researchUrl(b))).status()).toBe(404);
   await signIn(request,"acqreviewer");
@@ -128,6 +148,7 @@ test("a reviewed property shares one research run and refreshes it after a sourc
 
   await review("reverse",1);
   expect(JSON.stringify(await bySite(a))).not.toContain(newPower);
+  expect((await bySite(a)).offerComparison).toBeUndefined();
   const separate = await complete(request,[a,b]);
   expect(separate[0].run_id).not.toBe(separate[1].run_id);
   expect(JSON.stringify(await bySite(a))).not.toContain(newPower);

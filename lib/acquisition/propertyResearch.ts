@@ -31,6 +31,7 @@ export type PropertyResearchResult = { categories: ResearchGroup[]; sourceDocume
 export type LinkedCharging = { stalls: number | null; costPerCharge: number | null; basis: string; href: string };
 export type PropertyResearchView = PropertyResearchResult & {
   deskAssessments?: DeskAssessmentView[];
+  offerComparison?: import("./propertyOffers").PropertyOffer[];
   siteId: string;
   schemaReady?: boolean;
   status: "pending" | "ready" | "failed";

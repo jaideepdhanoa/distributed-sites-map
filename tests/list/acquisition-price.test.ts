@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { distributedOffer } from "../../lib/acquisition/propertyOffers";
 import { acquisitionPrice, askingView } from "../../lib/selection/acquisitionPrice";
 import { preliminaryCost } from "../../lib/charging/preliminary";
 import { initialCase } from "../../lib/charging/model";
@@ -45,6 +46,13 @@ test("historical sales, removed offers and allocations do not enter asking-price
   assert.equal(summaryOf([past,watch,allocation]).withAsking,0);
   assert.match(askingView(past).text,/Current ask unknown.*Last sale.*300,000/);
   assert.match(askingView(watch).text,/Last advertised/);
+  const target={siteId:"sample-distributed",name:"Sample map listing",market:"Example",address:"Example Yard",
+    version:1,universeId:null,latitude:null,longitude:null};
+  const listing={...watch,deal_id:target.siteId};
+  const offer=distributedOffer(target,listing,null);
+  assert.match(offer.terms[0].source,/Last advertised/);
+  assert.deepEqual(distributedOffer({...target,siteId:"independent-parcel"},listing,null).terms,[]);
+  assert.equal(offer.charging,undefined);
   const mirrored = {...allocation, asking_price:100000, selectionResearch:{
     quote:100000,basis:"Workbook asking price",scope:"Workbook reports real estate included",source:url,
   } as DealProps["selectionResearch"]};

@@ -15,6 +15,8 @@ import { readProjectResearchPacket, readPropertyResearch } from "@/lib/acquisiti
 import { addResearchFinding, emptyPropertyResearch, type PropertyResearchView } from "@/lib/acquisition/propertyResearch";
 import { catalogEvidence } from "@/lib/acquisition/catalogEvidence";
 import { addLinkedResearch, canReadLinkedCharging, linkedChargingResearch } from "@/lib/acquisition/linkedResearch";
+import { currentResearchSources } from "@/lib/acquisition/propertyResearchEngine";
+import { distributedOffer, referralOffer } from "@/lib/acquisition/propertyOffers";
 import { nativeResearchPreview } from "@/lib/acquisition/nativeResearchPreview";
 import { propertyResearchInstalled } from "@/lib/acquisition/researchReadiness";
 import { primeSnapshot } from "@/lib/snapshot/read";
@@ -87,8 +89,22 @@ export async function GET(request: Request) {
           const current = cache?.distributedSiteId ? catalog.targets.get(cache.distributedSiteId)?.target : null;
           const linked = current && catalogEvidence(catalog,current);
           if (current && linked) addLinkedResearch(report,linked,current.address || current.name);
-          view = {deskAssessments:await readDeskAssessments(sql,siteId,user.u),categories:report.categories,sourceDocuments:report.sourceDocuments ?? [],outline:linked?.outline,siteId,status:cache?.state==="retry"?"failed":cache?.state || "pending",
-            checkedAt:cache?.checkedAt || null,linkedCharging:current && current.siteId===linkedId ? charging : null};
+          const priced = current && current.siteId===linkedId ? charging : null;
+          const offers = [];
+          if (cache.memberIds.length>1 || current) {
+            const members = await currentResearchSources(sql,cache.memberIds);
+            for (const id of cache.memberIds) {
+              const offer = referralOffer(id,members.get(id) ?? []);
+              if (offer) offers.push(offer);
+            }
+            if (current) {
+              const deal = canReadLinkedCharging(full,user.actionRole)
+                ? catalog.deals.find(item=>item.properties.deal_id===current.siteId)?.properties : undefined;
+              offers.push(distributedOffer(current,deal,priced));
+            }
+          }
+          view = {...(offers.length>1 ? {offerComparison:offers} : {}),deskAssessments:await readDeskAssessments(sql,siteId,user.u),categories:report.categories,sourceDocuments:report.sourceDocuments ?? [],outline:linked?.outline,siteId,status:cache?.state==="retry"?"failed":cache?.state || "pending",
+            checkedAt:cache?.checkedAt || null,linkedCharging:priced};
         }
         await sql.exec("COMMIT");
         return view;

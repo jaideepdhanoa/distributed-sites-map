@@ -10,6 +10,7 @@ import DepotDocumentPanel from "./DepotDocumentPanel";
 import type { DepotReviewDraft } from "./DepotFinding";
 import PropertyVerification from "./PropertyVerification";
 import PropertyPhotos from "./PropertyPhotos";
+import PropertyOffers from "./PropertyOffers";
 import { PropertyParcelOutline } from "./LinkedPropertyEvidence";
 import { displayDate, externalSource } from "./presentation";
 import "./sharedPropertyResearch.css";
@@ -132,6 +133,7 @@ export default function SharedPropertyResearch({site,revision,canUpload,canRevie
         </div>
       {onMatch && <button type="button" className="text-link research-identity-link" onClick={onMatch}>Compare referral identities</button>}
     </section>
+    {data?.offerComparison && <PropertyOffers offers={data.offerComparison}/>}
     <DepotDocumentPanel key={site.id} siteId={site.id} uses={site.uses} draft={draft} sourceVersion={site.version+"/"+Boolean(site.projectReview)}
       onStaleDraft={()=>{setDraft(null);setReceipt("The cited page changed or its access ended. Select a current page to continue.");}} onReview={canReview ? value=>{setReceipt("");setDraft(value);} : undefined}
       renderAssessments={documents=><>

@@ -73,3 +73,9 @@ python scripts/acquisition/depot_drive_grant.py --proof "$grant_proof" --origina
 ```
 
 A completed checkpoint can be rerun without submitting another job. An interrupted completion retries the identical payload and lease. When a stale proof or expired lease is rejected, keep the earlier receipt for audit, obtain fresh native metadata and use a new checkpoint.
+
+## Confirmed Drive viewer requests
+
+A source custodian can record an observed Google Drive “Request sent” confirmation for the exact enrolled worksheet reference and current source revision. POST `recordDriveViewerRequests` with `requests`. Each entry has `sourceKey`, `sourceCell`, `revision`, the SHA-256 `locatorHash`, `requesterAccount`, `observedAt`, `role: "Viewer"`, and `providerConfirmation: "Request sent"`. Include `submittedAt` only when a submission timestamp was observed. A confirmation records no document grant or outreach action. Replaying the same binding and requester preserves the first recorded acknowledgment.
+
+Use `readDriveViewerRequests` with `bindings` containing the four exact binding fields. An optional `requesterAccount` lets the custodian recognize a previously requested provider file across locator aliases before requesting again. The response indicates whether a current extraction has retrieved the original since confirmation. Once the original is accessible to the document reader, replay the existing eligible job and inspect its result. Scope-specific viewers never receive a requester identity. Folder acknowledgments do not authorize discovery of their contents.

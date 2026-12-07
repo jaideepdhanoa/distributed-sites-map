@@ -1,6 +1,7 @@
 import { createHash,randomUUID } from "node:crypto";
 import sharp from "sharp";
 import { completeDriveGrant } from "./depotDriveGrant";
+import {driveViewerRequests} from "./depotAccessRequests";
 import type { Sql } from "../actions/db";
 import { InputError } from "../actions/text";
 import { nativeDriveFile,type DepotExtraction,type DepotJobCommand,type DepotRegistration } from "./depotDocumentInput";
@@ -256,6 +257,7 @@ export async function runDepotDocumentCommand(sql:Sql,c:DepotJobCommand) {
   try {
     let result:object;
     switch(c.action) {
+      case "recordDriveViewerRequests": case "readDriveViewerRequests": result=await driveViewerRequests(sql,c);break;
       case "observeLinks": result=await observeDocumentLinks(sql,c);break;
       case "register": {
         const ids=[];

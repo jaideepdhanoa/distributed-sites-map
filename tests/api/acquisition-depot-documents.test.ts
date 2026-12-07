@@ -272,7 +272,7 @@ test("claims by current offer priority across markets and recovers only a specif
     observedAt:"2030-01-01T00:00:00Z",facts:{Status:s.stage}}));
   await importAcquisitionRecords(sql,"source","offer-priority",{records:sources});
   const records=sources.map(s=>({sourceSystem:s.sourceSystem,sourceKey:s.sourceKey,revision:s.revision,sourceCell:s.sourceUrl,
-    locator:s.sourceKey==="active"?"https://sample.gov/AgendaCenter/ViewFile/Item/12?fileID=34":"https://example.org/closed.pdf",
+    locator:s.sourceKey==="active"?"https://town.example/AgendaCenter/ViewFile/Item/12?fileID=34":"https://example.org/closed.pdf",
     rightsBasis:"Internal review of the source.",
     origin:"publisher",matchBasis:"Exact fictional premises",sourceDate:"2030-01-01"}));
   const {ids}=await run({action:"register",records}) as {ids:string[]};
@@ -282,15 +282,20 @@ test("claims by current offer priority across markets and recovers only a specif
   const {documents}=await run({action:"sourceProgress",sources:[{...open,sourceCell:"wrong"},open]}) as
     {documents:{idx:number;jobId:string;siteId:string;status:string}[]};
   assert.deepEqual(documents.map(d=>[d.idx,d.jobId,d.status]),[[1,ids[1],"queued"]]);
-  const pin={action:"permitPublisherOriginal",jobId:ids[1],revision:open.revision,locatorHash:open.locatorHash};
+  const sourcePin={action:"permitPublisherOriginal",jobId:ids[1],revision:open.revision,locatorHash:open.locatorHash};
+  const municipalIssuer={publicationUrl:"https://town.example/AgendaCenter/meeting/12",originalSha256:"1".repeat(64)};
+  await assert.rejects(()=>run(sourcePin));
+  await assert.rejects(()=>run({...sourcePin,municipalIssuer:{...municipalIssuer,publicationUrl:"https://another.example/meeting"}}));
+  await assert.rejects(()=>run({...sourcePin,municipalIssuer:{...municipalIssuer,publicationUrl:records[1].locator}}));
+  const pin={...sourcePin,municipalIssuer};
   await assert.rejects(()=>run({...pin,locatorHash:"0".repeat(64)}));
   assert.deepEqual(await run(pin),{permitted:1});
   assert.deepEqual(await run(pin),{permitted:1});
-  type Lease={jobId:string;revision:string;leaseToken:string;locatorHash:string;permittedPublisherFile:boolean};
+  type Lease={jobId:string;revision:string;leaseToken:string;locatorHash:string;permittedPublisherFile:boolean;permittedMunicipalSha256:string|null};
   const claim=async()=>(await run({action:"claim",queuedOnly:true}) as {jobs:Lease[]}).jobs;
   assert.deepEqual(await run({action:"claim",queuedOnly:true,jobIds:["00000000-0000-4000-8000-000000000000"]}),{jobs:[]});
   const [first]=await claim();
-  assert.equal(first.jobId,ids[1]);assert.equal(first.permittedPublisherFile,true);
+  assert.equal(first.jobId,ids[1]);assert.equal(first.permittedPublisherFile,true);assert.equal(first.permittedMunicipalSha256,municipalIssuer.originalSha256);
   const failed={status:"unavailable",reason:"Fixture original requires source access.",pages:[]};
   const complete=(j:Lease)=>run({action:"complete",jobId:j.jobId,revision:j.revision,locatorHash:j.locatorHash,leaseToken:j.leaseToken,result:failed});
   await complete(first);

@@ -215,6 +215,21 @@ class Documents(unittest.TestCase):
                 with self.subTest(invalid=invalid), self.assertRaises(worker.Receipt):
                     worker.download(register_locator(base, invalid))
 
+    def test_municipal_attestation_pins_an_exact_edition_on_another_tld(self):
+        url = "https://town.example/AgendaCenter/ViewFile/Item/12?fileID=34"
+        sha = worker.hashlib.sha256(SAMPLE).hexdigest()
+        job = register_locator({**JOB, "accessMode": "registered", "permittedPublisherFile": True, "permittedMunicipalSha256":sha}, url)
+        with patch.object(worker, "public_request", return_value=(SAMPLE, "application/pdf")) as fetch:
+            self.assertEqual(worker.download(job), (SAMPLE, "application/pdf"))
+            fetch.assert_called_once_with(url, {"town.example"}, redirect=False)
+        with patch.object(worker, "public_request", return_value=(SAMPLE+b"changed", "application/pdf")):
+            with self.assertRaisesRegex(worker.Receipt, "differs from the reviewed edition"):
+                worker.download(job)
+        with patch.object(worker, "public_request", side_effect=AssertionError("unexpected transport")):
+            for invalid in (url+"&other=1", url.replace("fileID=34","fileID=all")):
+                with self.subTest(invalid=invalid), self.assertRaises(worker.Receipt):
+                    worker.download(register_locator(job, invalid))
+
     def test_source_network_boundaries(self):
         for url in ("http://example.org/a", "https://example.org:444/a", "https://u:p@example.org/a",
                     "https://127.0.0.1/a","https://example.org:bogus/a","https://example.org/a\nb"):

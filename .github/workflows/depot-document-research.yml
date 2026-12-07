@@ -6,8 +6,12 @@ on:
       max_jobs:
         description: Maximum documents to process
         type: choice
-        options: ["4", "12", "32"]
+        options: ["1", "2", "4", "12", "32"]
         default: "4"
+      queued_only:
+        description: Process newly queued sources only
+        type: boolean
+        default: true
   schedule:
     - cron: "9,39 * * * *"
 
@@ -45,6 +49,7 @@ jobs:
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
           DEPOT_DOCUMENT_PUBLISHER_HOSTS: ${{ vars.DEPOT_DOCUMENT_PUBLISHER_HOSTS || 'images1.showcase.com,images1.loopnet.com,s3.amazonaws.com,s3.us-east-2.amazonaws.com,newmarketadvisors.com' }}
           RELEASE_SHA: ${{ github.sha }}
+          QUEUED_ONLY: ${{ inputs.queued_only && '1' || '0' }}
           MAX_JOBS: ${{ inputs.max_jobs || '12' }}
         run: |
           python - <<'PY'
@@ -62,5 +67,5 @@ jobs:
           os.execv(sys.executable, [
               sys.executable, "scripts/acquisition/depot_document_worker.py", "run",
               "--release", os.environ["RELEASE_SHA"], "--max-jobs", os.environ["MAX_JOBS"],
-          ])
+          ] + (["--queued-only"] if os.environ["QUEUED_ONLY"] == "1" else []))
           PY

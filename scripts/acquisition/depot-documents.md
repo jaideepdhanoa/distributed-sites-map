@@ -1,5 +1,7 @@
 # Private document review worker
 
+The [native offer desk research guide](depot-desk-research.md) covers source-linked assessments and next questions.
+
 The worker leases a small batch of source-bound records from the production acquisition API. One job refers to one source record, revision and exact document locator. Review evidence belongs to the source-restricted dossier. Original files and page text stay out of logs, Git, workflow artifacts and Distributed Sites publications.
 
 ## Install and run
@@ -49,15 +51,15 @@ The scheduler receives aggregate counts. An unavailable original follows the ser
 
 A baseline custodian can POST `{"action":"progress","jobIds":[...]}` to the release-pinned jobs endpoint to reconcile up to 40 exact registration receipt IDs. Each known ID returns its stored status, attempt count, whether the source binding is current, whether a rights basis was recorded, and whether the original is subject to a rights hold. A superseded binding can retain its last status. Unknown IDs are omitted. Use `inspect` to retrieve still-authorized extraction evidence.
 
-### Native offer desk research
+## Recover a known source
 
-The native property evidence panel shows written desk observations and the next evidence to obtain. Reviewers continue to record their own findings in the use checklist. Current open Sheets referrals and open depot Asana tasks also receive an intake-derived question when no current desk note applies.
+Normal scheduled runs rank the latest offer decision and source stage across all markets. Fresh work runs ahead of periodic checks at the same priority. A manual dispatch defaults to queued-only mode, which stops when newly queued sources have been processed.
 
-A source custodian can run `depot_desk_import.py prepare` with a private manifest, release, baseline token file, and new owner-only checkpoint. `apply` consumes the previewed site version, source revision, binding epoch and prior assessment hash. Repeating an interrupted batch is safe. Use `verify --reader` with the same manifest and checkpoint for an aggregate native-source readback. A null assessment withdraws the previous record. This procedure neither writes reviewer findings nor changes provider sharing.
+A source custodian can request `sourceProgress` with up to 100 known bindings. Each requires its source system, key, current revision, original cell and locator SHA-256. A match returns its input index, document and property IDs, recorded result and reason, attempt count and rights state. Missing or superseded bindings are omitted. This command reads no original content. The scheduled worker credential cannot call it.
 
-Each manifest record names one exact native site, source system, source key and revision. Its assessment contains an optional independently observed public evidence entry including its internal factual-use basis, and/or an entry from an identified private workbook. Bind original-dependent observations to their registered job and original SHA-256. Public facts must be re-derived from the cited source. Document content from an unavailable original cannot be inferred from a URL or copied work-order text.
+After the original becomes available, or an applicable reader changes, `retrySources` accepts up to 40 exact current registered documents with the status, attempt number, revision and locator hash just read. It only queues previously unsuccessful jobs with a current analysis grant and no rights hold. A stale or repeated request is skipped. It cannot grant access or reopen a revoked document. The worker's `--queued-only --job-ids <owner-only JSON file>` restricts local processing to those exact jobs without waiting for scheduled retries. Keep job IDs and all source and per-offer receipts private.
 
-For workbook-derived notes, use `reader --grant-proof` only after checking the native workbook permission and the matching signed-in application principal. The attestation contains action `deskReader`, a hash of the resource identifier, the exact application handle, a hash of the observed permission record, UTC `checkedAt`, and `allowed`. The permission expires within 24 hours and can be withdrawn sooner. Every native read rechecks the current source, matched original permissions and content digest. Other private source readers receive only independently supported evidence or a question derived from their current native intake. Project-only and distributed-site views never receive these entries.
+For a directly verified publisher PDF on a new host, the source custodian can call `permitPublisherOriginal` with that registered publisher job’s ID, source revision and exact URL hash. The original must have a recorded right to analyze the file, a premises match basis and a source date. Its anonymous HTTPS request accepts only that exact PDF path, without query strings or redirects, using the same public-IP pinning, tenant boundary and file limits as other publisher downloads. The permission follows only this document, revision and rights basis. It does not enable sibling paths, other tenants, or the whole host.
 
 ## Confirmed Drive viewer requests
 

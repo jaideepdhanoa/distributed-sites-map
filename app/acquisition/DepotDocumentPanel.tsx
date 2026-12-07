@@ -28,9 +28,9 @@ function requestedPage(): PageSelection | null {
   return box && validBox(box) ? {documentId,resultId,page,region:null,box} : null;
 }
 
-function DocumentCollection({documents,distributed,siteId,uses,onReview,reference}:{documents:DepotDocumentView[];distributed:boolean;siteId?:string;uses:string[];onReview?:Props["onReview"];reference:PageSelection|null}) {
+function DocumentCollection({documents,distributed,siteId,uses,onReview,reference,requestedId}:{requestedId:string|null;documents:DepotDocumentView[];distributed:boolean;siteId?:string;uses:string[];onReview?:Props["onReview"];reference:PageSelection|null}) {
   const first=documents.find(doc=>doc.siteId===siteId) ?? documents[0];
-  const [activeId,setActiveId]=useState(reference?.documentId ?? first?.id);
+  const [activeId,setActiveId]=useState(reference?.documentId ?? requestedId ?? first?.id);
   const [number,setNumber]=useState<number|null>(reference?.page ?? null);
   const [citing,setCiting]=useState(Boolean(reference));
   const [jump,setJump]=useState<{ref:PageSelection;count:number}|null>(null);
@@ -38,6 +38,10 @@ function DocumentCollection({documents,distributed,siteId,uses,onReview,referenc
   const page=item?.pages.find(p=>p.page===number) ?? (!citing ? item?.pages[0] : undefined);
   const invalidCitation=citing && reference && (!item || item.resultId!==reference.resultId || !page || page.match!=="matched" ||
     (reference.region!==null ? !page.regions[reference.region] : !page.imageHref));
+  if (!citing && requestedId && activeId===requestedId && !documents.some(d=>d.id===requestedId)) return <div className="depot-doc-status">
+    <p>The requested source is unavailable for this offer.</p>
+    <button type="button" className="text-link" onClick={()=>setActiveId(first?.id)}>Show current document evidence</button>
+  </div>;
   if (invalidCitation) return <div className="depot-doc-status">
     <p>The cited page or area is unavailable under the current source revision and access.</p>
     <button type="button" className="text-link" onClick={()=>{setActiveId(first?.id);setNumber(null);setCiting(false);}}>Show current document evidence</button>
@@ -91,12 +95,13 @@ export default function DepotDocumentPanel({siteId,distributedSiteId,uses=[],com
   const [error,setError]=useState("");
   const [denied,setDenied]=useState(false);
   const [epoch,setEpoch]=useState(0);
+  const [requestedId,setRequestedId]=useState<string|null>(null);
   const [reference,setReference]=useState<PageSelection|null>(null);
   const [open,setOpen]=useState(!compact);
   const readKey=JSON.stringify([query,sourceVersion,epoch]);
   const data=read?.key===readKey ? read.data : null;
   useEffect(()=>{
-    const locate=()=>setReference(requestedPage());
+    const locate=()=>{setReference(requestedPage());setRequestedId(new URLSearchParams(window.location.search).get("doc"));};
     locate();window.addEventListener("popstate",locate);
     return ()=>window.removeEventListener("popstate",locate);
   },[]);
@@ -137,8 +142,8 @@ export default function DepotDocumentPanel({siteId,distributedSiteId,uses=[],com
       {!data && !error && <p role="status">Loading document evidence…</p>}
       {error && <p role="alert">{error} <button type="button" className="text-link" onClick={()=>setEpoch(n=>n+1)}>Retry document evidence</button></p>}
       {data?.status==="migration-pending" && <p role="status">Document processing is awaiting setup.</p>}
-      {data?.status==="ready" && <DocumentCollection key={query+JSON.stringify(reference)} documents={data.documents}
-        reference={reference} siteId={siteId} uses={uses} distributed={Boolean(distributedSiteId)} onReview={onReview}/>}
+      {data?.status==="ready" && <DocumentCollection key={query+JSON.stringify([reference,requestedId])} documents={data.documents}
+        reference={reference} requestedId={requestedId} siteId={siteId} uses={uses} distributed={Boolean(distributedSiteId)} onReview={onReview}/>}
     </>}
   </section>
     {renderAssessments?.(open && data?.status==="ready" ? data.documents : [])}

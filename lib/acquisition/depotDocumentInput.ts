@@ -51,7 +51,16 @@ export const depotJobCommand=z.discriminatedUnion("action",[
   z.object({action:z.literal("resolve"),sources:z.array(z.object({sourceSystem:z.enum(["sheets","asana","manual","gmail"]),sourceKey:label(500)}).strict()).min(1).max(200)}).strict(),
   z.object({action:z.literal("inspect"),jobIds:z.array(z.uuid()).min(1).max(40)}).strict(),
   z.object({action:z.literal("progress"),jobIds:z.array(z.uuid()).min(1).max(40)}).strict(),
-  z.object({action:z.literal("claim"),limit:z.number().int().min(1).max(8).default(1)}).strict(),
+  z.object({action:z.literal("sourceProgress"),sources:z.array(z.object({
+    sourceSystem:registration.shape.sourceSystem,sourceKey:label(500),revision:label(500),sourceCell:label(500),locatorHash:sha
+  }).strict()).min(1).max(100)}).strict(),
+  z.object({action:z.literal("permitPublisherOriginal"),jobId:z.uuid(),revision:label(500),locatorHash:sha}).strict(),
+  z.object({action:z.literal("retrySources"),sources:z.array(z.object({
+    jobId:z.uuid(),revision:label(500),locatorHash:sha,attempts:z.number().int().nonnegative(),
+    status:z.enum(["unavailable","unsupported","needs_review"])
+  }).strict()).min(1).max(40)}).strict(),
+  z.object({action:z.literal("claim"),limit:z.number().int().min(1).max(8).default(1),
+    queuedOnly:z.boolean().default(false),jobIds:z.array(z.uuid()).min(1).max(40).optional()}).strict(),
   z.object({action:z.literal("complete"),jobId:z.uuid(),leaseToken:z.uuid(),revision:label(500),locatorHash:sha,result:extraction}).strict(),
   z.object({action:z.literal("consent"),jobId:z.uuid(),revision:label(500),sha256:sha,basis:label(600),reference:label(1200)}).strict(),
   z.object({action:z.literal("revoke"),jobId:z.uuid(),revision:label(500)}).strict(),

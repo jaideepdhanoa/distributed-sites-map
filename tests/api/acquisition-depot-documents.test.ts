@@ -8,6 +8,7 @@ import { manualReferral } from "../../lib/acquisition/manualReferral";
 import {addAcquisitionEvidence,importAcquisitionRecords} from "../../lib/acquisition/serverStore";
 import {depotJobCommand} from "../../lib/acquisition/depotDocumentInput";
 import {runDepotDocumentCommand} from "../../lib/acquisition/depotDocumentJobs";
+import {layoutSourcePages} from "../../lib/acquisition/depotLayoutReadiness";
 import {depotDocumentRead,depotDocumentStatus} from "../../lib/acquisition/depotDocumentRead";
 
 test("backfills the source, leases once, retains an immutable reviewed result and withdraws expired or revoked evidence",async t=>{
@@ -32,7 +33,7 @@ test("backfills the source, leases once, retains an immutable reviewed result an
   assert.deepEqual(await run(complete),{completed:1,replayed:false});
   assert.deepEqual(await run(complete),{completed:1,replayed:true});
   assert.deepEqual((await list())[0].pages,[]);
-  const region={kind:"service",text:"A bay door is shown on the east face.",box:[0.1,0.2,0.4,0.6]};
+  const region={kind:"service",text:"A bay door is shown on the east face. Gate width is marked on the dock approach.",box:[0.1,0.2,0.4,0.6]};
   const review={action:"reviewPages",jobId:job.jobId,revision:"r1",expectedResultId:job.leaseToken,sha256:sha,
     reviewer:"Internal review",pages:[{page:2,width:800,height:600,rationale:"Labeled suite, entrance and position match offered unit.",regions:[region]}]};
   await assert.rejects(()=>run({...review,sha256:"b".repeat(64)}));
@@ -40,6 +41,8 @@ test("backfills the source, leases once, retains an immutable reviewed result an
   assert.deepEqual(await run(review),{resultId:verified.resultId,replayed:true});
   assert.deepEqual((await list())[0].pages[0].regions,[{...region,basis:"reviewed"}]);
   const [readback]=await list();
+  assert.deepEqual(layoutSourcePages(readback).map(p=>[p.resultId,p.page,p.passages.route]),[[verified.resultId,2,0]]);
+  await assert.rejects(depotDocumentRead(sql,{siteId},{workspaceId:"101",projectId:"102"},null),/property or page was not found/i);
   assert.equal(readback.documentHref,file);
   assert.equal(readback.listingHref,locator);
   assert.ok(!("originalUrl" in readback.pages[0]));
@@ -48,6 +51,7 @@ test("backfills the source, leases once, retains an immutable reviewed result an
   assert.equal(status.counts.eligibleReferrals,1);
   await sql.query("UPDATE acq_depot_documents SET due_at=now()-interval '1 day' WHERE id=$1",[job.jobId]);
   assert.deepEqual((await list())[0].pages,[]);
+  assert.deepEqual((await list()).flatMap(layoutSourcePages),[]);
   const {jobs:[retry]}=await run({action:"claim"}) as {jobs:Array<{leaseToken:string}>};
   await run({...complete,leaseToken:retry.leaseToken});
   assert.equal((await list())[0].resultId,verified.resultId);
@@ -56,6 +60,7 @@ test("backfills the source, leases once, retains an immutable reviewed result an
   assert.equal((await list())[0].resultId,verified.resultId);
   await run({action:"revoke",jobId:job.jobId,revision:"r1"});
   assert.deepEqual(await list(),[]);
+  assert.deepEqual((await list()).flatMap(layoutSourcePages),[]);
   assert.equal((await run(obs) as {held:number}).held,1);
   assert.deepEqual(await run({action:"claim"}),{jobs:[]});
   assert.deepEqual((await depotDocumentStatus(sql)).counts.referralsWithoutReferences,1);

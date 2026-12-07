@@ -78,6 +78,19 @@ class Documents(unittest.TestCase):
             pg = extract.extract(base,"application/pdf",{**JOB,"allowPageImages":True})["pages"][0]
             self.assertEqual(pg["image"]["mimeType"],"image/jpeg")
 
+    def test_layout_annotations_keep_their_page_and_passage(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base/"original").write_bytes(pdf_bytes([
+                IDENTITY + ["Site plan", "Drawing scale 1:400", "Design vehicle wheelbase 3 m"],
+                ["Locator only", "Drawing scale 1:500", "Other premises"]]))
+            pages = extract.extract(base,"application/pdf",JOB)["pages"]
+            found = {r["text"]:r["kind"] for r in pages[0]["regions"]}
+            self.assertEqual(found["Drawing scale 1:400"], "plan")
+            self.assertEqual(found["Design vehicle wheelbase 3 m"], "access")
+            self.assertEqual(pages[1]["regions"], [])
+            self.assertNotIn("image",pages[0])
+
     def test_geometry_internal_only_and_relevant_plan(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)

@@ -135,6 +135,7 @@ export default function SharedPropertyResearch({site,revision,canUpload,canRevie
     </section>
     {data?.offerComparison && <PropertyOffers offers={data.offerComparison}/>}
     <DepotDocumentPanel key={site.id} siteId={site.id} uses={site.uses} draft={draft} sourceVersion={site.version+"/"+Boolean(site.projectReview)}
+      filedLayouts={data?.deskAssessments?.flatMap(entry=>entry.layout && !entry.withheld ? [entry.layout] : [])}
       onStaleDraft={()=>{setDraft(null);setReceipt("The cited page changed or its access ended. Select a current page to continue.");}} onReview={canReview ? value=>{setReceipt("");setDraft(value);} : undefined}
       renderAssessments={documents=><>
         <DepotDeskAssessments assessments={data?.deskAssessments ?? []} documents={documents}/>

@@ -22,5 +22,6 @@ test("missing evidence routes to the selected offer and asks for source material
   const pending=render([{...doc,status:"queued",pages:[]}],["Pit stop"]);
   assert.ok(pending.includes("pending for this offer"));
   assert.ok(!pending.includes("Request a dated plan"));
-  assert.equal(render([doc],["Parking"]),"");
+  assert.match(render([doc],["Parking"]),/No matched flyer page/);
+  assert.match(render([{...doc,rightsBasis:"Source review"}],["Parking"]),/Check the original for drawings/);
 });

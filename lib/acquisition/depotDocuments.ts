@@ -5,3 +5,9 @@ export type DepotDocumentView = {id:string;siteId:string;resultId:string|null;ti
   status:DepotDocumentStatus;reason:string|null;sourceDate:string|null;sourceHref:string|null;documentHref:string|null;listingHref?:string|null;
   viewerRequestObservedAt?:string;
   premises:string;sourceLabel:string;revision:string;rightsBasis:string|null;pages:DepotDocumentPage[]};
+
+/** Only the current authorized original can supply premises-level evidence. */
+export function matchedDepotPages(document:DepotDocumentView) {
+  return document.status==="extracted" && document.resultId && document.rightsBasis?.trim()
+    ? document.pages.filter(page=>page.match==="matched") : [];
+}

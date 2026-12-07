@@ -6,7 +6,7 @@ import { rememberReviewPosition, restoreReviewPosition, setReviewFilter } from "
 import type { FiledReview } from "@/lib/selection/opportunity";
 import type { SelectionRow } from "@/lib/selection/screen";
 import type { VisitRecommendation } from "@/lib/selection/visitRecommendations";
-import { visitExport, visitGate, visitReadiness } from "@/lib/selection/visitShortlist";
+import { isActiveChargingVisit, visitExport, visitGate, visitReadiness } from "@/lib/selection/visitShortlist";
 import { VisitDates, useVisitRegister } from "./VisitBooking";
 
 export type VisitResult={rows:SelectionRow[];filed?:FiledReview[];visitRecommendations?:VisitRecommendation[]};
@@ -49,15 +49,16 @@ export default function VisitShortlist({data,error,retry,back}:{data:VisitResult
   const params=useSearchParams(),pane=useRef<HTMLElement>(null),coordination=useVisitRegister();
   useEffect(()=>{if(data)restoreReviewPosition(pane.current);},[data]);
   const picked=params.get("cohort");
-  const cohort=picked==="plans" || picked==="all" ? "all" : picked && Object.hasOwn(labels,picked) ? picked : "recommended";
+  const cohort=picked==="plans" || picked==="all" ? "all" : picked==="charging" ? "charging" : picked && Object.hasOwn(labels,picked) ? picked : "recommended";
   const market=params.get("market") || "",status=params.get("readiness") || "",choice=params.get("choice") || "",query=params.get("q")?.trim() || "";
   const scope=params.has("scope") ? new Set(params.get("scope")?.split("|")) : null;
   const all=data?.visitRecommendations ?? [],sites=new Map(data?.rows.map(row=>[row.id,row]));
   const markets=[...new Set(all.map(site=>site.city))].sort();
-  const screened=all.filter(rec=>(!scope || scope.has(rec.siteId)) && (!market || rec.city===market));
+  const screened=all.filter(rec=>(!scope || scope.has(rec.siteId)) && (!market || rec.city===market)
+    && (cohort!=="charging" || isActiveChargingVisit(sites.get(rec.siteId))));
   const filtered=screened.flatMap(rec=>{
     const row=sites.get(rec.siteId);
-    if(!row?.financeVisible || cohort!=="all" && rec.status!==cohort)return [];
+    if(!row?.financeVisible || cohort!=="all" && cohort!=="charging" && rec.status!==cohort)return [];
     const visit=coordination.register?.visits[row.id];
     if(choice && (!coordination.register || (visit?.choice?.decision ?? "To decide")!==choice))return [];
     if(status && (!coordination.register || visitGate(rec,visit).status!==status))return [];
@@ -75,7 +76,8 @@ export default function VisitShortlist({data,error,retry,back}:{data:VisitResult
       <p>Every active site that qualifies for fieldwork appears here, ranked within its market. A visit can resolve a question about access, layout or operations. The acquisition shortlist shows which sites meet the investment criteria.</p></header>
     <div className="space-review-filters">
       <label>Visit list<select className="secondary" value={cohort} onChange={e=>setReviewFilter("cohort",e.target.value)}>
-        <option value="recommended">Recommended</option><option value="all">Full pipeline</option>
+        <option value="recommended">Recommended</option><option value="charging">Active charging Pipeline</option>
+        <option value="all">All reviewed Pipeline tracks</option>
         <option value="evidence-needed">Evidence needed</option><option value="hold">On hold</option></select></label>
       <label>Market<select className="secondary" value={market} onChange={e=>setReviewFilter("market",e.target.value)}><option value="">All markets</option>{markets.map(city=><option key={city} value={city}>{marketNames[city] || city}</option>)}</select></label>
       <label>Booking readiness<select className="secondary" disabled={!coordination.register} value={status} onChange={e=>setReviewFilter("readiness",e.target.value)}><option value="">Any readiness</option>{visitReadiness.map(s=><option key={s}>{s}</option>)}</select></label>
@@ -90,7 +92,7 @@ export default function VisitShortlist({data,error,retry,back}:{data:VisitResult
           {filtered.length>0 && <button className="paper-btn" onClick={download}>Export these sites (CSV)</button>}</div>
         {!filtered.length && <p>{!coordination.register && (status || choice) ? "Visit records are required for these filters." : cohort==="recommended" ?
           "No sites meet the visit criteria in this selection." : "No sites match these filters."}
-          {cohort!=="all" && <> <button className="text-link" onClick={()=>setReviewFilter("cohort","all")}>View full pipeline</button></>}</p>}
+          {cohort!=="all" && <> <button className="text-link" onClick={()=>setReviewFilter("cohort","all")}>View all reviewed tracks</button></>}</p>}
         <ul className="shortlist-results">{filtered.map(({row,recommendation})=><li tabIndex={-1} id={row.id} key={row.id} onClick={()=>rememberReviewPosition(pane.current,row.id)}>
           <VisitCard row={row} recommendation={recommendation} origin={"/selection-review?"+params+"#"+row.id} coordination={coordination}/></li>)}</ul>
       </>}

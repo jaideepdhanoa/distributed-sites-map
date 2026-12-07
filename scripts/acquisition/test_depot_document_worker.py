@@ -203,6 +203,18 @@ class Documents(unittest.TestCase):
                 with self.assertRaises(worker.Receipt):
                     worker.download(register_locator(job, invalid))
 
+    def test_named_municipal_attachment_requires_numerical_item_and_file_on_government_host(self):
+        url = "https://sample.gov/AgendaCenter/ViewFile/Item/12?fileID=34"
+        base = {**JOB, "accessMode": "registered", "permittedPublisherFile": True}
+        with patch.object(worker, "public_request", return_value=(SAMPLE, "application/pdf")) as fetch:
+            self.assertEqual(worker.download(register_locator(base, url)), (SAMPLE, "application/pdf"))
+            fetch.assert_called_once_with(url, {"sample.gov"}, redirect=False)
+        with patch.object(worker, "public_request", side_effect=AssertionError("unexpected transport")):
+            for invalid in (url.replace(".gov/",".example/"), url + "&token=x", url + "&fileID=56",
+                            url + "#page=1", url.replace("fileID=34", "fileID=all"), url.replace("/12?", "/all?")):
+                with self.subTest(invalid=invalid), self.assertRaises(worker.Receipt):
+                    worker.download(register_locator(base, invalid))
+
     def test_source_network_boundaries(self):
         for url in ("http://example.org/a", "https://example.org:444/a", "https://u:p@example.org/a",
                     "https://127.0.0.1/a","https://example.org:bogus/a","https://example.org/a\nb"):

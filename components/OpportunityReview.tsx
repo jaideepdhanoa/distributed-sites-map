@@ -18,13 +18,13 @@ export function Evidence({option}:{option:Opportunity}) {
   </>;
 }
 
-type RecommendationProps = { review: OpportunitySite; active?: boolean; siteId?: string; visitHref?: string; charging?: ChargingSummary };
+type RecommendationProps = { review: OpportunitySite; active?: boolean; siteId?: string; visitHref?: string; charging?: ChargingSummary; sizeCheck?: string };
 
 function VisitLink({href}:{href?:string}) {
   return href && <p><a className="text-link" href={href}>Open site visit</a></p>;
 }
 
-export function RecordRecommendation({review, active, charging, siteId}: RecommendationProps) {
+export function RecordRecommendation({review, active, charging, siteId, sizeCheck}: RecommendationProps) {
   const primary = review.primary;
   const visit = active && hasVisitPlan(review) ? review.visitPlan : undefined;
   const offer = active && primary.disposition === "Shortlist" ? charging?.offerCase : undefined;
@@ -38,10 +38,11 @@ export function RecordRecommendation({review, active, charging, siteId}: Recomme
         <dl className="record-offer-terms"><AcquisitionOfferTerms offer={offer}/></dl>
       </>}
       {active && review.shortlistConcern && <p><b>Conditional shortlist</b> · {review.shortlistConcern}</p>}
-      {visit && <p>{visit.reason}</p>}
+      {visit && !sizeCheck && <p>{visit.reason}</p>}
       <VisitLink href={active && siteId ? "/?"+new URLSearchParams({site:siteId,funnel:"pipeline",panel:"visit",sheet:"full"}) : undefined}/>
       {primary.dropReason && <p><b>Reason</b> · {primary.dropReason}</p>}
-      <p className="recommended-next"><b>{visit ? "Filed fieldwork guidance" : ["Dropped","Archive listing","Outside mandate","Watch availability","Off-market prospect"].includes(primary.disposition) ? "Reconsider when" : "Next step"}</b> {nextDecision(review, primary)}</p>
+      {sizeCheck ? <p className="recommended-next"><b>Current layout check</b> {sizeCheck}</p> :
+       <p className="recommended-next"><b>{visit ? "Filed fieldwork guidance" : ["Dropped","Archive listing","Outside mandate","Watch availability","Off-market prospect"].includes(primary.disposition) ? "Reconsider when" : "Next step"}</b> {nextDecision(review, primary)}</p>}
       <small>{primary.owner ? "Owner · " + primary.owner : "Decision owner unassigned"}{primary.revisitOn && <> · Review <time dateTime={primary.revisitOn}>{primary.revisitOn}</time></>}</small>
     </div>
   </section>;

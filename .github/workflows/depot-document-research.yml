@@ -12,6 +12,10 @@ on:
         description: Process newly queued sources only
         type: boolean
         default: true
+      desk_checks:
+        description: Also recheck due enrolled desk sources
+        type: boolean
+        default: false
   schedule:
     - cron: "9,39 * * * *"
 
@@ -69,3 +73,12 @@ jobs:
               "--release", os.environ["RELEASE_SHA"], "--max-jobs", os.environ["MAX_JOBS"],
           ] + (["--queued-only"] if os.environ["QUEUED_ONLY"] == "1" else []))
           PY
+      - name: Recheck enrolled desk sources
+        if: ${{ !cancelled() && (github.event_name == 'schedule' || inputs.desk_checks) }}
+        timeout-minutes: 9
+        env:
+          CRON_KEY: ${{ secrets.DEPOT_DOCUMENT_TOKEN == '' && secrets.CRON_SECRET || '' }}
+          DEPOT_DOCUMENT_TOKEN: ${{ secrets.DEPOT_DOCUMENT_TOKEN }}
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          RELEASE_SHA: ${{ github.sha }}
+        run: python scripts/acquisition/depot_desk_recheck.py

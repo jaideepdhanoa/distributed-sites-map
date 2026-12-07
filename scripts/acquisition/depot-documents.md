@@ -48,3 +48,9 @@ The scheduler receives aggregate counts. An unavailable original follows the ser
 
 
 A baseline custodian can POST `{"action":"progress","jobIds":[...]}` to the release-pinned jobs endpoint to reconcile up to 40 exact registration receipt IDs. Each known ID returns its stored status, attempt count, whether the source binding is current, whether a rights basis was recorded, and whether the original is subject to a rights hold. A superseded binding can retain its last status. Unknown IDs are omitted. Use `inspect` to retrieve still-authorized extraction evidence.
+
+## Confirmed Drive viewer requests
+
+A source custodian can record an observed Google Drive “Request sent” confirmation for the exact enrolled worksheet reference and current source revision. POST `recordDriveViewerRequests` with `requests`. Each entry has `sourceKey`, `sourceCell`, `revision`, the SHA-256 `locatorHash`, `requesterAccount`, `observedAt`, `role: "Viewer"`, and `providerConfirmation: "Request sent"`. Include `submittedAt` only when a submission timestamp was observed. A confirmation records no document grant or outreach action. Replaying the same binding and requester preserves the first recorded acknowledgment.
+
+Use `readDriveViewerRequests` with `bindings` containing the four exact binding fields. An optional `requesterAccount` lets the custodian recognize a previously requested provider file across locator aliases before requesting again. The response indicates whether a current extraction has retrieved the original since confirmation. Once the original is accessible to the document reader, replay the existing eligible job and inspect its result. Scope-specific viewers never receive a requester identity. Folder acknowledgments do not authorize discovery of their contents.

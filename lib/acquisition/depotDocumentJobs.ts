@@ -289,7 +289,10 @@ export async function runDepotDocumentCommand(sql:Sql,c:DepotJobCommand) {
           AND d.source_date IS NOT NULL AND d.rights_basis IS NOT NULL AND d.blocked_sha256 IS NULL FOR UPDATE OF d`,
           [c.jobId,c.revision,c.locatorHash]);
         const u=d && URL.canParse(d.locator)?new URL(d.locator):null;
-        if(!d || !u || u.protocol!=="https:" || u.port || u.username || u.password || u.search || u.hash || !/\.pdf$/i.test(u.pathname))
+        const pdfPath=u && !u.search && /\.pdf$/i.test(u.pathname);
+        const municipalFile=u && u.hostname.endsWith(".gov") && /^\/AgendaCenter\/ViewFile\/Item\/[1-9]\d{0,18}$/.test(u.pathname)
+          && /^\?fileID=[1-9]\d{0,18}$/.test(u.search);
+        if(!d || !u || u.protocol!=="https:" || u.port || u.username || u.password || u.hash || !(pdfPath || municipalFile))
           throw new InputError("A current independently verified direct publisher PDF is required.",409);
         await sql.query(`INSERT INTO acq_receipts(actor,operation,request_key,request_hash,result)
           VALUES('depot-source-custodian','approved-publisher-file',$1,$2,$3)

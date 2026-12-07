@@ -272,7 +272,8 @@ test("claims by current offer priority across markets and recovers only a specif
     observedAt:"2030-01-01T00:00:00Z",facts:{Status:s.stage}}));
   await importAcquisitionRecords(sql,"source","offer-priority",{records:sources});
   const records=sources.map(s=>({sourceSystem:s.sourceSystem,sourceKey:s.sourceKey,revision:s.revision,sourceCell:s.sourceUrl,
-    locator:"https://example.org/"+s.sourceKey+".pdf",rightsBasis:"Internal review of the source.",
+    locator:s.sourceKey==="active"?"https://sample.gov/AgendaCenter/ViewFile/Item/12?fileID=34":"https://example.org/closed.pdf",
+    rightsBasis:"Internal review of the source.",
     origin:"publisher",matchBasis:"Exact fictional premises",sourceDate:"2030-01-01"}));
   const {ids}=await run({action:"register",records}) as {ids:string[]};
   const lookup=records.map(r=>({sourceSystem:r.sourceSystem,sourceKey:r.sourceKey,revision:r.revision,sourceCell:r.sourceCell,

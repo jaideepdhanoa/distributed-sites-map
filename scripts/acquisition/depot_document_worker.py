@@ -331,7 +331,10 @@ def download(job, discovered=None):
     if not job.get("rightsBasis") or job.get("accessMode") not in ("public-source", "registered", "asana-task"):
         raise Receipt("needs_review", "A source access basis is required.")
     if job.get("permittedPublisherFile") and private and host not in DRIVE_HOSTS | {ASANA_HOST, GOOGLE_API}:
-        if not u.path.lower().endswith(".pdf") or u.query or u.fragment:
+        pdf_path = u.path.lower().endswith(".pdf") and not u.query
+        municipal_file = (host.endswith(".gov") and re.fullmatch(r"/AgendaCenter/ViewFile/Item/[1-9][0-9]{0,18}", u.path)
+                          and re.fullmatch(r"fileID=[1-9][0-9]{0,18}", u.query))
+        if u.fragment or not (pdf_path or municipal_file):
             raise Receipt("needs_review", "Approved original must be a direct publisher PDF.")
         data, declared = public_request(locator, {host}, redirect=False)
         if not data.startswith(b"%PDF-"):

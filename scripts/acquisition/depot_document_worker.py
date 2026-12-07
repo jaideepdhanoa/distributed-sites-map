@@ -23,6 +23,8 @@ import urllib.request
 import uuid
 from pathlib import Path
 
+from depot_listing import candidate_url, ListingReview
+
 ROOT = Path(__file__).resolve().parent
 API = "https://distributedsites.com/api/acquisition/depot-document-jobs"
 MAX_BYTES = 20 * 1024 * 1024
@@ -89,7 +91,7 @@ def tenant_path_ok(u, host):
             and "%" not in path and "\\" not in path and not u.query and len(path) > len(prefix))
 
 
-def public_request(url, allowed, *, bearer=None, limit=MAX_BYTES, redirect=True, auth_host=GOOGLE_API, native_asset=False):
+def public_request(url, allowed, *, bearer=None, limit=MAX_BYTES, redirect=True, auth_host=GOOGLE_API, native_asset=False, include_url=False):
     """Connect TLS to a validated public IP, retaining the approved hostname for SNI."""
     deadline = time.monotonic() + 45
     for _ in range(5):
@@ -120,7 +122,17 @@ def public_request(url, allowed, *, bearer=None, limit=MAX_BYTES, redirect=True,
                 url = urllib.parse.urljoin(url, location)
                 continue
             if resp.status != 200:
-                raise Receipt("unavailable", "Source did not grant access or is temporarily unavailable.")
+                reason = {
+                    401: "Reader authentication was not accepted. Verify the reader account for this source.",
+                    403: "Source denied this reader access. Request read access to the original from its owner.",
+                    404: "Source was not found or is hidden from this reader. Verify the original link with its owner.",
+                    410: "Source reports the original was removed. Request a current replacement from its owner.",
+                    429: "Source rate-limited the reader. Retry after the provider allows access.",
+                }.get(resp.status, "Source returned HTTP %d. Check availability with its publisher." % resp.status)
+                raise Receipt("unavailable", reason)
+            mime = resp.getheader("Content-Type", "").split(";")[0].strip().lower()
+            if mime in ("text/html", "application/xhtml+xml"):
+                limit = min(limit, 1_000_000)
             length = resp.getheader("Content-Length")
             if length and length.isdigit() and int(length) > limit:
                 raise Receipt("needs_review", "Source exceeds the review size limit.")
@@ -134,7 +146,7 @@ def public_request(url, allowed, *, bearer=None, limit=MAX_BYTES, redirect=True,
                 buf.extend(chunk)
             if len(buf) > limit:
                 raise Receipt("needs_review", "Source exceeds the review size limit.")
-            return bytes(buf), resp.getheader("Content-Type", "").split(";")[0].lower()
+            return (bytes(buf), mime, url) if include_url else (bytes(buf), mime)
         finally:
             conn.close()
             raw.close()
@@ -178,7 +190,7 @@ def drive_download(u):
     meta, _ = public_request(base + "?fields=id,mimeType,capabilities(canDownload)&supportsAllDrives=true", {GOOGLE_API}, limit=65536, **options)
     info = json.loads(meta)
     if info.get("id") != file_id or info.get("capabilities", {}).get("canDownload") is not True:
-        raise Receipt("unavailable", "Drive did not grant access to this document.")
+        raise Receipt("unavailable", "Drive did not grant download access to this file. Ask its owner to allow the existing reader to open the original.")
     kind = info.get("mimeType", "")
     if kind in ("application/vnd.google-apps.document","application/vnd.google-apps.presentation","application/vnd.google-apps.drawing"):
         path = "/export?mimeType=application%2Fpdf"
@@ -284,7 +296,33 @@ def asana_download(job, u):
     return public_request(fresh,{host},redirect=True,native_asset=True)
 
 
-def download(job):
+def publisher_document(job, host, allowed, discovered):
+    if host not in allowed:
+        raise Receipt("needs_review", "Publisher host is outside the configured reader scope. Verify the publisher and register an eligible original.")
+    data, declared, final_url = public_request(job["locator"], allowed, include_url=True)
+    if declared not in ("text/html", "application/xhtml+xml"):
+        return data, declared
+    if job["accessMode"] != "public-source":
+        raise Receipt("needs_review", "Registered locator is a landing page. Register the underlying file with its own access basis.")
+    try:
+        candidate = candidate_url(data, final_url)
+    except ListingReview as exc:
+        raise Receipt("needs_review", str(exc))
+    target, target_host = split_target(candidate)
+    if target_host not in allowed or not tenant_path_ok(target, target_host):
+        raise Receipt("needs_review", "Linked document is outside the configured publisher scope. Verify and register the eligible original.")
+    if target.query or candidate == final_url:
+        raise Receipt("needs_review", "Listing needs a stable, direct document reference. Request the original from its publisher.")
+    # Keep the publisher's stable link as the citation even if it redirects to a temporary asset.
+    data, declared = public_request(candidate, allowed)
+    if not data.startswith(b"%PDF-"):
+        raise Receipt("needs_review", "Listing link did not return a PDF. Verify the publisher's direct original.")
+    if discovered is not None:
+        discovered["originalUrl"] = candidate
+    return data, declared
+
+
+def download(job, discovered=None):
     locator = job.get("locator")
     if not isinstance(locator, str) or not hmac.compare_digest(hashlib.sha256(locator.encode()).hexdigest(), str(job.get("locatorHash") or "")):
         raise Receipt("needs_review", "Registered source locator failed integrity validation.")
@@ -303,9 +341,17 @@ def download(job):
         return asana_download(job,u)
     if job.get("accessMode") == "asana-task":
         raise Receipt("needs_review","Task-scoped access requires the original Asana attachment.")
+    if (host in {"maps.google.com", "maps.app.goo.gl", "maps.apple.com"} or
+            host in {"goo.gl", "www.google.com", "google.com"} and (u.path == "/maps" or u.path.startswith("/maps/"))):
+        raise Receipt("needs_review", "Map link retained for location context. Supply a property-specific flyer or plan to assess the offer.")
+    if host in DRIVE_HOSTS and re.search(r"/folders(?:/|$)", u.path):
+        raise Receipt("needs_review", "Drive folder linked. Select the property-specific file and register its direct link for the existing reader.")
     if host not in DRIVE_HOSTS:
-        allowed = {x.strip().lower() for x in os.environ.get("DEPOT_DOCUMENT_PUBLISHER_HOSTS", "").split(",") if x.strip()}
-        return public_request(job["locator"], allowed)
+        allowed = {name.strip().lower() for name in os.environ.get("DEPOT_DOCUMENT_PUBLISHER_HOSTS", "").split(",") if name.strip()}
+        cloud_share = host in {"1drv.ms", "onedrive.live.com", "box.com", "www.dropbox.com"} or host.endswith((".sharepoint.com", ".box.com"))
+        if cloud_share and host not in allowed:
+            raise Receipt("needs_review", "Cloud share linked. Obtain the specific original with permission for the existing document reader.")
+        return publisher_document(job, host, allowed, discovered)
     if not private:
         raise Receipt("needs_review", "Drive sources require a registered reader scope.")
     return drive_download(u)
@@ -340,7 +386,17 @@ def limits():
 
 def analyze(job):
     try:
-        data, declared = download(job)
+        discovered = {}
+        try:
+            data, declared = download(job, discovered)
+        except socket.gaierror:
+            raise Receipt("unavailable", "Reader could not resolve the source hostname. Verify the link or retry from the hosted reader.")
+        except ssl.SSLError:
+            raise Receipt("unavailable", "Secure connection to the source failed. Verify the publisher URL before retrying.")
+        except TimeoutError:
+            raise Receipt("unavailable", "Source timed out during retrieval. Retry the current original.")
+        except (OSError, http.client.HTTPException):
+            raise Receipt("unavailable", "Reader could not complete the source connection or read. Retry the original or check the reader configuration.")
         mime = sniff(data, declared)
         file_hash=hashlib.sha256(data).hexdigest()
         consent=job.get("writtenConsent") or {}
@@ -365,13 +421,17 @@ def analyze(job):
             result = json.loads(output.read_text())
             if result.get("status") in ("extracted", "needs_review") and result.get("pageCount"):
                 result.update({"sha256": file_hash, "mimeType": mime})
+                if discovered and result.get("pages"):
+                    result["pages"][0]["originalUrl"] = discovered["originalUrl"]
             if result.get("status") == "extracted":
                 result.update({"rightsBasis": safe["rightsBasis"], "allowPageImages": safe["allowPageImages"]})
             return result
     except Receipt as exc:
         return {"status": exc.status, "reason": exc.reason, "pages": []}
-    except (OSError, http.client.HTTPException, subprocess.TimeoutExpired):
-        return {"status": "unavailable", "reason": "Source or parser is temporarily unavailable.", "pages": []}
+    except subprocess.TimeoutExpired:
+        return {"status": "needs_review", "reason": "The document exceeded the analysis time limit. Review the original or provide a smaller exhibit.", "pages": []}
+    except OSError:
+        return {"status": "unavailable", "reason": "The document reader could not start or complete local processing. Check the reader and retry.", "pages": []}
     except Exception:
         return {"status": "needs_review", "reason": "Source format or reader configuration requires review.", "pages": []}
 

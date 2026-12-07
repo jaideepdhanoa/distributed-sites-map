@@ -51,6 +51,7 @@ export function propertyEvidence(distributedSiteId:string, deal:DealProps|null, 
   ];
   const parcel:Finding[]=[];
   if(site?.apn) parcel.push(finding("Parcel number",site.apn,site.assessor_source,undefined,site.county_url));
+  else if(deal?.apn) parcel.push(finding("Parcel number",deal.apn,"Distributed Sites property record"));
   if(site?.parcel_acres!=null) parcel.push(finding("Parcel area",site.parcel_acres.toLocaleString()+" acres",site.lot_ac_source || site.assessor_source,undefined,site.county_url));
   if(site?.zoning) parcel.push(finding("Recorded zoning",site.zoning,site.zoning_source));
   if(site?.flood_zone) parcel.push(finding("Recorded flood zone",site.flood_zone,site.fields?.flood_zone?.source,site.fields?.flood_zone?.date));

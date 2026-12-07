@@ -8,14 +8,14 @@ const option:VisitAlternative={key:"yard@case",footprintId:"yard",screenIndex:0,
   support:"conditional",checks:["Check exit clearance"],areas:["Rear yard"],baseCost:17,highCost:19,benchmark:20.03,price:750000,baseUtility:100000,
   highUtility:200000,utilityBasis:"Modeled allowance",priceBasis:"Whole-property offer",cashBasis:"Operating records",
   validation:"Confirm operator access",retainedCash:50000,netCashCredit:-2500,conversionCost:null,displacedIncome:null,priceDate:null,sourceUrl:null,terms:"purchase"};
-const row:SelectionRow={id:"PIPE-PHX-9931",city:"PHX",name:"Example wash",mapped:false,hasRecord:true,stage:"Review",mirrorStage:"Review",geometry:"Rear yard",
+const row:SelectionRow={id:"PIPE-PHX-9931",city:"PHX",name:"Example wash",mapped:false,hasRecord:true,pipelineTrack:"charging",stage:"Review",mirrorStage:"Review",geometry:"Rear yard",
   section:"Diligence",amount:null,financeVisible:true,priority:"Test conversion",instruction:"Inspect ingress",readiness:"Review",option:"Conversion",assessed:true,
   visitFacts:{serviceArea:"near_0_5",serviceAreaMethod:"reviewed-frame",serviceAreaDistanceRangeMi:[1.011,1.029],serviceAreaPolygon:"Example polygon",serviceAreaFrame:{frameId:"example-frame",layoutRevision:"example-revision",reviewedOn:"2026-12-01",countyCheckedOn:"2026-11-28",countySource:"https://example.test/county-proof",layoutSource:"https://example.test/layout",bounds:[0,0,1,1]}},
   evidenceDate:"",quickLube:false,asking:"$800,000",visitContact:"Example broker"};
 const rec:VisitRecommendation={siteId:row.id,city:"PHX",rank:1,status:"recommended",reasons:["Operating wash inside the service area"],nextCheck:"Measure rear aisle",
   alternatives:[option],sourceRevision:"current-cost",layoutRevision:"current-layout"};
-const other={...row,id:"PIPE-PHX-9932",hasRecord:false,name:"Example service yard"};
-const held:VisitRecommendation={...rec,rank:null,status:"hold",siteId:other.id,reasons:["Withdrawn offering"],nextCheck:"Check availability",alternatives:[]};
+const other={...row,id:"PIPE-PHX-9932",pipelineTrack:"service" as const,hasRecord:false,name:"Example service yard"};
+const held:VisitRecommendation={...rec,rank:null,status:"hold",siteId:other.id,reasons:["Withdrawn offering"],nextCheck:"Check availability",alternatives:[{...option,key:"small",footprintId:"small",stalls:2,baseCost:32},option]};
 const additional=Array.from({length:5},(_,i)=>({...row,id:"PIPE-PHX-"+(9940+i),name:"Example premises "+(i+1),mapped:true}));
 const data={rows:[row,...additional,other],visitRecommendations:[rec,
   ...additional.map((site,i)=>({...rec,siteId:site.id,rank:i+2})),held],hasInputs:true,mismatches:0};
@@ -61,7 +61,7 @@ test("native visit recommendations and coordination survive filtering and reload
   await expect(card.getByText(/6 stalls.*Conditional.*Base \$17.00/)).toBeVisible();
   await expect(card.locator("p").filter({hasText:/Net annual operating cash credited.*-\$2,500/})).toBeVisible();
   await card.getByText("Layouts and cost assumptions (1)").click();
-  await expect(card.getByText("Check exit clearance",{exact:false})).toBeVisible();
+  await expect(card.locator("details.visit-cases").getByText("Check exit clearance",{exact:false})).toBeVisible();
   await expect(card.getByRole("link",{name:"Open site cost model"})).toHaveAttribute("href",/site=PIPE-PHX-9931/);
   const model=new URL((await card.getByRole("link",{name:"Inspect this layout in the cost model"}).getAttribute("href"))!,page.url());
   expect(Object.fromEntries(model.searchParams)).toMatchObject({site:row.id,basis:"screen",layout:option.footprintId,visitRow:"0",visitSource:rec.sourceRevision});
@@ -108,6 +108,9 @@ test("native visit recommendations and coordination survive filtering and reload
   expect(csv).toContain('"Visit","2026-12-15","Ready to arrange","2026-12-16"');
   expect(csv).not.toContain(other.id);
   expect(csv).toContain('"-2500","50000","Operating records","Unmodeled","Unmodeled"');
+  await page.getByLabel("Visit list").selectOption("charging");
+  await expect(page.getByRole("article")).toHaveCount(6);
+  await expect(page.getByText("6 sites shown · 6 screened")).toBeVisible();
   await page.getByLabel("Visit list").selectOption("all");
   await expect(page.getByRole("article")).toHaveCount(7);
   await page.getByLabel("Booking readiness").selectOption("On hold");
@@ -138,6 +141,8 @@ test("view-only and unavailable visit records preserve read access to recommenda
   await page.goto(path);
   await expect(page.getByRole("main").getByRole("alert")).toContainText("Visit choices and booking records are unavailable");
   await expect(card.getByText("Withdrawn offering")).toBeVisible();
+  await expect(card.getByText("Recommended visit layout",{exact:true})).toHaveCount(0);
+  await expect(card.locator("p").filter({hasText:/Largest measured layout.*6 stalls.*Base \$17.00/})).toBeVisible();
   await expect(page.getByRole("button",{name:"Save choice"})).toHaveCount(0);
 });
 
@@ -154,6 +159,10 @@ test("released visit shortlist matches native ranked recommendations and authent
   await page.goto("/selection-review?view=visits");
   const cards=page.getByRole("article");
   await expect(cards).toHaveCount(recs.filter(r=>r.status==="recommended").length);
+  await page.getByLabel("Visit list").selectOption("charging");
+  const activeIds=rows.filter(row=>row.financeVisible && row.pipelineTrack==="charging" && ["PHX","LAS","MIA"].includes(row.city) && !row.visitFacts?.land).map(row=>row.id).sort();
+  await expect(cards).toHaveCount(activeIds.length);
+  expect((await page.locator(".shortlist-results > li").evaluateAll(items=>items.map(item=>item.id))).sort()).toEqual(activeIds);
   await page.getByLabel("Visit list").selectOption("all");
   await expect(cards).toHaveCount(recs.length);
   const targets=await page.locator(".shortlist-results > li").evaluateAll(items=>items.map(item=>{

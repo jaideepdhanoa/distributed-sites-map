@@ -43,6 +43,7 @@ function DocumentCollection({documents,distributed,siteId,uses,onReview,referenc
   const gap=siteId && !distributed ? <DepotDocumentGap siteId={siteId} uses={uses} documents={documents}/> : null;
   if (!item) return gap ?? <p className="acq-meta">No source documents are available for these premises under your current access.</p>;
   const original=researchSourceUrl(item.sourceHref);
+  const listing=researchSourceUrl(item.listingHref);
   const file=researchSourceUrl(item.documentHref);
   const filePage=file && page && /\.pdf$/i.test(new URL(file).pathname) ? file.replace(/#.*$/,"")+"#page="+page.page : file;
   const titleId="depot-source-"+item.id;
@@ -59,7 +60,8 @@ function DocumentCollection({documents,distributed,siteId,uses,onReview,referenc
       {item.matchBasis && <p className="acq-meta">Premises match · {item.matchBasis}</p>}
       {item.rightsBasis && <p className="acq-meta">Document access · {item.rightsBasis}</p>}
       <div className="depot-doc-links">{filePage && <a className="text-link" rel="noreferrer" target="_blank" href={filePage}>Open original document ↗</a>}
-        {original && original!==file && <a className="text-link" rel="noreferrer" target="_blank" href={original}>Open source referral ↗</a>}</div>
+        {listing && listing!==file && <a className="text-link" rel="noreferrer" target="_blank" href={listing}>Open listing ↗</a>}
+        {original && original!==file && original!==listing && <a className="text-link" rel="noreferrer" target="_blank" href={original}>Open source referral ↗</a>}</div>
       {item.reason && <p className="acq-meta">{item.reason}</p>}
       {item.status==="extracted" && <DepotEvidenceChecks document={item} onSelect={(pageNumber,regionIndex)=>{
         const selectedPage=item.pages.find(p=>p.page===pageNumber && p.match==="matched");

@@ -23,7 +23,12 @@ const coord=z.number().min(0).max(1);
 const region=z.object({kind:z.enum(["identity","plan","parking","service","power","access","charging"]),text:label(2200),
   box:z.tuple([coord,coord,coord,coord]).refine(([x0,y0,x1,y1])=>x0<x1 && y0<y1)}).strict();
 const image=z.object({mimeType:z.enum(["image/jpeg","image/png"]),data:z.string().min(4).max(336000).regex(/^[A-Za-z0-9+/]+=*$/)}).strict();
-const page=z.object({page:z.number().int().min(1).max(5000),width:z.number().int().min(1).max(50000),height:z.number().int().min(1).max(50000),
+const originalUrl=z.url({protocol:/^https$/}).max(4000).refine(value=>{
+  if (!URL.canParse(value)) return false;
+  const url=new URL(value);
+  return !url.username && !url.password && !url.port && !url.search && !url.hash;
+});
+const page=z.object({originalUrl:originalUrl.optional(),page:z.number().int().min(1).max(5000),width:z.number().int().min(1).max(50000),height:z.number().int().min(1).max(50000),
   source:z.enum(["text","ocr","image"]),match:z.enum(["matched","unresolved"]),regions:z.array(region).max(200),image:image.optional()}).strict();
 const extraction=z.object({status:z.enum(["extracted","needs_review","unavailable","unsupported"]),reason:label(1200).nullable().optional(),
   sha256:sha.optional(),mimeType:label(128).optional(),pageCount:z.number().int().min(1).max(5000).optional(),

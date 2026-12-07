@@ -42,7 +42,7 @@ async function read(request:Request,wantsAsset:boolean) {
 }
 export const GET=(request:Request)=>read(request,false);
 export const page=(request:Request)=>read(request,true);
-function workerCredential(request:Request) {
+export function workerCredential(request:Request) {
   const bearer=request.headers.get("authorization")?.match(/^Bearer ([A-Za-z0-9_-]{32,200})$/)?.[1];
   if(!bearer) return false;
   const digest=(s:string)=>createHash("sha256").update(s).digest("hex"),received=Buffer.from(digest(bearer),"hex");

@@ -1,3 +1,4 @@
+import { eligibleInspectionSite } from "@/lib/spaces/inspectionScope";
 import { refreshPhotoMatches } from "@/lib/spaces/photoAnchors";
 import { NextResponse } from "next/server";
 import { refreshGroundScreens } from "@/lib/spaces/automatedGround";
@@ -21,9 +22,11 @@ export async function GET(request: Request) {
   try {
     const runSignal=AbortSignal.any([request.signal,AbortSignal.timeout(230000)]);
     await primeSnapshot();
-    const sites = await readSpaceInventory();
+    const inventory = await readSpaceInventory();
+    const sites = inventory.filter(eligibleInspectionSite);
+    const siteIds = new Set(sites.map(site=>site.id));
     const automatic = await refreshGroundScreens(sites,runSignal);
-    const areaMatches = !runSignal.aborted ? await resolveSpaceAssessments().then(result=>refreshPhotoMatches(result.photoWork,runSignal)).catch(()=>({unavailable:true})) : {deferred:true};
+    const areaMatches = !runSignal.aborted ? await resolveSpaceAssessments(undefined,siteIds,inventory).then(result=>refreshPhotoMatches(result.photoWork,runSignal)).catch(()=>({unavailable:true})) : {deferred:true};
     const jobs = sites.flatMap(site => {
       const {generation} = prepareSpaceSource(site);
       return generation ? [{...site, ground:generation.ground.length > 0, source:generation}] : [];

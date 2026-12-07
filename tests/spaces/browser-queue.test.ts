@@ -6,7 +6,7 @@ import { browserAngleChecks, type BrowserGroundReview } from "../../lib/spaces/b
 import type { SpaceSite } from "../../lib/spaces/spacePortfolio";
 
 const now=new Date("2026-12-06T18:00:00Z");
-const site=(id:string,more:Partial<SpaceSite>={}):SpaceSite=>({id,city:"PHX",name:"Synthetic shop",kind:"pipeline",stage:"Desk",cohort:"active",
+const site=(id:string,more:Partial<SpaceSite>={}):SpaceSite=>({id,city:"PHX",name:"Synthetic shop",kind:"pipeline",pipelineTrack:"charging",stage:"Desk",cohort:"active",
   mapped:false,streetAddress:"123 Sample Drive, Phoenix, AZ",linkedSiteIds:[],...more});
 const noAttempt=()=>({review:null,locationChanged:false});
 const pageOpts=(values:Record<string,string>)=>browserQueueOptions(new URLSearchParams(values))!;
@@ -54,16 +54,23 @@ test("a completed partial attempt waits; material input change, a newly known lo
   assert.equal(browserQueuePage([s],()=>completed,pageOpts({scope:"due"}),now).page.length,0);
 });
 
-test("new acquisition, expedited follow-up and Universe make progress together across pages of one",()=>{
+test("due pages alternate active acquisition intake and follow-up and never spend a turn on historical or held sites",()=>{
   const first=site("PIPE-PHX-9900"), second=site("PIPE-PHX-9901"), univ=site("WB-PHX-9900",{kind:"universe"});
-  const catalog=[first,second,site("PIPE-PHX-9902"),univ];
+  const catalog=[first,second,site("PIPE-PHX-9902"),univ,
+    site("PIPE-PHX-9903",{pipelineTrack:"service"}),site("PIPE-PHX-9904",{pipelineTrack:"filed"}),
+    site("PIPE-PHX-9905",{cohort:"off-market"}),site("PIPE-PHX-9906",{cohort:"dropped"}),
+    site("PIPE-PHX-9907",{imageryDeferred:true}),site("PIPE-PHX-9908",{streetAddress:"Withheld address"}),
+    site("PIPE-PHX-9909",{pipelineTrack:undefined}),site("PIPE-PHX-9910",{linkedSiteIds:[EXCLUDED_SITE_ID]}),
+    site("PIPE-SNA-9911",{city:"SNA"}),site("PIPE-PHX-9912",{stage:"  "}),site("PIPE-PHX-9913",{stage:"Withdrawn"})];
   const attempt=(s:SpaceSite)=>s.id===second.id ? {review:partial,locationChanged:false} : noAttempt();
   const ids:string[]=[];let cursor:string|null=null;
   do{
     const page=browserQueuePage(catalog,attempt,pageOpts({scope:"due",limit:"1",...(cursor?{cursor}:{})}),now);
+    assert.equal(page.totalRecords,3);
+    assert.equal(page.countsByKind.universe.first,0);
     ids.push(...page.page.map(r=>r.site.id));cursor=page.nextCursor;
   }while(cursor);
-  assert.equal(new Set(ids).size,4);assert.deepEqual(ids,[first.id,second.id,"PIPE-PHX-9902",univ.id]);
+  assert.deepEqual(ids,[first.id,second.id,"PIPE-PHX-9902"]);
   assert.equal(browserQueueState(first,{review:partial,locationChanged:false,staleBrowserAttemptAt:partial.reviewedAt},now).state,"ready");
 });
 

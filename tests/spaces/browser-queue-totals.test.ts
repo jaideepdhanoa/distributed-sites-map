@@ -13,6 +13,13 @@ test("the signed-in aggregate accounts for the entire queue across cohorts witho
   const {browserQueueTotals}=await import("../../scripts/verify-browser-ground.mjs");
   const queue=browserQueuePage(sites,()=>({review:null,locationChanged:false}),{scope:"all",limit:1,after:"",fingerprint:null});
   assert.equal(queue.page.length,1);
+  assert.equal(browserQueueTotals({...queue,rows:[]},"due"),null);
+  const due=browserQueuePage(sites.map(site=>({...site,pipelineTrack:"charging" as const})),
+    ()=>({review:null,locationChanged:false}),{scope:"due",limit:1,after:"",fingerprint:null});
+  const checked={...due,rows:due.page.map(c=>({kind:c.site.kind,cohort:c.site.cohort,state:c.work.state}))};
+  assert.match(browserQueueTotals(checked,"due")!,/Active acquisition Pipeline \| 1 \| 1/);
+  assert.equal(browserQueueTotals({...checked,rows:[]},"due"),null);
+  assert.equal(browserQueueTotals({...checked,rows:[{kind:"universe",cohort:"active",state:"ready"}]},"due"),null);
   assert.equal(queue.countsByKind.pipeline.held,1);
   assert.equal(queue.countsByKind.universe.ready,1);
   const summary=browserQueueTotals(queue)!;

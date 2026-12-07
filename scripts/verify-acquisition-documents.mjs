@@ -82,7 +82,8 @@ export async function verifyDocumentQueue(client, release, options = {}) {
   check(response.ok());
   const body = await response.json();
   check(["ready","migration-pending"].includes(body.status));
-  const fields = ["documents",...statuses,"revoked","matchedPages","regions"];
+  const fields = ["eligibleReferrals","referralsWithReferences","referralsWithMatchedPages","referralsWithoutReferences",
+    "documents","rightsHeld",...statuses,"revoked","matchedPages","regions"];
   check(Object.keys(body).every(k=>["status","counts"].includes(k)) && body.counts &&
     Object.keys(body.counts).length === fields.length &&
     fields.every(k => Number.isSafeInteger(body.counts[k]) && body.counts[k]>=0));

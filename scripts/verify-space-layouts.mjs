@@ -55,6 +55,25 @@ export async function pricingMatchesGeometry(record) {
   return expected.length > 0 && isDeepStrictEqual(actual.sort(), expected.sort());
 }
 
+/** Historical cases remain filed after a footprint or its aisle is placed on hold. */
+export async function filedCasesMatch(row, layouts) {
+  const held = new Set(row.zones.filter(zone => zone.fitHold).map(zone => zone.label));
+  if (layouts.some(layout => layout.parts?.some(part => held.has(part.area)))) return false;
+
+  const { require: loadTypeScript } = await import("tsx/cjs/api");
+  const { areaCounts } = loadTypeScript("../lib/spaces/assessedMix.ts", import.meta.url);
+  const expected = row.parcelCases
+    .filter(proposal => !proposal.rows.some(part => held.has(part.area)))
+    .map(proposal => ({
+      condition: proposal.name + ". " + proposal.condition,
+      stalls: proposal.rows.reduce((total, part) => total + part.count, 0),
+      parts: areaCounts(proposal.rows),
+    }));
+  const actual = layouts.filter(layout => layout.parcel && !layout.system)
+    .map(({ condition, stalls, parts }) => ({ condition, stalls, parts }));
+  return isDeepStrictEqual(actual, expected);
+}
+
 /** A bound observation may lower the current recommendation while preserving independent drawings. */
 export async function recommendationMatches(read, site, fit, system) {
   const { assessed } = site;
@@ -141,12 +160,10 @@ export async function verifySpaceLayouts(origin, file, credentials, selectionInp
           throw new LayoutReadbackError("supported count", "The supported pipeline count disagrees with the evidence.");
         if (system.some(l => l.stalls !== l.parts.reduce((n,p) => n+p.stalls,0)))
           throw new LayoutReadbackError("component total", "The component areas and total disagree.");
-        const filed=file.sites[site.id]?.parcelCases;
-        if (!ground && filed?.length && !site.zones.some(z=>z.edited || z.useRight?.status==="unavailable")) {
-          const original=layouts.filter(l=>l.parcel && !l.system);
-          if (!isDeepStrictEqual(original.map(l=>l.stalls),filed.map(c=>c.rows.reduce((n,r)=>n+r.count,0))))
-            throw new LayoutReadbackError("filed case fit", "The pipeline does not match its filed parcel layouts.");
-        }
+        const filed = file.sites[site.id];
+        if (!ground && filed?.parcelCases?.length && !site.zones.some(z => z.edited || z.useRight?.status === "unavailable") &&
+            !await filedCasesMatch(filed, layouts))
+          throw new LayoutReadbackError("filed case fit", "The pipeline does not match its filed parcel layouts.");
         const priced=record.charging?.preliminary;
         if (system.length && priced && "layouts" in priced) {
           if (!await pricingMatchesGeometry(record))

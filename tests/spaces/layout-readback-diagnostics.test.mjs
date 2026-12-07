@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { pricingMatchesGeometry, recommendationMatches, verifySpaceLayouts } from "../../scripts/verify-space-layouts.mjs";
+import { filedCasesMatch, pricingMatchesGeometry, recommendationMatches, verifySpaceLayouts } from "../../scripts/verify-space-layouts.mjs";
 
 const verifier = fileURLToPath(new URL("../../scripts/verify-space-layouts.mjs", import.meta.url));
 const wrapper = fileURLToPath(new URL("../../scripts/private_sync_step.sh", import.meta.url));
@@ -150,4 +150,36 @@ test("a limited current recommendation must match the signed-in evidence replay 
   assert.equal(await check({ ...site, assessed: { ...site.assessed, stalls: 1 } }), false);
   assert.equal(await check(site, fit, { ...row, revision: "222222222222" }), false);
   assert.equal(await check(site, fit, { ...row, photoChecks: [{ ...row.photoChecks[0], referenceOnly: true }] }), false);
+});
+
+test("a held area stays in the source while independent filed alternatives must survive intact", async () => {
+  const { require: loadTypeScript } = await import("tsx/cjs/api");
+  const { pipelineFit } = loadTypeScript("../../lib/spaces/pipelineFit.ts", import.meta.url);
+  const image = { width: 100, height: 100, metersPerPixel: .3048 };
+  const area = (label, x) => ({ label, kind: "parking", points: [[x,4],[x+10,4],[x+10,48],[x,48]] });
+  const a = area("First", 5), b = area("Second", 35), held = area("Archived", 65);
+  const proposal = (name, ...areas) => ({ name, condition: "Release this area.",
+    rows: areas.map(area => ({ area: area.label, angle: 90, edge: 0, count: 1 })) });
+  for (const fitHold of ["footprint", "aisle"]) {
+    const zones = [a, b, { ...held, fitHold }];
+    const parcelCases = [proposal("Prior layout", held), proposal("Mixed prior layout", a, held),
+      proposal("First only", a), proposal("Second only", b), proposal("Both", a, b)];
+    const row = { status: "reviewed", zones, image, parcelCases };
+    const { layouts } = pipelineFit({ zones, frame: image }, row, true, null);
+    const originals = layouts.filter(layout => layout.parcel && !layout.system);
+    assert.deepEqual(originals.map(layout => layout.stalls), [1, 1, 2]);
+    assert.equal(await filedCasesMatch(row, layouts), true);
+    const first = originals[0], second = originals[1];
+    const replaceFirst = replacement => layouts.map(layout => layout === first ? replacement : layout);
+    for (const wrong of [
+      layouts.filter(layout => layout !== first),
+      replaceFirst(second),
+      replaceFirst({ ...first, condition: second.condition }),
+      replaceFirst({ ...first, parts: second.parts }),
+      replaceFirst({ ...first, stalls: 2 }),
+      replaceFirst({ ...first, parts: [{ area: held.label, stalls: 1 }] }),
+      [...layouts, { ...first, system: true, parts: [{ area: held.label, stalls: 1 }] }],
+    ]) assert.equal(await filedCasesMatch(row, wrong), false);
+    assert.equal(await filedCasesMatch({ ...row, zones: [a, b, held] }, layouts), false);
+  }
 });

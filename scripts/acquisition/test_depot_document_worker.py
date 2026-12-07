@@ -267,6 +267,12 @@ class Documents(unittest.TestCase):
                 self.assertEqual(result["status"], "needs_review")
                 self.assertIn(reason, result["reason"])
 
+    def test_source_network_failure_is_distinct_from_document_processing(self):
+        for error, reason in ((socket.gaierror(), "resolve the source hostname"), (worker.ssl.SSLError(), "Secure connection"),
+                              (TimeoutError(), "timed out"), (ConnectionError(), "source connection")):
+            with self.subTest(reason=reason), patch.object(worker, "download", side_effect=error):
+                self.assertIn(reason, worker.analyze(JOB)["reason"])
+
     def test_registered_drive_checks_capability(self):
         job=register_locator({**JOB,"accessMode":"registered"},"https://drive.google.com/open?id=syntheticfile")
         with patch.object(worker,"drive_token",return_value="fiction"),patch.object(worker,"public_request",return_value=(b'{"id":"syntheticfile","capabilities":{"canDownload":false}}',"application/json")) as http:

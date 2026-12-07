@@ -379,7 +379,16 @@ def limits():
 def analyze(job):
     try:
         discovered = {}
-        data, declared = download(job, discovered)
+        try:
+            data, declared = download(job, discovered)
+        except socket.gaierror:
+            raise Receipt("unavailable", "Reader could not resolve the source hostname. Verify the link or retry from the hosted reader.")
+        except ssl.SSLError:
+            raise Receipt("unavailable", "Secure connection to the source failed. Verify the publisher URL before retrying.")
+        except TimeoutError:
+            raise Receipt("unavailable", "Source timed out during retrieval. Retry the current original.")
+        except (OSError, http.client.HTTPException):
+            raise Receipt("unavailable", "Reader could not complete the source connection or read. Retry the original or check the reader configuration.")
         mime = sniff(data, declared)
         file_hash=hashlib.sha256(data).hexdigest()
         consent=job.get("writtenConsent") or {}
@@ -411,8 +420,10 @@ def analyze(job):
             return result
     except Receipt as exc:
         return {"status": exc.status, "reason": exc.reason, "pages": []}
-    except (OSError, http.client.HTTPException, subprocess.TimeoutExpired):
-        return {"status": "unavailable", "reason": "Source or parser is temporarily unavailable.", "pages": []}
+    except subprocess.TimeoutExpired:
+        return {"status": "needs_review", "reason": "The document exceeded the analysis time limit. Review the original or provide a smaller exhibit.", "pages": []}
+    except OSError:
+        return {"status": "unavailable", "reason": "The document reader could not start or complete local processing. Check the reader and retry.", "pages": []}
     except Exception:
         return {"status": "needs_review", "reason": "Source format or reader configuration requires review.", "pages": []}
 

@@ -101,13 +101,23 @@ jobs:
             echo "GOOGLE_SERVICE_ACCOUNT_JSON is not set."
             exit 1
           fi
+          # Only these literal stage labels reach the public log. Subcommand output stays private.
+          stage='exporting private inputs'
+          trap 'echo "::error::Workbook rebuild failed while ${stage}."' ERR
           bash scripts/private_sync_step.sh python scripts/sync_workbook.py
+          stage='restoring build state'
           bash scripts/private_sync_step.sh python scripts/private_build_state.py restore
+          stage='building site data'
           bash scripts/private_sync_step.sh python scripts/build_data.py
+          stage='copying review notes'
           cp data/note_rewrites.json data/generated/note-rewrites.json
+          stage='saving build state'
           bash scripts/private_sync_step.sh python scripts/private_build_state.py save
+          stage='building selection inputs'
           bash scripts/private_sync_step.sh python -m scripts.selection_inputs
+          stage='building the opportunity register'
           bash scripts/private_sync_step.sh python -m scripts.opportunity_reviews
+          stage='copying supplemental inputs'
           if [ -f data/source/selection-evidence.json ]; then
             cp data/source/selection-evidence.json data/generated/selection-evidence.json
           fi

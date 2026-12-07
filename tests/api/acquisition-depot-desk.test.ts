@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {readFileSync,readdirSync} from "node:fs";
 import test from "node:test";
+import {plan} from "../helpers/depotLayoutFixture";
 import {memorySql} from "../helpers/sql";
 import {deskCommand} from "../../lib/acquisition/depotDeskTypes";
 import {readDeskAssessments,runDeskCommand} from "../../lib/acquisition/depotDeskStore";
@@ -49,6 +50,20 @@ test("native, independently cited and private workbook evidence respect current 
   await doc({action:"complete",jobId,revision:j.revision,leaseToken:j.leaseToken,locatorHash:j.locatorHash,result:{
     status:"needs_review",sha256,mimeType:"application/pdf",pageCount:1,reason:"Offered suite unconfirmed.",pages:[]}});
   assert.equal((await view())[0].note,proof.note);
+  const layout={...plan,jobId,resultId:j.leaseToken,page:1};
+  await assert.rejects(()=>update({independent:{...withDoc,layout}},updated.hash));
+  const review={action:"reviewPages",jobId,revision:j.revision,expectedResultId:j.leaseToken,sha256,reviewer:"Example reviewer",
+    pages:[{page:1,width:200,height:200,rationale:"Matched the offered exhibit.",regions:[]}]};
+  const {resultId}=await doc(review) as {resultId:string};
+  const currentLayout={...layout,resultId};
+  const {records:[filed]}=await update({independent:{...withDoc,layout:currentLayout}},updated.hash) as {records:{hash:string}[]};
+  assert.deepEqual((await view())[0].layout,currentLayout);
+  await assert.rejects(()=>update({independent:{...withDoc,layout:{...currentLayout,page:2}}},filed.hash));
+  const {resultId:nextResult}=await doc({...review,expectedResultId:resultId,pages:[{...review.pages[0],rationale:"Updated premises review."}]}) as {resultId:string};
+  assert.notEqual(nextResult,resultId);
+  assert.equal((await view())[0].withheld,true);
+  assert.equal((await view())[0].layout,undefined);
+  await update({independent:withDoc},filed.hash);
   await sql.query("UPDATE acq_depot_documents SET origin='source' WHERE id=$1",[jobId]);
   assert.equal((await view())[0].withheld,true);
   await assert.rejects(()=>update({independent:{...withDoc,note:"Mistaken private source"}},updated.hash));

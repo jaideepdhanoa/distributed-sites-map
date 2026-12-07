@@ -79,6 +79,8 @@ def run(action, manifest, checkpoint, execute, reader=None):
         return {"committed":len(manifest)}
     check(action=="verify" and reader)
     counts={"current":0,"visible":0,"withNotes":0,"withQuestions":0,"held":0}
+    if any(any(bool(part.get("layout")) for part in (item.get("assessment") or {}).values()) for item in manifest):
+        counts["withLayouts"]=0
     for _,group in batches(bindings,20):
         rows=ordered(execute({"action":"inspectDesk","reader":reader,"sources":group}),len(group))
         for row in rows:
@@ -88,6 +90,8 @@ def run(action, manifest, checkpoint, execute, reader=None):
             counts["withNotes"]+=any(v["hasNote"] for v in views)
             counts["withQuestions"]+=any(v["hasQuestion"] for v in views)
             counts["held"]+=any(v["withheld"] for v in views)
+            if "withLayouts" in counts:
+                counts["withLayouts"]+=any(v.get("hasLayout") for v in views)
     return counts
 
 

@@ -38,3 +38,11 @@
   .depot-position-locator { grid-template-columns: minmax(0,1fr); }
   .depot-position-locator .depot-position-sheet { max-width: 13rem; }
 }
+
+.depot-layout-review figure { margin: .75rem 0; }
+.depot-layout-review svg { display: block; width: 100%; height: clamp(180px, 30vh, 300px); }
+.depot-layout-review figcaption { font-size: .84rem; }
+.depot-layout-review table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.depot-layout-review caption { text-align: left; font-weight: 600; }
+.depot-layout-review th, .depot-layout-review td { text-align: left; padding: .35rem .15rem; border-bottom: 1px solid var(--line); }
+.depot-layout-review details { margin: .75rem 0; }

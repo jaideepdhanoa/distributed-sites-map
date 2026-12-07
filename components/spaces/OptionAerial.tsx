@@ -25,16 +25,22 @@ export default function OptionAerial({ image, zones, sketch, focus, active, labe
     if (pt.x < 0 || pt.y < 0 || pt.x > image.width || pt.y > image.height) return;
     return [Math.round(pt.x * 1000 / image.width) / 10, Math.round(pt.y * 1000 / image.height) / 10];
   }
-  if (failed === image.id && thumbnail) return <small role="status">Aerial unavailable</small>;
-  if (failed === image.id) return <p role="status">The source image could not be displayed. <button type="button" className="text-link" onClick={() => setFailed("")}>Retry image</button></p>;
+  const imageUnavailable = failed === image.id;
+  const retryImage = <button type="button" className="text-link" onClick={() => setFailed("")}>Retry image</button>;
+  if (imageUnavailable && thumbnail) return <small role="status">Aerial unavailable</small>;
+  if (imageUnavailable && (!sketch || onPoint))
+    return <p role="status">The source image could not be displayed. {retryImage}</p>;
   return <figure className="option-aerial">
-    <svg viewBox={box.join(" ")} role="img" aria-label={zones.length ? frameLabel + " showing " + zones.map(z => z.label).join(", ") : frameLabel}
+    {imageUnavailable && <p role="status">Source image unavailable. Showing the layout on a plain background. {retryImage}</p>}
+    <svg viewBox={box.join(" ")} role="img" aria-label={imageUnavailable ? "Layout drawing without source image" : zones.length ? frameLabel + " showing " + zones.map(z => z.label).join(", ") : frameLabel}
       onClick={onPoint ? event => {
         const point = position(event.currentTarget, event.clientX, event.clientY);
         if (point) onPoint(point);
       } : undefined}>
       <defs><pattern id={pattern} width="10" height="10" patternUnits="userSpaceOnUse"><path d="M-2 2L2 -2M0 10L10 0M8 12L12 8" stroke="white" strokeWidth="2.5" /></pattern></defs>
-      <image onError={() => setFailed(image.id)} href={image.src} width={image.width} height={image.height} />
+      {imageUnavailable
+        ? <rect width={image.width} height={image.height} fill="#555a58" />
+        : <image onError={() => setFailed(image.id)} href={image.src} width={image.width} height={image.height} />}
       {zones.map((z, i) => {
         const clear = z.kind === "clear", selected = !active || active === z.label;
         const points = z.points.map(([x,y]) => [x * image.width / 100, y * image.height / 100].join(",")).join(" ");

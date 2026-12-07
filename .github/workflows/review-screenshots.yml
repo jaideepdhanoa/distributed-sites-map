@@ -36,6 +36,7 @@ on:
       - lib/selection/**
       - lib/api/handlers/data/selection-review.ts
       - scripts/selection_inputs.py
+      - scripts/opportunity_reviews.py
       - lib/displayText.ts
       - e2e/ground-observations.spec.ts
       - lib/spaces/**

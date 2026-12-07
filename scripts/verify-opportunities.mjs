@@ -3,12 +3,13 @@ import { isDeepStrictEqual } from "node:util";
 import { setTimeout as sleep } from "node:timers/promises";
 import shortlist from "../lib/selection/acquisitionShortlist.ts";
 import opportunity from "../lib/selection/opportunity.ts";
+import { EditorReadError, editorProjectionsMatch } from "./verify-opportunity-editors.mjs";
 import { fitProjectionMatches, nativeVisitsMatch, readCanonicalVisitFrames, visitReachMatches } from "./verify-visit-projection.mjs";
 import { signedInReleaseReader } from "./verify-space-layouts.mjs";
 
 const path = "data/generated/opportunity-reviews.json";
-if (!existsSync(path)) throw Error("The generated opportunity register is missing.");
-{
+async function verifyOpportunities() {
+  if (!existsSync(path)) throw Error("The generated opportunity register is missing.");
   let expected;
   try { expected = opportunity.parseOpportunities(JSON.parse(readFileSync(path, "utf8"))); }
   catch { throw Error("The opportunity register failed validation. Check roles, dates, ranks, review fields and site IDs."); }
@@ -21,7 +22,7 @@ if (!existsSync(path)) throw Error("The generated opportunity register is missin
     const layouts = existsSync(layoutPath) ? JSON.parse(readFileSync(layoutPath,"utf8")) : undefined;
     const read = await signedInReleaseReader("https://distributedsites.com", {
       username: process.env.E2E_USERNAME, password: process.env.E2E_PASSWORD,
-    });
+    }, 45000);
     let verified = false;
     let coverage;
     for (let attempt = 0; attempt < 5 && !verified; attempt++) {
@@ -60,14 +61,7 @@ if (!existsSync(path)) throw Error("The generated opportunity register is missin
         const tier=row.charging.offerCase?.tier;
         if(tier && !examples.has(tier)) examples.set(tier,row);
       }
-      const editorsMatch=(await Promise.all([...examples.values()].map(async row=>{
-        const reply=await read("/api/actions/charging?site="+encodeURIComponent(row.id));
-        if(!reply.ok) return false;
-        const {site,source}=await reply.json();
-        return source===row.charging.sourceRevision && site.charging?.selected===row.charging.selected &&
-          isDeepStrictEqual(site.chargingSpace,row.chargingSpace) && isDeepStrictEqual(site.charging?.preliminary,row.charging.preliminary)
-          && isDeepStrictEqual(site.charging?.offerCase,row.charging.offerCase);
-      }))).every(Boolean);
+      const editorsMatch = await editorProjectionsMatch(examples.values(), read);
       const acquisitionShortlist = live.filter(row => row.review?.primary.disposition === "Shortlist");
       coverage = {
         currentVisitAreaByPin:rows.filter(row=>row.visitFacts?.serviceAreaMethod==="map-pin").length,
@@ -112,8 +106,18 @@ if (!existsSync(path)) throw Error("The generated opportunity register is missin
         Object.entries(expected.sites).every(([id, site]) => isDeepStrictEqual(projected(id, site, actual.get(id)?.stage, actual.get(id)?.decisionReason),actual.get(id)?.review)) &&
         features.every(({properties:p}) => p.kind !== "pipeline" || isDeepStrictEqual(projected(p.deal_id,expected.sites[p.deal_id], p.stage, p.decision_reason || p.chips?.find(c => c.family === "drop_reason")?.label),p.opportunityReview));
     }
-    if (!verified) throw Error("Signed-in acquisition or visit readback did not match the current register, native layouts and charging cases.");
+    if (!verified) {
+      process.exitCode = 46;
+      throw Error("Signed-in acquisition or visit readback did not match the current register, native layouts and charging cases.");
+    }
     console.log(JSON.stringify(coverage));
   }
   console.log("Verified opportunity register sites:", count);
+}
+
+try {
+  await verifyOpportunities();
+} catch (error) {
+  process.exitCode = error instanceof EditorReadError ? 45 : (process.exitCode || 1);
+  console.error(error);
 }

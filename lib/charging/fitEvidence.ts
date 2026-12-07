@@ -1,3 +1,4 @@
+import {layoutGroundBasis} from "../spaces/groundFitDisplay";
 import {isHistoricalCapture} from "../spaces/angleCoverage";
 import {photoCheckForSelection} from "../spaces/photoChecks";
 import type { DealProps } from "../types";
@@ -12,6 +13,31 @@ export function verifiedStalls(c?: Inputs) {
 export function measuredLayouts(d: DealProps) {
   return (d.chargingSpace?.layouts ?? []).filter(layout => Number.isInteger(layout.stalls) && layout.stalls > 0 &&
     (!layout.groundFit || (layout.groundFit.status === "verified" && layout.groundFit.low === layout.stalls)));
+}
+
+/** Reassess only a workbook size flag, using individual current parcel cases. */
+export function workbookSizeReview(deal: DealProps): Partial<Pick<DealProps, "suggested_drop" | "chargingSizeCheck">> {
+  const disposition = deal.opportunityReview?.primary.disposition;
+  const space = deal.chargingSpace;
+  if (deal.suggested_drop !== "Lot too small" || deal.kind !== "pipeline" || deal.stage_group !== "desk" ||
+      deal.pendingDrop !== false || deal.listing_removed || deal.stage_pending ||
+      !disposition || !["Investigate", "Shortlist", "Reserve"].includes(disposition) ||
+      !space?.revision || space.groundFit?.status === "hold") return {};
+
+  const cases = (space.layouts ?? []).filter(layout => layout.parcel && layout.mixId && layout.parts?.length &&
+    Number.isInteger(layout.stalls) && layout.stalls >= 4 && layoutGroundBasis(layout) !== "hold" &&
+    (!space.groundFit || layout.stalls <= space.groundFit.high));
+  const supported = cases.some(layout => layoutGroundBasis(layout) === "supported" &&
+    (!space.groundFit || space.groundFit.low >= layout.stalls));
+  if (supported) return {suggested_drop: undefined};
+
+  // A generated mix represents one solved arrangement only when each part maps back to a measured component.
+  const measured = cases.filter(layout => !layout.system || layout.parts!.every(part => layout.componentIds?.[part.area]))
+    .sort((a, b) => b.stalls - a.stalls || Number(!!a.system) - Number(!!b.system))[0];
+  if (!measured) return {};
+  const condition = [...new Set([measured.condition, measured.groundFit?.checks[0], measured.rights?.checks[0]].filter(Boolean))].join(" ");
+  return {suggested_drop: undefined, chargingSizeCheck:
+    `One measured layout could fit ${measured.stalls} stalls. Verify operating use and access rights. ${condition}`.trim()};
 }
 
 export function caseWithSpaceEvidence(d: DealProps, inputs: Inputs) {

@@ -35,7 +35,8 @@ import { overlayHeldStages } from "@/lib/changes/heldStage";
 import { overlayDealStages, readDeals } from "@/lib/changes/read";
 import { overlayStageFile } from "@/lib/stageOverlayLoad";
 import { omitProtectedDeals, omitProtectedSites } from "@/lib/protectedSite";
-import { withSuggestedDrops } from "@/lib/suggestedDrop";
+import { workbookSizeReview } from "@/lib/charging/fitEvidence";
+import { loadSuggestedDrops, withSuggestedDrops } from "@/lib/suggestedDrop";
 import { redactGmailPayload } from "@/lib/displayText";
 import { overlayDealChips } from "@/lib/tags/read";
 
@@ -49,16 +50,18 @@ export async function GET() {
 async function readMapFeatures(role: ActionRole) {
   const deals = await readDeals();
   const staged = await overlayHeldStages(await overlayDealStages(await overlayStageFile(overlayDeals(deals, loadNdaSnapshot()), "deal")), "deal");
-  const dropped = withSuggestedDrops(staged);
+  const suggestions = loadSuggestedDrops();
+  const workbookSizeIds = new Set(suggestions.filter(row => row.reason === "Lot too small").map(row => row.id));
+  const dropped = withSuggestedDrops(staged, suggestions);
   const chipped = await overlayDealChips(dropped, true);
   const features = omitProtectedDeals(attachPackageHrefs(chipped.features || [], packageHrefMap(), canReadFinancials(role)).map((feature) => withPricing(feature)));
-  return { features, dropped };
+  return { features, dropped, workbookSizeIds };
 }
 
 export async function loadMapDeals(role: ActionRole, includePurchase = true, reviewedForVisits?: Map<string,SpaceAssessment>) {
   const purchase = includePurchase && canReadFinancials(role) ? purchaseFile() : null;
   const allowed = includePurchase && canReadFinancials(role);
-  const [{ features, dropped }, saved, pendingDrops, captured] = await Promise.all([
+  const [{ features, dropped, workbookSizeIds }, saved, pendingDrops, captured] = await Promise.all([
     readMapFeatures(role),
     allowed ? selectedCases() : null,
     allowed && actionsEnabled() ? withSql(async sql => {
@@ -124,7 +127,10 @@ export async function loadMapDeals(role: ActionRole, includePurchase = true, rev
     const pendingDrop = active && pendingDrops ? pendingDropReason !== undefined : undefined;
     const record:DealProps={...d,...pausedOperating,pipelineTrack:track,pendingDrop,pendingDropReason,chargingSpace,chargingHold:chargingHold(selection?.[d.deal_id]),screening,statementCoverage,opportunityReview:reviewAtStage(reviews?.[d.deal_id], d.stage, d.decision_reason || d.chips?.find(c => c.family === "drop_reason")?.label),selectionResearch:research?.get(d.deal_id),...(inputs && purchase ? {purchase:{inputs,assumptions:purchase.assumptions,
       layout:layouts.get(d.deal_id)}} : {})};
-    if(active && ["MIA","PHX","LAS"].includes(d.city) && !selection?.[d.deal_id]?.land) record.charging=summarize(record,sourceRevision(record,purchase?.assumptions),saved?.get(d.deal_id),purchase?.assumptions,powerLinks?.siteFor(record));
+    if (active && ["MIA","PHX","LAS"].includes(d.city) && !selection?.[d.deal_id]?.land) {
+      if (workbookSizeIds.has(d.deal_id)) Object.assign(record, workbookSizeReview(record));
+      record.charging=summarize(record,sourceRevision(record,purchase?.assumptions),saved?.get(d.deal_id),purchase?.assumptions,powerLinks?.siteFor(record));
+    }
     if (active) record.opportunityReview = acquisitionReview(record.opportunityReview, record);
     if (active && !/^dropped/i.test(d.stage || "") && record.opportunityReview?.primary.disposition === "Suggest drop") {
       record.suggested_drop = record.opportunityReview.primary.rationale;

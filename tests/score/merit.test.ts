@@ -2,6 +2,8 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {allocate,emptyRanking,marketSequence,siteMerit} from "../../lib/charging/merit";
 import {calculate,initialCase,keys} from "../../lib/charging/model";
+import {workbookSizeReview} from "../../lib/charging/fitEvidence";
+import type {ChargingFootprint} from "../../lib/spaces/pipelineFit";
 import {validateInputs} from "../../lib/charging/schema";
 import type {DealProps} from "../../lib/types";
 
@@ -93,4 +95,49 @@ test("a closed acquisition keeps a distinct host lease available for assessment"
   assert.equal(siteMerit(reviewed,c,true,false,false).next,review.primary.next);
   c.terms="lease";
   assert.equal(siteMerit(reviewed,c,true,false,false).action,"Advance diligence");
+});
+
+test("a current filed alternative reopens only an automated desk size screen", () => {
+  const footprint = (stalls: number): ChargingFootprint => ({
+    parcel:true, mixId:"filed-example", parts:[{area:"Court",stalls}], stalls,
+    condition:"Confirm tenant release of the court."
+  });
+  const deal = {...site, kind:"pipeline", stage:"1 Desk screen", stage_group:"desk", suggested_drop:"Lot too small",
+    pendingDrop:false, opportunityReview:{primary:{disposition:"Investigate", route:"Property only"}},
+    chargingSpace:{revision:"example", value:"", basis:"", count:null, layouts:[footprint(3), footprint(2)]}
+  } as DealProps;
+  const fit = deal.chargingSpace!;
+  const current = () => ({...deal,...workbookSizeReview(deal)});
+  const merit = () => siteMerit(current(),example(),false,false,false);
+  assert.equal(merit().action,"Suggest drop");
+  fit.layouts!.push({...footprint(7),system:true});
+  assert.equal(merit().action,"Suggest drop");
+  const combined: ChargingFootprint = {...footprint(5), system:true, componentIds:{Court:"court-rows", Bay:"bay-rows"},
+    parts:[{area:"Court",stalls:3},{area:"Bay",stalls:2}]};
+  fit.layouts!.push(combined);
+  assert.match(merit().next,/5 stalls/);
+  fit.layouts!.pop();
+  const four = footprint(4);
+  fit.layouts!.push(four);
+  assert.equal(current().suggested_drop,undefined);
+  assert.equal(merit().action,"Verify a condition");
+  assert.match(merit().next,/4 stalls.*tenant release/);
+  assert.equal(fit.count,null);
+  assert.equal(deal.suggested_drop,"Lot too small");
+
+  four.groundFit = {status:"hold",low:0,high:0,checks:[]};
+  assert.equal(merit().action,"Suggest drop");
+  four.groundFit = {status:"conditional",low:0,high:4,checks:[]};
+  fit.groundFit = {status:"conditional",low:0,high:3,checks:[]};
+  assert.equal(merit().action,"Suggest drop");
+  fit.groundFit.high=4;
+  assert.equal(merit().action,"Verify a condition");
+  for (const change of [{pendingDrop:true},{pendingDrop:undefined},{listing_removed:true},{stage_group:"dropped"},
+    {suggested_drop:"Tenant lease ties up the site"},{opportunityReview:{primary:{disposition:"Suggest drop"}}}]) {
+    assert.deepEqual(workbookSizeReview({...deal,...change} as DealProps),{});
+  }
+  fit.groundFit = four.groundFit = {status:"verified",low:4,high:4,checks:[]};
+  assert.equal(current().suggested_drop,undefined);
+  assert.equal(current().chargingSizeCheck,undefined);
+  assert.equal(siteMerit(current(),example(),true,false,false).action,"Advance diligence");
 });

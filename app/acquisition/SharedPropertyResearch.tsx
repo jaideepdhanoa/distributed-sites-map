@@ -132,6 +132,6 @@ export default function SharedPropertyResearch({site,revision,canUpload,canRevie
     <DepotDocumentPanel key={site.id} siteId={site.id} uses={site.uses} draft={draft}
       onStaleDraft={()=>{setDraft(null);setReceipt("The cited page changed or its access ended. Select a current page to continue.");}} onReview={canReview ? value=>{setReceipt("");setDraft(value);} : undefined}/>
     {receipt && <p role="status">{receipt}</p>}
-    <PropertyVerification site={site} draft={draft} onCloseDraft={()=>setDraft(null)} charging={data?.linkedCharging ?? null} onSaved={()=>{setRefresh(n=>n+1);if(draft)setReceipt("Page-based finding saved.");}}/>
+    <PropertyVerification site={site} draft={draft} onCloseDraft={()=>setDraft(null)} charging={data?.linkedCharging ?? null} onSaved={criterion=>{if(criterion==="location")onPhoto();else setRefresh(n=>n+1);if(draft)setReceipt("Page-based finding saved.");}}/>
   </>;
 }

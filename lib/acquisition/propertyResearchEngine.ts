@@ -83,8 +83,8 @@ export function addLocationResearch(report: PropertyResearchResult, dossier: Loc
   if (!dossier.point || !dossier.source || dossier.conflictingSources) return;
   const { latitude, longitude } = dossier.point;
   const stamp = currentSnapshotMeta()?.createdAt || null;
-  const pin = dossier.status === "geocoded" ? "Approximate address-range pin" : "Source-provided pin";
-  addResearchFinding(report,"parcel",{label:pin,value:[latitude,longitude].map(n=>n.toFixed(5)).join(", "),basis:dossier.status==="geocoded"?"mapped":"reported",
+  const pin = dossier.status === "official-pin" ? "Verified official parcel pin" : dossier.status === "geocoded" ? "Approximate address-range pin" : "Source-provided pin";
+  addResearchFinding(report,"parcel",{label:pin,value:[latitude,longitude].map(n=>n.toFixed(5)).join(", "),basis:dossier.status==="official-pin"?"verified":dossier.status==="geocoded"?"mapped":"reported",
     source:dossier.source.label,date:dossier.source.observedAt,href:researchSourceUrl(dossier.source.url),premises});
   if (full) {
     const parcel = screenCachedParcels(dossier.point,dossier.operatingMarket,readGeneratedOptional("parcels.geojson"),stamp);
@@ -164,20 +164,21 @@ export async function buildPropertyResearch(sql: Sql, memberIds: string[], _cata
       if (report.projectPackets[id]) addResearchFinding(report.projectPackets[id],category.key,finding);
     }
   }
-  const dossiers = await readLocations(sql,memberIds,null);
+  const projectIds=Object.keys(report.projectPackets);
+  const dossiers=await readLocations(sql,memberIds,null);
+  const projectDossiers=scope && projectIds.length ? await readLocations(sql,projectIds,scope) : [];
   for (const {id,dossier} of dossiers) {
-    const group = bySite.get(id) || [];
-    if (!group.length || group.every(s=>s.recordKind==="example")) continue;
-    const corrected = group.some(s=>s.effectiveId!==id);
-    const single = emptyPropertyResearch();
-    const current = corrected ? locationInputs(group).dossier : dossier;
-    const pinSources = group.filter(row=>current.source?.url && row.sourceUrl===current.source.url);
-    addLocationResearch(single,current,referralPremises(pinSources.length ? pinSources : group),true);
-    for (const category of single.categories) for (const finding of category.findings) {
-      addResearchFinding(report,category.key,finding);
-      if (report.projectPackets[id] && finding.source!=="Cached county parcel layer")
-        addResearchFinding(report.projectPackets[id],category.key,finding);
-    }
+    const group=bySite.get(id) || [];
+    if (!group.length || group.every(s=>s.recordKind=== "example")) continue;
+    const corrected=group.some(s=>s.effectiveId!==id);
+    const current=corrected ? locationInputs(group).dossier : dossier;
+    const premises=(view:LocationDossier)=>{
+      const sources=group.filter(s=>view.source?.url && s.sourceUrl===view.source.url);
+      return referralPremises(sources.length ? sources : group);
+    };
+    addLocationResearch(report,current,premises(current),true);
+    const project=projectDossiers.find(d=>d.id===id);
+    if (project) addLocationResearch(report.projectPackets[id],project.dossier,premises(project.dossier),false);
   }
   function scopedFinding(id:string, audience:string|null, key:ResearchCategory, finding:PropertyResearchFinding) {
     addResearchFinding(report,key,finding);

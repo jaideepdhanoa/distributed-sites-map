@@ -24,7 +24,7 @@ function Finding({row,siteId}:{row:VerificationRow;siteId:string}) {
 }
 
 const useIcons = {charging:PlugZap,service:Warehouse,parking:SquareParking};
-export default function PropertyVerification({site,charging,draft,onCloseDraft,onSaved}:{site:AcquisitionSite;charging:PropertyResearchView["linkedCharging"];draft:DepotReviewDraft|null;onCloseDraft:()=>void;onSaved:()=>void}) {
+export default function PropertyVerification({site,charging,draft,onCloseDraft,onSaved}:{site:AcquisitionSite;charging:PropertyResearchView["linkedCharging"];draft:DepotReviewDraft|null;onCloseDraft:()=>void;onSaved:(criterion:string)=>void}) {
   const labels=[...new Set(site.sources.filter(source=>source.isCurrent && source.recordKind==="lead").flatMap(source=>source.uses))];
   const suggested=[...new Set(labels.flatMap(label=>screeningUses([label])))];
   const [family,setFamily]=useState<AssessmentUse>(suggested[0] ? assessmentUse(suggested[0]) :
@@ -57,7 +57,7 @@ export default function PropertyVerification({site,charging,draft,onCloseDraft,o
 
 function Checklist({site,family,use,charging,chooseUse,onSaved,draft,onCloseDraft}:{site:AcquisitionSite;family:AssessmentUse;use:ScreeningUse|"";
   draft:DepotReviewDraft|null;onCloseDraft:()=>void;
-  charging:PropertyResearchView["linkedCharging"];chooseUse:(use:ScreeningUse|"")=>void;onSaved:()=>void}) {
+  charging:PropertyResearchView["linkedCharging"];chooseUse:(use:ScreeningUse|"")=>void;onSaved:(criterion:string)=>void}) {
   const siteId=site.id,siteVersion=site.version;
   const checks=use ? verificationChecklist(use) : [];
   const suggestedCriterion = draft?.criterion === "power" ? ({charging:"power",service:"shop-power",parking:"lot-power"})[family] : draft?.criterion;
@@ -137,7 +137,7 @@ function Checklist({site,family,use,charging,chooseUse,onSaved,draft,onCloseDraf
       {edit && data.canEdit && <ReviewForm key={[criterion,own?.revision??0,own?.withheld??false].join(":")} siteId={siteId} siteVersion={data.siteVersion} use={use} criterion={criterion}
         previous={own} draft={draft} suggestedSource={check.nextSource} onCancel={()=>{setEdit(false);if(draft)onCloseDraft();}} onChange={()=>{
           setEdit(false);historyRequest.current?.abort();setHistory(null);setLoadingHistory(false);
-          setNotice("Finding saved.");refresh(n=>n+1);onSaved();if(draft)onCloseDraft();
+          setNotice("Finding saved.");refresh(n=>n+1);onSaved(check.id);if(draft)onCloseDraft();
         }}/>}
       {entries.length>0 && !history && <button type="button" className="text-link" disabled={loadingHistory} onClick={loadHistory}>Finding history</button>}
       {history && <><h4>Finding history</h4>{history.rows.map(row=><Finding key={row.id} row={row} siteId={siteId}/>)}{history.nextCursor && <button className="text-link" type="button" disabled={loadingHistory} onClick={loadHistory}>Earlier findings</button>}</>}
@@ -160,6 +160,8 @@ function ReviewForm({siteId,siteVersion,use,criterion,previous,suggestedSource,o
   const retained = replaced ? undefined : prior;
   const [outcome,setOutcome]=useState<"measured"|"conditional"|"unresolved">(retained?.depotCitation?.outcome ?? "unresolved");
   const [state,setState]=useState<VerificationFinding["state"]>(retained?.state??"open");
+  const [method,setMethod]=useState(retained?.method ?? "");
+  const [mapParcel,setMapParcel]=useState(Boolean(retained?.officialLocation));
   const [busy,setBusy]=useState(false),[error,setError]=useState("");
   const [base,setBase]=useState({siteVersion,revision:previous?.revision??0});
   const [conflict,setConflict]=useState<{siteVersion:number;row?:VerificationRow}|null>(null);
@@ -173,8 +175,10 @@ function ReviewForm({siteId,siteVersion,use,criterion,previous,suggestedSource,o
       ...(citation.region===null && citation.box ? {box:citation.box} : {}),outcome,
       ...(outcome!=="unresolved" && measured!=="" ? {measurement:{value:Number(measured),unit:get("unit")}} : {}),
       ...(outcome==="conditional" ? {condition:get("condition")} : {})};
+    const officialLocation=f.has("parcelAddress") ? {address:get("parcelAddress"),parcel:get("parcelNumber"),
+      latitude:Number(get("latitude")),longitude:Number(get("longitude"))} : undefined;
     const command=verificationCommand.safeParse({siteId,siteVersion:base.siteVersion,use,criterion,expectedRevision:base.revision,
-      finding:{state,note:get("note"),asOf:get("asOf"),source:get("source"),sourceUrl:get("link")||null,method:get("method")||null,nextSource:get("next")||null,...(depotCitation ? {depotCitation} : {})}});
+      finding:{state,...(officialLocation && {officialLocation}),note:get("note"),asOf:get("asOf"),source:get("source"),sourceUrl:get("link")||null,method:get("method")||null,nextSource:get("next")||null,...(depotCitation ? {depotCitation} : {})}});
     if(!command.success){setError(command.error.issues[0].message);return;}
     const body=JSON.stringify(command.data);if(receipt.current.body!==body)receipt.current={body,key:crypto.randomUUID()};
     sending.current=true;setBusy(true);setError("");
@@ -216,8 +220,17 @@ function ReviewForm({siteId,siteVersion,use,criterion,previous,suggestedSource,o
     <div className="acq-fields"><label>Evidence date<input className="field" name="asOf" type="date" required defaultValue={retained?.asOf ?? draft?.date?.slice(0,10) ?? new Date().toISOString().slice(0,10)}/></label>
     <label>Evidence source or reference<input className="field" name="source" required maxLength={300} defaultValue={retained?.source ?? (draft ? ("Flyer · page " + draft.page + (draft.region === null ? " · marked area" : " · passage " + (draft.region+1))) : "")}/></label>
     <label>Evidence link, if available<input className="field" name="link" type="url" maxLength={2000} defaultValue={retained?.sourceUrl??""}/></label>
-    {state==="verified" && <label>Independent verification method<select aria-label="Independent verification method" className="secondary" name="method" required defaultValue={retained?.method??""}>
+    {state==="verified" && <label>Independent verification method<select aria-label="Independent verification method" className="secondary" name="method" required value={method} onChange={e=>setMethod(e.target.value as typeof method)}>
       <option value="">Choose method</option>{Object.entries(methods).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>}</div>
+    {criterion==="location" && state==="verified" && method==="official-record" && !citation && <fieldset className="depot-review-fields">
+      <legend>Official U.S. parcel location</legend>
+      <label><input type="checkbox" checked={mapParcel} onChange={e=>setMapParcel(e.target.checked)}/> Use the official parcel location on the property map</label>
+      {mapParcel && <><p>Enter the full civic address and a point inside the assessed parcel. Cite its government record in the evidence link.</p>
+        <label>Official street, city, state and ZIP<input className="field" name="parcelAddress" required maxLength={180} defaultValue={retained?.officialLocation?.address}/></label>
+        <label>Assessor parcel number<input className="field" name="parcelNumber" required maxLength={60} defaultValue={retained?.officialLocation?.parcel}/></label>
+        <div className="acq-fields"><label>Parcel latitude<input className="field" type="number" step="any" min="-90" max="90" name="latitude" required defaultValue={retained?.officialLocation?.latitude}/></label>
+          <label>Parcel longitude<input className="field" type="number" step="any" min="-180" max="180" name="longitude" required defaultValue={retained?.officialLocation?.longitude}/></label></div></>}
+    </fieldset>}
     <label>{citation?"Next validation":"Next evidence source"}<input className="field" name="next" required={state!=="verified" || Boolean(citation && outcome!=="measured")} maxLength={300} defaultValue={retained?.nextSource??""} placeholder={suggestedSource}/></label>
     {error && <p role="alert">{error}</p>}
     {conflict && <section className="acq-alert" aria-label="Review intervening change">

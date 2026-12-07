@@ -1,7 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Sql } from "../actions/db";
 import { InputError, stamp } from "../actions/text";
-import { locationInputs, type LocationDossier, type LocationObservation, type LocationPoint, type StreetQuery } from "./location";
+import {currentVerificationSql} from "./verificationStore";
+import type {VerificationFinding} from "./verification";
+import { applyOfficialParcelLocations,locationInputs, type LocationDossier, type LocationObservation, type LocationPoint, type StreetQuery } from "./location";
 import { censusAddressPoint, censusAttribution } from "./locationGeocoder";
 import { projectKey, projectSitePredicate, projectUrlPrefix, type ProjectReview } from "./serverProjectReview";
 
@@ -15,8 +17,18 @@ async function currentInputs(sql: Sql, ids:string[], scope?:ProjectReview|null) 
   const join = scope ? "CROSS JOIN (SELECT $2::text AS prefix,$3::text AS scope_key) grant_scope" : "";
   const filter = scope ? " AND "+projectSitePredicate : "";
   const values = scope ? [ids,projectUrlPrefix(scope),projectKey(scope)] : [ids];
-  const result = await sql.query<{id:string;sources:LocationObservation[];queued:boolean;lease_id:string|null;approved_hash:string|null;lookups:Lookup[]}>(`
-    SELECT p.id,j.site_id IS NOT NULL AS queued,j.lease_id,j.approved_address_hash AS approved_hash,
+  const installed=await sql.query<{ready:boolean}>("SELECT to_regclass('acq_property_verifications') IS NOT NULL AS ready");
+  let reviews="'[]'::jsonb";
+  if (installed.rows[0].ready) {
+    const current=await currentVerificationSql(sql,"p","v");
+    // Pick the latest per use before filtering. A withdrawn or superseded review cannot restore an older pin.
+    reviews=`(SELECT COALESCE(jsonb_agg(v.payload ORDER BY v.recorded_at DESC), '[]'::jsonb) FROM (
+      SELECT DISTINCT ON (intended_use) * FROM acq_property_verifications
+      WHERE site_id=p.id AND criterion='location' AND audience=${scope ? "grant_scope.scope_key" : "'private'"}
+      ORDER BY intended_use,revision DESC) v WHERE v.payload ? 'officialLocation' AND (${current}))`;
+  }
+  const result = await sql.query<{id:string;reviews:VerificationFinding[];sources:LocationObservation[];queued:boolean;lease_id:string|null;approved_hash:string|null;lookups:Lookup[]}>(`
+    SELECT p.id,${reviews} AS reviews,j.site_id IS NOT NULL AS queued,j.lease_id,j.approved_address_hash AS approved_hash,
       COALESCE((SELECT jsonb_agg(jsonb_build_object('sourceSystem',s.source_system,'recordKind',o.payload->'recordKind',
         'market',o.payload->'market','siteName',o.payload->'siteName','sourceText',o.payload->'sourceText','address',o.payload->'address','facts',o.payload->'facts','observedAt',o.payload->'observedAt',
         'sourceUrl',o.payload->'sourceUrl','sourceUpdatedAt',o.payload->'sourceUpdatedAt') ORDER BY o.site_version)
@@ -25,7 +37,7 @@ async function currentInputs(sql: Sql, ids:string[], scope?:ProjectReview|null) 
       COALESCE((SELECT jsonb_agg(to_jsonb(l)) FROM acq_location_lookups l WHERE l.site_id=p.id),'[]'::jsonb) AS lookups
     FROM acq_sites p LEFT JOIN acq_location_jobs j ON j.site_id=p.id ${join} WHERE p.id=ANY($1::uuid[]) ${filter}`,values);
   return result.rows.map(site=>{
-    const {dossier,query}=locationInputs(site.sources);
+    const {dossier,query}=applyOfficialParcelLocations(locationInputs(site.sources),site.reviews);
     const hash=query ? fingerprint(query) : null;
     return {siteId:site.id,dossier,query,hash,queued:site.queued,leaseId:site.lease_id,approvedHash:site.approved_hash,lookup:site.lookups.find(row=>row.address_hash===hash)};
   });

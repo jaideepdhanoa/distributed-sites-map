@@ -194,3 +194,37 @@ test("unlinked grid screening measures only mapped public geometry, with sparse 
   assert.equal(nearbyGrid({latitude:1.5,longitude:1.5},{features:[shape("substation","Polygon",polygon)]},null).status,"no-local-features");
   assert.equal(nearbyGrid(where,null,null).status,"unavailable");
 });
+
+test("official parcel location corrects only a market hint and follows the live review and source revisions",async t=>{
+  const {verificationCommand}=await import("../../lib/acquisition/verification");
+  const {saveVerification}=await import("../../lib/acquisition/verificationStore");
+  const {applyOfficialParcelLocations}=await import("../../lib/acquisition/location");
+  const sql=await memorySql(t);
+  for (const file of ["040_acquisition_workspace.sql","044_acquisition_project_review.sql","048_acquisition_location.sql","050_acquisition_verification.sql"]) await sql.exec(migration(file));
+  const row={...source,address:"100 Example Street",siteName:"Example parcel",sourceKey:"33",sourceUpdatedAt:"2026-01-01T10:00:00Z",revision:"v1",visibility:"workspace"};
+  const {sites:[id]}=await importAcquisitionRecords(sql,"test","parcel-referral",{records:[row]});
+  const finding={state:"verified",method:"official-record",asOf:"2026-01-06",note:"GIS parcel record",source:"County assessor",sourceUrl:"https://county.gov/parcels/22",nextSource:null,
+    officialLocation:{address:"100 Example Street, Scottsdale, AZ 85260",parcel:"215-99-999",...where}};
+  const cmd=verificationCommand.parse({siteId:id,siteVersion:1,use:"charging",criterion:"location",expectedRevision:0,finding});
+  assert(!verificationCommand.safeParse({...cmd,criterion:"power"}).success);
+  assert(!verificationCommand.safeParse({...cmd,finding:{...finding,state:"reported",method:null}}).success);
+  assert(!verificationCommand.safeParse({...cmd,finding:{...finding,sourceUrl:"https://county.gov.example.net/parcels/22"}}).success);
+  assert(!verificationCommand.safeParse({...cmd,finding:{...finding,officialLocation:{...finding.officialLocation,address:"100 Example Street"}}}).success);
+  const apply=(address:string)=>applyOfficialParcelLocations(locationInputs([{...source,address}]),[cmd.finding]);
+  assert.equal(apply("100 Example Street, Phoenix, AZ").dossier.conflictingSources,true);
+  assert.equal(apply("102 Example Street").dossier.conflictingSources,true);
+  assert.equal(apply("100 Example Street, Scottsdale, AZ").dossier.status,"official-pin");
+  assert.equal(applyOfficialParcelLocations(locationInputs([{...source,address:row.address}]),[cmd.finding,{...cmd.finding,officialLocation:{...cmd.finding.officialLocation!,parcel:"111-111"}}]).dossier.conflictingSources,true);
+  assert.equal((await readLocation(sql,id,null,true)).confirmMunicipality,"Phoenix");
+  await saveVerification(sql,"reviewer","parcel-v1",cmd,null);
+  const accepted=await readLocation(sql,id,null,true);
+  assert.equal(accepted.status,"official-pin");assert.equal(accepted.address,finding.officialLocation.address);assert.equal(accepted.confirmMunicipality,undefined);
+  assert.deepEqual(accepted.point,where);assert.equal(accepted.parcels[0].value,finding.officialLocation.parcel);
+  assert.deepEqual((await readLocation(sql,id,{workspaceId:"1",projectId:"2"},false)).point,null);
+  const {officialLocation:removed,...rest}=cmd.finding;
+  await saveVerification(sql,"reviewer","parcel-withdraw",{...cmd,expectedRevision:1,finding:{...rest,state:"open",method:null,nextSource:"New survey"}},null);
+  assert.equal((await readLocation(sql,id,null,true)).confirmMunicipality,"Phoenix");
+  await saveVerification(sql,"reviewer","parcel-v3",{...cmd,expectedRevision:2},null);
+  await importAcquisitionRecords(sql,"test","changed-referral",{records:[{...row,revision:"v2",address:"102 Example Street",sourceUpdatedAt:"2026-02-02T12:00:00Z"}]});
+  assert.equal((await readLocation(sql,id,null,true)).point,null);
+});

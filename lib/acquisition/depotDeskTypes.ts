@@ -1,0 +1,33 @@
+import { z } from "zod";
+import { researchSourceUrl } from "./propertyResearch";
+
+const text=(max:number)=>z.string().trim().min(1).max(max).refine(v=>!v.includes("\0"));
+const sha=z.string().regex(/^[a-f0-9]{64}$/);
+const binding=z.strictObject({siteId:z.uuid(),sourceSystem:z.enum(["sheets","asana"]),sourceKey:text(500),revision:text(500)});
+const citation=z.strictObject({label:text(110),url:text(2000).refine(value=>{
+  const safe=researchSourceUrl(value);
+  if(!safe) return false;
+  const host=new URL(safe).hostname;
+  return !/(^|\.)(?:googleusercontent\.com|docs\.google\.com|drive\.google\.com|asana\.com|sharepoint\.com|1drv\.ms|gmail\.com|mail\.google\.com)$/.test(host);
+})});
+const doc=z.strictObject({jobId:z.uuid(),sha256:sha});
+const evidence=z.strictObject({kind:z.enum(["source-review","intake"]),asOf:z.iso.date(),note:text(1800),
+  question:text(950),citations:z.array(citation).max(6),documents:z.array(doc).max(3)});
+const assessment=z.strictObject({
+  // Derived only from a separately observed public source for private internal factual use.
+  independent:evidence.extend({basis:text(600)}).refine(v=>v.kind==="source-review" && v.citations.length+v.documents.length>0).optional(),
+  privateWorkOrder:evidence.extend({resourceHash:sha}).optional()
+}).refine(v=>!!v.independent || !!v.privateWorkOrder);
+const change=binding.extend({siteVersion:z.number().int().positive(),sourceEpoch:z.string().regex(/^\d{1,20}$/),
+  expectedHash:sha.nullable(),assessment:assessment.nullable()});
+export const deskCommand=z.discriminatedUnion("action",[
+  z.strictObject({action:z.literal("deskReader"),resourceHash:sha,reader:z.string().regex(/^[A-Za-z0-9._@-]{1,100}$/),
+    permissionSnapshotHash:sha,checkedAt:z.iso.datetime(),allowed:z.boolean()}),
+  z.strictObject({action:z.literal("inspectDesk"),reader:z.string().regex(/^[A-Za-z0-9._@-]{1,100}$/),sources:z.array(binding).min(1).max(80)}),
+  z.strictObject({action:z.literal("resolveDesk"),sources:z.array(binding).min(1).max(100)}),
+  z.strictObject({action:z.literal("saveDesk"),changes:z.array(change).min(1).max(40)})
+]);
+export type DeskAssessment=z.infer<typeof assessment>;
+export type DeskCommand=z.infer<typeof deskCommand>;
+export type DeskBinding=z.infer<typeof binding>;
+export type DeskAssessmentView={kind:"source-review"|"intake";note:string|null;question:string;asOf:string;citations:{label:string;url:string}[];withheld:boolean};

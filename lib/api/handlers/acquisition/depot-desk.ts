@@ -1,0 +1,26 @@
+import {withSql} from "@/lib/actions/db";
+import {jsonError,jsonOk} from "@/lib/actions/http";
+import {InputError} from "@/lib/actions/text";
+import {assertEventsWritable,ProductionWriteRefused} from "@/lib/changes/guard";
+import {previewDatabaseWriteResponse} from "@/lib/preview/block";
+import {machineImportRole} from "@/lib/acquisition/continuousIntake";
+import {deskCommand} from "@/lib/acquisition/depotDeskTypes";
+import {runDeskCommand} from "@/lib/acquisition/depotDeskStore";
+import {readBody} from "./workspace";
+
+export async function POST(request:Request) {
+  if(machineImportRole(request)!=="baseline") return jsonError("A source custodian is required.",403);
+  const release=request.headers.get("X-Acquisition-Release");
+  if(!release || !/^[a-f0-9]{40}$/.test(release) || release!==process.env.VERCEL_GIT_COMMIT_SHA) return jsonError("The deployed release changed.",409);
+  const blocked=previewDatabaseWriteResponse();if(blocked) return blocked;
+  try {
+    const parsed=deskCommand.safeParse(await readBody(request));
+    if(!parsed.success) return jsonError("The desk assessment request is invalid.",400);
+    if(parsed.data.action==="saveDesk") assertEventsWritable();
+    return jsonOk(await withSql(sql=>runDeskCommand(sql,parsed.data)));
+  } catch(error) {
+    if(error instanceof InputError) return jsonError(error.message,error.status);
+    if(error instanceof ProductionWriteRefused) return jsonError("The current database is unavailable for changes.",403);
+    return jsonError("Desk research is temporarily unavailable.",503);
+  }
+}

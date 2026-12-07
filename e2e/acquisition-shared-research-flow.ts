@@ -235,6 +235,17 @@ for (const width of [1360,390]) {
     await page.goto("/properties/"+siteId+"?section=evidence");
     const panel=page.getByRole("region",{name:"Depot flyer evidence",exact:true});
     await expect(panel.getByRole("heading",{name:"Example yard plan"})).toBeVisible();
+    const gateReading=page.locator(".assessment-readings > li").filter({has:page.getByRole("heading",{name:"Gates and entrances"})});
+    await expect(gateReading.getByText("Synthetic gate and vehicle aisle",{exact:true})).toBeVisible();
+    await expect(gateReading.getByText("Open question",{exact:true})).toBeVisible();
+    const passageLink=gateReading.getByRole("link",{name:"Example yard plan · Page 1 · Passage 1"});
+    await expect(passageLink).toHaveAttribute("href","/properties/"+siteId+"?section=evidence&doc="+docId+"&result="+resultId+"&docPage=1&passage=0#depot-documents");
+    await expect(gateReading.getByRole("link",{name:/Page 2/})).toHaveCount(0);
+    if (process.env.PROPERTY_RESEARCH_SCREENSHOTS==="1") {
+      const dir="review-shots/property-research";
+      await mkdir(dir,{recursive:true});
+      await gateReading.screenshot({path:join(dir,"flyer-review-assessment-"+width+".png"),animations:"disabled"});
+    }
     const locator=panel.locator(".depot-position-locator");
     await expect(locator).toContainText("Evidence positions on page 1");
     await expect(panel.locator("img")).toHaveCount(0);
@@ -304,9 +315,11 @@ for (const width of [1360,390]) {
     await page.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));
     await expect(panel).toContainText("The cited page or area is unavailable");
     await expect(useCard).not.toContainText("Synthetic review of the allocated gate.");
+    await expect(useCard).not.toContainText("Synthetic gate and vehicle aisle");
     await page.reload();
     await expect(panel).toContainText("The cited page or area is unavailable");
     await expect(panel.getByRole("img")).toHaveCount(0);
     await expect(useCard).not.toContainText("Synthetic review of the allocated gate.");
+    await expect(useCard).not.toContainText("Synthetic gate and vehicle aisle");
   });
 }

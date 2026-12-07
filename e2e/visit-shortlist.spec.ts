@@ -201,7 +201,7 @@ test("released visit shortlist matches native ranked recommendations and authent
   await expect(booking.getByRole("button",{name:"Update booking"})).toHaveCount(canCoordinate?1:0);
 });
 
-test("shared acquisition review links the exact drawing and cost assumptions",async({page})=>{
+test("shared acquisition review links the exact drawing and cost assumptions",async({page},info)=>{
   const working={mixId:"front-court",stalls:6,price:750000,baseUtility:100000,higherUtility:null,
     baseCost:17.25,higherCost:null,reason:"Confirm shared access",condition:"Confirm shared access",status:"priced",
     support:"conditional",drawingAvailable:true,asOf:"2026-12-01",source:"https://example.test/source",order:1,
@@ -215,11 +215,14 @@ test("shared acquisition review links the exact drawing and cost assumptions",as
   await expect(card.getByText("$17.25",{exact:true})).toBeVisible();
   await expect(card.getByText("Allowance unverified")).toBeVisible();
   await expect(card.getByText("conditional fit")).toBeVisible();
+  await mkdir("review-shots",{recursive:true});
+  await page.screenshot({path:"review-shots/"+info.project.name+"-shared-acquisition.png",animations:"disabled"});
   const sketch=new URL((await card.getByRole("link",{name:"Open parcel drawing"}).getAttribute("href"))!,page.url());
   expect(sketch.searchParams.get("spaceSite")).toBe(row.id);
   expect(sketch.searchParams.get("mix")).toBe(working.mixId);
   const ledger=new URL((await card.getByRole("link",{name:"View cost assumptions"}).getAttribute("href"))!,page.url());
   expect(ledger.searchParams.get("basis")).toBe("working");
+  expect(ledger.searchParams.get("layout")).toBe(working.mixId);
   expect(ledger.searchParams.get("site")).toBe(row.id);
   await expect(page.getByRole("link",{name:"Download review (CSV)"})).toHaveAttribute("href",/format=shared-csv/);
 });

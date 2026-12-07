@@ -17,6 +17,7 @@ const tests = new Map([
   ["open released financials without changing a record", "financials"],
   ["released selection review joins uniquely and serves active rows", "selection-review"],
   ["released shortlist links reproduce every offer and its evidence basis", "shortlist-offers"],
+  ["released shared acquisition review reconciles each published drawing and its cost", "shared-acquisition"],
   ["released visit shortlist matches native ranked recommendations and authenticated visit records", "visit-records"],
 ]);
 

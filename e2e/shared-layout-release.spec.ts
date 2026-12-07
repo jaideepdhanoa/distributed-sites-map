@@ -1,0 +1,87 @@
+import { expect, test } from "@playwright/test";
+import { amounts } from "../lib/charging/model";
+import type { SelectionRow } from "../lib/selection/screen";
+import { sharedAcquisitionCsv, sharedAcquisitionRows } from "../lib/selection/sharedAcquisition";
+
+test("released shared acquisition review reconciles each published drawing and its cost", async ({page}) => {
+  test.skip(process.env.MAP_PRODUCTION_CHECK !== "1", "Requires signed-in production records.");
+  test.setTimeout(420_000);
+
+  const data = await page.request.get("/api/data/selection-review");
+  expect(data.ok()).toBe(true);
+  const {rows} = await data.json() as {rows: SelectionRow[]};
+  const expected = sharedAcquisitionRows(rows, new URLSearchParams());
+  // An empty result cannot establish that the private working register was published.
+  expect(expected.length).toBeGreaterThan(0);
+  await page.goto("/selection-review?view=shared");
+  await expect(page.getByRole("heading", {name:"Shared acquisition review", exact:true})).toBeVisible();
+  const cards = page.locator(".shortlist-results > li");
+  await expect(cards).toHaveCount(expected.length);
+  expect(await cards.evaluateAll(items => items.map(item => item.id))).toEqual(expected.map(item => item.row.id));
+
+  const csvLink = await page.getByRole("link", {name:"Download review (CSV)"}).getAttribute("href");
+  expect(csvLink).toBeTruthy();
+  const csvUrl = new URL(csvLink!, page.url());
+  const download = await page.request.get(csvUrl.href);
+  expect(download.ok()).toBe(true);
+  expect(download.headers()["content-type"]).toContain("text/csv");
+  expect((await download.text()).replace(/^\uFEFF/, "")).toBe(sharedAcquisitionCsv(rows, csvUrl).replace(/^\uFEFF/, ""));
+
+  const links = [];
+  for (const [index, item] of expected.entries()) {
+    const card = cards.nth(index);
+    const {filed, working} = item;
+    await expect(card.locator(".shortlist-metrics dd")).toHaveText([
+      String(filed.stalls), amounts(working?.baseCost ?? null, 2), amounts(working?.higherCost ?? null, 2),
+    ]);
+    const ledgerHref = await card.getByRole("link", {name:"View cost assumptions"}).getAttribute("href");
+    const ledgerUrl = new URL(ledgerHref!, page.url());
+    expect(ledgerUrl.searchParams.get("site")).toBe(item.row.id);
+    expect(ledgerUrl.searchParams.get("basis")).toBe("working");
+    expect(ledgerUrl.searchParams.get("layout")).toBe(filed.mixId);
+
+    const mapLink = card.getByRole("link", {name:"Open parcel drawing"});
+    if (working?.drawingAvailable) {
+      const mapUrl = new URL((await mapLink.getAttribute("href"))!, page.url());
+      expect(mapUrl.searchParams.get("spaceSite")).toBe(item.row.id);
+      expect(mapUrl.searchParams.get("mix")).toBe(filed.mixId);
+      const matches = item.row.chargingSpace?.layouts?.filter(layout => layout.mixId === filed.mixId) ?? [];
+      expect(matches).toHaveLength(1);
+      expect(matches[0].stalls).toBe(filed.stalls);
+      expect(working.parts.reduce((sum, part) => sum + part.stalls, 0)).toBe(filed.stalls);
+    } else {
+      await expect(mapLink).toHaveCount(0);
+    }
+    links.push({item, ledgerUrl});
+  }
+
+  let checkedMap = false;
+  for (const {item, ledgerUrl} of links) {
+    const {filed, working} = item;
+    if (!working) continue;
+    await page.goto(ledgerUrl.href);
+    const ledger = page.getByRole("region", {name:"Shared acquisition layout"});
+    await expect(ledger).toBeVisible();
+    if (working.status === "priced") {
+      await expect(ledger.locator(".short-case-costs dd")).toHaveText([
+        amounts(working.baseCost, 2) + " / charge",
+        working.higherCost == null ? "Unverified" : amounts(working.higherCost, 2) + " / charge",
+      ]);
+    } else {
+      await expect(ledger.getByRole("status").filter({hasText:working.reason})).toBeVisible();
+    }
+    if (!working.drawingAvailable) continue;
+    const drawing = ledger.locator('[aria-label="' + filed.stalls + '-stall parcel drawing"] svg');
+    await expect(drawing).toBeVisible();
+    await expect(drawing.locator('polygon[fill="#126b9c"]')).toHaveCount(filed.stalls);
+    if (checkedMap) continue;
+    await ledger.getByRole("link", {name:"Open the " + filed.stalls + "-stall drawing"}).click();
+    const map = page.getByTestId("map-spaces-workspace");
+    await expect(map.locator(".assessed-mix strong")).toHaveText("Shared acquisition layout");
+    await expect(map.getByText(filed.stalls + " stalls sketched", {exact:true})).toBeVisible();
+    const returnLink = new URL((await map.getByRole("link", {name:"See shared cost assumptions"}).getAttribute("href"))!, page.url());
+    expect(returnLink.searchParams.get("layout")).toBe(filed.mixId);
+    checkedMap = true;
+  }
+  expect(checkedMap).toBe(true);
+});

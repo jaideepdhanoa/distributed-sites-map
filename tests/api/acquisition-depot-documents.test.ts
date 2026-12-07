@@ -3,6 +3,7 @@ import {readFileSync,readdirSync} from "node:fs";
 import test from "node:test";
 import {createHash} from "node:crypto";
 import {memorySql} from "../helpers/sql";
+import {jobs} from "../../lib/api/handlers/acquisition/depot-documents";
 import { manualReferral } from "../../lib/acquisition/manualReferral";
 import {addAcquisitionEvidence,importAcquisitionRecords} from "../../lib/acquisition/serverStore";
 import {depotJobCommand} from "../../lib/acquisition/depotDocumentInput";
@@ -170,6 +171,70 @@ test("limits standing Drive access to the current native worksheet and withdraws
   assert.ok(rows.rows.length>=2 && rows.rows.every(d=>!d.rights_basis && !d.allow_shared_property));
   const outside=await sql.query<{status:string}>("SELECT status FROM acq_depot_documents WHERE id=$1",[otherReg.ids[0]]);
   assert.equal(outside.rows[0].status,"processing");
+});
+
+test("progress reconciles exact current and historical receipt IDs without disclosing their source or content",async t=>{
+  const sql=await memorySql(t);
+  for(const name of readdirSync("db/migrations").filter(n=>/^0(?:4\d|5[0-5])_/.test(n)).sort()) {
+    await sql.exec(readFileSync("db/migrations/"+name,"utf8"));
+  }
+  const states=["queued","processing","unavailable","unsupported","extracted","needs_review","revoked"];
+  const records=states.map((state,index)=>({
+    sourceSystem:"sheets",sourceKey:"receipt-"+state,sourceUrl:"https://example.org/source",siteName:"Sample offer "+index,
+    recordKind:"lead",market:"Example",revision:"r1",observedAt:"2030-01-01T00:00:00Z",
+    facts:{"Flyer / Links":"https://example.org/private-"+index+".pdf"}
+  }));
+  await importAcquisitionRecords(sql,"source","progress-fixtures",{records});
+  const sha="c".repeat(64);
+  await sql.query("INSERT INTO acq_depot_document_rights_holds(sha256) VALUES($1)",[sha]);
+  const expected=[];
+  for(const [i,status] of states.entries()) {
+    const {rows:[row]}=await sql.query<{id:string}>(`UPDATE acq_depot_documents SET status=$2,attempts=$3,
+      reason='Sensitive worker detail',rights_basis=$4,blocked_sha256=$5 WHERE source_key=$1 RETURNING id`,
+      [records[i].sourceKey,status,i,status==="revoked"?null:"Sample permission",status==="needs_review"?sha:null]);
+    expected.push({jobId:row.id,status,attempts:i,hasRightsBasis:status!=="revoked",rightsHeld:status==="needs_review",currentBinding:true});
+  }
+  const ids=expected.map(r=>r.jobId);
+  const run=(cmd:unknown)=>runDepotDocumentCommand(sql,depotJobCommand.parse(cmd));
+  const progress=(selection:string[])=>run({action:"progress",jobIds:selection});
+  const unknown="10000000-0000-4000-8000-000000000001";
+  const linkOnly=await run({action:"register",records:[{sourceSystem:"sheets",sourceKey:records[0].sourceKey,revision:"r1",
+    sourceCell:"Offer source",origin:"publisher",sourceDate:"2030-01-01",matchBasis:"Synthetic offer reference",
+    locator:"https://example.org/consent-needed.pdf",title:"Synthetic locator"}]}) as {ids:string[]};
+  assert.deepEqual(await progress(linkOnly.ids),{documents:[{jobId:linkOnly.ids[0],status:"needs_review",attempts:0,
+    hasRightsBasis:false,rightsHeld:false,currentBinding:true}]});
+  assert.deepEqual(await progress([unknown]),{documents:[]});
+  assert.deepEqual(await progress([ids[0],ids[0],unknown]),{documents:[expected[0]]});
+  const sorted=()=>[...expected].sort((a,b)=>a.jobId.localeCompare(b.jobId));
+  assert.deepEqual(await progress(ids),{documents:sorted()});
+  const queued=records[0];
+  await importAcquisitionRecords(sql,"source","changed-progress-source",{records:[{...queued,revision:"r2",observedAt:"2030-01-02T00:00:00Z"}]});
+  expected[0].currentBinding=false;
+  assert.deepEqual(await progress(ids),{documents:sorted()});
+  assert.deepEqual(await run({action:"inspect",jobIds:[ids[0],ids[2],ids[6]]}),{documents:[]});
+  for(const invalid of [[],["invalid"],Array(41).fill(ids[0])]) {
+    assert.equal(depotJobCommand.safeParse({action:"progress",jobIds:invalid}).success,false);
+  }
+});
+
+test("progress rejects the scheduled worker credential even on the current release",async t=>{
+  const token="synthetic-worker-token-for-progress-only";
+  const release="7".repeat(40);
+  const values={ACQUISITION_DOCUMENT_WORKER_TOKEN_SHA256:createHash("sha256").update(token).digest("hex"),
+    VERCEL_GIT_COMMIT_SHA:release,VERCEL_ENV:"production"};
+  for(const [key,value] of Object.entries(values)) {
+    const old=process.env[key];process.env[key]=value;
+    t.after(()=>{if(old===undefined) delete process.env[key];else process.env[key]=old;});
+  }
+  const call=(authorization:string,releasePin:string)=>jobs(new Request("https://example.org/api/acquisition/depot-document-jobs",{
+    method:"POST",headers:{Authorization:authorization,"X-Acquisition-Release":releasePin},
+    body:JSON.stringify({action:"progress",jobIds:["10000000-0000-4000-8000-000000000001"]})
+  }));
+  assert.equal((await call("",release)).status,403);
+  assert.equal((await call("Bearer "+token,"8".repeat(40))).status,409);
+  const denied=await call("Bearer "+token,release);
+  assert.equal(denied.status,403);
+  assert.match(await denied.text(),/source custodian/i);
 });
 
 test("adding an original to an existing offer enters the private document queue",async t=>{

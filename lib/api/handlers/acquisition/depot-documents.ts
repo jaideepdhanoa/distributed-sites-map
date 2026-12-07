@@ -71,7 +71,7 @@ export async function jobs(request:Request) {
     const cmd=depotJobCommand.safeParse(await readBody(request));
     if(!cmd.success) return jsonError("The document request is invalid.",400);
     if(!["claim","complete"].includes(cmd.data.action) && !role.baseline) return jsonError("A source custodian is required.",403);
-    if(cmd.data.action!=="resolve" && cmd.data.action!=="inspect") assertEventsWritable();
+    if(!["resolve","inspect","progress"].includes(cmd.data.action)) assertEventsWritable();
     return jsonOk(await withSql(sql=>runDepotDocumentCommand(sql,cmd.data)));
   } catch(e) {return errorResponse(e);}
 }

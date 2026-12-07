@@ -43,6 +43,7 @@ export const depotJobCommand=z.discriminatedUnion("action",[
   z.object({action:z.literal("withdrawWorksheetPolicy"),nativeWorksheet:worksheet}).strict(),
   z.object({action:z.literal("resolve"),sources:z.array(z.object({sourceSystem:z.enum(["sheets","asana","manual","gmail"]),sourceKey:label(500)}).strict()).min(1).max(200)}).strict(),
   z.object({action:z.literal("inspect"),jobIds:z.array(z.uuid()).min(1).max(40)}).strict(),
+  z.object({action:z.literal("progress"),jobIds:z.array(z.uuid()).min(1).max(40)}).strict(),
   z.object({action:z.literal("claim"),limit:z.number().int().min(1).max(8).default(1)}).strict(),
   z.object({action:z.literal("complete"),jobId:z.uuid(),leaseToken:z.uuid(),revision:label(500),locatorHash:sha,result:extraction}).strict(),
   z.object({action:z.literal("consent"),jobId:z.uuid(),revision:label(500),sha256:sha,basis:label(600),reference:label(1200)}).strict(),

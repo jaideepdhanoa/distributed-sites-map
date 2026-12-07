@@ -137,6 +137,26 @@ class PacketInventoryTests(unittest.TestCase):
 
 
 class SourceCompatibilityTests(unittest.TestCase):
+    def test_document_links_survive_queue_and_baseline_normalization(self):
+        packet = sheet_packet()
+        packet["headers"].extend(["Attachments", "Property Documents", "Floor-plan", "Brochure"])
+        chip_url = "https://example.org/attachment.pdf"
+        formula_url = "https://example.org/original.pdf"
+        plan_url = "https://example.org/plan"
+        packet["row"]["values"].extend(["Attachment", formula_url, plan_url + "-overview", f"Read {chip_url}."])
+        packet["row"]["formulas"].extend([None] * 4 + [f'=HYPERLINK("{formula_url}")'])
+        packet["row"]["cellData"].update({
+            "H7": {"chipRuns": [{"chip": {"richLinkProperties": {"uri": chip_url}}}]},
+            "J7": {"hyperlink": plan_url},
+            "K7": {"hyperlink": chip_url},
+        })
+        recurring = records_for(packet, scope())[0]
+        self.assertEqual(recurring["facts"], baseline_row(packet)["facts"])
+        links = [value for key, value in recurring["facts"].items() if key.startswith("Flyer document link ")]
+        self.assertCountEqual(links, [chip_url, formula_url, plan_url])
+        self.assertNotIn("Property Documents", recurring["facts"])
+        self.assertEqual(recurring.get("visibility", "restricted"), "restricted")
+
     def test_sheet_row_matches_full_baseline_and_does_not_promote_formulas(self):
         payload = sheet_packet()
         rows = records_for(payload, scope())

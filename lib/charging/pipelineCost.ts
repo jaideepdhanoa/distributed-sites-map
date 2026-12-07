@@ -5,6 +5,7 @@ import type { PipelineFit } from "../spaces/pipelineFit";
 import { amounts } from "./model";
 import type { LayoutCost, PreliminaryCost } from "./preliminary";
 import type { ChargingSummary } from "./summary";
+import type { WorkingLayout } from "./workingLayout";
 
 const priceFormat=new Intl.NumberFormat("en-US",{useGrouping:false,minimumFractionDigits:2,maximumFractionDigits:2});
 function printedCents(price:number){
@@ -35,6 +36,13 @@ export function costRange(layout: LayoutCost, stalls?:number) {
 
 /** The count displayed alongside a price comes from the case supplying that price. */
 export function displayedFit(fit?:PipelineFit, c?:ChargingSummary, estimate:PreliminaryCost|undefined=c?.preliminary):PipelineFit|undefined {
+  const working = c?.workingLayout;
+  if (working && estimate === c?.preliminary) {
+    if (working.status === "needs-review" && !working.drawingAvailable)
+      return {value:"Drawing needs review", count:null, basis:working.reason};
+    return {...fit, count:working.stalls, value:counted(working.stalls,"drawn stall","drawn stalls"),
+      basis:working.status === "priced" ? workingLayoutBasis(working) : working.reason};
+  }
   if (fit?.groundFit && c?.fitReview?.status !== "insufficient") {
     const review = fit.groundFit;
     return {...fit, value:groundFitLabel(review), basis:groundFitBasis(review), count:review.status === "hold" || review.status === "conditional" && review.high === 0 ? null : review.low};
@@ -67,12 +75,14 @@ export function displayedFit(fit?:PipelineFit, c?:ChargingSummary, estimate:Prel
 
 /** Summary links open the priced layout that supplied the headline. */
 export function screenBasis(c?:ChargingSummary) {
+  if(c?.workingLayout)return "working";
   if (c?.groundPrices?.conditional && !c.grid) return "screen";
   if(c?.fitReview || c?.utility || c?.parcelGap || (c?.grid && (!c.selected || (c.preliminary && "reason" in c.preliminary))))return "utility";
   return c?.preliminary && "layouts" in c.preliminary ? "screen" : undefined;
 }
 
 export function displayedDepot(c:ChargingSummary) {
+  if(c.workingLayout)return {amount:c.workingLayout.benchmark,label:"Workbook depot proxy"};
   if(c.utility)return {amount:c.utility.target,label:"Workbook depot proxy"};
   const estimate=decisionEstimate(c.preliminary,c.decisionFootprint);
   const screen=screenBasis(c) && estimate && "layouts" in estimate ? estimate.layouts[0] : undefined;
@@ -82,6 +92,7 @@ export function displayedDepot(c:ChargingSummary) {
 
 export function pipelineCost(charging?: ChargingSummary) {
   if (!charging) return { value: "No charging case", basis: "", amount: null };
+  if (charging.workingLayout) return workingLayoutCost(charging.workingLayout);
   if(charging.parcelGap)return {value:"Parcel needed",basis:charging.parcelGap.next,amount:null};
   if (charging.fitReview && (charging.fitReview.status === "insufficient" || !charging.groundPrices?.conditional)) return {value:charging.fitReview.status === "insufficient" ? "Too little space" : "Stall count unverified", basis:charging.fitReview.next, amount:null};
   const u=charging.utility;
@@ -105,12 +116,24 @@ export function pipelineCost(charging?: ChargingSummary) {
   return { value: "Not calculated", basis: missing ? "Needed: " + missing : "Check site inputs and completed charges", amount: null };
 }
 
+export function workingLayoutBasis(working:WorkingLayout) {
+  const fit = working.support === "supported" ? "Supported fit" : working.support === "conditional" ? "Conditional fit" : "Drawn fit";
+  return ["Shared acquisition comparison", fit, working.condition].join(" · ");
+}
+
+export function workingLayoutCost(working:WorkingLayout) {
+  if (working.status !== "priced" || working.baseCost == null)
+    return {value:"Comparison needs review", amount:null, basis:working.reason};
+  return {value:amounts(working.baseCost,2), amount:working.baseCost, basis:workingLayoutBasis(working)};
+}
+
 type PriceCaseContext = {
-  model: "utility"|"workbook"|"saved"|"planning"|"offer";
+  model: "working"|"utility"|"workbook"|"saved"|"planning"|"offer";
   label: string;
   stalls: number|null;
   layout?: LayoutCost;
   parts: NonNullable<LayoutCost["parts"]>;
+  workingLayout?: WorkingLayout;
 };
 
 /** Identify the ledger behind the displayed price. A site-wide fit or a similarly sized case cannot supply its footprint. */
@@ -129,6 +152,8 @@ export function pricedCaseContext(c?: ChargingSummary, purpose: "headline"|"offe
     const exact=row?.stalls===offer.stalls && row.condition===offer.condition && row.ledger.inputs.price===offer.modeledPrice;
     return context("offer","Acquisition offer",offer.stalls,exact ? row : undefined);
   }
+  if (c.workingLayout) return {model:"working", label:"Shared acquisition comparison", stalls:c.workingLayout.stalls,
+    parts:c.workingLayout.parts, workingLayout:c.workingLayout};
   if (c.utility) {
     const u=c.utility;
     const row=/^(0|[1-9]\d*)$/.test(u.key) ? priced[Number(u.key)] : undefined;
@@ -149,7 +174,7 @@ export function pricedCaseLabel(priced?: PriceCaseContext) {
   const labels = [priced.label];
   if (priced.stalls!=null) labels.push(counted(priced.stalls,"charger stall","charger stalls"));
   if (priced.parts.length) labels.push(counted(priced.parts.length,"mapped operating area","mapped operating areas")+" ("+priced.parts.map(p=>p.area).join(", ")+")");
-  const support=priced.layout && layoutGroundBasis(priced.layout);
+  const support=priced.workingLayout?.support ?? (priced.layout && layoutGroundBasis(priced.layout));
   if (support==="supported") labels.push("Field-supported layout");
   if (support==="conditional") labels.push("Conditional layout");
   if (priced.layout?.rights?.pending) labels.push("Use rights pending for "+counted(priced.layout.rights.pending,"stall","stalls"));

@@ -104,6 +104,7 @@ export function formulaMode(input: { apply?: string; dry?: string; confirm?: str
 
 export type SheetGrid = {
   title: string;
+  hidden?: boolean;
   sheetId: number;
   columnCount: number;
   rowCount: number;

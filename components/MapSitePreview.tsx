@@ -1,5 +1,7 @@
 import { chargingActionLabel } from "@/lib/charging/merit";
 import { nextDecision, offeredTransaction, recommendation } from "@/lib/selection/opportunityDisplay";
+import { WorkingAcquisitionLayout } from "./WorkingAcquisitionLayout";
+import { workingDrawingHref } from "@/lib/spaces/reviewLink";
 import { displayedDepot, displayedFit, pipelineCost, pricedCaseContext, pricedCaseLabel, screenBasis } from "@/lib/charging/pipelineCost";
 import {ChargingLink} from "@/components/ChargingLink";
 import { filedScreenLabel } from "@/lib/charging/summary";
@@ -82,11 +84,15 @@ export default function MapSitePreview(props: PreviewProps) {
         {commercial && <div><dt>Opportunity register recommendation</dt><dd>{recommendation(commercial.primary)}<small className="preview-missing">{offeredTransaction(commercial.primary, powerDeal?.selectionResearch?.scope)}</small></dd></div>}
         {commercial && powerDeal?.pendingDrop && <div><dt>Drop proposal</dt><dd>Awaiting approval</dd></div>}
         {asking && <div><dt>Asking price</dt><dd>{asking.value}{asking.source && <small className="preview-missing">{asking.source}</small>}</dd></div>}
-        {fit ? <div><dt>{fit.groundFit ? "Site-wide stall evidence" : "Charging spaces"}</dt><dd><button type="button" className="text-link" onClick={()=>onOpen("space-options")}>{fit.value}</button><small className="preview-missing">{fit.basis}</small></dd></div> : fact ? <div><dt>{fact.label}</dt><dd>{fact.value}{fact.date && ` · ${fact.date}`}{fact.source && <small className="preview-missing">{fact.source}</small>}</dd></div> : <div><dt>Site fit</dt><dd>{props.loading ? "Checking…" : "No site-fit figure on file"}</dd></div>}
+        {fit ? <div><dt>{powerDeal?.charging?.workingLayout ? "Shared layout" : fit.groundFit ? "Site-wide stall evidence" : "Charging spaces"}</dt><dd>{powerDeal?.charging?.workingLayout?.drawingAvailable
+            ? <a className="text-link" href={workingDrawingHref(powerDeal.deal_id, powerDeal.charging.workingLayout.mixId)}>{fit.value}</a>
+            : <button type="button" className="text-link" onClick={()=>onOpen("space-options")}>{fit.value}</button>}<small className="preview-missing">{fit.basis}</small></dd></div> : fact ? <div><dt>{fact.label}</dt><dd>{fact.value}{fact.date && ` · ${fact.date}`}{fact.source && <small className="preview-missing">{fact.source}</small>}</dd></div> : <div><dt>Site fit</dt><dd>{props.loading ? "Checking…" : "No site-fit figure on file"}</dd></div>}
         <div><dt>Next check</dt><dd>{powerDeal?.chargingSizeCheck || (commercial ? nextDecision(commercial) : powerDeal?.charging?.merit.next ?? review)}<small className="preview-missing">{commercial ? [commercial.primary.owner || "Decision owner unassigned", commercial.primary.revisitOn].filter(Boolean).join(" · ") : powerDeal?.charging ? "Charging case" : origin}</small>{!commercial && missing && !props.loading && <small className="preview-missing">{missing}</small>}</dd></div>
       </dl>}
       {!showingPower && evidence?.kind !== "layout" && props.signedIn && !listing && !site?.land_only && spaceId && <SpaceOptions key={spaceId} site={spaceId} compact onOpen={() => onOpen("space-options")} />}
-      {!showingPower && props.signedIn && powerDeal?.charging && !site?.land_only && <section className="charging-preview">
+      {!showingPower && props.signedIn && powerDeal?.charging && !site?.land_only && (powerDeal.charging.workingLayout
+        ? <WorkingAcquisitionLayout site={powerDeal.deal_id} working={powerDeal.charging.workingLayout}/>
+        : <section className="charging-preview">
         <strong>Charging economics</strong><span>{chargingActionLabel(powerDeal.charging.merit.action)}</span>
         <p>{powerDeal.charging.utility ? <ChargingLink site={powerDeal.deal_id} basis="utility">{cost.value} / charge</ChargingLink> : cost.amount == null ? cost.value : cost.value + " / charge"}
           {depot?.amount!=null && " · $"+depot.amount.toFixed(2)+" "+depot.label}</p>
@@ -99,7 +105,7 @@ export default function MapSitePreview(props: PreviewProps) {
           {powerDeal.charging.result.peakSessions!=null && " · "+powerDeal.charging.result.peakSessions+" peak charges"}
           {powerDeal.charging.result.opening && " · "+powerDeal.charging.result.opening}</small>}
         {!powerDeal.charging.selected && <p className="layer-meta">{filedScreenLabel(powerDeal.charging.screen)}</p>}<ChargingLink site={powerDeal.deal_id} basis={screenBasis(powerDeal.charging)} revision={powerDeal.charging.selected}/>
-      </section>}
+      </section>)}
       {!props.grid.open && <div className="preview-actions">
       {!showingPower && power && <PowerFollowUp deal={props.powerDeal} site={props.powerSite} primary />}
       {!showingPower && evidence?.kind === "county" && <a className="primary preview-open" href={evidence.href} target="_blank" rel="noopener noreferrer">Open county record <span aria-hidden="true">↗</span><span className="sr"> (opens in a new tab)</span></a>}

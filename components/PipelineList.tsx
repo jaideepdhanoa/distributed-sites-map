@@ -5,7 +5,7 @@ import { compareAttention, matchingOption } from "@/lib/selection/opportunity";
 import { recommendation } from "@/lib/selection/opportunityDisplay";
 import { layoutGroundBasis } from "@/lib/spaces/groundFitDisplay";
 import { browserReviewLabel } from "./spaces/BrowserReviewLink";
-import { reviewedSpaceHref } from "@/lib/spaces/reviewLink";
+import { reviewedSpaceHref, workingDrawingHref } from "@/lib/spaces/reviewLink";
 import { listScreen, listSpace, hasListChanges, listCostLabel, listCostFigures } from "@/lib/charging/listScreen";
 import { defaultListAssumptions, type ListAssumptions } from "@/lib/charging/preliminary";
 import { PipelineChargingDialog } from "./PipelineChargingDialog";
@@ -403,7 +403,7 @@ export default function PipelineList({
   }, [activeLayout, mapArea, rows, sheetColumns, visible,signedIn,financeOpen,finEvidence,finCarry]);
   const coverage = params.get("chargeCoverage") || "";
   const matches = (row:PipelineRow, key:string) => row.deal.kind === "pipeline" &&
-    (key === "parity" ? row.screen?.utility ? row.screen.utility.qualifying>0 : !!row.screen?.estimate && "layouts" in row.screen.estimate && !row.screen.estimate.layouts[0].ledger.hypothetical && layoutGroundBasis(row.screen.estimate.layouts[0]) !== "conditional" &&
+    (key === "parity" ? row.screen?.workingLayout ? row.screen.workingLayout.support === "supported" && row.screen.cost.amount != null && row.screen.proxy != null && row.screen.cost.amount <= row.screen.proxy : row.screen?.utility ? row.screen.utility.qualifying>0 : !!row.screen?.estimate && "layouts" in row.screen.estimate && !row.screen.estimate.layouts[0].ledger.hypothetical && layoutGroundBasis(row.screen.estimate.layouts[0]) !== "conditional" &&
       row.screen.cost.amount != null && row.screen.proxy != null && row.screen.cost.amount <= row.screen.proxy : row.screen?.group === key || listSpace(row.deal.chargingSpace,row.deal.charging,row.screen?.estimate).group === key);
   const ordered = signedIn && Object.hasOwn(coverageLabels,coverage) ? scopedRows.filter(row=>matches(row, coverage)) : scopedRows;
   const detailRow = costPanel && costPanel !== "assumptions" ? ordered.find(row=>row.deal.deal_id === costPanel) : undefined;
@@ -691,8 +691,9 @@ export default function PipelineList({
                 </label>
               ),
               secondaryAction:signedIn && row.deal.kind==="pipeline" && <div className="pipeline-dialog-actions">
-                {row.screen?.utility || row.deal.charging?.parcelGap && !row.screen?.estimate ? <ChargingLink site={id} basis="utility">Inspect layout estimate</ChargingLink> : row.screen?.estimate ? <button type="button" className="text-link" onClick={()=>setCostPanel(id)}>View calculation</button>
+                {row.screen?.workingLayout ? <button type="button" className="text-link" onClick={()=>setCostPanel(id)}>View shared acquisition calculation</button> : row.screen?.utility || row.deal.charging?.parcelGap && !row.screen?.estimate ? <ChargingLink site={id} basis="utility">Inspect layout estimate</ChargingLink> : row.screen?.estimate ? <button type="button" className="text-link" onClick={()=>setCostPanel(id)}>View calculation</button>
                   : row.deal.charging && <ChargingLink site={id} revision={row.deal.charging.selected}>View charging case</ChargingLink>}
+                {row.screen?.workingLayout?.drawingAvailable && <a className="text-link" href={workingDrawingHref(id, row.screen.workingLayout.mixId, origin)}>Open shared acquisition drawing</a>}
                 {row.deal.kind === "pipeline" && <a className="text-link" href={reviewedSpaceHref(id, origin)} onClick={()=>rememberReviewPosition(listScroller(), id, picked)}>{row.deal.chargingSpace?.browserReview ? browserReviewLabel(row.deal.chargingSpace.browserReview) : "Review space evidence"}</a>}
                 {onFinancials && <button type="button" className="text-link" onClick={()=>onFinancials(id)}>Financials</button>}</div>,
               onOpen: () => onOpen(id),
@@ -721,8 +722,10 @@ export default function PipelineList({
             if (!signedIn || row.deal.kind === "land") return "—";
             if (column === "spaces") {
               const space = listSpace(row.deal.chargingSpace, row.deal.charging, row.screen?.estimate);
-              return <span className="pipeline-measure"><a className="text-link" title={space.basis} href={reviewedSpaceHref(id, origin)}
-                aria-label={space.value+" · Review space evidence for "+(row.deal.name || id)}
+              const working = row.screen?.workingLayout;
+              const drawing = working?.drawingAvailable ? workingDrawingHref(id, working.mixId, origin) : null;
+              return <span className="pipeline-measure"><a className="text-link" title={space.basis} href={drawing ?? reviewedSpaceHref(id, origin)}
+                aria-label={space.value + (drawing ? " · Open shared acquisition drawing for " : " · Review space evidence for ") + (row.deal.name || id)}
                 onClick={event=>{event.stopPropagation();rememberReviewPosition(listScroller(), id, picked);}}>{space.value}</a>
                 {row.deal.chargingSpace?.browserReview && <small>{browserReviewLabel(row.deal.chargingSpace.browserReview)}</small>}</span>;
             }
@@ -730,7 +733,7 @@ export default function PipelineList({
             if (!screen) return "—";
             const label = listCostLabel(screen, row.deal.charging);
             return <span className="pipeline-measure">
-              {screen.utility || row.deal.charging?.parcelGap && !screen.estimate ? <ChargingLink site={id} basis="utility">{screen.cost.value}</ChargingLink> : screen.estimate ? <button type="button" className="text-link" onClick={ev=>{ev.stopPropagation();setCostPanel(id);}}>{listCostFigures(screen)}</button>
+              {screen.workingLayout ? <button type="button" className="text-link" onClick={ev=>{ev.stopPropagation();setCostPanel(id);}}>{listCostFigures(screen)}</button> : screen.utility || row.deal.charging?.parcelGap && !screen.estimate ? <ChargingLink site={id} basis="utility">{screen.cost.value}</ChargingLink> : screen.estimate ? <button type="button" className="text-link" onClick={ev=>{ev.stopPropagation();setCostPanel(id);}}>{listCostFigures(screen)}</button>
                 : row.deal.charging ? <ChargingLink site={id} revision={row.deal.charging.selected}>{screen.cost.value}</ChargingLink> : screen.cost.value}
               {label && <small>{label}</small>}
             </span>;

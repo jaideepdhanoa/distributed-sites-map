@@ -3,7 +3,7 @@ import { rememberSearch } from "./navSearch";
 export const acquisitionShortlist = "/selection-review?disposition=Shortlist";
 
 const pipeline = "/?funnel=pipeline&view=list";
-type ReviewPath = "/" | "/selection-review" | "/space-review" | "/site-review";
+type ReviewPath = "/" | "/selection-review" | "/space-review" | "/site-review" | "/charging";
 
 /** Accept only local screening screens and scoped site records. */
 export function reviewReturn(value: string | null, allowed: ReviewPath[], fallback = pipeline) {
@@ -24,6 +24,8 @@ export function reviewLabel(href: string) {
   if (href.startsWith("/site-review/")) return "Back to site review";
   if (href.startsWith("/selection-review")) return "Back to selection review";
   if (href.startsWith("/space-review")) return "Back to layout reviews";
+  if (href.startsWith("/charging")) return "Back to charging economics";
+  if (href.startsWith("/?") && new URLSearchParams(href.slice(2)).has("site")) return "Back to site record";
   return "Back to Pipeline list";
 }
 

@@ -22,11 +22,11 @@ test("both workspaces accept registered accounts and reject stale sessions after
   for (const role of ["acquisition", "user"]) {
     process.env.AUTH_USERS = JSON.stringify([{ u:"fixture", h:"$2b$04$abcdefghijklmnopqrstuu", role, actionRole:"viewer" }]);
     const headers = { cookie:`sites_session=${await signSession("fixture")}` };
-    for (const path of ["/", "/acquisition", "/api/acquisition", "/api/data/sites"]) {
+    for (const path of ["/", "/acquisition", "/api/acquisition", "/api/data/sites", "/api/data/selection-review?format=shared-csv"]) {
       assert.equal((await call(path, headers)).headers.get("x-middleware-next"), "1", path);
     }
     process.env.AUTH_USERS = "[]";
-    for (const path of ["/api/acquisition", "/api/data/sites"]) {
+    for (const path of ["/api/acquisition", "/api/data/sites", "/api/data/selection-review?format=shared-csv"]) {
       assert.equal((await call(path, headers)).status, 401, path);
       assert.equal((await call(path)).status, 401, path);
     }

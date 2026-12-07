@@ -1,5 +1,6 @@
 import { acquisitionPrice, askingView } from "@/lib/selection/acquisitionPrice";
 import { acquisitionReview } from "@/lib/selection/acquisitionShortlist";
+import { sharedAcquisitionCsv } from "@/lib/selection/sharedAcquisition";
 import { measureVisitFrameArea, measureVisitServiceArea, type VisitGeometryLayer } from "@/lib/selection/visitServiceArea";
 import { reviewedVisitFrame } from "@/lib/selection/visitFrameEvidence";
 import type { SpaceAssessment } from "@/lib/spaces/spacePortfolio";
@@ -31,9 +32,20 @@ import { loadMapDeals } from "./deals";
 
 import type { ActionRole } from "@/lib/actions/roles";
 
-export async function GET() {
+export async function GET(request: Request) {
   const session = await requireUser();
   if (!isSession(session)) return session;
+  const url = new URL(request.url);
+  if (url.searchParams.get("format") === "shared-csv") {
+    if (!canReadFinancials(session.actionRole)) {
+      return NextResponse.json({error:"Financial access required"}, {status:403, headers:privateHeaders});
+    }
+    const {rows} = await loadSelectionReview(session.actionRole);
+    return new Response(sharedAcquisitionCsv(rows,url), {headers:{
+      ...privateHeaders, "Content-Type":"text/csv; charset=utf-8",
+      "Content-Disposition":'attachment; filename="shared-acquisition-review.csv"',
+    }});
+  }
   return NextResponse.json(await loadSelectionReview(session.actionRole), {headers:privateHeaders});
 }
 export async function loadSelectionReview(role:ActionRole) {

@@ -7,13 +7,14 @@ import type { FiledReview } from "@/lib/selection/opportunity";
 import type { SelectionRow } from "@/lib/selection/screen";
 import type { VisitRecommendation } from "@/lib/selection/visitRecommendations";
 import { isActiveChargingVisit, visitExport, visitGate, visitReadiness } from "@/lib/selection/visitShortlist";
+import { sharedAcquisitionRows } from "@/lib/selection/sharedAcquisition";
 import { VisitDates, useVisitRegister } from "./VisitBooking";
 
 export type VisitResult={rows:SelectionRow[];filed?:FiledReview[];visitRecommendations?:VisitRecommendation[]};
 const marketNames:Record<string,string>={PHX:"Phoenix",LAS:"Las Vegas",MIA:"Miami"};
-export function ReviewViews({visits, query}:{visits:boolean; query:URLSearchParams}) {
-  function href(isVisit:boolean) {
-    const next = new URLSearchParams(isVisit ? {view:"visits"} : {disposition:"Shortlist"});
+export function ReviewViews({visits, query, sharedCount}:{visits:boolean; query:URLSearchParams; sharedCount?:number}) {
+  function href(view:"shortlist"|"shared"|"visits") {
+    const next = new URLSearchParams(view === "shortlist" ? {disposition:"Shortlist"} : {view});
     for (const key of ["market","scope","returnTo","q"]) {
       const value=query.get(key);
       if (value) next.set(key,value);
@@ -21,8 +22,9 @@ export function ReviewViews({visits, query}:{visits:boolean; query:URLSearchPara
     return "/selection-review?"+next;
   }
   return <nav className="visit-view-links" aria-label="Site review views">
-    <a className="text-link" href={href(false)} aria-current={!visits && query.get("disposition")==="Shortlist" ? "page" : undefined}>Acquisition shortlist</a>
-    <a className="text-link" href={href(true)} aria-current={visits ? "page" : undefined}>Visit recommendations</a>
+    <a className="text-link" href={href("shared")} aria-current={query.get("view")==="shared" ? "page" : undefined}>Shared acquisition review{sharedCount != null && " ("+sharedCount+")"}</a>
+    <a className="text-link" href={href("shortlist")} aria-current={!visits && query.get("view")!=="shared" && query.get("disposition")==="Shortlist" ? "page" : undefined}>Acquisition shortlist</a>
+    <a className="text-link" href={href("visits")} aria-current={visits ? "page" : undefined}>Visit recommendations</a>
   </nav>;
 }
 
@@ -71,7 +73,7 @@ export default function VisitShortlist({data,error,retry,back}:{data:VisitResult
     anchor.href=url;anchor.download="visit-recommendations.csv";anchor.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
   return <main ref={pane} className="space-review-page shortlist-page visit-page">
-    <a className="text-link" href={back}>← Pipeline list</a><ReviewViews visits query={new URLSearchParams(params.toString())}/>
+    <a className="text-link" href={back}>← Pipeline list</a><ReviewViews visits query={new URLSearchParams(params.toString())} sharedCount={data ? sharedAcquisitionRows(data.rows,new URLSearchParams()).length : undefined}/>
     <header className="shortlist-intro"><h1>Visit recommendations</h1>
       <p>Every active site that qualifies for fieldwork appears here, ranked within its market. A visit can resolve a question about access, layout or operations. The acquisition shortlist shows which sites meet the investment criteria.</p></header>
     <div className="space-review-filters">

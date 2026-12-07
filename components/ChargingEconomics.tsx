@@ -6,6 +6,8 @@ import { BrowserReviewLink } from "./spaces/BrowserReviewLink";
 import { UtilityComparison } from "./UtilityComparison";
 import { currentUtilityRates,legacyUtilityRates,utilityEvidence,utilityLayouts } from "@/lib/charging/utility";
 import type { SavedUtility } from "@/lib/charging/utilityStore";
+import { WorkingAcquisitionLayout } from "./WorkingAcquisitionLayout";
+import { ScreeningLedger } from "./ScreeningLedger";
 import { PreliminaryChargingCost } from "./PreliminaryChargingCost";
 import { displayedDepot, pipelineCost, pricedCaseContext, pricedCaseLabel, screenBasis } from "@/lib/charging/pipelineCost";
 import { chargingActionLabel, siteMerit } from "@/lib/charging/merit";
@@ -19,7 +21,7 @@ import type { DealProps } from "@/lib/types";
 
 import {ChargingLink} from "./ChargingLink";
 import {ChargingExplanation} from "./ChargingExplanation";
-import {changeValue,explanationUrl,planning,reviseSource,sourceValue,trialValue} from "@/lib/charging/evidence";
+import {changeValue,explanationUrl,workingEconomicsHref,planning,reviseSource,sourceValue,trialValue} from "@/lib/charging/evidence";
 
 import {listScreen} from "@/lib/charging/listScreen";
 import {readListTrial} from "@/lib/charging/listTrial";
@@ -31,6 +33,7 @@ const keyOf=(r:SavedCase)=>r.id+":"+r.revision;
 export function ChargingSiteSection({deal}:{deal:DealProps}) {
   const c=deal.charging;
   if(!c)return null;
+  if (c.workingLayout) return <WorkingAcquisitionLayout site={deal.deal_id} working={c.workingLayout}/>;
   const cost=pipelineCost(c),depot=displayedDepot(c),priced=pricedCaseContext(c);
   return <section className="charging-preview" aria-label="Charging economics"><strong>Charging economics</strong>
     <p>{chargingActionLabel(c.merit.action)}</p>
@@ -52,6 +55,24 @@ export function ChargingEditor({site,revision,explain=false,screenId,basis:reque
   const saved=screenId?payload.screens?.find(row=>row.id===screenId):undefined;
   if(screenId && !saved)return <p role="status">This screening alternative is unavailable. <a className="text-link" href={explanationUrl(site)}>Current site calculation</a></p>;
   const c=payload.site.charging;
+  const working = c?.workingLayout;
+  const defaultWorking = working && explain && !requestedBasis && !revision && !screenId && !utilityCase && !layoutName && !visitRow && !pinnedLayout;
+  if (requestedBasis === "working" || defaultWorking) {
+    if (!working || (layoutName && layoutName !== working.mixId)) return <p role="status">This shared layout has changed. <ChargingLink site={site}>Open current site economics</ChargingLink></p>;
+    const returnTo = workingEconomicsHref(site, working.mixId, new URLSearchParams(window.location.search).get("returnTo") ?? undefined);
+    return <section className="charging-editor" aria-label="Charging economics editor">
+      <h2 className="charging-title">{payload.site.name || site}</h2>
+      <WorkingAcquisitionLayout site={site} working={working} returnTo={returnTo} inLedger preview/>
+      {working.status === "priced" && working.ledger && <details className="disclosure">
+        <summary className="disclosure">Calculation and sensitivity</summary>
+        <ScreeningLedger bases={[working.ledger]} initialIndex={0} excluded={[]} higherUtility={working.higherUtility}/>
+      </details>}
+      <div className="charging-screen-link">
+        <ChargingLink site={site} basis={c.grid ? "utility" : "screen"}>Compare other modeled layouts</ChargingLink>
+        <ChargingLink site={site} basis="detail" revision={c.selected}>Open detailed operating case</ChargingLink>
+      </div>
+    </section>;
+  }
   const currentOffer=requestedBasis==="offer";
   const basis=currentOffer ? (c?.utility ? "utility" : "screen") : requestedBasis;
   const offerLayoutKey=currentOffer ? c?.offerCase?.key : pinnedLayout;
@@ -353,7 +374,7 @@ function Editor({data,reload,revision,explain,updateHistory}:{updateHistory:(row
     </>}
     <div className="charging-save"><label>Case name<input className="field" value={name} maxLength={80} onChange={e=>setName(e.target.value)}/></label>
       {data.canWrite && <button className="primary" type="button" disabled={saving || (stale && !reviewed)} onClick={()=>save()}>{saving?"Saving…":trial?"Save named alternative":"Save case"}</button>}
-      {data.canWrite && parent && !parent.selected && !later && !dirty && !trial && <button className="paper-btn" type="button" disabled={saving || stale} onClick={()=>save(true)}>Use this saved case on the site card and in Compare</button>}
+      {data.canWrite && parent && !parent.selected && !later && !dirty && !trial && <button className="paper-btn" type="button" disabled={saving || stale} onClick={()=>save(true)}>{site.charging?.workingLayout ? "Select this operating case" : "Use this saved case on the site card and in Compare"}</button>}
       {parent && !trial && !explaining && <button type="button" className="paper-btn" onClick={()=>{setParent(undefined);setName(name+" copy");setStatus("");request.current=null;}}>Duplicate as new case</button>}
       {data.history===null && <p>Shared history is unavailable. You can still explore a draft.</p>}
       {status && <p role="status">{status}</p>}{status && /reload|newer/i.test(status) && <button className="text-link" type="button" onClick={reload}>Reload site and cases</button>}

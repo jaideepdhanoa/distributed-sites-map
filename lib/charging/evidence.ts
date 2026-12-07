@@ -33,6 +33,11 @@ export function explanationUrl(site:string,revision?:string|null,returnTo?:strin
   return "/charging?"+params.toString();
 }
 
+/** A shared cost link must reopen the footprint named when the figures were shared. */
+export function workingEconomicsHref(site:string,mixId:string,returnTo?:string) {
+  return explanationUrl(site,undefined,returnTo) + "&" + new URLSearchParams({basis:"working",layout:mixId});
+}
+
 export function reviseSource(input:Inputs,key:Key,value:number|null,evidence:Evidence):Inputs{
   if(input.sourceValues?.[key] && value!==input.values[key])
     return {...input,sourceValues:{...input.sourceValues,[key]:{value,evidence}}};

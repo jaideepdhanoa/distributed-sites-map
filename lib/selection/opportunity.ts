@@ -40,7 +40,16 @@ const planningInput = z.object({
   validation: text, source: link,
 }).refine(row => row.kind !== "Stalls" || (Number.isInteger(row.value) && row.value <= 200));
 export type PlanningInput = z.infer<typeof planningInput>;
-const siteSchema = z.object({ name: text, primary: optionSchema, planningInputs: z.array(planningInput).max(24).optional(), alternatives: z.array(optionSchema).max(20), visitPlan: visitPlanSchema.optional(), coverage: coverageSchema.optional() })
+const workingLayoutSchema = z.object({
+  mixId: z.string().regex(/^(?:mix|filed)-[a-z0-9]+-[a-z0-9]+$/),
+  stalls: z.number().int().positive(), price: z.number().positive(),
+  baseUtility: z.number().nonnegative(), higherUtility: z.number().nonnegative().nullable(),
+  retainedCash: z.number(), conversionCost: z.number().nonnegative(), annualDisplaced: z.number().nonnegative(),
+  condition: text, source: link, asOf: z.iso.date(), order: z.number().int().positive(),
+}).refine(row => row.higherUtility === null || row.higherUtility >= row.baseUtility);
+export type WorkingLayoutInput = z.infer<typeof workingLayoutSchema>;
+const siteSchema = z.object({ name: text, primary: optionSchema, planningInputs: z.array(planningInput).max(24).optional(),
+  workingLayout: workingLayoutSchema.optional(), alternatives: z.array(optionSchema).max(20), visitPlan: visitPlanSchema.optional(), coverage: coverageSchema.optional() })
   .refine(row => new Set([row.primary, ...row.alternatives].map(o => o.route)).size === row.alternatives.length + 1);
 const fileSchema = z.object({
   version: z.literal(1), register: z.url().regex(/^https:\/\/docs\.google\.com\/spreadsheets\/d\/[\w-]+\/edit$/).nullable(),
@@ -53,8 +62,13 @@ export type FiledReview = { id: string; city: string; stage: string; hasRecord?:
 export function parseOpportunities(value: unknown) {
   const file = fileSchema.parse(value);
   const ranks = new Set<string>();
+  const reviewOrders = new Set<number>();
   if (!Object.keys(file.sites).length) throw Error("An opportunity register needs at least one site.");
   for (const site of Object.values(file.sites)) {
+    if (site.workingLayout) {
+      if (reviewOrders.has(site.workingLayout.order)) throw Error("Each working layout needs a unique review order.");
+      reviewOrders.add(site.workingLayout.order);
+    }
     for (const option of [site.primary, ...site.alternatives]) {
       if (option.rank === null) continue;
       const key = option.disposition + "/" + option.rank;

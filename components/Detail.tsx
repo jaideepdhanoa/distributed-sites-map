@@ -916,7 +916,7 @@ export function DealDetail({
         }
         numbers={
           <>
-            {signedIn && deal.kind === "pipeline" && <SpaceOptions key={deal.deal_id} site={deal.deal_id} photos={photos} onOverlay={onLayoutOverlay} />}
+            {signedIn && deal.kind === "pipeline" && <SpaceOptions key={deal.deal_id} site={deal.deal_id} workingMix={deal.charging?.workingLayout?.mixId} photos={photos} onOverlay={onLayoutOverlay} />}
             <details className="disclosure record-disclosure record-imagery"><summary className="disclosure">View imagery</summary><SitePhotos card={photos} siteKey={deal.deal_id} aerialUrl={aerial?.url || ""} /></details>
             {signedIn && <SpaceSummary count={spaceCount} slots={spaceSlots} sqft={spaceSqft} note={spaceNote} onMark={onMarkSpace} />}
             {signedIn && savedLots}

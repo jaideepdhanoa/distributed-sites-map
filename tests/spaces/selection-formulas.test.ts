@@ -48,8 +48,15 @@ test("paid hypothetical layouts remain conditional until a current comparable si
   const table:SheetTable={title:"Pipeline",headerRow:4,headers,rows:[row]};
   const summary=summarize(d,"aaaa");summary.screen=[{stalls:8,base:.15,downside:.10}];summary.screenDepot=20;
   const current=new Map([[d.deal_id,summary]]);
+  summary.workingLayout={mixId:"filed-abc-def",stalls:6,price:12345,baseUtility:20,higherUtility:null,
+    retainedCash:0,conversionCost:0,annualDisplaced:0,condition:"Verify access.",source:"https://example.org",
+    asOf:"2026-01-15",order:1,status:"priced",reason:"Verify access.",support:"conditional",supportedStalls:0,
+    baseCost:12.567,higherCost:null,benchmark:20,parts:[],layoutRevision:"fixture"};
   const pending=chargingMirrorRows(table,[],current)[1];
   assert.equal(pending[14],"");assert.equal(pending[15],-2);
+  assert.equal(pending[4],"");
+  assert.deepEqual(pending.slice(26,32),["filed-abc-def",6,12345,12.57,"","conditional"]);
+  assert.match(String(pending[32]),/mix=filed-abc-def/);
   const inputs=initialCase(d);inputs.rights="controlled";inputs.comparator="local";inputs.comparable=true;
   inputs.evidence.depot={status:"quoted",date:"2026-11-01",source:"Example comparable"};
   const saved={id:"example",site_id:d.deal_id,revision:1,name:"Example case",author:"Reviewer",at:"2026-11-02",model:modelVersion,

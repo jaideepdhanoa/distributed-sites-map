@@ -1,3 +1,4 @@
+import { WorkingAcquisitionLayout } from "./WorkingAcquisitionLayout";
 import PhotoFitChecks from "./spaces/PhotoFitChecks";
 import {BrowserReviewLink} from "./spaces/BrowserReviewLink";
 import { GroundFitPrices } from "./GroundFitPrices";
@@ -57,7 +58,10 @@ export default function RecordBrief({ target, pnl, power, snapshot, ...input }: 
   const cashGap = !economics && cash && !cash.hidden ? (cash.value === "—" ? "Cash flow not on file" : cash.value) : "";
   const source = evidence?.kind === "county" ? evidence.href : financial && coverage ? `Financial statement · ${coverage}` : land && first?.label === "Open land" ? first.source : "";
   const space = displayedFit(input.deal?.chargingSpace,input.deal?.charging);
-  const metrics = input.signedIn && input.deal?.kind === "pipeline" && <section className="record-charging" aria-label="Charging feasibility">
+  const metrics = input.signedIn && input.deal?.kind === "pipeline" && (input.deal.charging?.workingLayout
+    ? <><WorkingAcquisitionLayout site={input.deal.deal_id} working={input.deal.charging.workingLayout} preview returnTo={"/"+currentSearch()}/>
+      <BrowserReviewLink site={input.deal.deal_id} review={input.deal.chargingSpace?.browserReview}/></>
+    : <section className="record-charging" aria-label="Charging feasibility">
     <h3>Charging feasibility</h3>
     <dl>
       <div><dt>Charging spaces</dt><dd><a className="text-link" href={reviewedSpaceHref(input.deal.deal_id, "/"+currentSearch())}>{space?.value ?? "No layout estimate"}</a>{space?.basis && space.basis !== cost.basis && <small>{space.basis}</small>}</dd></div>
@@ -70,7 +74,7 @@ export default function RecordBrief({ target, pnl, power, snapshot, ...input }: 
     <GroundFitPrices fit={space} charging={input.deal.charging}/>
     <DiligenceLayout site={input.deal.deal_id} charging={input.deal.charging}/>
     {space?.basis && space.basis === cost.basis && <small className="shared-basis">{space.basis}</small>}
-  </section>;
+  </section>);
   const siteCheck = (<div><dt>{opportunity ? "Recorded site check" : origin}</dt><dd>{evidence?.kind === "county"
           ? <a href={evidence.href} target="_blank" rel="noopener noreferrer">{review} <span aria-hidden="true">↗</span><span className="sr"> (opens in a new tab)</span></a>
           : evidence?.kind === "space" || evidence?.kind === "layout" ? <button type="button" className="text-link" onClick={() => {

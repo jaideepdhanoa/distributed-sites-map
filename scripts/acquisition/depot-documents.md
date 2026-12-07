@@ -45,3 +45,6 @@ PDFs use positioned native words. Sparse PDF pages, raster-dominant drawings wit
 On a matched site or floor plan, the worker can mark candidate rows of repeated striping. These are visual cues for manual review. A reported count, electrical nameplate, loading door or route remains a source assertion until independently validated. Internal rendering for OCR and geometry does not authorize a stored thumbnail. Approved preview images appear only on the same restricted evidence record.
 
 The scheduler receives aggregate counts. An unavailable original follows the server's capped retry policy. An unsupported file or failed premises match stays visible for review. Revalidation and revocation control continued availability of retained derivatives. A new source revision requires a new review.
+
+
+A baseline custodian can POST `{"action":"progress","jobIds":[...]}` to the release-pinned jobs endpoint to reconcile up to 40 exact registration receipt IDs. Each known ID returns its stored status, attempt count, whether the source binding is current, whether a rights basis was recorded, and whether the original is subject to a rights hold. A superseded binding can retain its last status. Unknown IDs are omitted. Use `inspect` to retrieve still-authorized extraction evidence.

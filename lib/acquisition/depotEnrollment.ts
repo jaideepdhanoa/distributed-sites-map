@@ -5,7 +5,7 @@ import { observeDocumentLinks, setWorksheetPolicy, worksheetCell } from "./depot
 import { depotDocumentStatus } from "./depotDocumentRead";
 
 const preview = "depot-native-enrollment-preview";
-const complete = "depot-native-enrollment-complete";
+export const completedEnrollment = "depot-native-enrollment-complete";
 const held = () => new InputError("An existing document or worksheet permission is withdrawn, held, or incompatible with enrollment.", 409);
 const stale = () => new InputError("A source revision or archive cell no longer matches its approved referral.", 409);
 
@@ -19,34 +19,34 @@ async function findReceipt(sql: Sql, actor: string, release: string) {
     `SELECT actor,created_at AS at,operation,request_hash,result FROM acq_receipts
      WHERE (operation=$1 AND request_key=$3) OR (operation=$2 AND request_key=$4 AND actor=$5)
      ORDER BY (operation=$1) DESC,created_at DESC LIMIT 1`,
-    [complete, preview, semanticEnrollmentDigest, release, actor]);
+    [completedEnrollment, preview, semanticEnrollmentDigest, release, actor]);
   return receipt;
 }
 
 async function batchProgress(sql: Sql, ids: string[]) {
-  const {rows} = await sql.query<{status:string; n:number; held:number}>(
+  const {rows} = await sql.query<{status:string; reason:string|null; n:number; held:number}>(
     `SELECT CASE WHEN d.id IS NULL THEN 'superseded'
-       WHEN d.status='extracted' AND d.due_at<=now() THEN 'queued' ELSE d.status END AS status,
+       WHEN d.status='extracted' AND d.due_at<=now() THEN 'queued' ELSE d.status END AS status,d.reason,
        count(*)::int AS n,count(*) FILTER (WHERE d.status<>'revoked' AND
          (d.blocked_sha256 IS NOT NULL OR d.rights_basis IS NULL))::int AS held
      FROM unnest($1::uuid[]) AS saved(id) LEFT JOIN acq_current_depot_documents d USING(id)
-     GROUP BY 1`, [ids]);
+     GROUP BY 1,2 ORDER BY 1,2`, [ids]);
   const statuses: Record<string,number> = {};
   let current = 0, held = 0, superseded = 0;
   for (const row of rows) {
-    if (row.status === "superseded") superseded = row.n;
+    if (row.status === "superseded") superseded += row.n;
     else {
-      statuses[row.status] = row.n;
+      statuses[row.status] = (statuses[row.status] ?? 0) + row.n;
       current += row.n;
       held += row.held;
     }
   }
-  return {current, held, superseded, statuses};
+  return {current, held, superseded, statuses, reasons: rows.map(row=>({status:row.status, reason:row.reason, count:row.n}))};
 }
 
 export async function enrollmentStatus(sql: Sql, actor: string, release: string) {
   const receipt = await findReceipt(sql, actor, release);
-  const status = !receipt ? "ready" : receipt.operation === complete ? "completed" : "previewed";
+  const status = !receipt ? "ready" : receipt.operation === completedEnrollment ? "completed" : "previewed";
   const result = {status, release, digest: receipt?.request_hash ?? semanticEnrollmentDigest, counts: receipt?.result.counts ?? enrollmentCounts,
     ...(receipt ? {receipt: {actor: receipt.actor, when: new Date(receipt.at).toISOString(),
       ...(status === "completed" ? {appliedRelease: receipt.result.release} : {})}} : {})};
@@ -128,9 +128,9 @@ export async function runEnrollment(sql: Sql, actor: string, plan: {
 }) {
   await sql.exec("BEGIN");
   try {
-    await sql.query("SELECT pg_advisory_xact_lock(hashtext($1))", [complete]);
+    await sql.query("SELECT pg_advisory_xact_lock(hashtext($1))", [completedEnrollment]);
     const before = await findReceipt(sql, actor, plan.release);
-    if (before?.operation === complete) {
+    if (before?.operation === completedEnrollment) {
       await sql.exec("COMMIT");
       return {...await enrollmentStatus(sql, actor, plan.release), replayed:true};
     }
@@ -145,7 +145,7 @@ export async function runEnrollment(sql: Sql, actor: string, plan: {
     const result = {release:plan.release, inputHash, counts, ...(isPreview ? {} : {ids})};
     await sql.query(`INSERT INTO acq_receipts(actor,operation,request_key,request_hash,result) VALUES($1,$2,$3,$4,$5::jsonb)
       ON CONFLICT(actor,operation,request_key) DO UPDATE SET request_hash=excluded.request_hash,result=excluded.result,created_at=now()`,
-      [actor,isPreview ? preview : complete,isPreview ? plan.release : semanticEnrollmentDigest,plan.digest,JSON.stringify(result)]);
+      [actor,isPreview ? preview : completedEnrollment,isPreview ? plan.release : semanticEnrollmentDigest,plan.digest,JSON.stringify(result)]);
     await sql.exec("COMMIT");
   } catch (error) {
     await sql.exec("ROLLBACK");

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { DepotDocumentView } from "@/lib/acquisition/depotDocuments";
 import { researchSourceUrl } from "@/lib/acquisition/propertyResearch";
 import DepotDocumentGap from "./DepotDocumentGap";
@@ -10,7 +10,9 @@ import type { DepotReviewDraft, PageSelection } from "./DepotFinding";
 import { displayDate } from "./presentation";
 import "./depotDocuments.css";
 
-type Props = {siteId?:string;distributedSiteId?:string;uses?:string[];compact?:boolean;onReview?:(draft:DepotReviewDraft)=>void;draft?:DepotReviewDraft|null;onStaleDraft?:()=>void};
+type Props = {
+  sourceVersion?: string; renderAssessments?: (documents: DepotDocumentView[])=>ReactNode;
+  siteId?:string;distributedSiteId?:string;uses?:string[];compact?:boolean;onReview?:(draft:DepotReviewDraft)=>void;draft?:DepotReviewDraft|null;onStaleDraft?:()=>void};
 type ResponseData = {documents:DepotDocumentView[];status:"ready"|"migration-pending"};
 const labels:Record<DepotDocumentView["status"],string> = {
   needs_review:"Needs source review",queued:"Queued for extraction",processing:"Reading pages",
@@ -26,9 +28,9 @@ function requestedPage(): PageSelection | null {
   return box && validBox(box) ? {documentId,resultId,page,region:null,box} : null;
 }
 
-function DocumentCollection({documents,distributed,siteId,uses,onReview,reference}:{documents:DepotDocumentView[];distributed:boolean;siteId?:string;uses:string[];onReview?:Props["onReview"];reference:PageSelection|null}) {
+function DocumentCollection({documents,distributed,siteId,uses,onReview,reference,requestedId}:{requestedId:string|null;documents:DepotDocumentView[];distributed:boolean;siteId?:string;uses:string[];onReview?:Props["onReview"];reference:PageSelection|null}) {
   const first=documents.find(doc=>doc.siteId===siteId) ?? documents[0];
-  const [activeId,setActiveId]=useState(reference?.documentId ?? first?.id);
+  const [activeId,setActiveId]=useState(reference?.documentId ?? requestedId ?? first?.id);
   const [number,setNumber]=useState<number|null>(reference?.page ?? null);
   const [citing,setCiting]=useState(Boolean(reference));
   const [jump,setJump]=useState<{ref:PageSelection;count:number}|null>(null);
@@ -36,6 +38,10 @@ function DocumentCollection({documents,distributed,siteId,uses,onReview,referenc
   const page=item?.pages.find(p=>p.page===number) ?? (!citing ? item?.pages[0] : undefined);
   const invalidCitation=citing && reference && (!item || item.resultId!==reference.resultId || !page || page.match!=="matched" ||
     (reference.region!==null ? !page.regions[reference.region] : !page.imageHref));
+  if (!citing && requestedId && activeId===requestedId && !documents.some(d=>d.id===requestedId)) return <div className="depot-doc-status">
+    <p>The requested source is unavailable for this offer.</p>
+    <button type="button" className="text-link" onClick={()=>setActiveId(first?.id)}>Show current document evidence</button>
+  </div>;
   if (invalidCitation) return <div className="depot-doc-status">
     <p>The cited page or area is unavailable under the current source revision and access.</p>
     <button type="button" className="text-link" onClick={()=>{setActiveId(first?.id);setNumber(null);setCiting(false);}}>Show current document evidence</button>
@@ -83,17 +89,19 @@ function DocumentCollection({documents,distributed,siteId,uses,onReview,referenc
   </>;
 }
 
-export default function DepotDocumentPanel({siteId,distributedSiteId,uses=[],compact=false,onReview,draft,onStaleDraft}:Props) {
+export default function DepotDocumentPanel({siteId,distributedSiteId,uses=[],compact=false,onReview,draft,onStaleDraft,sourceVersion,renderAssessments}:Props) {
   const query=siteId ? new URLSearchParams({siteId}).toString() : distributedSiteId ? new URLSearchParams({distributedSiteId}).toString() : "";
   const [read,setRead]=useState<{key:string;data:ResponseData}|null>(null);
   const [error,setError]=useState("");
   const [denied,setDenied]=useState(false);
   const [epoch,setEpoch]=useState(0);
+  const [requestedId,setRequestedId]=useState<string|null>(null);
   const [reference,setReference]=useState<PageSelection|null>(null);
   const [open,setOpen]=useState(!compact);
-  const data=read?.key===query ? read.data : null;
+  const readKey=JSON.stringify([query,sourceVersion,epoch]);
+  const data=read?.key===readKey ? read.data : null;
   useEffect(()=>{
-    const locate=()=>setReference(requestedPage());
+    const locate=()=>{setReference(requestedPage());setRequestedId(new URLSearchParams(window.location.search).get("doc"));};
     locate();window.addEventListener("popstate",locate);
     return ()=>window.removeEventListener("popstate",locate);
   },[]);
@@ -109,10 +117,10 @@ export default function DepotDocumentPanel({siteId,distributedSiteId,uses=[],com
           throw Error(lost ? "Document evidence is unavailable under current access." : "Could not load the document register.");
         }
         const result:ResponseData=await response.json();
-        if (!abort.signal.aborted) setRead({key:query,data:result});
+        if (!abort.signal.aborted) setRead({key:readKey,data:result});
       }).catch((err:Error)=>{if (!abort.signal.aborted) setError(err.message);});
     return ()=>abort.abort();
-  },[query,epoch,open]);
+  },[query,readKey,open]);
   useEffect(()=>{
     if(!draft || !onStaleDraft || (!data && !denied)) return;
     const current=data?.documents.find(d=>d.id===draft.documentId && d.resultId===draft.resultId && d.status==="extracted");
@@ -127,15 +135,17 @@ export default function DepotDocumentPanel({siteId,distributedSiteId,uses=[],com
     const timer=pending ? window.setTimeout(refresh,30000) : undefined;
     return ()=>{document.removeEventListener("visibilitychange",refresh);window.clearTimeout(timer);};
   },[open,pending,epoch]);
-  return <section id="depot-documents" className="depot-documents shared-research" aria-label="Depot flyer evidence">
+  return <><section id="depot-documents" className="depot-documents shared-research" aria-label="Depot flyer evidence">
     {compact ? <button type="button" className="text-link" aria-expanded={open} onClick={()=>setOpen(!open)}>{open?"Hide linked depot documents":"View linked depot documents"}</button> :
       <h3>Flyer page evidence</h3>}
     {open && <>
       {!data && !error && <p role="status">Loading document evidence…</p>}
       {error && <p role="alert">{error} <button type="button" className="text-link" onClick={()=>setEpoch(n=>n+1)}>Retry document evidence</button></p>}
       {data?.status==="migration-pending" && <p role="status">Document processing is awaiting setup.</p>}
-      {data?.status==="ready" && <DocumentCollection key={query+JSON.stringify(reference)} documents={data.documents}
-        reference={reference} siteId={siteId} uses={uses} distributed={Boolean(distributedSiteId)} onReview={onReview}/>}
+      {data?.status==="ready" && <DocumentCollection key={query+JSON.stringify([reference,requestedId])} documents={data.documents}
+        reference={reference} requestedId={requestedId} siteId={siteId} uses={uses} distributed={Boolean(distributedSiteId)} onReview={onReview}/>}
     </>}
-  </section>;
+  </section>
+    {renderAssessments?.(open && data?.status==="ready" ? data.documents : [])}
+  </>;
 }

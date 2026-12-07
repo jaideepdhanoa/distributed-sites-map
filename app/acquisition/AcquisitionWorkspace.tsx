@@ -9,6 +9,7 @@ import type { MapLocation } from "@/lib/acquisition/locationPortfolio";
 import type { AcquisitionSite } from "@/lib/acquisition/serverTypes";
 import { screenAcquisition, screeningUseLabels, screeningUses } from "@/lib/acquisition/screening";
 import SiteWorkspaceNav from "@/components/SiteWorkspaceNav";
+import { openIntakeCandidate } from "@/lib/acquisition/openIntake";
 import { loadAcquisitionPage, loadSourceHistory } from "./clientRead";
 import RagHistory from "./RagHistory";
 import PilotReviewReport from "./PilotReviewReport";
@@ -209,7 +210,7 @@ export default function AcquisitionWorkspace({ property }: { property?:PropertyC
       if (state === "source-open") {
         if (s.sourceLifecycle === "closed" || s.sourceLifecycle === "advanced") return false;
       } else if (state.startsWith("source-") && state !== "source-"+s.sourceLifecycle) return false;
-      const open = s.decision === "pursue" || s.decision === "hold" || (!s.decision && s.sourceLifecycle !== "closed" && s.sourceLifecycle !== "advanced");
+      const open = openIntakeCandidate(s);
       if (state === "active" && !open) return false;
       if (state === "owner" && (!open || s.owner)) return false;
       if (state === "due" && (!open || !s.dueDate || s.dueDate > today)) return false;
@@ -276,6 +277,7 @@ export default function AcquisitionWorkspace({ property }: { property?:PropertyC
       <Link className="text-link" aria-current={browsing ? "page" : undefined} href={href({view:null,site:null,section:null})}>Depot candidates</Link>
       <Link className="text-link" aria-current={view === "reports" || view === "rag-history" ? "page" : undefined} href={href({view: "reports",site: null,section:null})}>Market overview</Link>
       {canPlanCapacity && <Link className="text-link" aria-current={view === "capacity" ? "page" : undefined} href={href({ view:"capacity", site:null, pursuit:null, section:null })}>Capacity plan</Link>}
+      {(data?.canReadPrivateSources || projectReviewer) && <Link className="text-link" href={href({view:"source-review",site:null,section:null,page:null})}>Flyer review</Link>}
       {data?.canDecide && data.canReadPrivateSources && <Link className="text-link" href="/acquisition/document-enrollment">Document enrollment</Link>}
     </nav>
     {property && property.referrals.length>1 && <nav className="acq-tabs" aria-label="Referrals at this property">{property.referrals.map(item=>

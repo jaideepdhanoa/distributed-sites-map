@@ -1,6 +1,7 @@
 import type { Sql } from "../actions/db";
 import { InputError, stamp } from "../actions/text";
 import type { AcquisitionDecision, AcquisitionSite, AcquisitionSource } from "./serverTypes";
+import { depotSourceStageSql } from "./depotOfferPriority";
 import { surveySchemaReady } from "./surveyRevisions";
 import { reportedStatus, sourceLifecycle } from "./serverSummary";
 import { parseReferralScope, referralProgram } from "./referralProgram";
@@ -23,7 +24,7 @@ type SiteRow = {
   source_count: number; current_source_count: number; decision_count: number;
 };
 
-function toSite(row: SiteRow, scope: ReturnType<typeof parseReferralScope>): AcquisitionSite {
+function offerIdentity(row: SiteRow) {
   const sources = row.survey_source ? [row.survey_source, ...row.sources.map(source =>
     source.sourceSystem==="gmail" && source.sourceKey===row.survey_key && source.isCurrent ? {...source,isCurrent:false} : source)] : row.sources;
   const current = sources.filter(source => source.isCurrent);
@@ -33,6 +34,11 @@ function toSite(row: SiteRow, scope: ReturnType<typeof parseReferralScope>): Acq
     ?? current.find(source => source.recordKind === "lead") ?? current[0];
   const latest = row.history[0];
   const sourceStatus = reportedStatus(current);
+  return {sources,current,primary,latest,sourceStatus};
+}
+
+function toSite(row: SiteRow, scope: ReturnType<typeof parseReferralScope>): AcquisitionSite {
+  const {sources,current,primary,latest,sourceStatus}=offerIdentity(row);
   return {
     ...(row.survey_member ? {surveyPrimary:{latestSiteId:row.survey_member,originalSourceKey:row.survey_key!,reviewedSources:(row.survey_count ?? 0)+1,needsReview:row.survey_needs_review===true}} : {}),
     id: row.id, version: row.version, createdAt: stamp(row.created_at), updatedAt: stamp(row.updated_at),
@@ -47,11 +53,16 @@ function toSite(row: SiteRow, scope: ReturnType<typeof parseReferralScope>): Acq
   };
 }
 
-/** Without a window, authorized internal reconciliation reads all source revisions. */
-export async function listAcquisitionSites(sql: Sql, window?: SiteWindow): Promise<AcquisitionSite[]> {
+async function siteRows(sql: Sql, window?: SiteWindow, headersOnly=false, project?:ProjectReview|null) {
+  const projection=headersOnly ? `jsonb_build_object('sourceSystem',s.source_system,'sourceKey',s.source_key,
+    'siteName',o.payload->>'siteName','market',o.payload->>'market','recordKind',o.payload->>'recordKind',
+    'facts',jsonb_build_object('Status',COALESCE(${depotSourceStageSql("o.payload")},'')),'isCurrent',s.current_revision=o.revision)` : sourceProjection;
+  const decisionFields=headersOnly ? `jsonb_build_object('decision',d.decision,'owner',d.owner,'nextStep',d.next_step,'dueDate',d.due_date)` : decisionProjection;
+  const projectJoin=project ? "CROSS JOIN (SELECT $6::text AS prefix,$7::text AS scope_key) grant_scope" : "";
+  const scopedFilter=project ? " AND "+projectSitePredicate : "";
   // The application and empty additive migration may deploy independently.
-  const grouped=window?.actionable && await surveySchemaReady(sql);
-  const memberFilter=grouped && !window.siteId
+  const grouped=!project && (window?.actionable || headersOnly) && await surveySchemaReady(sql);
+  const memberFilter=grouped && !window?.siteId
     ? "AND NOT EXISTS (SELECT 1 FROM acq_survey_safe_links g WHERE g.incoming_id=acq_sites.id)" : "";
   const surveyColumns=grouped
     ? 'g.survey_source,g.primary_key AS survey_key,g.incoming_id AS survey_member,g.total AS survey_count,g.needs_review AS survey_needs_review,' : "";
@@ -59,7 +70,7 @@ export async function listAcquisitionSites(sql: Sql, window?: SiteWindow): Promi
     SELECT g.primary_key,g.incoming_id,count(*) OVER()::int AS total,
       NOT EXISTS(SELECT 1 FROM acq_survey_safe_links safe WHERE safe.id=g.id) AS needs_review,
       CASE WHEN original.current_revision=g.primary_revision THEN
-        ${sourceProjection} || jsonb_build_object('surveySourceSiteId',g.incoming_id,'isCurrent',true) END AS survey_source
+        ${projection} || jsonb_build_object('surveySourceSiteId',g.incoming_id,'isCurrent',true) END AS survey_source
     FROM acq_survey_links g JOIN acq_sources original ON original.source_system='gmail'
       AND original.site_id=p.id AND original.source_key=g.primary_key
     JOIN acq_sources s ON s.source_system='gmail' AND s.source_key=g.incoming_key
@@ -76,10 +87,11 @@ export async function listAcquisitionSites(sql: Sql, window?: SiteWindow): Promi
       (SELECT count(*)::int FROM acq_sources s WHERE s.site_id=p.id) AS current_source_count,
       (SELECT count(*)::int FROM acq_decisions d WHERE d.site_id=p.id) AS decision_count
     FROM page p
+    ${projectJoin}
     ${surveyJoin}
     CROSS JOIN LATERAL (
       SELECT jsonb_agg(data ORDER BY current DESC,nonmanual DESC,identified_manual DESC,source_at DESC,site_version DESC) AS sources FROM (
-        SELECT ${sourceProjection} AS data,s.current_revision=o.revision AS current,s.source_system<>'manual' AS nonmanual,
+        SELECT ${projection} AS data,s.current_revision=o.revision AS current,s.source_system<>'manual' AS nonmanual,
           (s.source_system='manual' AND o.payload->>'recordKind'='lead') AS identified_manual,
           s.current_source_at AS source_at,o.site_version
         FROM acq_sources s JOIN acq_observations o USING(source_system,source_key)
@@ -89,13 +101,30 @@ export async function listAcquisitionSites(sql: Sql, window?: SiteWindow): Promi
     ) e
     CROSS JOIN LATERAL (
       SELECT jsonb_agg(data ORDER BY version DESC) AS history FROM (
-        SELECT ${decisionProjection} AS data,d.version FROM acq_decisions d
+        SELECT ${decisionFields} AS data,d.version FROM acq_decisions d
         WHERE d.site_id=p.id ORDER BY d.version DESC LIMIT $4
       ) chosen
     ) d
-    WHERE e.sources IS NOT NULL ORDER BY p.id`, [
-    window?.after ?? null, window?.limit ?? null, window ? 4 : null, window ? 1 : null, window?.siteId ?? null,
+    WHERE e.sources IS NOT NULL ${scopedFilter} ORDER BY p.id`, [
+    window?.after ?? null, window?.limit ?? null, window || headersOnly ? 4 : null, window || headersOnly ? 1 : null, window?.siteId ?? null,
+    ...(project ? [projectUrlPrefix(project),projectKey(project)] : []),
   ]);
+  return rows;
+}
+
+/** Read the same primary source, reviewed survey and decision as the map, without retrieving the private source texts. */
+export async function acquisitionOfferHeaders(sql:Sql,project?:ProjectReview|null) {
+  return (await siteRows(sql,undefined,true,project)).map(row=>{
+    const {primary,latest,sourceStatus}=offerIdentity(row);
+    return {id:row.id,latestSurveyId:row.survey_needs_review ? null : row.survey_member,
+      name:primary.siteName,market:primary.market,recordKind:primary.recordKind,sourceStatus,sourceLifecycle:sourceLifecycle(sourceStatus),
+      decision:latest?.decision ?? null,owner:latest?.owner ?? null,nextStep:latest?.nextStep ?? null,dueDate:latest?.dueDate ?? null};
+  });
+}
+
+/** Without a window, authorized internal reconciliation reads all source revisions. */
+export async function listAcquisitionSites(sql: Sql, window?: SiteWindow): Promise<AcquisitionSite[]> {
+  const rows=await siteRows(sql,window);
   const scope = parseReferralScope(process.env.ACQUISITION_US_INTERNAL_REFERRALS);
   return rows.map(row => toSite(row, scope));
 }

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { SPREADSHEET_ID } from "../../lib/changes/mirror";
+import { writeFormulaBatch } from "../../scripts/power-sheet-read";
 import test from "node:test";
 import { POWER_PROTECTED_ROW, columnsToAppend, formulaWriteRequests, rowsToAppend, sheetsFailureText } from "../../lib/score/power-sheet";
 
@@ -64,9 +65,19 @@ test("the Sheets failure keeps the status and message and drops secrets and cell
   assert.equal(text.includes("BEGIN PRIVATE KEY"), false);
 });
 
-test("the formula apply is one batchUpdate and does not chunk a values write", () => {
-  const source = readFileSync("scripts/power-sheet-read.ts", "utf8");
-  assert.match(source, /spreadsheets\/\$\{SPREADSHEET_ID\}:batchUpdate/);
-  assert.equal(source.includes("values:batchUpdate"), false);
-  assert.equal(source.includes("start += 400"), false);
+test("formula writes send one atomic batch to the chosen workbook", async (t) => {
+  const batches: {url: string; method?: string; body: unknown}[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    batches.push({url, method: init.method, body: JSON.parse(String(init.body))});
+    return new Response(null, {status: 200});
+  });
+  const requests = Array.from({length: 401}, (_, sheetId) => ({appendDimension: {sheetId, dimension: "ROWS", length: 1}}));
+  await writeFormulaBatch("fixture", requests);
+  await writeFormulaBatch("fixture", requests, "fixture-handout");
+  await writeFormulaBatch("fixture", [], "fixture-handout");
+  assert.deepEqual(batches, [SPREADSHEET_ID, "fixture-handout"].map(id => ({
+    url: "https://sheets.googleapis.com/v4/spreadsheets/" + id + ":batchUpdate",
+    method: "POST",
+    body: {requests},
+  })));
 });

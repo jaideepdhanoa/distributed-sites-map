@@ -45,9 +45,8 @@ export default async function DepotSourceQueue({scope,query,enrolled}:{scope:Pro
         {rows.slice((page-1)*pageSize,page*pageSize).map((row,i)=>{
           const href="/properties/"+row.site_id+"?section=evidence"+(row.id?"&doc="+row.id:"")+"#depot-documents";
           const historical = enrolled && row.priority===4;
-          const awaitingAccess = row.viewer_request_at && row.status==="unavailable";
           const nextAction = historical ? "Keep the original link and recorded result with this historical offer." :
-            awaitingAccess ? "Check whether the original is now readable before sending another request." : nextSourceAction(row.status,row.reason);
+            nextSourceAction(row.status,row.reason,row.viewer_request_at);
           const stage=[row.stage,row.decision && "Team "+row.decision].filter(Boolean).join(" · ");
           return <li key={row.id??row.site_id+"-"+i}>
             <div className="acq-row-state"><Link className="acq-record-link" href={href}>{row.name}</Link>

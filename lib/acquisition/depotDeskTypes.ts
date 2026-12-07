@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { depotLayout, type DepotLayout } from "./depotLayout";
 import { researchSourceUrl } from "./propertyResearch";
 
 const text=(max:number)=>z.string().trim().min(1).max(max).refine(v=>!v.includes("\0"));
@@ -13,11 +14,14 @@ export function publicDeskSource(value:string) {
 const citation=z.strictObject({label:text(110),url:text(2000).refine(publicDeskSource)});
 const doc=z.strictObject({jobId:z.uuid(),sha256:sha});
 const evidence=z.strictObject({kind:z.enum(["source-review","intake"]),asOf:z.iso.date(),note:text(1800),
-  question:text(950),citations:z.array(citation).max(6),documents:z.array(doc).max(3)});
+  question:text(950),citations:z.array(citation).max(6),documents:z.array(doc).max(3),layout:depotLayout.optional()});
+function boundLayout(v:z.infer<typeof evidence>) {
+  return !v.layout || v.kind==="source-review" && v.documents.some(d=>d.jobId===v.layout!.jobId);
+}
 const assessment=z.strictObject({
   // Derived only from a separately observed public source for private internal factual use.
-  independent:evidence.extend({basis:text(600)}).refine(v=>v.kind==="source-review" && v.citations.length+v.documents.length>0).optional(),
-  privateWorkOrder:evidence.extend({resourceHash:sha}).optional()
+  independent:evidence.extend({basis:text(600)}).refine(v=>v.kind==="source-review" && v.citations.length+v.documents.length>0).refine(boundLayout).optional(),
+  privateWorkOrder:evidence.extend({resourceHash:sha}).refine(boundLayout).optional()
 }).refine(v=>!!v.independent || !!v.privateWorkOrder);
 const change=binding.extend({siteVersion:z.number().int().positive(),sourceEpoch:z.string().regex(/^\d{1,20}$/),
   expectedHash:sha.nullable(),assessment:assessment.nullable()});
@@ -31,4 +35,4 @@ export const deskCommand=z.discriminatedUnion("action",[
 export type DeskAssessment=z.infer<typeof assessment>;
 export type DeskCommand=z.infer<typeof deskCommand>;
 export type DeskBinding=z.infer<typeof binding>;
-export type DeskAssessmentView={provenance?:"work-order"|"independent";kind:"source-review"|"intake";note:string|null;question:string;asOf:string;citations:{label:string;url:string}[];withheld:boolean};
+export type DeskAssessmentView={provenance?:"work-order"|"independent";kind:"source-review"|"intake";note:string|null;question:string;asOf:string;citations:{label:string;url:string}[];withheld:boolean;layout?:DepotLayout};

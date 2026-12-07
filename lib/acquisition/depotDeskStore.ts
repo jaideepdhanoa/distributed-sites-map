@@ -46,7 +46,7 @@ export async function runDeskCommand(sql:Sql,c:DeskCommand) {
         const binding=await resolve(sql,b,false);
         if(!binding) {reports.push({idx,current:false});continue;}
         const views=await readDeskAssessments(sql,b.siteId,c.reader,b);
-        reports.push({idx,current:true,views:views.map(v=>({kind:v.kind,withheld:v.withheld,hasNote:!!v.note,hasQuestion:!!v.question,citations:v.citations.length}))});
+        reports.push({idx,current:true,views:views.map(v=>({kind:v.kind,withheld:v.withheld,hasNote:!!v.note,hasQuestion:!!v.question,hasLayout:!!v.layout,citations:v.citations.length}))});
       }
     } else if(c.action==="resolveDesk") {
       for(const [idx,s] of c.sources.entries()) reports.push({idx,...await resolve(sql,s,false)});
@@ -69,6 +69,19 @@ export async function runDeskCommand(sql:Sql,c:DeskCommand) {
           if(rows.length!==new Set(docs.map(d=>d.jobId)).size) throw conflict();
           const independentIds=new Set(row.assessment?.independent?.documents.map(d=>d.jobId));
           if(rows.some(d=>independentIds.has(d.id) && (d.origin!=="publisher" || !publicDeskSource(d.locator)))) throw conflict();
+          for(const layer of [row.assessment?.independent,row.assessment?.privateWorkOrder]) {
+            const layout=layer?.layout;
+            if(!layout) continue;
+            const binding=layer.documents.find(d=>d.jobId===layout.jobId);
+            const {rows:matched}=await sql.query(`SELECT 1 FROM acq_current_depot_documents d
+              JOIN acq_depot_document_results r ON (r.document_id,r.id)=(d.id,d.active_result)
+              WHERE d.id=$1 AND r.id=$2 AND r.sha256=$3 AND d.status='extracted' AND d.due_at>now()
+                AND d.blocked_sha256 IS NULL AND NOT EXISTS(SELECT FROM acq_depot_document_rights_holds h
+                  WHERE h.sha256=r.sha256 AND d.written_consent_sha256 IS DISTINCT FROM r.sha256)
+                AND EXISTS(SELECT FROM jsonb_array_elements(r.pages) page WHERE page->>'page'=$4 AND page->>'match'='matched')`,
+              [layout.jobId,layout.resultId,binding?.sha256,String(layout.page)]);
+            if(!matched.length) throw conflict();
+          }
         }
         await sql.query(`INSERT INTO acq_depot_desk_assessments(site_id,site_version,source_system,source_key,source_revision,source_epoch,record_hash,assessment)
           VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb)`,[row.siteId,row.siteVersion,row.sourceSystem,row.sourceKey,row.revision,row.sourceEpoch,hash,
@@ -92,10 +105,13 @@ export async function readDeskAssessments(sql:Sql,siteId:string,reader:string,bi
     FROM acq_sites p ${bindingJoin} ${latest}
     LEFT JOIN LATERAL (
       SELECT jsonb_agg(jsonb_build_object('assessment',part.value,'documents',proof.links,'available',
-        proof.n=jsonb_array_length(part.value->'documents') AND (part.value->>'asOf')::date BETWEEN CURRENT_DATE-30 AND CURRENT_DATE+1)
+        proof.n=jsonb_array_length(part.value->'documents') AND (NOT (part.value ? 'layout') OR proof.layout_current) AND (part.value->>'asOf')::date BETWEEN CURRENT_DATE-30 AND CURRENT_DATE+1)
         ORDER BY (part.key='privateWorkOrder') DESC) AS layers
       FROM jsonb_each(a.assessment) part
-      CROSS JOIN LATERAL (SELECT count(*)::int AS n,COALESCE(jsonb_agg(jsonb_build_object('label',d.title,'url',d.locator,'origin',d.origin,'readerGranted',EXISTS(
+      CROSS JOIN LATERAL (SELECT count(*)::int AS n,bool_or(
+          d.id::text=part.value->'layout'->>'jobId' AND r.id::text=part.value->'layout'->>'resultId'
+          AND d.status='extracted' AND EXISTS(SELECT FROM jsonb_array_elements(r.pages) page
+            WHERE page->>'page'=part.value->'layout'->>'page' AND page->>'match'='matched')) AS layout_current,COALESCE(jsonb_agg(jsonb_build_object('label',d.title,'url',d.locator,'origin',d.origin,'readerGranted',EXISTS(
           SELECT FROM acq_depot_desk_readers g WHERE g.resource_hash=d.locator_hash AND g.reader_hash=$2
             AND g.allowed AND g.checked_at>=now()-interval '24 hours'))),'[]'::jsonb) AS links
         FROM jsonb_array_elements(part.value->'documents') item
@@ -118,7 +134,7 @@ export async function readDeskAssessments(sql:Sql,siteId:string,reader:string,bi
     const url=researchSourceUrl(payload.sourceUrl);
     return available.map(({assessment:a,documents}):DeskAssessmentView=>{
       const cites=[...a.citations,...documents.map(d=>({label:d.label,url:d.url})),...(url?[{label:sourceSystem==="asana"?"Referral task":"Referral worksheet",url}]:[])];
-      return {provenance:"resourceHash" in a?"work-order":"independent",kind:a.kind,note:a.note,question:a.question,asOf:a.asOf,withheld:false,
+      return {provenance:"resourceHash" in a?"work-order":"independent",kind:a.kind,note:a.note,question:a.question,asOf:a.asOf,withheld:false,...(a.layout?{layout:a.layout}:{}),
         citations:cites.filter((item,i)=>researchSourceUrl(item.url) && cites.findIndex(c=>c.url===item.url)===i)};
     });
   });

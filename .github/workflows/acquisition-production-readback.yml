@@ -2,11 +2,17 @@ name: Acquisition production walkthrough
 
 on:
   workflow_dispatch:
+    inputs:
+      require_document_schema:
+        description: Require the deployed document migration
+        type: boolean
+        default: true
   push:
     branches: [main]
     paths:
       - .github/workflows/acquisition-production-readback.yml
       - scripts/verify-acquisition-production.mjs
+      - scripts/verify-acquisition-documents.mjs
 
 permissions:
   contents: read
@@ -15,7 +21,7 @@ jobs:
   walkthrough:
     if: github.repository == 'jaideepdhanoa/distributed-sites-map' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -26,6 +32,7 @@ jobs:
             /package.json
             /package-lock.json
             /scripts/verify-acquisition-production.mjs
+            /scripts/verify-acquisition-documents.mjs
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -37,4 +44,26 @@ jobs:
           E2E_USERNAME: ${{ secrets.E2E_USERNAME }}
           E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
           EXPECTED_SHA: ${{ github.sha }}
+          REQUIRE_DOCUMENT_SCHEMA: ${{ inputs.require_document_schema && '1' || '0' }}
         run: node scripts/verify-acquisition-production.mjs 2>/dev/null
+      - name: Verify the scoped document worker can read aggregate status
+        env:
+          DEPOT_DOCUMENT_QA_TOKEN: ${{ secrets.DEPOT_DOCUMENT_TOKEN }}
+          DEPOT_DOCUMENT_QA_CRON_KEY: ${{ secrets.DEPOT_DOCUMENT_TOKEN == '' && secrets.CRON_SECRET || '' }}
+          EXPECTED_SHA: ${{ github.sha }}
+          REQUIRE_DOCUMENT_SCHEMA: ${{ inputs.require_document_schema && '1' || '0' }}
+        run: node scripts/verify-acquisition-documents.mjs 2>/dev/null
+      - name: Check a full-source QA account when configured
+        env:
+          E2E_USERNAME: ${{ secrets.ACQUISITION_SOURCE_QA_USERNAME }}
+          E2E_PASSWORD: ${{ secrets.ACQUISITION_SOURCE_QA_PASSWORD }}
+          EXPECTED_SHA: ${{ github.sha }}
+          DEPOT_DOCUMENT_QA_SITE_ID: ${{ secrets.DEPOT_DOCUMENT_QA_SITE_ID }}
+          REQUIRE_FULL_SOURCE: '1'
+          REQUIRE_DOCUMENT_SCHEMA: ${{ inputs.require_document_schema && '1' || '0' }}
+        run: |
+          if [ -z "$E2E_USERNAME" ] && [ -z "$E2E_PASSWORD" ]; then
+            echo 'Additional full-source QA account unavailable.'
+            exit 0
+          fi
+          node scripts/verify-acquisition-production.mjs 2>/dev/null

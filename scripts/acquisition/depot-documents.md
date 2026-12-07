@@ -1,0 +1,47 @@
+# Private document review worker
+
+The worker leases a small batch of source-bound records from the production acquisition API. One job refers to one source record, revision and exact document locator. Review evidence belongs to the source-restricted dossier. Original files and page text stay out of logs, Git, workflow artifacts and Distributed Sites publications.
+
+## Install and run
+
+Install the packages in `scripts/acquisition/depot-document-requirements.txt` in a dedicated Python environment. Install the Tesseract binary and English language data on workers that process scans or photographs. The synthetic test command is `python -m unittest discover -s scripts/acquisition -p test_depot_document_worker.py -v`.
+
+The scheduled workflow runs this command with its current production release SHA. It supplies the claim-and-complete bearer in `DEPOT_DOCUMENT_TOKEN`.
+
+```sh
+python scripts/acquisition/depot_document_worker.py run --release "$RELEASE_SHA" --max-jobs 4
+```
+
+`DEPOT_DOCUMENT_PUBLISHER_HOSTS` is a comma-delimited list of exact eligible publisher hosts. Each redirect requires a new host and path check. Connections use HTTPS, public DNS addresses pinned for the request, and a 20 MiB file ceiling. The two supported shared S3 endpoints restrict requests to their approved tenant path. Public-source jobs use anonymous requests. Login pages, navigation pages and references to unsupported formats remain in the review queue.
+
+Private Google Drive files require a registered extraction basis and a specific file ID. The worker checks `capabilities.canDownload` using the existing technical reader. Set `GOOGLE_SERVICE_ACCOUNT_JSON` or point `DEPOT_DOCUMENT_DRIVE_TOKEN_FILE` to an owner-only short-lived Drive token file. The service account uses the Drive read-only scope. An inaccessible file receives an unavailable receipt. Keep each source's existing permission settings.
+
+For Asana referrals, an original `Attachment N` field with a canonical permanent asset link identifies the attachment. The scoped reader in `DEPOT_DOCUMENT_ASANA_TOKEN` needs task and attachment read access. The worker verifies the task, any project identified by the source permalink, and the file's parent through Asana's API. It reads a native attachment only from a fresh provider-issued download location. Each CDN redirect must resolve to an approved public Asana content origin or a signed object in one of its documented regional buckets. The service token stays on the Asana API origin. Neither the Asana token nor a signed download URL is retained in the evidence record. A Drive-backed attachment additionally requires a registered extraction grant and permission under the existing Drive reader. Filename-only references remain visible for manual resolution. [Asana attachment API](https://developers.asana.com/reference/getattachment) · [Asana content hostnames](https://help.asana.com/s/article/asana-ip-address-ranges-and-hostnames)
+
+## Recover native source and archived links
+
+Current literal HTTPS document fields enter the server queue when the source revision changes. Normal private source ingestion also observes native rich links, chips and archived cells after each capture generation. To recheck a capture or supply explicit extraction grants, an operator can run the same selector against its private root. That root contains `sheets/CURRENT`, the selected generation under `sheets/runs`, and its associated raw source sheets. Restrict the scratch directory to the operator (`0700`) and the token and policy files to `0600`.
+
+```sh
+python scripts/acquisition/depot_document_worker.py register \
+  --release "$RELEASE_SHA" --private-root "$CAPTURE_ROOT"
+python scripts/acquisition/depot_document_worker.py register \
+  --release "$RELEASE_SHA" --private-root "$CAPTURE_ROOT" \
+  --token-file "$OPERATOR_TOKEN_FILE" --rights-policy "$SOURCE_POLICY" --apply
+```
+
+A dry run reports reference and ambiguity counts. Apply registers each locator independently and checks the number registered or held. Archive recovery requires the exact source revision and a unique native referral match across the captured address, market, referral source and original flyer field. The archived row's native index disambiguates repeated addresses only when it uniquely identifies the current referral. Conflicts stay available for source review.
+
+Normal acquisition `apply` reads an owner-only `production-ingest/depot-document-policy.json` under the private capture root. Supply `--document-policy /absolute/private/path.json` or `DEPOT_DOCUMENT_POLICY_FILE` when the capture is read-only. Each explicit worksheet grant is registered against a revision-matched native intake row, including trackers with no documents yet. Later normal captures use that standing scope for specific native Drive originals from the same workbook and tab. A withdrawn worksheet scope stays withdrawn. Approved publisher originals continue through anonymous screening. A folder link needs a file-specific source match before extraction.
+
+The optional private policy accepts `extractionGrants`. A worksheet-level policy applies only to the indicated source worksheet and its approved full-source reader group. A file-specific policy additionally requires the exact source key, revision and SHA-256 of the literal locator string. Enter the rights basis already granted for the reader group in the private policy. Each new source-scoped extraction can then use that existing grant. A retained page preview requires a separate, exact file grant with `allowPageImages` set to true. See `rights_for` in `depot_document_register.py` for the field names. Changing a URL or revision invalidates the file-specific grant.
+
+An explicit source prohibition on use, disclosure or copying without written consent places the entire document on hold. The hold contains no page excerpts, regions or images. The reader checks the final page as well as the offered-premises pages. Copyright notices by themselves do not trigger this hold. Only a source custodian's written-consent record bound to the recomputed original-file digest permits restricted internal facts. This override carries no image or broader publication rights.
+
+## Read the result
+
+PDFs use positioned native words. Sparse PDF pages, raster-dominant drawings with a native footer, and standalone PNG, JPEG or WebP images use local Tesseract OCR when available. Hybrid drawing pages merge native and OCR lines on that page and retain OCR provenance. The worker limits OCR to 15 pages and a 70-second start budget per document. An explicitly labeled broker contact block cannot supply the property address. UTF-8 plain text uses line and form-feed page positions. Physical dimensions, page order and relative boxes are preserved for source review. Automatic excerpts require a numbered street match plus a city or ZIP on the same page, along with the named offered suite or lot when applicable. Unmatched pages retain page metadata for an authorized reviewer to attest against the original's digest. Returned page metadata is capped at 24, prioritizing matching pages.
+
+On a matched site or floor plan, the worker can mark candidate rows of repeated striping. These are visual cues for manual review. A reported count, electrical nameplate, loading door or route remains a source assertion until independently validated. Internal rendering for OCR and geometry does not authorize a stored thumbnail. Approved preview images appear only on the same restricted evidence record.
+
+The scheduler receives aggregate counts. An unavailable original follows the server's capped retry policy. An unsupported file or failed premises match stays visible for review. Revalidation and revocation control continued availability of retained derivatives. A new source revision requires a new review.

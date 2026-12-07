@@ -21,7 +21,7 @@ import { acquisitionPropertyStatus } from "@/lib/acquisition/propertyStatus";
 
 const maxBodyBytes = 4 * 1024 * 1024;
 
-async function readBody(request: Request): Promise<unknown> {
+export async function readBody(request: Request): Promise<unknown> {
   const reader = request.body?.getReader();
   if (!reader) throw new InputError("Provide a JSON body.");
   let bytes = 0;

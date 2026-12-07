@@ -1,10 +1,12 @@
 import { chromium, request } from "@playwright/test";
+import { verifyDocumentRead } from "./verify-acquisition-documents.mjs";
 
 const origin = "https://distributedsites.com";
 const apiPaths = new Set([
   "/api/data/selection-review", "/api/me", "/api/acquisition", "/api/acquisition/detail", "/api/acquisition/property-link",
   "/api/acquisition/location", "/api/acquisition/photos", "/api/acquisition/property-evidence",
   "/api/acquisition/verification", "/api/acquisition/map", "/api/acquisition/property-research",
+  "/api/acquisition/depot-documents", "/api/acquisition/depot-document-page",
 ]);
 
 function allowed(raw, method) {
@@ -18,7 +20,7 @@ function allowed(raw, method) {
 function requireResult(value) { if (!value) throw Error("Check failed"); }
 
 // Only fixed capabilities and stage labels may cross into a workflow log.
-const receipt = { signedIn:false, distributedSites:false, scope:"unchecked", intake:false, dossier:"unchecked", location:"unchecked", propertyMap:false, propertyResearch:"unchecked" };
+const receipt = { signedIn:false, distributedSites:false, scope:"unchecked", intake:false, dossier:"unchecked", location:"unchecked", propertyMap:false, propertyResearch:"unchecked", documents:"unchecked", preview:"unchecked", sharedDocuments:"unchecked" };
 let stage = "release", client, browser;
 try {
   requireResult(/^[a-f0-9]{40}$/.test(process.env.EXPECTED_SHA || ""));
@@ -83,6 +85,7 @@ try {
   }
   requireResult(access.ok());
   const {canReadPrivateSources} = await access.json();
+  if (process.env.REQUIRE_FULL_SOURCE === "1") requireResult(canReadPrivateSources === true);
   requireResult(typeof canReadPrivateSources === "boolean");
   await page.goto(origin + "/acquisition", {waitUntil:"domcontentloaded"});
   const intake = page.getByRole("region", {name:"Intake", exact:true});
@@ -121,6 +124,30 @@ try {
     for (const name of ["Charging","Service depot","Parking"]) await uses.getByRole("button",{name,exact:true}).waitFor();
     receipt.propertyResearch = research.status;
     requireResult(research.status !== "failed");
+    stage = "depot-documents";
+    const observed = await verifyDocumentRead(client,{siteId});
+    Object.assign(receipt,observed);
+    if (observed.documents === "available") await page.getByRole("region",{name:"Depot flyer evidence",exact:true}).locator(".depot-doc-detail h4").first().waitFor();
+    if (canReadPrivateSources) {
+      // A release operator may pin a privately configured pilot without including its identity in CI receipts.
+      const pilotSite = process.env.DEPOT_DOCUMENT_QA_SITE_ID;
+      if (pilotSite) {
+        requireResult(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(pilotSite));
+        const pilotRead = await verifyDocumentRead(client,{siteId:pilotSite});
+        requireResult(pilotRead.documents === "available" && pilotRead.matchedEvidence === true);
+        await page.goto(origin+"/properties/"+pilotSite+"?section=evidence",{waitUntil:"domcontentloaded"});
+        await page.getByRole("region",{name:"Depot flyer evidence",exact:true}).locator(".depot-doc-detail h4").first().waitFor();
+        receipt.pilotDocuments = "matched-page-observations";
+        receipt.pilotPreview = pilotRead.preview;
+      }
+      const links = await client.get("/api/acquisition/property-link?"+new URLSearchParams({siteId:pilotSite || siteId}),{maxRedirects:0});
+      requireResult(links.ok());
+      const sharedId = (await links.json()).linked?.siteId;
+      receipt.sharedDocuments = sharedId
+        ? (await verifyDocumentRead(client,{distributedSiteId:sharedId})).documents : "no-confirmed-link";
+    } else {
+      receipt.sharedDocuments = (await verifyDocumentRead(client,{distributedSiteId:"PIPE-PHX-9997"},true)).documents;
+    }
   } else {
     const siteId = new URL(await referral.getAttribute("href"), origin).searchParams.get("site");
     requireResult(/^[0-9a-f-]{36}$/i.test(siteId || ""));
@@ -134,8 +161,12 @@ try {
     requireResult(restricted.status() === 403);
     requireResult(await page.getByRole("region",{name:"Shared property research",exact:true}).count() === 0);
     receipt.propertyResearch = "restricted";
+    stage = "depot-documents";
+    Object.assign(receipt,await verifyDocumentRead(client,{siteId},true));
+    receipt.sharedDocuments = (await verifyDocumentRead(client,{distributedSiteId:"PIPE-PHX-9997"},true)).documents;
   }
 
+  if (process.env.REQUIRE_DOCUMENT_SCHEMA === "1") requireResult(receipt.documents !== "migration-pending");
   stage = "property-map";
   await page.getByRole("navigation",{name:"Acquisition workspace"}).getByRole("link",{name:"Depot candidates",exact:true}).click();
   const views = page.getByRole("group",{name:"Map or list"});

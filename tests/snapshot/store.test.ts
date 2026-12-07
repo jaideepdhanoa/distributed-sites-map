@@ -6,9 +6,12 @@ import {
   countSnapshots,
   publishSnapshot,
   selectLive,
+  selectLiveIdentity,
+  selectSnapshotBundle,
   SNAPSHOTS_KEPT,
   type PublishInput,
 } from "../../lib/snapshot/store";
+import { unpackFile } from "../../lib/snapshot/pack";
 import { memorySql } from "../helpers/sql";
 
 function input(body: string, name = "funnel.json"): PublishInput {
@@ -122,4 +125,19 @@ test("snapshots older than a day are pruned down to the last 14", async t => {
   const published = await publishSnapshot(sql, input(JSON.stringify({ n: "fresh" }), "changes.json"));
   assert.equal(await countSnapshots(sql), SNAPSHOTS_KEPT);
   assert.equal((await selectLive(sql))?.id, published.id);
+});
+
+test("the live pointer omits payloads and each immutable revision can be read after publication changes", async t => {
+  const sql = await ready(t);
+  assert.equal(await selectLiveIdentity(sql), null);
+  const first = await publishSnapshot(sql, input('{"revision":1}'));
+  const pointer = await selectLiveIdentity(sql);
+  assert.deepEqual(pointer, { id: first.id, createdAt: first.createdAt });
+  await publishSnapshot(sql, input('{"revision":2}'));
+  const current = await selectLiveIdentity(sql);
+  assert.notEqual(current?.id, first.id);
+  assert.equal(unpackFile((await selectSnapshotBundle(sql, pointer!)).files["funnel.json"]), '{"revision":1}');
+  assert.equal(unpackFile((await selectSnapshotBundle(sql, current!)).files["funnel.json"]), '{"revision":2}');
+  await sql.query("DELETE FROM snapshots WHERE id = $1", [first.id]);
+  await assert.rejects(selectSnapshotBundle(sql, pointer!), /no files/);
 });

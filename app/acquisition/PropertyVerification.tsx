@@ -8,20 +8,23 @@ import type { AcquisitionSite } from "@/lib/acquisition/serverTypes";
 import { screeningUseLabels,screeningUses,verificationChecklist,type ScreeningUse } from "@/lib/acquisition/screening";
 import { verificationCommand,verificationStates,type VerificationFinding,type VerificationPage,type VerificationRow } from "@/lib/acquisition/verification";
 import { displayDate } from "./presentation";
+import { DepotFinding, type DepotReviewDraft } from "./DepotFinding";
 
 const methods={ "site-inspection":"Site inspection","official-record":"Official record","signed-document":"Signed document","independent-measurement":"Independent measurement" };
-function Finding({row}:{row:VerificationRow}) {
+function Finding({row,siteId}:{row:VerificationRow;siteId:string}) {
+  if (row.withheld) return <p className="acq-meta">The source for this finding is no longer available to this review.</p>;
   const f=row.finding;
   return <div className="acq-finding"><strong>{row.currentSource ? verificationStates[f.state] : "Earlier source revision · "+verificationStates[f.state]}</strong> · {displayDate(f.asOf)}
     <p>{f.note}</p><p>{f.method && methods[f.method]+" · "}{f.sourceUrl ? <a className="text-link" href={f.sourceUrl} rel="noreferrer" target="_blank">{f.source} ↗</a> : f.source}</p>
-    {f.nextSource && <p>Next source · {f.nextSource}</p>}
+    {f.nextSource && !f.depotCitation && <p>Next source · {f.nextSource}</p>}
+    <DepotFinding siteId={siteId} finding={f}/>
     {!row.currentSource && <p className="acq-meta">This finding needs a new review for the current premises.</p>}
     <small className="acq-meta">{row.actor} · {displayDate(row.at)} · Revision {row.revision} · {row.scope==="project"?"Project review":"Full-source review"}</small>
   </div>;
 }
 
 const useIcons = {charging:PlugZap,service:Warehouse,parking:SquareParking};
-export default function PropertyVerification({site,charging,onSaved}:{site:AcquisitionSite;charging:PropertyResearchView["linkedCharging"];onSaved:()=>void}) {
+export default function PropertyVerification({site,charging,draft,onCloseDraft,onSaved}:{site:AcquisitionSite;charging:PropertyResearchView["linkedCharging"];draft:DepotReviewDraft|null;onCloseDraft:()=>void;onSaved:()=>void}) {
   const labels=[...new Set(site.sources.filter(source=>source.isCurrent && source.recordKind==="lead").flatMap(source=>source.uses))];
   const suggested=[...new Set(labels.flatMap(label=>screeningUses([label])))];
   const [family,setFamily]=useState<AssessmentUse>(suggested[0] ? assessmentUse(suggested[0]) :
@@ -37,29 +40,34 @@ export default function PropertyVerification({site,charging,onSaved}:{site:Acqui
     if(value) setFamily(assessmentUse(value));
     setUse(value);
   }
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { if (draft) heading.current?.focus(); }, [draft]);
   return <section aria-label="Use assessments">
-    <h3>Use assessments</h3>
+    <h3 ref={heading} tabIndex={-1}>Use assessments</h3>
+    {draft && <p className="depot-review-context"><strong>{draft.title}</strong> · Page {draft.page} · {draft.region === null ? "Marked area" : "Passage " + (draft.region + 1)} <button className="text-link" type="button" onClick={onCloseDraft}>Cancel page review</button></p>}
     <div className="segmented assessment-use-switch" role="group" aria-label="Assessment use">{(Object.keys(assessmentUses) as AssessmentUse[]).map(key=>{
       const Icon=useIcons[key];
       return <button key={key} type="button" className={key===family ? "segmented on" : "segmented"} aria-pressed={key===family}
         onClick={()=>chooseFamily(key)}><Icon size={15} aria-hidden="true"/>{assessmentUses[key]}</button>;
     })}</div>
     <p className="assessment-intent">{reported.length ? "Reported use on this referral · "+reported.join(", ") : "Exploring an additional use · "+assessmentUses[family]}</p>
-    <Checklist key={site.id+":"+family+":"+use} site={site} family={family} use={use} charging={charging} chooseUse={chooseUse} onSaved={onSaved}/>
+    <Checklist key={[site.id,family,use,draft?.resultId,draft?.page,draft?.region,draft?.box].join(":")} site={site} family={family} use={use} draft={draft} onCloseDraft={onCloseDraft} charging={charging} chooseUse={chooseUse} onSaved={onSaved}/>
   </section>;
 }
 
-function Checklist({site,family,use,charging,chooseUse,onSaved}:{site:AcquisitionSite;family:AssessmentUse;use:ScreeningUse|"";
+function Checklist({site,family,use,charging,chooseUse,onSaved,draft,onCloseDraft}:{site:AcquisitionSite;family:AssessmentUse;use:ScreeningUse|"";
+  draft:DepotReviewDraft|null;onCloseDraft:()=>void;
   charging:PropertyResearchView["linkedCharging"];chooseUse:(use:ScreeningUse|"")=>void;onSaved:()=>void}) {
   const siteId=site.id,siteVersion=site.version;
   const checks=use ? verificationChecklist(use) : [];
-  const [criterion,setCriterion]=useState(checks[0]?.id ?? "");
+  const suggestedCriterion = draft?.criterion === "power" ? ({charging:"power",service:"shop-power",parking:"lot-power"})[family] : draft?.criterion;
+  const [criterion,setCriterion]=useState(checks.find(c => c.id === suggestedCriterion)?.id ?? checks[0]?.id ?? "");
   const selectRef=useRef<HTMLSelectElement>(null);
   const [data,setData]=useState<VerificationPage|null>(null);
   const [epoch,refresh]=useState(0);
   const [error,setError]=useState("");
   const [notice,setNotice]=useState("");
-  const [edit,setEdit]=useState(false);
+  const [edit,setEdit]=useState(Boolean(draft));
   const [history,setHistory]=useState<{rows:VerificationRow[];nextCursor:string|null}|null>(null);
   const [loadingHistory,setLoadingHistory]=useState(false);
   const historyRequest=useRef<AbortController|null>(null);
@@ -69,18 +77,31 @@ function Checklist({site,family,use,charging,chooseUse,onSaved}:{site:Acquisitio
   useEffect(()=>{
     if(!use) return;
     const controller=new AbortController();
+    let sequence=0;
     setData(null);setError("");
-    fetch("/api/acquisition/verification?"+new URLSearchParams({siteId,use}),{cache:"no-store",signal:controller.signal}).then(async res=>{
-      if(!res.ok) throw Error("Could not load the verification checklist.");
-      const result:VerificationPage=await res.json();
-      if(!controller.signal.aborted) setData(result);
-    }).catch(err=>{if(!controller.signal.aborted)setError(err.message);});
-    return ()=>controller.abort();
+    async function read() {
+      const request=++sequence;
+      try {
+        const res=await fetch("/api/acquisition/verification?"+new URLSearchParams({siteId,use}),{cache:"no-store",signal:controller.signal});
+        if(!res.ok) throw Error("Could not load the verification checklist.");
+        const result:VerificationPage=await res.json();
+        if(!controller.signal.aborted && request===sequence) {setData(result);setError("");}
+      } catch(err) {
+        if(!controller.signal.aborted && request===sequence) {setData(null);setError(err instanceof Error?err.message:"The review is unavailable.");}
+      }
+    }
+    const onReturn=()=>{
+      if(document.visibilityState!=="visible") return;
+      historyRequest.current?.abort();setHistory(null);setLoadingHistory(false);
+      void read();
+    };
+    void read();document.addEventListener("visibilitychange",onReturn);
+    return ()=>{controller.abort();document.removeEventListener("visibilitychange",onReturn);};
   },[siteId,use,siteVersion,epoch]);
   useEffect(()=>()=>historyRequest.current?.abort(),[]);
   function changeCheck(id:string) {
     historyRequest.current?.abort();
-    setCriterion(id);setHistory(null);setLoadingHistory(false);setEdit(false);setError("");setNotice("");
+    setCriterion(id);setHistory(null);setLoadingHistory(false);setEdit(Boolean(draft));setError("");setNotice("");
   }
   async function loadHistory() {
     historyRequest.current?.abort();
@@ -96,39 +117,49 @@ function Checklist({site,family,use,charging,chooseUse,onSaved}:{site:Acquisitio
     } catch(err){if(!controller.signal.aborted)setError(err instanceof Error?err.message:"Could not load history.");}
     finally{if(!controller.signal.aborted)setLoadingHistory(false);}
   }
-  return <>
-    <UseAssessmentReadings site={site} family={family} findings={data?.rows ?? []} charging={charging} onReview={use ? id=>{
+  const readings=<UseAssessmentReadings site={site} family={family} findings={data?.rows ?? []} charging={charging} onReview={use ? id=>{
       changeCheck(id);selectRef.current?.focus();
-    } : undefined}/>
+    } : undefined}/>;
+  return <>
+    {!draft && readings}
     <section className="assessment-verification" aria-label="Verification checklist"><h3>Verification checklist</h3>
-    <label>Use to verify<select className="secondary" value={use} onChange={e=>chooseUse(e.target.value as ScreeningUse)}>
+    <label>Use to verify<select aria-label="Use to verify" className="secondary" value={use} onChange={e=>chooseUse(e.target.value as ScreeningUse)}>
       <option value="">Choose an intended use</option>{Object.entries(screeningUseLabels).map(([k,v])=><option value={k} key={k}>{v}</option>)}</select></label>
-    {use && check && <><label>Property check<select ref={selectRef} className="secondary" value={criterion} onChange={e=>changeCheck(e.target.value)}>{checks.map(c=>{
+    {use && check && <><label>Property check<select aria-label="Property check" ref={selectRef} className="secondary" value={criterion} onChange={e=>changeCheck(e.target.value)}>{checks.map(c=>{
       const latest=data?.rows.find(r=>r.criterion===c.id && r.currentSource);
       return <option key={c.id} value={c.id}>{c.label}{latest?" · "+verificationStates[latest.finding.state]:""}</option>;
     })}</select></label>
     <p>{check.question}</p><p className="acq-meta">Suggested evidence · {check.nextSource}</p>
     {error && <p role="alert">{error} <button className="text-link" type="button" onClick={()=>refresh(n=>n+1)}>Retry</button></p>}
     {!data && !error && <p role="status">Loading recorded checks…</p>}
-    {data && <>{entries.length ? entries.map(row=><Finding key={row.id} row={row}/>) : <p>No reviewer finding recorded for this check.</p>}
+    {data && <>{entries.length ? entries.map(row=><Finding key={row.id} row={row} siteId={siteId}/>) : <p>No reviewer finding recorded for this check.</p>}
       {data.canEdit && !edit && <button type="button" className="paper-btn" onClick={()=>setEdit(true)}>{own?"Revise finding":"Record finding"}</button>}
-      {edit && data.canEdit && <ReviewForm key={criterion+":"+(own?.revision??0)} siteId={siteId} siteVersion={data.siteVersion} use={use} criterion={criterion}
-        previous={own} suggestedSource={check.nextSource} onCancel={()=>setEdit(false)} onChange={()=>{
+      {edit && data.canEdit && <ReviewForm key={[criterion,own?.revision??0,own?.withheld??false].join(":")} siteId={siteId} siteVersion={data.siteVersion} use={use} criterion={criterion}
+        previous={own} draft={draft} suggestedSource={check.nextSource} onCancel={()=>{setEdit(false);if(draft)onCloseDraft();}} onChange={()=>{
           setEdit(false);historyRequest.current?.abort();setHistory(null);setLoadingHistory(false);
-          setNotice("Finding saved.");refresh(n=>n+1);onSaved();
+          setNotice("Finding saved.");refresh(n=>n+1);onSaved();if(draft)onCloseDraft();
         }}/>}
       {entries.length>0 && !history && <button type="button" className="text-link" disabled={loadingHistory} onClick={loadHistory}>Finding history</button>}
-      {history && <><h4>Finding history</h4>{history.rows.map(row=><Finding key={row.id} row={row}/>)}{history.nextCursor && <button className="text-link" type="button" disabled={loadingHistory} onClick={loadHistory}>Earlier findings</button>}</>}
+      {history && <><h4>Finding history</h4>{history.rows.map(row=><Finding key={row.id} row={row} siteId={siteId}/>)}{history.nextCursor && <button className="text-link" type="button" disabled={loadingHistory} onClick={loadHistory}>Earlier findings</button>}</>}
     </>}
     {notice && <p role="status">{notice}</p>}</>}</section>
+    {draft && readings}
   </>;
 }
 
-function ReviewForm({siteId,siteVersion,use,criterion,previous,suggestedSource,onChange,onCancel}:{
+function ReviewForm({siteId,siteVersion,use,criterion,previous,suggestedSource,onChange,onCancel,draft}:{
+  draft:DepotReviewDraft|null;
   siteId:string;siteVersion:number;use:ScreeningUse;criterion:string;previous?:VerificationRow;suggestedSource:string;onChange:()=>void;onCancel:()=>void
 }) {
-  const prior=previous?.currentSource ? previous.finding : undefined;
-  const [state,setState]=useState<VerificationFinding["state"]>(prior?.state??"open");
+  const prior=previous?.currentSource && !previous.withheld ? previous.finding : undefined;
+  // Replacing a citation starts a fresh finding. A revision can also retain an earlier accessible citation.
+  const citation = draft || prior?.depotCitation;
+  const replaced = Boolean(draft && (!prior?.depotCitation || prior.depotCitation.resultId !== draft.resultId ||
+    prior.depotCitation.page !== draft.page || prior.depotCitation.region !== draft.region ||
+    JSON.stringify(prior.depotCitation.box) !== JSON.stringify(draft.box)));
+  const retained = replaced ? undefined : prior;
+  const [outcome,setOutcome]=useState<"measured"|"conditional"|"unresolved">(retained?.depotCitation?.outcome ?? "unresolved");
+  const [state,setState]=useState<VerificationFinding["state"]>(retained?.state??"open");
   const [busy,setBusy]=useState(false),[error,setError]=useState("");
   const [base,setBase]=useState({siteVersion,revision:previous?.revision??0});
   const [conflict,setConflict]=useState<{siteVersion:number;row?:VerificationRow}|null>(null);
@@ -137,8 +168,13 @@ function ReviewForm({siteId,siteVersion,use,criterion,previous,suggestedSource,o
   async function save(e:FormEvent<HTMLFormElement>) {
     e.preventDefault(); if(sending.current || conflict)return;
     const f=new FormData(e.currentTarget),get=(k:string)=>String(f.get(k)||"").trim();
+    const measured=get("amount");
+    const depotCitation=citation && {documentId:citation.documentId,resultId:citation.resultId,page:citation.page,region:citation.region,
+      ...(citation.region===null && citation.box ? {box:citation.box} : {}),outcome,
+      ...(outcome!=="unresolved" && measured!=="" ? {measurement:{value:Number(measured),unit:get("unit")}} : {}),
+      ...(outcome==="conditional" ? {condition:get("condition")} : {})};
     const command=verificationCommand.safeParse({siteId,siteVersion:base.siteVersion,use,criterion,expectedRevision:base.revision,
-      finding:{state,note:get("note"),asOf:get("asOf"),source:get("source"),sourceUrl:get("link")||null,method:get("method")||null,nextSource:get("next")||null}});
+      finding:{state,note:get("note"),asOf:get("asOf"),source:get("source"),sourceUrl:get("link")||null,method:get("method")||null,nextSource:get("next")||null,...(depotCitation ? {depotCitation} : {})}});
     if(!command.success){setError(command.error.issues[0].message);return;}
     const body=JSON.stringify(command.data);if(receipt.current.body!==body)receipt.current={body,key:crypto.randomUUID()};
     sending.current=true;setBusy(true);setError("");
@@ -151,6 +187,7 @@ function ReviewForm({siteId,siteVersion,use,criterion,previous,suggestedSource,o
         setConflict({siteVersion:page.siteVersion,row:page.rows.find(r=>r.criterion===criterion && r.scope===page.ownScope)});
         return;
       }
+      if(citation && (res.status===403 || res.status===404)) throw Error("This page is unavailable under its current source revision or access. Cancel this review and choose a current source.");
       if(!res.ok)throw Error("The finding could not be saved.");
       const saved=await res.json();
       const reread=await fetch("/api/acquisition/verification?"+new URLSearchParams({siteId,use,criterion}),{cache:"no-store"});
@@ -162,18 +199,30 @@ function ReviewForm({siteId,siteVersion,use,criterion,previous,suggestedSource,o
     finally{sending.current=false;setBusy(false);}
   }
   return <form className="acq-form" onSubmit={save}>
-    <label>Finding status<select className="secondary" value={state} onChange={e=>setState(e.target.value as VerificationFinding["state"])}>{Object.entries(verificationStates).map(([key,value])=><option key={key} value={key}>{value}</option>)}</select></label>
-    <label>What the evidence establishes<textarea className="field" name="note" required maxLength={2000} defaultValue={prior?.note}/></label>
-    <div className="acq-fields"><label>Evidence date<input className="field" name="asOf" type="date" required defaultValue={prior?.asOf??new Date().toISOString().slice(0,10)}/></label>
-    <label>Evidence source or reference<input className="field" name="source" required maxLength={300} defaultValue={prior?.source}/></label>
-    <label>Evidence link, if available<input className="field" name="link" type="url" maxLength={2000} defaultValue={prior?.sourceUrl??""}/></label>
-    {state==="verified" && <label>Independent verification method<select className="secondary" name="method" required defaultValue={prior?.method??""}>
+    {citation && <fieldset className="depot-review-fields"><legend>Page-based assessment</legend>
+      <p>Page {citation.page} · {citation.region === null ? "Marked area" : "Passage " + (citation.region + 1)}</p>
+      <label>Assessment outcome<select aria-label="Assessment outcome" className="secondary" value={outcome} onChange={e=>setOutcome(e.target.value as typeof outcome)}>
+        <option value="unresolved">Needs validation</option><option value="conditional">Conditional</option><option value="measured">Measured</option>
+      </select></label>
+      {outcome !== "unresolved" && <div className="acq-fields"><label>Measurement<input type="number" step="any" min="0" className="field"
+        name="amount" required={outcome==="measured"} defaultValue={retained?.depotCitation?.measurement?.value}/></label>
+        <label>Unit<input className="field" name="unit" maxLength={40} required={outcome==="measured"}
+          placeholder="ft, spaces, kW…" defaultValue={retained?.depotCitation?.measurement?.unit}/></label></div>}
+      {outcome === "conditional" && <label>Condition for this use<input className="field" name="condition" required maxLength={300}
+        defaultValue={retained?.depotCitation?.condition ?? ""}/></label>}
+    </fieldset>}
+    <label>Finding status<select aria-label="Finding status" className="secondary" value={state} onChange={e=>setState(e.target.value as VerificationFinding["state"])}>{Object.entries(verificationStates).map(([key,value])=><option key={key} value={key}>{value}</option>)}</select></label>
+    <label>What the evidence establishes<textarea className="field" name="note" required maxLength={2000} defaultValue={retained?.note}/></label>
+    <div className="acq-fields"><label>Evidence date<input className="field" name="asOf" type="date" required defaultValue={retained?.asOf ?? draft?.date?.slice(0,10) ?? new Date().toISOString().slice(0,10)}/></label>
+    <label>Evidence source or reference<input className="field" name="source" required maxLength={300} defaultValue={retained?.source ?? (draft ? ("Flyer · page " + draft.page + (draft.region === null ? " · marked area" : " · passage " + (draft.region+1))) : "")}/></label>
+    <label>Evidence link, if available<input className="field" name="link" type="url" maxLength={2000} defaultValue={retained?.sourceUrl??""}/></label>
+    {state==="verified" && <label>Independent verification method<select aria-label="Independent verification method" className="secondary" name="method" required defaultValue={retained?.method??""}>
       <option value="">Choose method</option>{Object.entries(methods).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>}</div>
-    <label>Next evidence source<input className="field" name="next" required={state!=="verified"} maxLength={300} defaultValue={prior?.nextSource??""} placeholder={suggestedSource}/></label>
+    <label>{citation?"Next validation":"Next evidence source"}<input className="field" name="next" required={state!=="verified" || Boolean(citation && outcome!=="measured")} maxLength={300} defaultValue={retained?.nextSource??""} placeholder={suggestedSource}/></label>
     {error && <p role="alert">{error}</p>}
     {conflict && <section className="acq-alert" aria-label="Review intervening change">
       <h4>The record changed while you were editing</h4>
-      {conflict.row && <Finding row={conflict.row}/>}
+      {conflict.row && <Finding row={conflict.row} siteId={siteId}/>}
       <p>Review the latest property evidence before saving. Your draft is preserved above.</p>
       <a className="text-link" target="_blank" rel="noreferrer" href={"/acquisition?"+new URLSearchParams({site:siteId,section:"evidence"})}>Open latest property evidence ↗</a>{" · "}
       <button className="text-link" type="button" onClick={()=>{setBase({siteVersion:conflict.siteVersion,revision:conflict.row?.revision??0});setConflict(null);}}>Use latest revision and keep draft</button>

@@ -1,0 +1,4 @@
+google-auth[requests]>=2.36,<3
+pdfplumber>=0.11.7,<0.12
+pypdfium2>=4.30,<6
+Pillow>=11.3,<14

@@ -5,6 +5,8 @@ import { Camera, Fence, Layers, Zap } from "lucide-react";
 import type { AcquisitionSite } from "@/lib/acquisition/serverTypes";
 import { researchSourceUrl, type PropertyResearchView } from "@/lib/acquisition/propertyResearch";
 import { researchPhoto } from "@/lib/acquisition/researchPhotos";
+import DepotDocumentPanel from "./DepotDocumentPanel";
+import type { DepotReviewDraft } from "./DepotFinding";
 import PropertyVerification from "./PropertyVerification";
 import PropertyPhotos from "./PropertyPhotos";
 import { PropertyParcelOutline } from "./LinkedPropertyEvidence";
@@ -28,9 +30,11 @@ function ResearchCitation({href,source,date}:{href:string|null;source:string;dat
   </small>;
 }
 
-export default function SharedPropertyResearch({site,revision,canUpload,onPhoto,onMatch}:{
-  site:AcquisitionSite;revision:number;canUpload:boolean;onPhoto:()=>void;onMatch?:()=>void
+export default function SharedPropertyResearch({site,revision,canUpload,canReview,onPhoto,onMatch}:{
+  site:AcquisitionSite;revision:number;canUpload:boolean;canReview:boolean;onPhoto:()=>void;onMatch?:()=>void
 }) {
+  const [draft,setDraft] = useState<DepotReviewDraft|null>(null);
+  const [receipt,setReceipt] = useState("");
   const [active,setActive] = useState<typeof domains[number]["key"]>("parcel");
   const [data,setData] = useState<PropertyResearchView|null>(null);
   const [error,setError] = useState("");
@@ -125,6 +129,9 @@ export default function SharedPropertyResearch({site,revision,canUpload,onPhoto,
         </div>
       {onMatch && <button type="button" className="text-link research-identity-link" onClick={onMatch}>Compare referral identities</button>}
     </section>
-    <PropertyVerification site={site} charging={data?.linkedCharging ?? null} onSaved={()=>setRefresh(n=>n+1)}/>
+    <DepotDocumentPanel key={site.id} siteId={site.id} draft={draft}
+      onStaleDraft={()=>{setDraft(null);setReceipt("The cited page changed or its access ended. Select a current page to continue.");}} onReview={canReview ? value=>{setReceipt("");setDraft(value);} : undefined}/>
+    {receipt && <p role="status">{receipt}</p>}
+    <PropertyVerification site={site} draft={draft} onCloseDraft={()=>setDraft(null)} charging={data?.linkedCharging ?? null} onSaved={()=>{setRefresh(n=>n+1);if(draft)setReceipt("Page-based finding saved.");}}/>
   </>;
 }

@@ -3,7 +3,7 @@ import {preliminaryCost} from "../lib/charging/preliminary";
 import type {DealProps} from "../lib/types";
 import type {PurchaseAssumptions} from "../lib/purchaseReview";
 import {amounts,annualRecovery} from "../lib/charging/model";
-import {test,expect} from "@playwright/test";
+import {test,expect,type Page} from "@playwright/test";
 import {mkdir} from "node:fs/promises";
 import {calculate,initialCase,modelVersion,type SavedCase} from "../lib/charging/model";
 import type {SelectionRow} from "../lib/selection/screen";
@@ -326,6 +326,58 @@ test("open released charging ranges from the Phoenix list",async({page},info)=>{
   await expect(panel.locator(".layout-choices")).toContainText(higher);
 });
 
+async function checkSmallLayoutCost(page:Page, siteId:string, charging:NonNullable<SelectionRow["charging"]>) {
+  const utility=charging.utility!;
+  const {annual,charges}=await test.step("Reconcile small-layout source cost", async ()=>{
+    const estimate=charging.preliminary;
+    if (!estimate || !("layouts" in estimate)) throw Error("Missing priced layout");
+    const layout=estimate.layouts[Number(utility.key)];
+    expect(layout.stalls).toBe(utility.stalls);
+    expect(layout.base.sessions).toBeGreaterThan(0);
+    const {rate,years,tax}=layout.ledger.inputs;
+    const factor=annualRecovery(rate/100,years)+tax/100;
+    const annual=layout.base.annualCost+(utility.central-layout.base.upgrade)*factor;
+    expect(amounts(annual/layout.base.sessions,2)).toBe(amounts(utility.price,2));
+    return {annual,charges:layout.base.sessions};
+  });
+  await page.goto("/charging?site="+encodeURIComponent(siteId));
+  const panel=page.getByRole("region",{name:"Charging layout comparison"});
+  await test.step("Reconcile small-layout annual ledger", async ()=>{
+    const ledger=panel.locator(".utility-ledger > div").filter({hasText:"Annual net cost / completed charges"});
+    await expect(ledger.locator("b")).toHaveText(amounts(annual)+" / "+charges.toLocaleString("en-US",{maximumFractionDigits:0}));
+  });
+  await test.step("Reconcile small-layout headline", async ()=>{
+    const qualifier=utility.groundBasis==="conditional" ? " if confirmed" : "";
+    await expect(panel.locator(".utility-result h3")).toHaveText(utility.stalls+" stalls"+qualifier+" · "+amounts(utility.price,2)+"/charge");
+  });
+}
+
+test("supported and conditional two-stall layouts display their own reconciled cost",async({page})=>{
+  const assumptions={horizon:10,demand:10,hub:100000,capital:0,closing:0,charging:{charges:100000,perPost:3,ports:2,
+    unitBuild:10000,upgrade:20000,attendant:12000,fixed:2000,insurance:1000,perCharger:500,tax:.01}} as PurchaseAssumptions;
+  const {utilityEvidence,utilityHeadline}=await import("../lib/charging/utility");
+  for (const basis of ["supported","conditional"] as const) {
+    const supported=basis==="supported";
+    const groundFit:NonNullable<DealProps["chargingSpace"]>["groundFit"]={
+      status:supported?"verified":"conditional",low:supported?2:0,high:2,checks:[],
+    };
+    const chargingSpace:DealProps["chargingSpace"]={count:groundFit.low,value:"Parking row",basis:"Example ground review",groundFit,layouts:[{
+      mixId:"parking",stalls:2,condition:"Parking row",system:true,groundFit,
+    }]};
+    // A fictional workbook property with intentionally above-target economics for either ground classification.
+    const site={deal_id:"EXAMPLE-TWO-STALL",name:"Example parking row",kind:"pipeline",asking_price:null,
+      city:"PHX",stage:"1 Desk screen",stage_group:"desk",business_type:"Auto repair",
+      purchase:{inputs:{ownership:"Yes",ask:500_000},assumptions},chargingSpace} as DealProps;
+    const preliminary=preliminaryCost(site,assumptions),grid=utilityEvidence(site);
+    const utility=utilityHeadline(preliminary,grid);
+    expect(utility?.groundBasis).toBe(basis);
+    expect(utility!.price).toBeGreaterThan(utility!.target!);
+    site.charging={preliminary,grid,utility} as NonNullable<DealProps["charging"]>;
+    await page.route("**/api/actions/charging?site=*",route=>route.fulfill({json:{site,source:"example",history:[],canWrite:false}}),{times:1});
+    await checkSmallLayoutCost(page,site.deal_id,site.charging);
+  }
+});
+
 test("released small-layout outliers reconcile to their annual costs and completed charges", async ({page})=>{
   test.skip(process.env.MAP_PRODUCTION_CHECK!=="1","Requires the signed-in release.");
   test.setTimeout(6*60_000);
@@ -336,23 +388,7 @@ test("released small-layout outliers reconcile to their annual costs and complet
     const u=row.charging?.utility;
     return row.financeVisible && u && u.stalls>0 && u.stalls<4 && u.target!=null && u.price>u.target;
   });
-  for (const candidate of candidates) {
-    const c=candidate.charging!;
-    const u=c.utility!;
-    if (!c.preliminary || !("layouts" in c.preliminary)) throw Error("Outlier has no priced source layout.");
-    const layout=c.preliminary.layouts[Number(u.key)];
-    const inputs=layout.ledger.inputs;
-    const factor=annualRecovery(inputs.rate/100,inputs.years)+inputs.tax/100;
-    const annual=layout.base.annualCost+(u.central-layout.base.upgrade)*factor;
-    expect(amounts(annual/layout.base.sessions,2)===amounts(u.price,2)).toBe(true);
-    await page.goto("/charging?site="+encodeURIComponent(candidate.id));
-    const panel=page.getByRole("region",{name:"Charging layout comparison"});
-    const ledger=panel.locator(".utility-ledger > div").filter({hasText:"Annual net cost / completed charges"});
-    await ledger.waitFor();
-    const charges=layout.base.sessions.toLocaleString("en-US",{maximumFractionDigits:0});
-    expect((await ledger.innerText()).includes(amounts(annual)+" / "+charges)).toBe(true);
-    expect((await panel.locator(".utility-result h3").innerText()).startsWith(u.stalls+" stalls · "+amounts(u.price,2))).toBe(true);
-  }
+  for (const candidate of candidates) await checkSmallLayoutCost(page,candidate.id,candidate.charging!);
   console.info("Small-layout cost reconciliation",JSON.stringify({checked:candidates.length}));
 });
 

@@ -1,3 +1,4 @@
+import sharp from "sharp";
 import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -203,5 +204,109 @@ for (const width of [1360,390]) {
     await expect(shared).toHaveCount(0);
     expect(restrictedReads).toEqual([]);
     expect((await page.request.get(researchUrl(siteId))).status()).toBe(403);
+  });
+}
+
+for (const width of [1360,390]) {
+  test("a reviewer cites a protected flyer page in a use assessment at "+width+"px",async({page})=>{
+    await page.setViewportSize({width,height:width===390?844:900});
+    const property=referral(String(Date.now())+width,"Example layout review",["Pit stop"],{
+      "Flyer / Links":"https://example.test/synthetic-yard-plan.pdf",
+    });
+    const [siteId]=await importReferrals(page.request,property);
+    const resultId=randomUUID();
+    const svg='<svg xmlns="http://www.w3.org/2000/svg" width="480" height="320" viewBox="0 0 480 320"><rect width="480" height="320" fill="white"/><path d="M40 70H200M240 70H440V280H40V70M80 220H400" stroke="black" fill="none" stroke-width="4"/><text x="175" y="50" font-size="15">SYNTHETIC GATE</text></svg>';
+    const jpeg=await sharp(Buffer.from(svg)).jpeg().toBuffer();
+    const docId=await withConnectionString(database,async sql=>{
+      const {rows:[doc]}=await sql.query<{id:string}>("SELECT id FROM acq_depot_documents WHERE site_id=$1",[siteId]);
+      const sourcePage={page:1,width:480,height:320,source:"text",match:"matched",hasImage:true,
+        regions:[{kind:"access",text:"Synthetic gate and vehicle aisle",box:[0.25,0.05,0.7,0.3]},
+          {kind:"plan",text:"Reviewer located the synthetic loading door.",box:[0.71,0.31,0.94,0.5],basis:"reviewed"},
+          {kind:"parking",text:"Parking for 24 vehicles inside and outside.",box:[0.15,0.75,0.85,0.85]}]};
+      const schedule={page:3,width:480,height:320,source:"text",match:"matched",hasImage:false,
+        regions:["Parking schedule","18 regular spaces","2 accessible spaces","3 loading spaces"].map((text,i)=>({kind:"parking",text,box:[0.1,0.1+i*0.2,0.8,0.2+i*0.2]}))};
+      await sql.query("INSERT INTO acq_depot_document_results(id,document_id,result_hash,input_hash,pages) VALUES($1,$2,$3,$3,$4::jsonb)",
+        [resultId,doc.id,"a".repeat(64),JSON.stringify([sourcePage,{...sourcePage,page:2,match:"unresolved",hasImage:false},schedule])]);
+      await sql.query("INSERT INTO acq_depot_document_images(result_id,page,jpeg) VALUES($1,1,$2)",[resultId,jpeg]);
+      await sql.query("UPDATE acq_depot_documents SET registered=true,status='extracted',title='Example yard plan',active_result=$1,rights_basis='Synthetic page grant',allow_page_images=false,due_at=now()+interval '1 day' WHERE id=$2",[resultId,doc.id]);
+      return doc.id;
+    });
+    await signIn(page.request,"acqreviewer");
+    await page.goto("/properties/"+siteId+"?section=evidence");
+    const panel=page.getByRole("region",{name:"Depot flyer evidence",exact:true});
+    await expect(panel.getByRole("heading",{name:"Example yard plan"})).toBeVisible();
+    const locator=panel.locator(".depot-position-locator");
+    await expect(locator).toContainText("Evidence positions on page 1");
+    await expect(panel.locator("img")).toHaveCount(0);
+    await expect(panel.locator(".depot-passages button").first()).toContainText("Reviewer annotation");
+    await panel.locator(".depot-passages").getByRole("button",{name:/Passage 2/}).click();
+    await expect(locator.locator(".depot-position.selected")).toHaveText("2");
+    const size=await locator.getByRole("img").boundingBox();
+    expect(size!.width/size!.height).toBeCloseTo(480/320,1);
+    await expect(panel.getByRole("link",{name:"Open original document ↗"})).toHaveAttribute("href",/synthetic-yard-plan\.pdf#page=1$/);
+    const consistency=panel.getByRole("region",{name:"Document consistency checks"});
+    await expect(consistency).toContainText("20 labeled parking spaces");
+    await consistency.getByRole("button",{name:"Show page 3, passage 3",exact:true}).first().click();
+    await expect(panel.getByLabel("Source page",{exact:true})).toHaveValue("3");
+    await expect(panel.locator(".depot-passages button[aria-pressed=true]")).toContainText("2 accessible spaces");
+    await expect(panel.locator(".depot-position.selected")).toHaveText("3");
+    await panel.getByLabel("Source page",{exact:true}).selectOption("2");
+    await expect(panel.getByRole("img")).toHaveCount(0);
+    await panel.locator(".depot-passages").getByRole("button",{name:/Passage 1/}).click();
+    await expect(panel.getByRole("button",{name:/for a use/})).toHaveCount(0);
+    await panel.getByLabel("Source page",{exact:true}).selectOption("1");
+    if (width===390) {
+      await panel.locator(".depot-passages").getByRole("button",{name:/Passage 1/}).click();
+    } else {
+      await withConnectionString(database,sql=>sql.query("UPDATE acq_depot_documents SET allow_page_images=true WHERE id=$1",[docId]));
+      await page.reload();
+      await expect(panel.getByRole("img",{name:"Page 1 of Example yard plan"})).toBeVisible();
+      await panel.getByRole("button",{name:"Mark an area",exact:true}).click();
+      const image=panel.getByRole("img");
+      await image.scrollIntoViewIfNeeded();
+      const bounds=await image.boundingBox();
+      expect(bounds).toBeTruthy();
+      await page.mouse.move(bounds!.x+bounds!.width*0.25,bounds!.y+bounds!.height*0.1);
+      await page.mouse.down();
+      await page.mouse.move(bounds!.x+bounds!.width*0.7,bounds!.y+bounds!.height*0.3,{steps:8});
+      await page.mouse.up();
+    }
+    await expect(panel.locator(width===390?".depot-position.selected":".depot-page-area")).toBeVisible();
+    await panel.getByRole("button",{name:width===390?"Review selected passage for a use":"Review marked area for a use"}).click();
+    const checks=page.getByRole("region",{name:"Verification checklist"});
+    await checks.getByLabel("Property check").selectOption("access");
+    await checks.getByLabel("Assessment outcome").selectOption(width===390?"conditional":"measured");
+    if(width===390) await checks.getByLabel("Condition for this use").fill("Operator must keep the marked entrance clear.");
+    else {
+      await checks.getByLabel("Measurement",{exact:true}).fill("24");
+      await checks.getByLabel("Unit",{exact:true}).fill("ft");
+    }
+    await checks.getByLabel("Finding status").selectOption("reported");
+    await checks.getByLabel("What the evidence establishes").fill("Synthetic review of the allocated gate.");
+    await checks.getByLabel("Next validation").fill("Survey the gate during operations.");
+    await checks.getByRole("button",{name:"Save finding"}).click();
+    await expect(page.getByText("Page-based finding saved.",{exact:true})).toBeVisible();
+    const useCard=page.locator(".assessment-readings > li").filter({has:page.getByRole("heading",{name:"Gates and entrances"})});
+    await expect(useCard).toContainText(width===390 ? "Conditional" : "Measured · 24 ft");
+    await expect(useCard).toContainText("Survey the gate during operations.");
+    const citation=useCard.getByRole("link",{name:width===390?"Page 1 · Passage 1":"Page 1 · Marked area"});
+    const href=await citation.getAttribute("href");
+    expect(href).toContain("result="+resultId);
+    await citation.click();
+    await expect(panel.locator(width===390?".depot-position.selected":".depot-page-area")).toBeVisible();
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    if (process.env.PROPERTY_RESEARCH_SCREENSHOTS==="1") {
+      const dir="review-shots/property-research";
+      await mkdir(dir,{recursive:true});
+      await panel.screenshot({path:join(dir,"flyer-review-"+width+".png"),animations:"disabled"});
+    }
+    await withConnectionString(database,sql=>sql.query("UPDATE acq_depot_documents SET status='revoked' WHERE id=$1",[docId]));
+    await page.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));
+    await expect(panel).toContainText("The cited page or area is unavailable");
+    await expect(useCard).not.toContainText("Synthetic review of the allocated gate.");
+    await page.reload();
+    await expect(panel).toContainText("The cited page or area is unavailable");
+    await expect(panel.getByRole("img")).toHaveCount(0);
+    await expect(useCard).not.toContainText("Synthetic review of the allocated gate.");
   });
 }

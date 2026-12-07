@@ -15,6 +15,7 @@ import { currentPlaceForDistributed, currentSharedPlace, nativeProperty } from "
 import { acquisitionProjectReview } from "@/lib/acquisition/serverProjectReview";
 import { possibleProjectPlace,currentProjectPlace } from "@/lib/acquisition/projectReadingStore";
 import { catalogEvidence } from "@/lib/acquisition/catalogEvidence";
+import DepotDocumentPanel from "@/app/acquisition/DepotDocumentPanel";
 import AcquisitionWorkspace from "@/app/acquisition/AcquisitionWorkspace";
 import { PhysicalEvidence } from "@/app/acquisition/LinkedPropertyEvidence";
 import SiteWorkspaceNav from "@/components/SiteWorkspaceNav";
@@ -24,14 +25,21 @@ import "@/app/acquisition/propertyResearch.css";
 export const metadata:Metadata={title:"Property workspace"};
 type Query=Record<string,string|string[]|undefined>;
 
-function propertyUrl(id:string, referral?:string, section?:string|string[]) {
+function propertyUrl(id:string, referral:string|undefined, requested:Query) {
+  const section=requested.section;
   const query=new URLSearchParams();
   if (referral) query.set("referral",referral);
   if (typeof section==="string" && ["evidence","review","history","diligence"].includes(section)) query.set("section",section);
-  return "/properties/"+encodeURIComponent(id)+(query.size ? "?"+query : "");
+  if (section==="evidence") {
+    for (const key of ["doc","result","docPage","passage","area"]) {
+      const value=requested[key];
+      if(typeof value==="string" && value.length<=120) query.set(key,value);
+    }
+  }
+  return "/properties/"+encodeURIComponent(id)+(query.size ? "?"+query : "")+(query.has("doc")?"#depot-documents":"");
 }
 
-function distributedDossier(catalog:PropertyLinkCatalog,target:PropertyLinkTarget) {
+function distributedDossier(catalog:PropertyLinkCatalog,target:PropertyLinkTarget,canReadLinks=false) {
   const evidence=catalogEvidence(catalog,target);
   if (!evidence) notFound();
   const point=target.latitude!==null && target.longitude!==null ? {latitude:target.latitude,longitude:target.longitude} : null;
@@ -41,6 +49,7 @@ function distributedDossier(catalog:PropertyLinkCatalog,target:PropertyLinkTarge
       {target.address && <p>{target.address}</p>}
       <p><Link className="text-link" href={siteDossierHref(target.siteId,target.market)}>Open Distributed Sites map and analysis</Link></p>
       <PhysicalEvidence data={evidence} point={point}/>
+      {canReadLinks && <DepotDocumentPanel distributedSiteId={target.siteId}/>}
     </article></div></main>;
 }
 
@@ -67,9 +76,9 @@ export default async function PropertyPage({params,searchParams}:{params:Promise
     const group=canReadLinks ? await withSql(sql=>currentPlaceForDistributed(sql,place,catalog)) : null;
     if (group) {
       const resolved=await withSql(sql=>resolveResearchProperty(sql,group.referrals[0].siteId,catalog));
-      if (resolved.placeId===group.id) redirect(propertyUrl(group.id,undefined,query.section));
+      if (resolved.placeId===group.id) redirect(propertyUrl(group.id,undefined,query));
     }
-    return distributedDossier(catalog,target);
+    return distributedDossier(catalog,target,canReadLinks);
   }
   const id=nativeId.data;
   const native=await withSql(sql=>nativeProperty(sql,id,canReadPrivateAcquisitionSources(user)));
@@ -102,7 +111,7 @@ export default async function PropertyPage({params,searchParams}:{params:Promise
   if (native && group && group.id!==id) {
     const selectedReferral=query.referral ?? id;
     if (typeof selectedReferral!=="string" || !group.referrals.some(row=>row.siteId===selectedReferral)) notFound();
-    redirect(propertyUrl(group.id,group.referrals.length>1 ? selectedReferral : undefined,query.section));
+    redirect(propertyUrl(group.id,group.referrals.length>1 ? selectedReferral : undefined,query));
   }
   if (native && !group && query.referral && query.referral!==id) notFound();
   if (!native && !group) {

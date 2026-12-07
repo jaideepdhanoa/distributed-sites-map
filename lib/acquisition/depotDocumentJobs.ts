@@ -235,6 +235,14 @@ export async function runDepotDocumentCommand(sql:Sql,c:DepotJobCommand) {
           JOIN acq_observations o ON (o.source_system,o.source_key,o.revision)=(s.source_system,s.source_key,s.current_revision)
           WHERE o.payload->>'recordKind' IN ('lead','unresolved')`,[JSON.stringify(c.sources)]);result={sources:rows};break;
       }
+      case "progress": {
+        // Exact receipt IDs also identify historical or revoked bindings. Expose only queue metadata.
+        const {rows}=await sql.query(`SELECT d.id AS "jobId",d.status,d.attempts,
+          d.rights_basis IS NOT NULL AS "hasRightsBasis",d.blocked_sha256 IS NOT NULL AS "rightsHeld",
+          EXISTS (SELECT 1 FROM acq_current_depot_documents v WHERE v.id=d.id) AS "currentBinding"
+          FROM acq_depot_documents d WHERE d.id=ANY($1::uuid[]) ORDER BY d.id`,[c.jobIds]);
+        result={documents:rows};break;
+      }
       case "inspect": {
         const {rows}=await sql.query(`SELECT d.id AS "jobId",d.source_revision AS revision,d.status,d.reason,d.origin,d.match_basis AS "matchBasis",d.site_id AS "siteId",
           d.active_result AS "resultId",COALESCE(d.blocked_sha256,r.sha256) AS sha256,d.blocked_sha256 IS NOT NULL AS "rightsHeld",r.page_count AS "pageCount",r.pages FROM acq_current_depot_documents d

@@ -5,14 +5,27 @@ import { sharedAcquisitionCsv, sharedAcquisitionRows } from "../lib/selection/sh
 
 test("released shared acquisition review reconciles each published drawing and its cost", async ({page}) => {
   test.skip(process.env.MAP_PRODUCTION_CHECK !== "1", "Requires signed-in production records.");
-  test.setTimeout(420_000);
-
-  const data = await page.request.get("/api/data/selection-review");
-  expect(data.ok()).toBe(true);
-  const {rows} = await data.json() as {rows: SelectionRow[]};
-  const expected = sharedAcquisitionRows(rows, new URLSearchParams());
-  // An empty result cannot establish that the private working register was published.
-  expect(expected.length).toBeGreaterThan(0);
+  const verificationWindow = 420_000;
+  test.setTimeout(verificationWindow);
+  const readRows = async () => {
+    const response = await page.request.get("/api/data/selection-review", {headers: {"Cache-Control": "no-cache"}});
+    expect(response.ok()).toBe(true);
+    return (await response.json() as {rows: SelectionRow[]}).rows;
+  };
+  let rows = await readRows();
+  let expected = sharedAcquisitionRows(rows, new URLSearchParams());
+  if (expected.length === 0) {
+    // Deployment can finish while the first private workbook publication is still running.
+    const publicationWindow = 15 * 60_000;
+    const startedWaiting = Date.now();
+    test.setTimeout(verificationWindow + publicationWindow);
+    await expect.poll(async () => {
+      rows = await readRows();
+      expected = sharedAcquisitionRows(rows, new URLSearchParams());
+      return expected.length;
+    }, {timeout: publicationWindow, intervals: [15_000, 30_000, 45_000]}).toBeGreaterThan(0);
+    test.setTimeout(verificationWindow + Date.now() - startedWaiting);
+  }
   await page.goto("/selection-review?view=shared");
   await expect(page.getByRole("heading", {name:"Shared acquisition review", exact:true})).toBeVisible();
   const cards = page.locator(".shortlist-results > li");

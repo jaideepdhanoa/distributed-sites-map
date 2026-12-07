@@ -1,3 +1,4 @@
+import {stageKey} from "../stageOverlay";
 import {layoutGroundBasis} from "../spaces/groundFitDisplay";
 import {isHistoricalCapture} from "../spaces/angleCoverage";
 import {photoCheckForSelection} from "../spaces/photoChecks";
@@ -17,27 +18,51 @@ export function measuredLayouts(d: DealProps) {
 
 /** Reassess only a workbook size flag, using individual current parcel cases. */
 export function workbookSizeReview(deal: DealProps): Partial<Pick<DealProps, "suggested_drop" | "chargingSizeCheck">> {
-  const disposition = deal.opportunityReview?.primary.disposition;
+  const primary = deal.opportunityReview?.primary;
+  const disposition = primary?.disposition;
+  const filedSizeDrop = disposition === "Suggest drop" && primary?.dropReason === "Lot too small";
   const space = deal.chargingSpace;
-  if (deal.suggested_drop !== "Lot too small" || deal.kind !== "pipeline" || deal.stage_group !== "desk" ||
-      deal.pendingDrop !== false || deal.listing_removed || deal.stage_pending ||
-      !disposition || !["Investigate", "Shortlist", "Reserve"].includes(disposition) ||
-      !space?.revision || space.groundFit?.status === "hold") return {};
+  if (deal.suggested_drop !== "Lot too small" || deal.kind !== "pipeline" || deal.stage_group === "dropped" ||
+      (stageKey(deal.stage) || deal.stage_group) !== "desk" ||
+      !disposition || (!filedSizeDrop && !["Investigate", "Shortlist", "Reserve"].includes(disposition))) return {};
 
-  const cases = (space.layouts ?? []).filter(layout => layout.parcel && layout.mixId && layout.parts?.length &&
-    Number.isInteger(layout.stalls) && layout.stalls >= 4 && layoutGroundBasis(layout) !== "hold" &&
-    (!space.groundFit || layout.stalls <= space.groundFit.high));
-  const supported = cases.some(layout => layoutGroundBasis(layout) === "supported" &&
-    (!space.groundFit || space.groundFit.low >= layout.stalls));
-  if (supported) return {suggested_drop: undefined};
+  const proposalReason = deal.pendingDropReason?.trim().replace(/[.!?]+$/, "");
+  const holds = [
+    filedSizeDrop ? "A filed drop recommendation needs a reviewer decision." : undefined,
+    deal.pendingDrop ? "An open drop proposal needs a reviewer decision." + (proposalReason ? ` Filed reason: ${proposalReason}.` : "") :
+      deal.pendingDrop === undefined ? "Check whether a drop proposal is open." : undefined,
+    deal.stage_pending ? "Confirm the pending stage change." : undefined,
+    deal.stage_group !== "desk" ? "Reconcile the desk screen with the recorded stage group." : undefined,
+    deal.listing_removed ? "Confirm that the offering is available." : undefined,
+  ].filter(Boolean);
+  const keepFlag = (detail: string) => ({chargingSizeCheck:[...holds, detail].join(" ")});
+  if (!space?.revision) return keepFlag("Verify the current parcel drawing and vehicle approach.");
 
-  // A generated mix represents one solved arrangement only when each part maps back to a measured component.
-  const measured = cases.filter(layout => !layout.system || layout.parts!.every(part => layout.componentIds?.[part.area]))
-    .sort((a, b) => b.stalls - a.stalls || Number(!!a.system) - Number(!!b.system))[0];
-  if (!measured) return {};
-  const condition = [...new Set([measured.condition, measured.groundFit?.checks[0], measured.rights?.checks[0]].filter(Boolean))].join(" ");
-  return {suggested_drop: undefined, chargingSizeCheck:
-    `One measured layout could fit ${measured.stalls} stalls. Verify operating use and access rights. ${condition}`.trim()};
+  // Each solver result is a single arrangement with traceable geometry for every component.
+  const drawings = (space.layouts ?? []).filter(layout => layout.parcel && layout.mixId && layout.parts?.length &&
+    Number.isInteger(layout.stalls) && layout.stalls > 0 &&
+    (!layout.system || layout.parts.every(part => layout.componentIds?.[part.area])))
+    .sort((a, b) => b.stalls - a.stalls || Number(!!a.system) - Number(!!b.system));
+  const ground = space.groundFit;
+  const eligible = drawings.filter(layout => layout.stalls >= 4 && layoutGroundBasis(layout) !== "hold" &&
+    (!ground || (ground.status !== "hold" && layout.stalls <= ground.high)));
+  const supported = eligible.find(layout => layoutGroundBasis(layout) === "supported" &&
+    (!ground || ground.low >= layout.stalls));
+  if (supported) return holds.length ? keepFlag(`The current drawing supports ${supported.stalls} stalls.`) : {suggested_drop:undefined};
+
+  const measured = eligible[0];
+  if (measured) {
+    const condition = [...new Set([measured.condition, measured.groundFit?.checks[0], measured.rights?.checks[0]].filter(Boolean))].join(" ");
+    const detail = `One measured layout could fit ${measured.stalls} stalls. Verify operating use and access rights. ${condition}`.trim();
+    return holds.length ? keepFlag(detail) : {suggested_drop:undefined, chargingSizeCheck:detail};
+  }
+
+  const drawn = drawings[0];
+  const check = ground?.checks[0] || drawn?.groundFit?.checks[0] || space.basis;
+  const detail = drawn && drawn.stalls >= 4 ? `The ${drawn.stalls}-stall drawing has an unresolved ground or access constraint.` :
+    drawn ? `The largest current measured layout has ${drawn.stalls} ${drawn.stalls === 1 ? "stall" : "stalls"}. Check whether four fit.` :
+    "The current review has no measured four-stall layout.";
+  return keepFlag([detail, check].filter(Boolean).join(" "));
 }
 
 export function caseWithSpaceEvidence(d: DealProps, inputs: Inputs) {

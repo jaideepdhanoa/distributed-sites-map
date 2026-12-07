@@ -89,8 +89,9 @@ export function siteMerit(deal:DealProps,c:Inputs,selected:boolean,stale:boolean
     m.downsideCeiling=stress.offer;
   }
   function result(action:Action,next:string,order:number):Merit {
-    const sizeCheck = action === "Verify a condition" ? deal.chargingSizeCheck : undefined;
-    return {...m,action,next:[next, sizeCheck].filter(Boolean).join(" "),order};
+    const sizeCheck = action === "Verify a condition" || action === "Suggest drop" ? deal.chargingSizeCheck : undefined;
+    const detail = next && sizeCheck && !/[.!?]$/.test(next) ? next + "." : next;
+    return {...m,action,next:[detail, sizeCheck].filter(Boolean).join(" "),order};
   }
   const commercial=deal.opportunityReview?.primary;
   if(commercial?.disposition==="Suggest drop")return result("Suggest drop",commercial.rationale,7);
@@ -106,7 +107,10 @@ export function siteMerit(deal:DealProps,c:Inputs,selected:boolean,stale:boolean
   const documentedFit = selected && !stale && c.siteMaximumStalls != null ? pricingFitReview(deal,c) : undefined;
   if(documentedFit?.status==="insufficient")return result("Suggest drop",documentedFit.next,7);
   if(selected && !stale && verifiedZeroFit(c)) return result("Suggest drop",r.next,7);
-  if(deal.suggested_drop || deal.listing_removed)return result("Suggest drop",deal.suggested_drop || "Reconcile the offering and current disposition.",7);
+  if(deal.suggested_drop || deal.listing_removed){
+    const screen = deal.suggested_drop === "Lot too small" && deal.chargingSizeCheck ? "Earlier workbook size screen: Lot too small." : deal.suggested_drop;
+    return result("Suggest drop",screen || "Reconcile the offering and current disposition.",7);
+  }
   const blocker=deal.stage_blocker?.trim();
   if(blocker && !/^(?:—|-|unknown|n\/a|none|not on file)$/i.test(blocker))return result("Verify a condition",blocker,2);
   if(deal.chargingHold)return result("Verify a condition",deal.chargingHold,2);

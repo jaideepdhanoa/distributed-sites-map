@@ -59,7 +59,8 @@ test("the worker readback requires release pinning and cannot reuse the token fo
   const token=workerToken({DEPOT_DOCUMENT_QA_CRON_KEY:"example only"});
   assert.match(token,/^[a-f0-9]{64}$/);
   assert.equal(workerToken({DEPOT_DOCUMENT_QA_TOKEN:"dedicated",DEPOT_DOCUMENT_QA_CRON_KEY:"ignored"}),"dedicated");
-  const counts=Object.fromEntries(["documents","needs_review","queued","processing","extracted","unavailable","unsupported","revoked","matchedPages","regions"].map(k=>[k,0]));
+  const counts={eligibleReferrals:8,referralsWithReferences:5,referralsWithMatchedPages:2,referralsWithoutReferences:3,
+    documents:7,rightsHeld:1,needs_review:2,queued:1,processing:0,extracted:2,unavailable:1,unsupported:1,revoked:0,matchedPages:3,regions:6};
   const checks=[];
   const api={async get(path,{headers,maxRedirects}) {
     assert.equal(maxRedirects,0);
@@ -72,6 +73,10 @@ test("the worker readback requires release pinning and cannot reuse the token fo
   }};
   assert.equal(await verifyDocumentQueue(api,release,{token}),"ready");
   assert.equal(checks.length,5);
+  const held=counts.rightsHeld;
+  delete counts.rightsHeld;
+  await assert.rejects(verifyDocumentQueue(api,release,{token}));
+  counts.rightsHeld=held;
   counts.unexpected="unapproved output";
   await assert.rejects(verifyDocumentQueue(api,release,{token}));
 });

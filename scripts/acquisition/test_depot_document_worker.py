@@ -220,6 +220,59 @@ class Documents(unittest.TestCase):
         with patch.object(worker,"public_request",side_effect=AssertionError("Network reached")),self.assertRaises(worker.Receipt):
             worker.download(job)
 
+    def test_listing_resolves_only_the_single_stable_original_and_records_its_citation(self):
+        landing = "https://publisher.example/offers/123"
+        final = "https://publisher.example/current/123/"
+        original = "https://publisher.example/current/123/flyer.pdf"
+        html = b'<a href="/privacy.pdf">Privacy policy</a><a href="flyer.pdf"><span>Property brochure</span></a>'
+        job = register_locator({**JOB, "accessMode": "public-source"}, landing)
+        with patch.dict(os.environ, {"DEPOT_DOCUMENT_PUBLISHER_HOSTS": "publisher.example"}), \
+                patch.object(worker, "public_request", side_effect=[(html, "text/html", final), (SAMPLE, "application/pdf")]) as read:
+            result = worker.analyze(job)
+        self.assertEqual(result["status"], "extracted")
+        self.assertEqual(result["pages"][0]["originalUrl"], original)
+        self.assertEqual(result["sha256"], hashlib.sha256(SAMPLE).hexdigest())
+        self.assertEqual([call.args[0] for call in read.call_args_list], [landing, original])
+        self.assertFalse(result["allowPageImages"])
+
+    def test_listing_ambiguity_access_and_rights_stop_before_child_request(self):
+        landing = "https://publisher.example/offers/123"
+        for mode, html, reason in (
+            ("registered", b'<a href="/flyer.pdf">Brochure</a>', "own access basis"),
+            ("public-source", b'<a href="/a.pdf">Brochure</a><a href="/b.pdf">Floor plan</a>', "multiple documents"),
+            ("public-source", b'<a href="https://other.example/packet.pdf">Brochure</a>', "outside the configured"),
+            ("public-source", b'<a href="/flyer.pdf?temporary=private">Download</a>', "stable, direct"),
+            ("public-source", b'<input type="password"><a href="/flyer.pdf">Download</a>', "sign-in"),
+            ("public-source", b'<p>This material may not be copied without prior written consent.</p><a href="/flyer.pdf">Download</a>', "restricts use"),
+            ("public-source", b'<script>var url="/flyer.pdf"</script><a href="/privacy.pdf">Privacy policy</a>', "no explicit"),
+        ):
+            job = register_locator({**JOB, "accessMode": mode}, landing)
+            with self.subTest(reason=reason), patch.dict(os.environ, {"DEPOT_DOCUMENT_PUBLISHER_HOSTS": "publisher.example"}), \
+                    patch.object(worker, "public_request", return_value=(html, "text/html", landing)) as read:
+                result = worker.analyze(job)
+                self.assertEqual(result["status"], "needs_review")
+                self.assertIn(reason, result["reason"])
+                self.assertEqual(result["pages"], [])
+                self.assertEqual(read.call_count, 1)
+
+    def test_indirect_references_classify_without_fetching_private_collections(self):
+        for url, reason in (
+            ("https://maps.app.goo.gl/example", "location context"),
+            ("https://drive.google.com/drive/u/0/folders/sample", "Select the property-specific file"),
+            ("https://sample.sharepoint.com/example", "specific original"),
+            ("https://sample.example/offers", "outside the configured reader scope"),
+        ):
+            with self.subTest(reason=reason), patch.object(worker, "public_request", side_effect=AssertionError("Unexpected network read")):
+                result = worker.analyze(register_locator({**JOB, "accessMode": "public-source"}, url))
+                self.assertEqual(result["status"], "needs_review")
+                self.assertIn(reason, result["reason"])
+
+    def test_source_network_failure_is_distinct_from_document_processing(self):
+        for error, reason in ((socket.gaierror(), "resolve the source hostname"), (worker.ssl.SSLError(), "Secure connection"),
+                              (TimeoutError(), "timed out"), (ConnectionError(), "source connection")):
+            with self.subTest(reason=reason), patch.object(worker, "download", side_effect=error):
+                self.assertIn(reason, worker.analyze(JOB)["reason"])
+
     def test_registered_drive_checks_capability(self):
         job=register_locator({**JOB,"accessMode":"registered"},"https://drive.google.com/open?id=syntheticfile")
         with patch.object(worker,"drive_token",return_value="fiction"),patch.object(worker,"public_request",return_value=(b'{"id":"syntheticfile","capabilities":{"canDownload":false}}',"application/json")) as http:

@@ -276,6 +276,7 @@ export default function AcquisitionWorkspace({ property }: { property?:PropertyC
       <Link className="text-link" aria-current={browsing ? "page" : undefined} href={href({view:null,site:null,section:null})}>Depot candidates</Link>
       <Link className="text-link" aria-current={view === "reports" || view === "rag-history" ? "page" : undefined} href={href({view: "reports",site: null,section:null})}>Market overview</Link>
       {canPlanCapacity && <Link className="text-link" aria-current={view === "capacity" ? "page" : undefined} href={href({ view:"capacity", site:null, pursuit:null, section:null })}>Capacity plan</Link>}
+      {data?.canDecide && data.canReadPrivateSources && <Link className="text-link" href="/acquisition/document-enrollment">Document enrollment</Link>}
     </nav>
     {property && property.referrals.length>1 && <nav className="acq-tabs" aria-label="Referrals at this property">{property.referrals.map(item=>
       <Link key={item.siteId} className="text-link" aria-current={item.siteId===siteId ? "page":undefined}

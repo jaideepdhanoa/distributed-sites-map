@@ -15,7 +15,7 @@ type Payload=Parameters<typeof offeredDocumentPremises>[0] & {market?:string;sou
 type Job={id:string;source_revision:string;status:string;rights_basis:string|null;allow_page_images:boolean;
   blocked_sha256:string|null;written_consent_sha256:string|null;lease_token:string|null;locator_hash:string;active_result:string|null;last_complete_token:string|null;last_complete_hash:string|null};
 
-function worksheetCell(cell:string) {
+export function worksheetCell(cell:string) {
   const match=/^https:\/\/docs\.google\.com\/spreadsheets\/d\/([A-Za-z0-9_-]+)\/edit#gid=([0-9]+)(?:&range=[A-Z]{1,3}([1-9][0-9]*))?$/.exec(cell);
   return match?{sheet:match[1]+":"+match[2],row:match[3]}:null;
 }
@@ -219,14 +219,39 @@ async function reviewPages(sql:Sql,c:Extract<DepotJobCommand,{action:"reviewPage
   await sql.query("UPDATE acq_depot_documents SET active_result=$2,status='extracted',reason=NULL,updated_at=now() WHERE id=$1",[job.id,id]);
   return {resultId:id,replayed:false};
 }
+// The job handler and the source custodian enrollment both call these inside a transaction.
+export async function observeDocumentLinks(sql: Sql, command: Extract<DepotJobCommand,{action:"observeLinks"}>) {
+  const ids = [];
+  for (const record of command.records) ids.push(await register(sql, record, true, command.nativePolicy));
+  const observed = ids.filter(Boolean).length;
+  return {observed, held: ids.length - observed, ids};
+}
+export async function setWorksheetPolicy(sql: Sql, c: Extract<DepotJobCommand,{action:"setWorksheetPolicy"}>) {
+  const {rows:[o]}=await sql.query<{source_url:string}>(`SELECT o.payload->>'sourceUrl' AS source_url FROM acq_sources s
+    JOIN acq_observations o ON (o.source_system,o.source_key,o.revision)=(s.source_system,s.source_key,s.current_revision)
+    WHERE s.source_system=$1 AND s.source_key=$2 AND s.current_revision=$3 AND o.payload->>'recordKind' IN ('lead','unresolved') FOR SHARE OF s`,
+    [c.sourceSystem,c.sourceKey,c.revision]);
+  const row=o && worksheetCell(o.source_url),cell=worksheetCell(c.sourceCell);
+  let configured=0;
+  if(row?.sheet===c.nativeWorksheet && cell?.sheet===row.sheet && cell.row && (!row.row || row.row===cell.row)
+      && c.sourceKey.split(":").slice(0,2).join(":")===row.sheet) {
+    await sql.query("INSERT INTO acq_depot_worksheet_policies(worksheet,rights_basis,active) VALUES($1,$2,true) ON CONFLICT DO NOTHING",[row.sheet,c.rightsBasis]);
+    configured=(await sql.query("SELECT 1 FROM acq_depot_worksheet_policies WHERE worksheet=$1 AND active FOR SHARE",[row.sheet])).rows.length;
+  }
+  return {configured,held:1-configured};
+}
+
 export async function runDepotDocumentCommand(sql:Sql,c:DepotJobCommand) {
   await sql.exec("BEGIN");
   try {
     let result:object;
     switch(c.action) {
-      case "observeLinks":
-      case "register": {const ids=[]; for(const r of c.records) ids.push(await register(sql,r,c.action==="observeLinks",c.action==="observeLinks" && c.nativePolicy));
-        result={[c.action==="observeLinks"?"observed":"registered"]:ids.filter(Boolean).length,held:ids.filter(id=>!id).length,ids};break;}
+      case "observeLinks": result=await observeDocumentLinks(sql,c);break;
+      case "register": {
+        const ids=[];
+        for(const record of c.records) ids.push(await register(sql,record,false,false));
+        result={registered:ids.filter(Boolean).length,held:ids.filter(id=>!id).length,ids};break;
+      }
       case "resolve": {
         const {rows}=await sql.query(`SELECT s.source_system AS "sourceSystem",s.source_key AS "sourceKey",s.current_revision AS revision,s.site_id AS "siteId",
           o.payload->>'siteName' AS "siteName",o.payload->>'address' AS address,o.payload->>'market' AS market,
@@ -249,20 +274,7 @@ export async function runDepotDocumentCommand(sql:Sql,c:DepotJobCommand) {
           LEFT JOIN acq_depot_document_results r ON r.id=d.active_result AND d.due_at>now()
           WHERE d.id=ANY($1::uuid[]) AND d.rights_basis IS NOT NULL AND d.status IN ('extracted','needs_review')`,[c.jobIds]);result={documents:rows};break;
       }
-      case "setWorksheetPolicy": {
-        const {rows:[o]}=await sql.query<{source_url:string}>(`SELECT o.payload->>'sourceUrl' AS source_url FROM acq_sources s
-          JOIN acq_observations o ON (o.source_system,o.source_key,o.revision)=(s.source_system,s.source_key,s.current_revision)
-          WHERE s.source_system=$1 AND s.source_key=$2 AND s.current_revision=$3 AND o.payload->>'recordKind' IN ('lead','unresolved') FOR SHARE OF s`,
-          [c.sourceSystem,c.sourceKey,c.revision]);
-        const row=o && worksheetCell(o.source_url),cell=worksheetCell(c.sourceCell);
-        let configured=0;
-        if(row?.sheet===c.nativeWorksheet && cell?.sheet===row.sheet && cell.row && (!row.row || row.row===cell.row)
-            && c.sourceKey.split(":").slice(0,2).join(":")===row.sheet) {
-          await sql.query("INSERT INTO acq_depot_worksheet_policies(worksheet,rights_basis,active) VALUES($1,$2,true) ON CONFLICT DO NOTHING",[row.sheet,c.rightsBasis]);
-          configured=(await sql.query("SELECT 1 FROM acq_depot_worksheet_policies WHERE worksheet=$1 AND active",[row.sheet])).rows.length;
-        }
-        result={configured,held:1-configured};break;
-      }
+      case "setWorksheetPolicy": result=await setWorksheetPolicy(sql,c);break;
       case "withdrawWorksheetPolicy": {
         await sql.query(`INSERT INTO acq_depot_worksheet_policies(worksheet,active) VALUES($1,false)
           ON CONFLICT(worksheet) DO UPDATE SET active=false,updated_at=now() WHERE acq_depot_worksheet_policies.active`,[c.nativeWorksheet]);

@@ -4,6 +4,7 @@ import * as propertySearch from "./handlers/acquisition/property-search";
 import * as propertyVerification from "./handlers/acquisition/verification";
 import * as propertyLink from "./handlers/acquisition/property-link";
 import * as projectReadings from "./handlers/acquisition/project-readings";
+import * as depotEnrollment from "./handlers/acquisition/depot-enrollment";
 import * as depotDocuments from "./handlers/acquisition/depot-documents";
 import * as propertyResearch from "./handlers/acquisition/property-research";
 import * as propertyEvidence from "./handlers/acquisition/property-evidence";
@@ -123,6 +124,7 @@ export const apiRoutes: ApiRoute[] = [
   route("/api/acquisition/verification", { GET: propertyVerification.GET, POST: propertyVerification.POST }),
   route("/api/acquisition/property-link", { GET: propertyLink.GET, POST: propertyLink.POST }),
   route("/api/acquisition/project-readings", { GET: projectReadings.GET, POST: projectReadings.POST }),
+  route("/api/acquisition/depot-document-enrollment", { GET: depotEnrollment.GET, POST: depotEnrollment.POST }),
   route("/api/acquisition/depot-documents", { GET: depotDocuments.GET }),
   route("/api/acquisition/depot-document-page", { GET: depotDocuments.page }),
   route("/api/acquisition/depot-document-jobs", { GET: depotDocuments.status, POST: depotDocuments.jobs }),

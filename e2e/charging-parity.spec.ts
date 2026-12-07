@@ -539,7 +539,7 @@ test("released market cost buckets partition the visible operating sites", async
   }
 });
 
-test("shared acquisition economics open the priced drawing and preserve an unknown higher case", async ({page}) => {
+test("shared acquisition economics open the priced drawing and preserve an unknown higher case", async ({page}, info) => {
   const id = "PIPE-PHX-9998", mix = "example-court";
   const working = {
     mixId:mix, stalls:3, price:600000, baseUtility:90000, higherUtility:null,
@@ -552,14 +552,21 @@ test("shared acquisition economics open the priced drawing and preserve an unkno
     site:{deal_id:id, name:"Example site", charging:{workingLayout:working}},
     source:"synthetic-source", history:[], screens:[], canWrite:false,
   }}));
-  const polygon = [[1,1],[8,1],[8,15],[1,15]];
+  const imagePath = "/fixtures/shared-acquisition-parcel.svg";
+  await page.route("**" + imagePath, route => route.fulfill({
+    contentType:"image/svg+xml",
+    body:'<svg xmlns="http://www.w3.org/2000/svg" width="200" height="180"><rect width="200" height="180" fill="#b6c4ad"/><rect x="20" y="20" width="160" height="140" fill="#d2d4cd" stroke="#697368"/><path d="M0 110H180" fill="none" stroke="#929993" stroke-width="22"/></svg>',
+  }));
+  const polygon = [[19,28],[26,28],[26,50],[19,50]];
+  const aisle = [[10,52],[85,52],[85,68],[10,68]];
   await page.route("**/api/data/space-options?*", route => {
     const params = new URL(route.request().url()).searchParams;
     return route.fulfill({json:{drawing:params.get("mix") === mix ? {
-      mixId:mix, image:{id:"example", src:"/favicon.ico", kind:"aerial", source:"Example plan", date:"2026-11-01", width:200,height:180},
-      zones:[], sketch:{stalls:[polygon,polygon.map(([x,y])=>[x+9,y]),polygon.map(([x,y])=>[x+18,y])],aisles:[polygon]},
+      mixId:mix, image:{id:"example", src:imagePath, kind:"site-plan", source:"Example plan", date:"2026-11-01", width:200,height:180},
+      zones:[], sketch:{stalls:[polygon,polygon.map(([x,y])=>[x+9,y]),polygon.map(([x,y])=>[x+18,y])],aisles:[aisle]},
     }:null}});
   });
+  const planLoaded = page.waitForResponse(response => new URL(response.url()).pathname === imagePath && response.ok());
   await page.goto("/charging?site="+id);
   const shared = page.getByRole("region", {name:"Shared acquisition layout"});
   await expect(shared).toContainText("$12.34 / charge");
@@ -567,7 +574,12 @@ test("shared acquisition economics open the priced drawing and preserve an unkno
   await expect(shared).toContainText("Conditional fit");
   const drawing = shared.getByRole("link", {name:"Open the 3-stall drawing"});
   await expect(drawing).toHaveAttribute("href", /spaces=1&spaceSite=PIPE-PHX-9998&mix=example-court/);
-  await expect(shared.locator('[aria-label="3-stall parcel drawing"] svg')).toBeVisible();
+  await planLoaded;
+  const preview = shared.getByRole("img", {name:"Site plan"});
+  await expect(preview).toBeVisible();
+  await expect(preview.locator("polygon")).toHaveCount(4);
+  await mkdir("review-shots", {recursive:true});
+  await shared.screenshot({path:"review-shots/" + info.project.name + "-shared-drawing.png", animations:"disabled"});
   await page.goto("/charging?site="+id+"&basis=working&layout=old-mix");
   await expect(page.getByRole("status")).toContainText("shared layout has changed");
 });

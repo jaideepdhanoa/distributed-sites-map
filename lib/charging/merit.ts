@@ -89,8 +89,9 @@ export function siteMerit(deal:DealProps,c:Inputs,selected:boolean,stale:boolean
     m.downsideCeiling=stress.offer;
   }
   function result(action:Action,next:string,order:number):Merit {
-    const sizeCheck = action === "Verify a condition" ? deal.chargingSizeCheck : undefined;
-    return {...m,action,next:[next, sizeCheck].filter(Boolean).join(" "),order};
+    const sizeCheck = action === "Verify a condition" || action === "Suggest drop" ? deal.chargingSizeCheck : undefined;
+    const detail = next && sizeCheck && !/[.!?]$/.test(next) ? next + "." : next;
+    return {...m,action,next:[detail, sizeCheck].filter(Boolean).join(" "),order};
   }
   const commercial=deal.opportunityReview?.primary;
   if(commercial?.disposition==="Suggest drop")return result("Suggest drop",commercial.rationale,7);

@@ -132,10 +132,30 @@ test("a current filed alternative reopens only an automated desk size screen", (
   assert.equal(merit().action,"Suggest drop");
   fit.groundFit.high=4;
   assert.equal(merit().action,"Verify a condition");
-  for (const change of [{pendingDrop:true},{pendingDrop:undefined},{listing_removed:true},{stage_group:"dropped"},
+  for (const [change, reason] of [
+    [{pendingDrop:true}, /open drop proposal/],
+    [{pendingDrop:undefined}, /whether a drop proposal is open/],
+    [{listing_removed:true}, /offering is available/],
+    [{stage_pending:"Approved"}, /pending stage change/],
+    [{stage_group:"sourced"}, /recorded stage group/],
+  ] as const) {
+    const input = {...deal,...change};
+    const projected = {...input,...workbookSizeReview(input)};
+    assert.equal(projected.suggested_drop, "Lot too small");
+    const review = siteMerit(projected,example(),false,false,false);
+    assert.equal(review.action,"Suggest drop");
+    assert.match(review.next,reason);
+    assert.match(review.next,/4 stalls.*tenant release/);
+  }
+  assert.match(workbookSizeReview({...deal,chargingSpace:{...fit,groundFit:{status:"hold",low:0,high:0,checks:["Verify access."]}}}).chargingSizeCheck!,/4-stall drawing.*Verify access/);
+  for (const change of [{stage_group:"dropped"},
     {suggested_drop:"Tenant lease ties up the site"},{opportunityReview:{primary:{disposition:"Suggest drop"}}}]) {
     assert.deepEqual(workbookSizeReview({...deal,...change} as DealProps),{});
   }
+  const filedDrop = {...deal,opportunityReview:{primary:{disposition:"Suggest drop",dropReason:"Lot too small",rationale:"Filed for approval"}}} as DealProps;
+  const held = {...filedDrop,...workbookSizeReview(filedDrop)};
+  assert.equal(held.suggested_drop,"Lot too small");
+  assert.match(siteMerit(held,example(),false,false,false).next,/Filed for approval.*reviewer decision.*4 stalls/);
   fit.groundFit = four.groundFit = {status:"verified",low:4,high:4,checks:[]};
   assert.equal(current().suggested_drop,undefined);
   assert.equal(current().chargingSizeCheck,undefined);

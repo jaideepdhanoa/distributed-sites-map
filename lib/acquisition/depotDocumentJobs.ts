@@ -104,13 +104,13 @@ async function claim(sql:Sql,limit:number,queuedOnly:boolean,jobIds?:string[]) {
         attempts=attempts+1,updated_at=now() FROM candidates WHERE candidates.id=d.id RETURNING d.*
     ) SELECT d.id AS "jobId",d.lease_token AS "leaseToken",d.source_system AS "sourceSystem",d.source_key AS "sourceKey",d.source_revision AS revision,
       d.locator,d.locator_hash AS "locatorHash",d.rights_basis AS "rightsBasis",d.allow_page_images AS "allowPageImages",d.source_cell AS "sourceCell",
-      d.access_mode AS "accessMode",EXISTS (
-        SELECT 1 FROM acq_receipts pin WHERE pin.actor='depot-source-custodian' AND pin.operation='approved-publisher-file'
-          AND pin.request_key=d.id::text AND pin.request_hash=d.locator_hash AND pin.result->>'revision'=d.source_revision
-          AND pin.result->>'basis'=d.rights_basis AND d.registered AND d.origin='publisher' AND d.access_mode='registered'
-      ) AS "permittedPublisherFile",CASE WHEN consent.sha256 IS NOT NULL THEN jsonb_build_object(
+      d.access_mode AS "accessMode",pin.request_key IS NOT NULL AS "permittedPublisherFile",
+      pin.result->'municipalIssuer'->>'originalSha256' AS "permittedMunicipalSha256",CASE WHEN consent.sha256 IS NOT NULL THEN jsonb_build_object(
         'sha256',consent.sha256,'basis',consent.basis,'reference',consent.reference) END AS "writtenConsent",v.payload
       FROM leased d JOIN acq_current_depot_documents v ON v.id=d.id
+      LEFT JOIN acq_receipts pin ON pin.actor='depot-source-custodian' AND pin.operation='approved-publisher-file'
+        AND pin.request_key=d.id::text AND pin.request_hash=d.locator_hash AND pin.result->>'revision'=d.source_revision
+        AND pin.result->>'basis'=d.rights_basis AND d.registered AND d.origin='publisher' AND d.access_mode='registered'
       LEFT JOIN acq_depot_document_written_consent consent ON (consent.document_id,consent.sha256)=(d.id,d.written_consent_sha256)`,[limit,queuedOnly,jobIds??null]);
   return {jobs:rows.map(({payload,...j})=>({...j,...(j.accessMode==="asana-task"?{sourceUrl:payload.sourceUrl??null}:{}),siteName:payload.siteName??"",address:payload.address??"",market:payload.market??"",premises:offeredDocumentPremises(payload)}))};
 }
@@ -297,15 +297,19 @@ export async function runDepotDocumentCommand(sql:Sql,c:DepotJobCommand) {
           [c.jobId,c.revision,c.locatorHash]);
         const u=d && URL.canParse(d.locator)?new URL(d.locator):null;
         const pdfPath=u && !u.search && /\.pdf$/i.test(u.pathname);
-        const municipalFile=u && u.hostname.endsWith(".gov") && /^\/AgendaCenter\/ViewFile\/Item\/[1-9]\d{0,18}$/.test(u.pathname)
+        const publication=c.municipalIssuer && URL.canParse(c.municipalIssuer.publicationUrl) ? new URL(c.municipalIssuer.publicationUrl) : null;
+        const verifiedIssuer=publication && u && publication.origin===u.origin && publication.pathname!==u.pathname
+          && !publication.username && !publication.password;
+        const municipalFile=u && (u.hostname.endsWith(".gov") || verifiedIssuer) && /^\/AgendaCenter\/ViewFile\/Item\/[1-9]\d{0,18}$/.test(u.pathname)
           && /^\?fileID=[1-9]\d{0,18}$/.test(u.search);
         if(!d || !u || u.protocol!=="https:" || u.port || u.username || u.password || u.hash || !(pdfPath || municipalFile))
           throw new InputError("A current independently verified direct publisher PDF is required.",409);
+        if(c.municipalIssuer && !(municipalFile && verifiedIssuer)) throw new InputError("A separate same-origin municipal publication is required.",409);
         await sql.query(`INSERT INTO acq_receipts(actor,operation,request_key,request_hash,result)
           VALUES('depot-source-custodian','approved-publisher-file',$1,$2,$3)
           ON CONFLICT(actor,operation,request_key) DO UPDATE SET request_hash=excluded.request_hash,result=excluded.result,created_at=now()
             WHERE acq_receipts.request_hash<>excluded.request_hash OR acq_receipts.result<>excluded.result`,
-          [c.jobId,c.locatorHash,JSON.stringify({revision:c.revision,basis:d.rights_basis})]);result={permitted:1};break;
+          [c.jobId,c.locatorHash,JSON.stringify({revision:c.revision,basis:d.rights_basis,municipalIssuer:c.municipalIssuer})]);result={permitted:1};break;
       }
       case "retrySources": {
         // A retry consumes a specific failed attempt. Replays after another claim,

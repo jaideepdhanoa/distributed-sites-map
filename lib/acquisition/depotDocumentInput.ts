@@ -54,7 +54,8 @@ export const depotJobCommand=z.discriminatedUnion("action",[
   z.object({action:z.literal("sourceProgress"),sources:z.array(z.object({
     sourceSystem:registration.shape.sourceSystem,sourceKey:label(500),revision:label(500),sourceCell:label(500),locatorHash:sha
   }).strict()).min(1).max(100)}).strict(),
-  z.object({action:z.literal("permitPublisherOriginal"),jobId:z.uuid(),revision:label(500),locatorHash:sha}).strict(),
+  z.object({action:z.literal("permitPublisherOriginal"),jobId:z.uuid(),revision:label(500),locatorHash:sha,
+    municipalIssuer:z.object({publicationUrl:label(2000),originalSha256:sha}).strict().optional()}).strict(),
   z.object({action:z.literal("retrySources"),sources:z.array(z.object({
     jobId:z.uuid(),revision:label(500),locatorHash:sha,attempts:z.number().int().nonnegative(),
     status:z.enum(["unavailable","unsupported","needs_review"])

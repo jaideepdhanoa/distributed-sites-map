@@ -332,13 +332,17 @@ def download(job, discovered=None):
         raise Receipt("needs_review", "A source access basis is required.")
     if job.get("permittedPublisherFile") and private and host not in DRIVE_HOSTS | {ASANA_HOST, GOOGLE_API}:
         pdf_path = u.path.lower().endswith(".pdf") and not u.query
-        municipal_file = (host.endswith(".gov") and re.fullmatch(r"/AgendaCenter/ViewFile/Item/[1-9][0-9]{0,18}", u.path)
+        municipal_sha = job.get("permittedMunicipalSha256")
+        municipal_issuer = host.endswith(".gov") or (isinstance(municipal_sha, str) and re.fullmatch(r"[a-f0-9]{64}", municipal_sha))
+        municipal_file = (municipal_issuer and re.fullmatch(r"/AgendaCenter/ViewFile/Item/[1-9][0-9]{0,18}", u.path)
                           and re.fullmatch(r"fileID=[1-9][0-9]{0,18}", u.query))
         if u.fragment or not (pdf_path or municipal_file):
             raise Receipt("needs_review", "Approved original must be a direct publisher PDF.")
         data, declared = public_request(locator, {host}, redirect=False)
         if not data.startswith(b"%PDF-"):
             raise Receipt("needs_review", "Approved original did not return a PDF. Confirm the publisher's current document.")
+        if municipal_sha and not hmac.compare_digest(hashlib.sha256(data).hexdigest(), municipal_sha):
+            raise Receipt("needs_review", "Municipal attachment differs from the reviewed edition. Confirm the new original before extracting it.")
         return data, declared
     if host == ASANA_HOST:
         return asana_download(job,u)

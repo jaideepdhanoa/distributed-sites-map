@@ -3,6 +3,8 @@ import { mkdir } from "node:fs/promises";
 import type { Map as SiteMap } from "maplibre-gl";
 import { sampleStatement } from "../lib/pnl/fixture";
 import { acquisitionShortlist } from "../lib/reviewNavigation";
+import { amounts } from "../lib/charging/model";
+import type { DealFeature } from "../lib/types";
 
 const first = "PIPE-PHX-9001";
 const other = "PIPE-LAS-9002";
@@ -175,12 +177,39 @@ test("the record keeps its identity while each section shows its own evidence", 
 
 test("open the released map record and switch evidence sections", async ({page}) => {
   test.skip(process.env.MAP_PRODUCTION_CHECK !== "1", "Runs on the signed-in release.");
+  const deals = page.waitForResponse(response => new URL(response.url()).pathname === "/api/data/deals");
   await page.goto("/?city=MIA&funnel=pipeline&site=PIPE-MIA-0080&sheet=full");
   const card = page.locator("aside.site-record");
-  // Only check structure and navigation. Keep production site content out of test output.
+  const response = await deals;
+  expect(response.ok()).toBe(true);
+  const data = await response.json() as {features:DealFeature[]};
+  const id = new URL(page.url()).searchParams.get("site");
+  const record = data.features.find(feature => feature.properties.deal_id === id);
+  expect(Boolean(record)).toBe(true);
+  const working = record?.properties.charging?.workingLayout;
   await expect(card.getByRole("heading", {level:2}).first()).toBeInViewport();
   const overview = card.getByRole("tabpanel", {name:"Overview"});
-  await expect(overview.getByRole("region", {name:"Charging feasibility"})).toBeVisible();
+  const economics = overview.getByRole("region", {name:working ? "Shared acquisition layout" : "Charging feasibility", exact:true});
+  await expect(economics).toBeVisible();
+  if (working) {
+    if (working.drawingAvailable) {
+      const drawing = economics.locator('[aria-label="' + working.stalls + '-stall parcel drawing"] svg');
+      await expect(drawing).toBeVisible();
+      await expect(drawing.locator('polygon[fill="#126b9c"]')).toHaveCount(working.stalls);
+      const link = economics.getByRole("link", {name:"Open the " + working.stalls + "-stall drawing"});
+      const target = new URL((await link.getAttribute("href"))!, page.url());
+      expect(target.searchParams.get("spaceSite")).toBe(id);
+      expect(target.searchParams.get("mix")).toBe(working.mixId);
+    }
+    if (working.status === "priced") {
+      await expect(economics.locator(".short-case-costs dd")).toHaveText([
+        amounts(working.baseCost, 2) + " / charge",
+        working.higherCost == null ? "Unverified" : amounts(working.higherCost, 2) + " / charge",
+      ]);
+    } else {
+      await expect(economics.getByRole("status").filter({hasText:working.reason})).toBeVisible();
+    }
+  }
   for (const name of ["Site fit","Market","Financials","Diligence","Activity","Overview"]) {
     await card.getByRole("tab", {name,exact:true}).click();
     await expect(card.getByRole("tabpanel", {name,exact:true})).toBeVisible();

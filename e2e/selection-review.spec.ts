@@ -114,7 +114,7 @@ test("released shortlist links reproduce every offer and its evidence basis", as
   await page.locator(".shortlist-results > li article").first().waitFor();
   const links = await page.locator(".shortlist-results > li").evaluateAll(items => items.map(item => ({
     id: item.id,
-    href: item.querySelector<HTMLAnchorElement>("header .shortlist-offer-metrics a")?.href,
+    href: item.querySelector<HTMLAnchorElement>('section[aria-label="Offer by utility cost"] a')?.href,
   })));
   expect(links.length > 0).toBe(true);
   for (const {id, href} of links) {
@@ -125,6 +125,11 @@ test("released shortlist links reproduce every offer and its evidence basis", as
     if (!point) throw Error("A shortlisted utility budget is missing.");
     const targetCost = offer.ask != null && offer.offer != null && offer.offer < offer.ask ? offer.target : point.atAsk;
     const current = new URL(href);
+    expect(current.pathname).toBe("/charging");
+    expect(current.searchParams.get("site")).toBe(id);
+    expect(current.searchParams.get("offer")).toBe("1");
+    expect(current.searchParams.get("basis")).toBe(row?.charging?.utility ? "utility" : "screen");
+    expect(current.searchParams.get("layoutKey")).toBe(offer.key);
     current.search = new URLSearchParams({site:id,basis:"offer",view:"explain"}).toString();
     for (const url of [href,current.href]) {
       await page.goto(url);

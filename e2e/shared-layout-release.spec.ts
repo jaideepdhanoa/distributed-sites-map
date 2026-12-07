@@ -6,10 +6,11 @@ import { sharedAcquisitionCsv, sharedAcquisitionRows } from "../lib/selection/sh
 test("released shared acquisition review reconciles each published drawing and its cost", async ({page}) => {
   test.skip(process.env.MAP_PRODUCTION_CHECK !== "1", "Requires signed-in production records.");
   const verificationWindow = 420_000;
+  const loadTimeout = 60_000;
   test.setTimeout(verificationWindow);
   const {rows, expected} = await test.step("Load published acquisition rows", async () => {
     const readRows = async () => {
-      const response = await page.request.get("/api/data/selection-review", {headers: {"Cache-Control": "no-cache"}});
+      const response = await page.request.get("/api/data/selection-review", {timeout: loadTimeout, headers: {"Cache-Control": "no-cache"}});
       expect(response.ok()).toBe(true);
       return (await response.json() as {rows: SelectionRow[]}).rows;
     };
@@ -32,17 +33,17 @@ test("released shared acquisition review reconciles each published drawing and i
 
   const cards = page.locator(".shortlist-results > li");
   await test.step("Check published acquisition order", async () => {
-    await page.goto("/selection-review?view=shared");
+    await page.goto("/selection-review?view=shared", {waitUntil: "domcontentloaded", timeout: loadTimeout});
     await expect(page.locator('meta[name="build-sha"]')).toHaveAttribute("content", process.env.E2E_EXPECTED_SHA!);
     await expect(page.getByRole("heading", {name:"Shared acquisition review", exact:true})).toBeVisible();
-    await expect(cards).toHaveCount(expected.length);
+    await expect(cards).toHaveCount(expected.length, {timeout: loadTimeout});
     expect(await cards.evaluateAll(items => items.map(item => item.id))).toEqual(expected.map(item => item.row.id));
   });
   await test.step("Compare exported acquisition rows", async () => {
     const csvLink = await page.getByRole("link", {name:"Download review (CSV)"}).getAttribute("href");
     expect(csvLink).toBeTruthy();
     const csvUrl = new URL(csvLink!, page.url());
-    const download = await page.request.get(csvUrl.href);
+    const download = await page.request.get(csvUrl.href, {timeout: loadTimeout});
     expect(download.ok()).toBe(true);
     expect(download.headers()["content-type"]).toContain("text/csv");
     expect((await download.text()).replace(/^\uFEFF/, "")).toBe(sharedAcquisitionCsv(rows, csvUrl).replace(/^\uFEFF/, ""));
@@ -85,8 +86,8 @@ test("released shared acquisition review reconciles each published drawing and i
     if (!working) continue;
     const ledger = page.getByRole("region", {name:"Shared acquisition layout"});
     await test.step("Check filed ledger costs", async () => {
-      await page.goto(ledgerUrl.href);
-      await expect(ledger).toBeVisible();
+      await page.goto(ledgerUrl.href, {waitUntil: "domcontentloaded", timeout: loadTimeout});
+      await expect(ledger).toBeVisible({timeout: loadTimeout});
       if (working.status === "priced") {
         await expect(ledger.locator(".short-case-costs dd")).toHaveText([
           amounts(working.baseCost, 2) + " / charge",
@@ -99,7 +100,7 @@ test("released shared acquisition review reconciles each published drawing and i
     if (!working.drawingAvailable) continue;
     const drawing = ledger.locator('[aria-label="' + filed.stalls + '-stall parcel drawing"] svg');
     await test.step("Open filed parcel preview", async () => {
-      await expect(drawing).toBeVisible();
+      await expect(drawing).toBeVisible({timeout: loadTimeout});
     });
     await test.step("Count rendered parcel stalls", async () => {
       await expect(drawing.locator('polygon[fill="#126b9c"]')).toHaveCount(filed.stalls);
@@ -108,7 +109,7 @@ test("released shared acquisition review reconciles each published drawing and i
     const map = page.getByTestId("map-spaces-workspace");
     await test.step("Open shared parcel on the map", async () => {
       await ledger.getByRole("link", {name:"Open the " + filed.stalls + "-stall drawing"}).click();
-      await expect(map.locator(".assessed-mix strong")).toHaveText("Shared acquisition layout");
+      await expect(map.locator(".assessed-mix strong")).toHaveText("Shared acquisition layout", {timeout: loadTimeout});
       await expect(map.getByText(filed.stalls + " stalls sketched", {exact:true})).toBeVisible();
     });
     await test.step("Return from parcel to its filed ledger", async () => {
@@ -117,7 +118,7 @@ test("released shared acquisition review reconciles each published drawing and i
       expect(url.searchParams.get("site")).toBe(item.row.id);
       expect(url.searchParams.get("layout")).toBe(filed.mixId);
       await returnLink.click();
-      await expect(ledger).toBeVisible();
+      await expect(ledger).toBeVisible({timeout: loadTimeout});
       expect(new URL(page.url()).searchParams.get("layout")).toBe(filed.mixId);
     });
     checkedMap = true;

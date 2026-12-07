@@ -21,14 +21,17 @@ type SourceRow = {
   id: string | null; locator: string | null; viewer_request_at: string | null; owner: string | null; due_date: string | null; next_step: string | null;
 };
 
-export function nextSourceAction(status: SourceStatus, reason: string | null) {
+export function nextSourceAction(status: SourceStatus, reason: string | null, viewerRequestAt?: string | null) {
   if (status === "missing") return "Check the referral and its attachments for a current flyer or plan for these premises.";
   if (status === "queued" || status === "processing") return "Check the result after the current source check finishes.";
   if (status === "extracted") return "Review the matched page against the proposed use in the property panel.";
   const text = reason ?? "";
+  const needsPermission = /consent|permission|rights|grant|access basis|reader scope/i.test(text);
+  if (viewerRequestAt && (status === "unavailable" || needsPermission))
+    return "Check whether the registered reader can now open the original, then retry the source check.";
   if (/premises|suite|parcel match/i.test(text)) return "Compare the address, suite or parcel to the original and identify the matching pages.";
   if (/folder|specific file|file reference|attachment source|archived document reference/i.test(text)) return "Locate the property-specific file and record its original link.";
-  if (/consent|permission|rights|grant|access basis|reader scope/i.test(text)) return "Check the existing access and request the appropriate source permission or an authorized copy.";
+  if (needsPermission) return "Check the existing access and request the appropriate source permission or an authorized copy.";
   if (/host|redirect|locator|source-specific|portal/i.test(text)) return "Check the destination and locate the publisher’s original document for the same offer.";
   if (/size|format|parsing|supported|parser/i.test(text) || status === "unsupported") return "Check the file format and obtain a readable version of the original.";
   if (status === "unavailable") return "Check the original link and the reader’s access, then record an authorized current copy if needed.";

@@ -37,6 +37,10 @@ test("uses live offer stages, preserves exact source failures, and scopes enroll
     [JSON.stringify({documentId:active![0].id,observedAt:requestAt})]);
   assert.equal((await depotSourceQueue(sql,null))!.find(row=>row.id===active![0].id)?.viewer_request_at,requestAt);
   assert.equal((await depotSourceQueue(sql,null))!.find(row=>row.id===active![2].id)?.viewer_request_at,null);
+  assert.match(nextSourceAction("needs_review","Drive sources require a registered reader scope.",requestAt),/registered reader can now open/);
+  assert.match(nextSourceAction("unavailable",exact,requestAt),/registered reader can now open/);
+  assert.match(nextSourceAction("needs_review","No page independently confirmed the offered premises.",requestAt),/offered|matching/);
+  assert.match(nextSourceAction("needs_review","Drive sources require a registered reader scope.",null),/request the appropriate source permission/);
   assert.equal(active![0].reason,exact);
   assert.equal(active![0].locator,"https://example.org/original-2.pdf");
   assert.match(nextSourceAction(active![0].status,active![0].reason),/permission/);

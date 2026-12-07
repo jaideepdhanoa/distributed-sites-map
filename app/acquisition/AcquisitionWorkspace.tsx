@@ -9,6 +9,7 @@ import type { MapLocation } from "@/lib/acquisition/locationPortfolio";
 import type { AcquisitionSite } from "@/lib/acquisition/serverTypes";
 import { screenAcquisition, screeningUseLabels, screeningUses } from "@/lib/acquisition/screening";
 import SiteWorkspaceNav from "@/components/SiteWorkspaceNav";
+import { openIntakeCandidate } from "@/lib/acquisition/openIntake";
 import { loadAcquisitionPage, loadSourceHistory } from "./clientRead";
 import RagHistory from "./RagHistory";
 import PilotReviewReport from "./PilotReviewReport";
@@ -209,7 +210,7 @@ export default function AcquisitionWorkspace({ property }: { property?:PropertyC
       if (state === "source-open") {
         if (s.sourceLifecycle === "closed" || s.sourceLifecycle === "advanced") return false;
       } else if (state.startsWith("source-") && state !== "source-"+s.sourceLifecycle) return false;
-      const open = s.decision === "pursue" || s.decision === "hold" || (!s.decision && s.sourceLifecycle !== "closed" && s.sourceLifecycle !== "advanced");
+      const open = openIntakeCandidate(s);
       if (state === "active" && !open) return false;
       if (state === "owner" && (!open || s.owner)) return false;
       if (state === "due" && (!open || !s.dueDate || s.dueDate > today)) return false;

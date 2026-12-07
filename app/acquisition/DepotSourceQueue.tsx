@@ -12,7 +12,10 @@ export default async function DepotSourceQueue({scope,query,enrolled}:{scope:Pro
   const state = typeof query.sourceState==="string" ? query.sourceState : "";
   const activeState = state==="all" || Object.hasOwn(sourceStates,state) ? state : "unresolved";
   const markets = Array.from(new Set(all?.map(row=>row.market))).sort();
-  const rows = (all??[]).filter(row=>(!market || market===row.market) &&
+  const inMarket=(all??[]).filter(row=>!market || market===row.market);
+  const openCount=new Set(inMarket.filter(row=>row.inOpenIntake).map(row=>row.referralId)).size;
+  const additionalCount=new Set(inMarket.filter(row=>!row.inOpenIntake).map(row=>row.referralId)).size;
+  const rows = inMarket.filter(row=>
     (activeState==="all" || (activeState==="unresolved" ? row.status!=="extracted" : row.status===activeState)));
   const pages=Math.max(1,Math.ceil(rows.length/pageSize));
   const requestedPage=Number(query.page);
@@ -35,10 +38,16 @@ export default async function DepotSourceQueue({scope,query,enrolled}:{scope:Pro
         </select></label>
         <button type="submit" className="paper-btn">Apply filters</button>
       </form>
-      <p>{rows.length} source {rows.length===1?"item":"items"} across {new Set(rows.map(row=>row.site_id)).size} referrals</p>
+      {!enrolled && <p><Link className="text-link" href={"/acquisition?"+new URLSearchParams({view:"list",state:"active",market})}>{openCount} in open intake and pursuits</Link>
+        {" · "}{additionalCount} additional {additionalCount===1?"offer":"offers"} in LOI or lease pursuit</p>}
+      <p>{rows.length} source {rows.length===1?"item":"items"} across {new Set(rows.map(row=>row.referralId)).size} referrals</p>
       {rows.length===0 ? <p>No matching source items.</p> : <ul className="acq-rows">
         {rows.slice((page-1)*pageSize,page*pageSize).map((row,i)=>{
           const href="/properties/"+row.site_id+"?section=evidence"+(row.id?"&doc="+row.id:"")+"#depot-documents";
+          const historical = enrolled && row.priority===4;
+          const awaitingAccess = row.viewer_request_at && row.status==="unavailable";
+          const nextAction = historical ? "Keep the original link and recorded result with this historical offer." :
+            awaitingAccess ? "Check whether the original is now readable before sending another request." : nextSourceAction(row.status,row.reason);
           const stage=[row.stage,row.decision && "Team "+row.decision].filter(Boolean).join(" · ");
           return <li key={row.id??row.site_id+"-"+i}>
             <div className="acq-row-state"><Link className="acq-record-link" href={href}>{row.name}</Link>
@@ -51,8 +60,12 @@ export default async function DepotSourceQueue({scope,query,enrolled}:{scope:Pro
             </div>
             <div className="acq-row-state"><strong>{sourceStates[row.status]}</strong>
               {row.reason ? <p>{row.reason}</p> : row.status==="missing" ? <p>No current document reference is visible for this source.</p> :
-                <p>No additional reason recorded.</p>}</div>
-            <div className="acq-row-next"><strong>Next action</strong><p>{nextSourceAction(row.status,row.reason)}</p></div>
+                <p>No additional reason recorded.</p>}
+              {row.viewer_request_at && <p>Drive confirmed a viewer request on {row.viewer_request_at.slice(0,10)}.</p>}</div>
+            <div className="acq-row-next"><strong>Next source action</strong><p>{nextAction}</p>
+              <p>Referral owner · {row.owner || "Unassigned"}</p><p>Review date · {row.due_date || "Unset"}</p>
+              {row.next_step && <p>Recorded follow-up · {row.next_step}</p>}
+              <Link className="text-link" href={"/properties/"+row.referralId+"?section=review"}>Open first review</Link></div>
           </li>;
         })}
       </ul>}

@@ -112,6 +112,10 @@ for (const width of [1360,390]) {
     await expect(page.getByLabel("Market",{exact:true})).toHaveValue(market);
     const item=page.getByRole("listitem").filter({has:page.getByRole("link",{name,exact:true})});
     await expect(item.getByText(/LOI Pursuit/)).toBeVisible();
+    await expect(page.getByText(/1 additional offer in LOI or lease pursuit/)).toBeVisible();
+    await expect(item.getByText("Referral owner · Unassigned")).toBeVisible();
+    await expect(item.getByText("Review date · Unset")).toBeVisible();
+    await expect(item.getByRole("link",{name:"Open first review"})).toHaveAttribute("href",/section=review/);
     await expect(item.getByRole("link",{name:"Open source referral"})).toHaveAttribute("href","https://example.org/source");
     await page.getByLabel("Source status").selectOption("missing");
     await page.getByRole("button",{name:"Apply filters"}).click();

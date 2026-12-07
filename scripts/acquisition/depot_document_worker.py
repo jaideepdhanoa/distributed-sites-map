@@ -384,11 +384,11 @@ def limits():
         resource.setrlimit(resource.RLIMIT_AS, (2 << 30, 2 << 30))
 
 
-def analyze(job):
+def analyze(job, *, source_bytes=None):
     try:
         discovered = {}
         try:
-            data, declared = download(job, discovered)
+            data, declared = download(job, discovered) if source_bytes is None else source_bytes
         except socket.gaierror:
             raise Receipt("unavailable", "Reader could not resolve the source hostname. Verify the link or retry from the hosted reader.")
         except ssl.SSLError:

@@ -59,6 +59,21 @@ After the original becomes available, or an applicable reader changes, `retrySou
 
 For a directly verified publisher PDF on a new host, the source custodian can call `permitPublisherOriginal` with that registered publisher job’s ID, source revision and exact URL hash. The original must have a recorded right to analyze the file, a premises match basis and a source date. Its anonymous HTTPS request accepts only that exact PDF path, without query strings or redirects, using the same public-IP pinning, tenant boundary and file limits as other publisher downloads. The permission follows only this document, revision and rights basis. It does not enable sibling paths, other tenants, or the whole host.
 
+### A file shared with an individual Google Drive reader
+
+Use `depot_drive_grant.py` after the named reader can download the **specific registered worksheet file**. Keep using the normal hosted worker for its own grants. Using the same authorized connected Drive account throughout, retrieve `about.user(emailAddress,permissionId)` or the connected Google profile (`email,id`), read the original file metadata with `files.get`, download the original binary from Drive in the same signed-in account, and repeat the metadata read. Both metadata snapshots must contain `id,version,mimeType,size,sha256Checksum,trashed,capabilities(canDownload)`. Native Google Workspace exports, shortcuts, folders, view-only links that forbid download, changed versions, and files over 20 MiB are ineligible. The custodian attests these native responses through the release-bound baseline import role. The import never needs the reader's OAuth token or browser session.
+
+Store the binary and the raw proof locally with mode 0600. The proof JSON has fields `expectedReader` (the email on the access request), `user` (the Drive User or connected Google profile object), `source` (the original worksheet `sourceSystem,sourceKey,revision,sourceCell,locatorHash` tuple), `locator`, `before`, `after` (the two Drive File objects), and `beforeAt`, `afterAt` (UTC observation timestamps within ten minutes). The command checks the observed file version, content hash, byte count, media type, download capability, named reader, current source revision, exact registered locator and native access basis. It submits one job and accepts the existing review/rights holds.
+
+An individual grant records a protected provider receipt and makes the verification status visible on the referral. The original, images and extracted facts stay out of shared storage. For factual use in the **existing private acquisition team** only, supply `internalFactsPermission` containing the original `sha256`, a `basis` describing independently documented permission for this audience, and a `reference` to the written record. Do not use the viewer grant or worksheet link as this permission. Broader sharing and page images are ineligible. Source withdrawal and expiration follow the normal worker lifecycle.
+
+```sh
+python scripts/acquisition/depot_drive_grant.py --proof "$grant_proof" --original "$grant_original" \
+  --checkpoint "$grant_receipt" --release "$release" --token-file "$custodian_token_file"
+```
+
+A completed checkpoint can be rerun without submitting another job. An interrupted completion retries the identical payload and lease. When a stale proof or expired lease is rejected, keep the earlier receipt for audit, obtain fresh native metadata and use a new checkpoint.
+
 ## Confirmed Drive viewer requests
 
 A source custodian can record an observed Google Drive “Request sent” confirmation for the exact enrolled worksheet reference and current source revision. POST `recordDriveViewerRequests` with `requests`. Each entry has `sourceKey`, `sourceCell`, `revision`, the SHA-256 `locatorHash`, `requesterAccount`, `observedAt`, `role: "Viewer"`, and `providerConfirmation: "Request sent"`. Include `submittedAt` only when a submission timestamp was observed. A confirmation records no document grant or outreach action. Replaying the same binding and requester preserves the first recorded acknowledgment.

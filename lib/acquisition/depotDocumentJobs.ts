@@ -1,5 +1,6 @@
 import { createHash,randomUUID } from "node:crypto";
 import sharp from "sharp";
+import { completeDriveGrant } from "./depotDriveGrant";
 import {driveViewerRequests} from "./depotAccessRequests";
 import type { Sql } from "../actions/db";
 import { InputError } from "../actions/text";
@@ -274,7 +275,11 @@ export async function runDepotDocumentCommand(sql:Sql,c:DepotJobCommand) {
       case "sourceProgress": {
         // A custodian must already know the source, revision, cell, and exact locator.
         const {rows}=await sql.query(`SELECT s.idx,d.id AS "jobId",d.site_id AS "siteId",d.status,d.reason,d.attempts,
-          d.rights_basis IS NOT NULL AS "hasRightsBasis",d.blocked_sha256 IS NOT NULL AS "rightsHeld"
+          d.rights_basis IS NOT NULL AS "hasRightsBasis",d.blocked_sha256 IS NOT NULL AS "rightsHeld",
+          (d.registered AND d.source_system='sheets' AND d.origin IN ('source','archive') AND d.access_mode='registered'
+            AND d.rights_basis IS NOT NULL AND d.blocked_sha256 IS NULL AND d.status IN ('queued','unavailable','unsupported','needs_review')
+            AND NOT (d.allow_page_images OR d.allow_project OR d.allow_shared_property)
+            AND NOT EXISTS (SELECT FROM acq_depot_document_results r WHERE r.id=d.active_result AND r.sha256 IS NOT NULL)) AS "eligibleForNamedReader"
           FROM jsonb_to_recordset($1::jsonb) s(idx int,"sourceSystem" text,"sourceKey" text,revision text,"sourceCell" text,"locatorHash" text)
           JOIN acq_current_depot_documents d
             ON (d.source_system,d.source_key,d.source_revision,d.source_cell,d.locator_hash)
@@ -337,6 +342,7 @@ export async function runDepotDocumentCommand(sql:Sql,c:DepotJobCommand) {
       }
       case "consent": result=await consent(sql,c);break;
       case "claim": result=await claim(sql,c.limit,c.queuedOnly,c.jobIds);break;
+      case "completeDriveGrant": result=await completeDriveGrant(sql,c,complete);break;
       case "complete": result=await complete(sql,c);break;
       case "reviewPages": result=await reviewPages(sql,c);break;
       case "revoke": {

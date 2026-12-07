@@ -1,3 +1,4 @@
+import type {DeskAssessmentView} from "./depotDeskTypes";
 export type ResearchCategory = "parcel" | "imagery" | "access" | "power";
 export type ResearchBasis = "reported" | "mapped" | "verified" | "disputed" | "open";
 
@@ -29,6 +30,7 @@ export type ResearchSourceDocument = {
 export type PropertyResearchResult = { categories: ResearchGroup[]; sourceDocuments?: ResearchSourceDocument[] };
 export type LinkedCharging = { stalls: number | null; costPerCharge: number | null; basis: string; href: string };
 export type PropertyResearchView = PropertyResearchResult & {
+  deskAssessments?: DeskAssessmentView[];
   siteId: string;
   schemaReady?: boolean;
   status: "pending" | "ready" | "failed";

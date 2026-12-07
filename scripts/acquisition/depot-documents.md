@@ -1,5 +1,7 @@
 # Private document review worker
 
+The [native offer desk research guide](depot-desk-research.md) covers source-linked assessments and next questions.
+
 The worker leases a small batch of source-bound records from the production acquisition API. One job refers to one source record, revision and exact document locator. Review evidence belongs to the source-restricted dossier. Original files and page text stay out of logs, Git, workflow artifacts and Distributed Sites publications.
 
 ## Install and run

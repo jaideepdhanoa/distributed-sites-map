@@ -5,6 +5,7 @@ import { InputError } from "@/lib/actions/text";
 import { isSession } from "@/lib/guard";
 import { canReadPrivateAcquisitionSources, requireAcquisitionUser } from "@/lib/acquisition/serverAccess";
 import { acquisitionProjectReview, projectSiteVersion, type ProjectReview } from "@/lib/acquisition/serverProjectReview";
+import { readDeskAssessments } from "@/lib/acquisition/depotDeskStore";
 import { nativeProperty } from "@/lib/acquisition/propertyWorkspace";
 import { canReadProjectReadings, currentProjectReadings } from "@/lib/acquisition/projectReadingStore";
 import { loadPropertyLinkCatalog, type PropertyLinkCatalog } from "@/lib/acquisition/propertyLinkCatalog";
@@ -86,7 +87,7 @@ export async function GET(request: Request) {
           const current = cache?.distributedSiteId ? catalog.targets.get(cache.distributedSiteId)?.target : null;
           const linked = current && catalogEvidence(catalog,current);
           if (current && linked) addLinkedResearch(report,linked,current.address || current.name);
-          view = {categories:report.categories,sourceDocuments:report.sourceDocuments ?? [],outline:linked?.outline,siteId,status:cache?.state==="retry"?"failed":cache?.state || "pending",
+          view = {deskAssessments:await readDeskAssessments(sql,siteId,user.u),categories:report.categories,sourceDocuments:report.sourceDocuments ?? [],outline:linked?.outline,siteId,status:cache?.state==="retry"?"failed":cache?.state || "pending",
             checkedAt:cache?.checkedAt || null,linkedCharging:current && current.siteId===linkedId ? charging : null};
         }
         await sql.exec("COMMIT");

@@ -25,7 +25,7 @@ export default function EvidenceForm({ site, mutate, onSaved, existingSites }: {
     try {
       const record = manualReferral({
         name:value("name"), address:value("address"), market:value("market"), uses:value("uses"),
-        sourceUrl:value("sourceUrl"), notes:value("notes"), fact:value("fact"), reading:value("reading"),
+        sourceUrl:value("sourceUrl"), documentUrl:value("documentUrl"), notes:value("notes"), fact:value("fact"), reading:value("reading"),
       }, site);
       const internalUs = !site && value("reviewProgram") === "us-internal-referral";
       const observed = value("observed");
@@ -55,6 +55,7 @@ export default function EvidenceForm({ site, mutate, onSaved, existingSites }: {
       {(!site || site.market === "Unassigned") && <label>Market<input className="field" name="market" onChange={e=>change("market",e.target.value)} maxLength={120}/></label>}
       {!site && <label>Possible uses, separated by commas<input className="field" name="uses" maxLength={500} placeholder="Pit stop, service center"/></label>}
       <label>Listing or source link, if available<input name="sourceUrl" onChange={e=>change("sourceUrl",e.target.value)} type="url" className="field" placeholder="https://" maxLength={2000}/></label>
+      <label>Flyer or site plan link, if available<input name="documentUrl" type="url" className="field" placeholder="https://" maxLength={2000}/></label>
     </div>
     {matches.length > 0 && <section className="acq-source" aria-label="Possible existing properties"><h3>Possible existing properties</h3>
       <p>Open a matching property to add evidence there, or continue with a separate referral.</p>

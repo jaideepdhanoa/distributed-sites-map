@@ -73,3 +73,24 @@ test("ignores unresolved, withdrawn, expired and inaccessible evidence",()=>{
   assert.deepEqual(depotEvidenceChecks({...doc,rightsBasis:null}),[]);
   assert.deepEqual(depotEvidenceChecks({...doc,pages:[unmatched]}),[]);
 });
+
+test("ties physical access and service checks to the applicable passages without inferring bay or stall capacity",()=>{
+  const doc={...fixture,pages:[page(3,"The plan labels a reciprocal access easement.",
+    "Two grade doors and one grade-level roll-up door are shown.","Office entry door."),
+    {...page(4,"A vehicular easement and a drive-in door."),match:"unresolved" as const}]};
+  const checks=depotEvidenceChecks(doc);
+  assert.deepEqual(checks.map(c=>c.title),["Access easement and circulation","Service doors and bay fit"]);
+  assert.deepEqual(checks.map(c=>c.passages.map(p=>[p.page,p.region])),[[[3,0]],[[3,1]]]);
+  assert.deepEqual(depotEvidenceChecks({...doc,rightsBasis:null}),[]);
+});
+
+test("flags documented disagreement about a lot offer with page-specific citations",()=>{
+  const doc={...fixture,pages:[page(2,"The plan marks a single lot available and the remainder leased.",
+    "The schedule conflicts with the depicted lot boundary.") ]};
+  const checks=depotEvidenceChecks(doc);
+  assert.equal(checks.length,1);
+  assert.equal(checks[0].title,"Offered premises on page 2");
+  assert.deepEqual(checks[0].passages.map(p=>p.region),[0,1]);
+  assert.deepEqual(depotEvidenceChecks({...fixture,pages:[page(1,"Suite 3 available."),
+    page(2,"Reports disagree about the service rating.")]}),[]);
+});

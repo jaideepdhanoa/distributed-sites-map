@@ -4,7 +4,8 @@ import test from "node:test";
 import {createHash} from "node:crypto";
 import {memorySql} from "../helpers/sql";
 import {jobs} from "../../lib/api/handlers/acquisition/depot-documents";
-import {importAcquisitionRecords} from "../../lib/acquisition/serverStore";
+import { manualReferral } from "../../lib/acquisition/manualReferral";
+import {addAcquisitionEvidence,importAcquisitionRecords} from "../../lib/acquisition/serverStore";
 import {depotJobCommand} from "../../lib/acquisition/depotDocumentInput";
 import {runDepotDocumentCommand} from "../../lib/acquisition/depotDocumentJobs";
 import {depotDocumentRead,depotDocumentStatus} from "../../lib/acquisition/depotDocumentRead";
@@ -234,4 +235,22 @@ test("progress rejects the scheduled worker credential even on the current relea
   const denied=await call("Bearer "+token,release);
   assert.equal(denied.status,403);
   assert.match(await denied.text(),/source custodian/i);
+});
+
+test("adding an original to an existing offer enters the private document queue",async t=>{
+  const sql=await memorySql(t);
+  for(const file of readdirSync("db/migrations").filter(name=>/^0(?:4\d|5[0-5])_/.test(name)).sort()) {
+    await sql.exec(readFileSync("db/migrations/"+file,"utf8"));
+  }
+  const blank={address:"100 Example Rd",name:"Example depot",market:"Example",sourceUrl:"",uses:"Parking",fact:"",reading:"",notes:""};
+  const observedAt="2030-01-01T00:00:00Z";
+  const saved=await addAcquisitionEvidence(sql,"reviewer","original-offer",{record:{
+    ...manualReferral(blank),sourceKey:"offer",revision:"1",observedAt}});
+  const url="https://example.org/depot-plan.pdf";
+  const record=manualReferral({...blank,documentUrl:url});
+  await addAcquisitionEvidence(sql,"reviewer","plan-evidence",{siteId:saved.siteId,expectedVersion:saved.version,record:{
+    ...record,sourceKey:"original",revision:"1",observedAt}});
+  const {rows}=await sql.query<{locator:string;status:string;allow_shared_property:boolean;allow_page_images:boolean}>(`
+    SELECT locator,status,allow_shared_property,allow_page_images FROM acq_current_depot_documents WHERE site_id=$1`,[saved.siteId]);
+  assert.deepEqual(rows,[{locator:url,status:"queued",allow_shared_property:false,allow_page_images:false}]);
 });

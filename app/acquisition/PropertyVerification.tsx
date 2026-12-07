@@ -42,7 +42,7 @@ export default function PropertyVerification({site,charging,draft,onCloseDraft,o
   }
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { if (draft) heading.current?.focus(); }, [draft]);
-  return <section aria-label="Use assessments">
+  return <section id="property-use-assessments" aria-label="Use assessments">
     <h3 ref={heading} tabIndex={-1}>Use assessments</h3>
     {draft && <p className="depot-review-context"><strong>{draft.title}</strong> · Page {draft.page} · {draft.region === null ? "Marked area" : "Passage " + (draft.region + 1)} <button className="text-link" type="button" onClick={onCloseDraft}>Cancel page review</button></p>}
     <div className="segmented assessment-use-switch" role="group" aria-label="Assessment use">{(Object.keys(assessmentUses) as AssessmentUse[]).map(key=>{

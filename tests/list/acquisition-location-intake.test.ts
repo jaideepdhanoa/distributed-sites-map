@@ -75,3 +75,17 @@ test("explicit map pins are identified locations while short links and map-camer
   assert.equal(manualReferral({...blank,name:"https://www.google.com/maps/@36.1,-115.1,18z"}).recordKind,"unresolved");
   assert.equal(manualReferral({...blank,name:"https://maps.app.goo.gl/example"}).recordKind,"unresolved");
 });
+
+test("a flyer can start a private referral or accompany the distinct listing and its observed facts",()=>{
+  const flyer="https://example.org/original.pdf";
+  const sourced=manualReferral({...blank,sourceUrl:link,documentUrl:flyer,fact:"Unit",reading:"A"});
+  assert.equal(sourced.sourceUrl,link);
+  assert.deepEqual(sourced.facts,{"Flyer / Links":flyer,Unit:"A"});
+  const only=manualBody.parse(receipt(manualReferral({...blank,documentUrl:flyer}))).record;
+  assert.equal(only.recordKind,"unresolved");
+  assert.equal(only.visibility,"restricted");
+  assert.equal(only.sourceUrl,flyer);
+  assert.deepEqual(only.facts,{"Flyer / Links":flyer});
+  assert.throws(()=>manualReferral({...blank,documentUrl:"https://user:password@example.org/a.pdf"}),/complete HTTPS/);
+  assert.throws(()=>manualReferral({...blank,documentUrl:flyer,fact:"Flyer / Links",reading:link}),/different fact name/);
+});

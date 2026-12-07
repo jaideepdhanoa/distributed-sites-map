@@ -3,13 +3,14 @@
 import { useEffect, useState } from "react";
 import type { DepotDocumentView } from "@/lib/acquisition/depotDocuments";
 import { researchSourceUrl } from "@/lib/acquisition/propertyResearch";
+import DepotDocumentGap from "./DepotDocumentGap";
 import DepotEvidenceChecks from "./DepotEvidenceChecks";
 import DocumentPage, { validBox } from "./DepotDocumentPage";
 import type { DepotReviewDraft, PageSelection } from "./DepotFinding";
 import { displayDate } from "./presentation";
 import "./depotDocuments.css";
 
-type Props = {siteId?:string;distributedSiteId?:string;compact?:boolean;onReview?:(draft:DepotReviewDraft)=>void;draft?:DepotReviewDraft|null;onStaleDraft?:()=>void};
+type Props = {siteId?:string;distributedSiteId?:string;uses?:string[];compact?:boolean;onReview?:(draft:DepotReviewDraft)=>void;draft?:DepotReviewDraft|null;onStaleDraft?:()=>void};
 type ResponseData = {documents:DepotDocumentView[];status:"ready"|"migration-pending"};
 const labels:Record<DepotDocumentView["status"],string> = {
   needs_review:"Needs source review",queued:"Queued for extraction",processing:"Reading pages",
@@ -25,26 +26,29 @@ function requestedPage(): PageSelection | null {
   return box && validBox(box) ? {documentId,resultId,page,region:null,box} : null;
 }
 
-function DocumentCollection({documents,distributed,onReview,reference}:{documents:DepotDocumentView[];distributed:boolean;onReview?:Props["onReview"];reference:PageSelection|null}) {
-  const [activeId,setActiveId]=useState(reference?.documentId ?? documents[0]?.id);
+function DocumentCollection({documents,distributed,siteId,uses,onReview,reference}:{documents:DepotDocumentView[];distributed:boolean;siteId?:string;uses:string[];onReview?:Props["onReview"];reference:PageSelection|null}) {
+  const first=documents.find(doc=>doc.siteId===siteId) ?? documents[0];
+  const [activeId,setActiveId]=useState(reference?.documentId ?? first?.id);
   const [number,setNumber]=useState<number|null>(reference?.page ?? null);
   const [citing,setCiting]=useState(Boolean(reference));
   const [jump,setJump]=useState<{ref:PageSelection;count:number}|null>(null);
-  const item=documents.find(document=>document.id===activeId) ?? (!citing ? documents[0] : undefined);
+  const item=documents.find(document=>document.id===activeId) ?? (!citing ? first : undefined);
   const page=item?.pages.find(p=>p.page===number) ?? (!citing ? item?.pages[0] : undefined);
   const invalidCitation=citing && reference && (!item || item.resultId!==reference.resultId || !page || page.match!=="matched" ||
     (reference.region!==null ? !page.regions[reference.region] : !page.imageHref));
   if (invalidCitation) return <div className="depot-doc-status">
     <p>The cited page or area is unavailable under the current source revision and access.</p>
-    <button type="button" className="text-link" onClick={()=>{setActiveId(documents[0]?.id);setNumber(null);setCiting(false);}}>Show current document evidence</button>
+    <button type="button" className="text-link" onClick={()=>{setActiveId(first?.id);setNumber(null);setCiting(false);}}>Show current document evidence</button>
   </div>;
-  if (!item) return <p className="acq-meta">No source documents are available for these premises under your current access.</p>;
+  const gap=siteId && !distributed ? <DepotDocumentGap siteId={siteId} uses={uses} documents={documents}/> : null;
+  if (!item) return gap ?? <p className="acq-meta">No source documents are available for these premises under your current access.</p>;
   const original=researchSourceUrl(item.sourceHref);
   const file=researchSourceUrl(item.documentHref);
   const filePage=file && page && /\.pdf$/i.test(new URL(file).pathname) ? file.replace(/#.*$/,"")+"#page="+page.page : file;
   const titleId="depot-source-"+item.id;
   const target=jump?.ref.documentId===item.id && jump.ref.resultId===item.resultId && jump.ref.page===page?.page ? jump.ref : citing && reference ? reference : undefined;
   return <>
+    {gap}
     {documents.length>1 && <label>Document and offered premises<select aria-label="Document and offered premises" className="secondary" value={item.id} onChange={e=>{
       setCiting(false);setJump(null);setActiveId(e.target.value);setNumber(null);
     }}>{documents.map(doc=><option key={doc.id} value={doc.id}>{doc.title} · {doc.premises}</option>)}</select></label>}
@@ -76,7 +80,7 @@ function DocumentCollection({documents,distributed,onReview,reference}:{document
   </>;
 }
 
-export default function DepotDocumentPanel({siteId,distributedSiteId,compact=false,onReview,draft,onStaleDraft}:Props) {
+export default function DepotDocumentPanel({siteId,distributedSiteId,uses=[],compact=false,onReview,draft,onStaleDraft}:Props) {
   const query=siteId ? new URLSearchParams({siteId}).toString() : distributedSiteId ? new URLSearchParams({distributedSiteId}).toString() : "";
   const [read,setRead]=useState<{key:string;data:ResponseData}|null>(null);
   const [error,setError]=useState("");
@@ -128,7 +132,7 @@ export default function DepotDocumentPanel({siteId,distributedSiteId,compact=fal
       {error && <p role="alert">{error} <button type="button" className="text-link" onClick={()=>setEpoch(n=>n+1)}>Retry document evidence</button></p>}
       {data?.status==="migration-pending" && <p role="status">Document processing is awaiting setup.</p>}
       {data?.status==="ready" && <DocumentCollection key={query+JSON.stringify(reference)} documents={data.documents}
-        reference={reference} distributed={Boolean(distributedSiteId)} onReview={onReview}/>}
+        reference={reference} siteId={siteId} uses={uses} distributed={Boolean(distributedSiteId)} onReview={onReview}/>}
     </>}
   </section>;
 }

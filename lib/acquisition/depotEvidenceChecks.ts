@@ -135,5 +135,22 @@ export function depotEvidenceChecks(doc:DepotDocumentView):DepotEvidenceCheck[] 
   if (limits.length) checks.push({title:"Limits on the offered area",
     detail:"Check these restrictions against the offered suite, parcel, parking rights and access before using the affected space.",
     passages:distinctPassages(limits)});
+  const easements=readings.filter(r=>/\b(?:(?:reciprocal|shared|vehicular|ingress|egress|access)[ -]+(?:access[ -]+)?easements?|easements?\s+for\s+(?:access|ingress|egress)|rights?[- ]of[- ]way)\b/i.test(r.text));
+  if (easements.length) checks.push({title:"Access easement and circulation",
+    detail:"Trace the vehicle route across the cited area. Check the recorded width, beneficiaries and use rights before assigning that space to parking, charging or service.",
+    passages:distinctPassages(easements)});
+  const doors=readings.filter(r=>/\b(?:at[- ]grade|grade(?:[- ]level)?|ground[- ]level|drive[- ](?:in|through)|roll[- ]?up)\s+(?:(?:roll[- ]?up|service|overhead|loading)\s+)?doors?\b/i.test(r.text));
+  if (doors.length) checks.push({title:"Service doors and bay fit",
+    detail:"Compare the cited opening with the fleet vehicle, then trace its approach, turning space, work bay and exit. Use the interior layout and operating hours to establish service capacity.",
+    passages:distinctPassages(doors)});
+  for (const {page,readings:pageReadings} of pages) {
+    const availability=pageReadings.filter(r=>/\b(?:lots?|suites?|units?|parcels?)\b/i.test(r.text) &&
+      /\b(?:available|availability|leased|offered)\b/i.test(r.text));
+    const disagreement=pageReadings.filter(r=>/\b(?:conflict(?:s|ing)?|contradict(?:s|ory|ing)?|disagree(?:s|ment)?|inconsistent)\b/i.test(r.text) &&
+      /\b(?:(?:lot|suite|unit|parcel) (?:boundar(?:y|ies)|availability|designation|identity)|offered (?:lot|unit|suite|area|premises)|demised (?:area|premises)|availability)\b/i.test(r.text));
+    if (availability.length && disagreement.length) checks.push({title:"Offered premises on page "+page.page,
+      detail:"The cited material flags conflicting information about the offered premises. Confirm the current lot or suite and its boundary before assigning capacity to the offer.",
+      passages:distinctPassages([...availability,...disagreement])});
+  }
   return checks;
 }

@@ -9,6 +9,7 @@ type ReferralFields = {
   market: string;
   uses: string;
   sourceUrl: string;
+  documentUrl?: string;
   notes: string;
   fact: string;
   reading: string;
@@ -29,7 +30,8 @@ const looksLikeLink = (value: string) => /^(?:[a-z][a-z\d+.-]*:|\/\/|www\.)/i.te
 
 export function manualReferral(fields: ReferralFields, site?: AcquisitionSite) {
   const nameLink = looksLikeLink(fields.name) ? listingUrl(fields.name) : null;
-  const source = fields.sourceUrl ? listingUrl(fields.sourceUrl) : nameLink;
+  const document = fields.documentUrl ? listingUrl(fields.documentUrl) : null;
+  const source = fields.sourceUrl ? listingUrl(fields.sourceUrl) : (nameLink || document);
   if (nameLink && source?.href !== nameLink.href) throw Error("Enter one listing link per referral, or add the other link as evidence after saving.");
   if (looksLikeLink(fields.address)) throw Error("Enter a street address here and put the URL in the listing link field.");
   const reported = fields.address || site?.address || (!nameLink && numberedStreet.test(fields.name) ? fields.name : "");
@@ -47,12 +49,17 @@ export function manualReferral(fields: ReferralFields, site?: AcquisitionSite) {
   const unresolved = !address && !point && !canIdentify && (!site || site.recordKind === "unresolved");
   const recordKind = site?.recordKind === "example" ? "example" : unresolved ? "unresolved" : "lead";
   const facts:Record<string,string> = fields.fact ? { [fields.fact]: fields.reading } : {};
+  if (document) {
+    const duplicateField = Object.keys(facts).find(field => field.toLowerCase() === "flyer / links");
+    if (duplicateField && facts[duplicateField] !== fields.documentUrl) throw Error("Use the flyer field for the original and a different fact name for the other observation.");
+    if (!duplicateField) facts["Flyer / Links"] = fields.documentUrl!;
+  }
   if (!reported && linkAddress) facts["Address evidence"] = "Street address written in the submitted listing or map link. Verify against the original property source.";
   return {
     sourceSystem: "manual" as const,
     siteName, market: fields.market || site?.market || "Unassigned", ...(address && {address}),
     uses: siteUses, sourceText: fields.notes,
-    ...(source && {sourceUrl: fields.sourceUrl || fields.name}),
+    ...(source && {sourceUrl: fields.sourceUrl || (nameLink ? fields.name : fields.documentUrl)}),
     facts,
     recordKind,
   };

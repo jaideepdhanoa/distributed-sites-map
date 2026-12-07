@@ -101,7 +101,7 @@ test("current source, archive provenance, prior preview and active grants are re
   assert.equal(done.status,"completed");
   assert.deepEqual(done.counts,preview.counts);
   assert.equal(done.receipt?.appliedRelease,release);
-  assert.deepEqual(done.batch,{current:2,held:0,superseded:0,statuses:{queued:2}});
+  assert.deepEqual(done.batch,{current:2,held:0,superseded:0,statuses:{queued:2},reasons:[{status:"queued",reason:null,count:2}]});
   assert.equal(done.workspace.counts.eligibleReferrals,2);
   assert.equal((await sql.query("SELECT rights_basis FROM acq_depot_documents WHERE native_policy")).rows[0].rights_basis,"Recorded internal-only basis.");
   assert.equal(JSON.stringify(done).includes(refs[1].locator),false);
@@ -109,6 +109,6 @@ test("current source, archive provenance, prior preview and active grants are re
   const replay = await request("apply","other",{release:"d".repeat(40)});
   assert.equal(replay.replayed,true);
   assert.equal(replay.receipt?.appliedRelease,release);
-  assert.deepEqual(replay.batch,{current:2,held:1,superseded:0,statuses:{queued:1,needs_review:1}});
+  assert.deepEqual(replay.batch,{current:2,held:1,superseded:0,statuses:{queued:1,needs_review:1},reasons:[{status:"needs_review",reason:"Worksheet permission was withdrawn.",count:1},{status:"queued",reason:null,count:1}]});
   assert.deepEqual((await sql.query("SELECT active FROM acq_depot_worksheet_policies")).rows,[{active:false}]);
 });

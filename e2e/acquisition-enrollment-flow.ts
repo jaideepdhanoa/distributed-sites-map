@@ -91,3 +91,36 @@ test("the enrollment API requires a custodian session and a production release",
     await checkGate(403, username === "acqreviewer" ? /production release/i : /source custodian/i);
   }
 });
+
+for (const width of [1360,390]) {
+  test("open offer source review preserves market, stage and source access at "+width+"px",async({page})=>{
+    const market="Example source review "+width;
+    const name="Example open facility "+width;
+    await page.setViewportSize({width,height:820});
+    const created=await page.request.post("/api/acquisition/import",{headers:{"Authorization":"Bearer e2e-acquisition-import",
+      "Idempotency-Key":"example-source-review-"+width},data:{records:[{
+        sourceSystem:"sheets",sourceKey:"example-source-review-"+width,sourceUrl:"https://example.org/source",
+        revision:"r1",recordKind:"lead",visibility:"restricted",siteName:name,market,observedAt:"2030-01-02T00:00:00Z",
+        facts:{Status:"LOI Pursuit","Flyer / Links":"Example facility floor plan"}
+      }]}});
+    expect(created.status()).toBe(200);
+    const login=async(username:string)=>expect((await page.request.post("/api/login",{data:{username,password:process.env.E2E_PASSWORD||"e2e-pass-actions"}})).status()).toBe(200);
+    await login("acqsourceviewer");
+    await page.goto("/acquisition?view=list&market="+encodeURIComponent(market));
+    await page.getByRole("link",{name:"Flyer review",exact:true}).click();
+    await expect(page.getByRole("heading",{name:"Flyer review"})).toBeVisible();
+    await expect(page.getByLabel("Market",{exact:true})).toHaveValue(market);
+    const item=page.getByRole("listitem").filter({has:page.getByRole("link",{name,exact:true})});
+    await expect(item.getByText(/LOI Pursuit/)).toBeVisible();
+    await expect(item.getByRole("link",{name:"Open source referral"})).toHaveAttribute("href","https://example.org/source");
+    await page.getByLabel("Source status").selectOption("missing");
+    await page.getByRole("button",{name:"Apply filters"}).click();
+    await expect(page.getByText("No matching source items.")).toBeVisible();
+    await page.goto("/acquisition?view=source-review&cohort=enrolled");
+    await expect(page.getByRole("heading",{name:"Flyer review"})).toHaveCount(0);
+    await login("acqreader");
+    await page.goto("/acquisition?view=source-review");
+    await expect(page.getByRole("heading",{name:"Flyer review"})).toHaveCount(0);
+    await expect(page.getByText(name)).toHaveCount(0);
+  });
+}

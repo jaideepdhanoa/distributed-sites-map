@@ -4,6 +4,7 @@ import type { Sql } from "../actions/db";
 import { InputError } from "../actions/text";
 import { nativeDriveFile,type DepotExtraction,type DepotJobCommand,type DepotRegistration } from "./depotDocumentInput";
 import type { DepotDocumentPage } from "./depotDocuments";
+import { depotOfferPrioritySql,depotSourceStageSql } from "./depotOfferPriority";
 import { offeredDocumentPremises } from "./depotDocumentPremises";
 
 const digest=(s:string)=>createHash("sha256").update(s).digest("hex");
@@ -82,16 +83,20 @@ async function register(sql:Sql,r:DepotRegistration,observe:boolean,nativePolicy
   return (await sql.query<{id:string}>(`SELECT id FROM acq_depot_documents WHERE
     (source_system,source_key,source_revision,source_epoch,source_cell,locator_hash)=($1,$2,$3,$4,$5,$6) AND status<>'revoked' AND blocked_sha256 IS NULL`,key)).rows[0]?.id??null;
 }
-async function claim(sql:Sql,limit:number) {
+async function claim(sql:Sql,limit:number,queuedOnly:boolean,jobIds?:string[]) {
   const {rows}=await sql.query<{jobId:string;leaseToken:string;sourceSystem:string;sourceKey:string;revision:string;locator:string;
     locatorHash:string;rightsBasis:string;allowPageImages:boolean;sourceCell:string;accessMode:string;payload:Payload}>(`
     WITH candidates AS (
-      SELECT d.id FROM acq_depot_documents d JOIN acq_current_depot_documents v ON v.id=d.id WHERE d.rights_basis IS NOT NULL AND d.blocked_sha256 IS NULL AND
+      SELECT d.id FROM acq_depot_documents d JOIN acq_current_depot_documents v ON v.id=d.id
+      LEFT JOIN LATERAL (SELECT decision FROM acq_decisions WHERE site_id=d.site_id ORDER BY version DESC LIMIT 1) current_decision ON true
+      CROSS JOIN LATERAL (SELECT ${depotSourceStageSql("v.payload")} AS stage) offer
+      WHERE d.rights_basis IS NOT NULL AND d.blocked_sha256 IS NULL AND (NOT $2::boolean OR d.status='queued')
+        AND ($3::uuid[] IS NULL OR d.id=ANY($3::uuid[])) AND
         (d.status IN ('queued','extracted','unavailable','unsupported','needs_review') AND d.due_at<=now() OR d.status='processing' AND d.lease_until<=now())
         AND (d.registered OR NOT EXISTS (SELECT 1 FROM acq_depot_documents peer WHERE peer.site_id=d.site_id AND peer.source_system=d.source_system
           AND peer.source_key=d.source_key AND peer.source_epoch=d.source_epoch AND peer.registered AND (peer.locator_hash=d.locator_hash OR peer.source_value=d.locator)))
-      ORDER BY (lower(v.payload->>'market')='las vegas' AND d.origin='publisher' AND d.registered AND d.status='queued') DESC NULLS LAST,
-        (d.status='queued' AND d.registered) DESC,(lower(v.payload->>'market')='las vegas') DESC NULLS LAST,d.due_at,d.id LIMIT $1 FOR UPDATE OF d SKIP LOCKED
+      ORDER BY ${depotOfferPrioritySql("offer.stage","current_decision.decision")},
+        (d.status='queued') DESC,(d.registered AND d.origin='publisher') DESC,d.due_at,d.id LIMIT $1 FOR UPDATE OF d SKIP LOCKED
     ), leased AS (
       UPDATE acq_depot_documents d SET status='processing',lease_token=gen_random_uuid(),lease_until=now()+interval '30 minutes',
         attempts=attempts+1,updated_at=now() FROM candidates WHERE candidates.id=d.id RETURNING d.*
@@ -100,7 +105,7 @@ async function claim(sql:Sql,limit:number) {
       d.access_mode AS "accessMode",CASE WHEN consent.sha256 IS NOT NULL THEN jsonb_build_object(
         'sha256',consent.sha256,'basis',consent.basis,'reference',consent.reference) END AS "writtenConsent",v.payload
       FROM leased d JOIN acq_current_depot_documents v ON v.id=d.id
-      LEFT JOIN acq_depot_document_written_consent consent ON (consent.document_id,consent.sha256)=(d.id,d.written_consent_sha256)`,[limit]);
+      LEFT JOIN acq_depot_document_written_consent consent ON (consent.document_id,consent.sha256)=(d.id,d.written_consent_sha256)`,[limit,queuedOnly,jobIds??null]);
   return {jobs:rows.map(({payload,...j})=>({...j,...(j.accessMode==="asana-task"?{sourceUrl:payload.sourceUrl??null}:{}),siteName:payload.siteName??"",address:payload.address??"",market:payload.market??"",premises:offeredDocumentPremises(payload)}))};
 }
 async function pagesFor(result:DepotExtraction,permitsImages:boolean) {
@@ -260,6 +265,29 @@ export async function runDepotDocumentCommand(sql:Sql,c:DepotJobCommand) {
           JOIN acq_observations o ON (o.source_system,o.source_key,o.revision)=(s.source_system,s.source_key,s.current_revision)
           WHERE o.payload->>'recordKind' IN ('lead','unresolved')`,[JSON.stringify(c.sources)]);result={sources:rows};break;
       }
+      case "sourceProgress": {
+        // A custodian must already know the source, revision, cell, and exact locator.
+        const {rows}=await sql.query(`SELECT s.idx,d.id AS "jobId",d.site_id AS "siteId",d.status,d.reason,d.attempts,
+          d.rights_basis IS NOT NULL AS "hasRightsBasis",d.blocked_sha256 IS NOT NULL AS "rightsHeld"
+          FROM jsonb_to_recordset($1::jsonb) s(idx int,"sourceSystem" text,"sourceKey" text,revision text,"sourceCell" text,"locatorHash" text)
+          JOIN acq_current_depot_documents d
+            ON (d.source_system,d.source_key,d.source_revision,d.source_cell,d.locator_hash)
+              =(s."sourceSystem",s."sourceKey",s.revision,s."sourceCell",s."locatorHash")
+          ORDER BY s.idx`,[JSON.stringify(c.sources.map((s,idx)=>({...s,idx})))]);
+        result={documents:rows};break;
+      }
+      case "retrySources": {
+        // A retry consumes a specific failed attempt. Replays after another claim,
+        // withdrawal, revision, or successful review cannot reactivate that source.
+        const {rows}=await sql.query(`UPDATE acq_depot_documents d SET status='queued',due_at=now(),updated_at=now()
+          FROM jsonb_to_recordset($1::jsonb) s("jobId" uuid,revision text,"locatorHash" text,attempts int,status text),
+               acq_current_depot_documents v
+          WHERE d.id=s."jobId" AND v.id=d.id AND d.source_revision=s.revision AND d.locator_hash=s."locatorHash"
+            AND d.attempts=s.attempts AND d.status=s.status AND d.rights_basis IS NOT NULL AND d.blocked_sha256 IS NULL
+            AND d.registered AND d.status IN ('unavailable','unsupported','needs_review') RETURNING d.id AS "jobId"`,
+          [JSON.stringify(c.sources)]);
+        result={queued:rows.length,jobIds:rows.map(r=>r.jobId)};break;
+      }
       case "progress": {
         // Exact receipt IDs also identify historical or revoked bindings. Expose only queue metadata.
         const {rows}=await sql.query(`SELECT d.id AS "jobId",d.status,d.attempts,
@@ -285,7 +313,7 @@ export async function runDepotDocumentCommand(sql:Sql,c:DepotJobCommand) {
         result={withdrawn:rows.length};break;
       }
       case "consent": result=await consent(sql,c);break;
-      case "claim": result=await claim(sql,c.limit);break;
+      case "claim": result=await claim(sql,c.limit,c.queuedOnly,c.jobIds);break;
       case "complete": result=await complete(sql,c);break;
       case "reviewPages": result=await reviewPages(sql,c);break;
       case "revoke": {

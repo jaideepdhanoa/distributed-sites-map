@@ -254,3 +254,52 @@ test("adding an original to an existing offer enters the private document queue"
     SELECT locator,status,allow_shared_property,allow_page_images FROM acq_current_depot_documents WHERE site_id=$1`,[saved.siteId]);
   assert.deepEqual(rows,[{locator:url,status:"queued",allow_shared_property:false,allow_page_images:false}]);
 });
+
+test("claims by current offer priority across markets and recovers only a specific current failed attempt",async t=>{
+  const sql=await memorySql(t);
+  for(const file of readdirSync("db/migrations").filter(f=>/^0(?:4\d|5[0-5])_/.test(f)).sort())
+    await sql.exec(readFileSync("db/migrations/"+file,"utf8"));
+  const run=(cmd:unknown)=>runDepotDocumentCommand(sql,depotJobCommand.parse(cmd));
+  const sources=[
+    {sourceKey:"closed",market:"Las Vegas",stage:"Dropped"},
+    {sourceKey:"active",market:"Example City",stage:"LOI Pursuit"}
+  ].map(s=>({sourceSystem:"sheets",sourceKey:s.sourceKey,revision:"r1",recordKind:"lead",visibility:"restricted",
+    sourceUrl:"https://example.org/"+s.sourceKey,market:s.market,siteName:"Sample "+s.sourceKey,
+    observedAt:"2030-01-01T00:00:00Z",facts:{Status:s.stage}}));
+  await importAcquisitionRecords(sql,"source","offer-priority",{records:sources});
+  const records=sources.map(s=>({sourceSystem:s.sourceSystem,sourceKey:s.sourceKey,revision:s.revision,sourceCell:s.sourceUrl,
+    locator:"https://example.org/"+s.sourceKey+".pdf",rightsBasis:"Internal review of the source."}));
+  const {ids}=await run({action:"register",records}) as {ids:string[]};
+  const lookup=records.map(({locator,rightsBasis,...binding})=>({...binding,locatorHash:createHash("sha256").update(locator).digest("hex")}));
+  const open=lookup[1];
+  const {documents}=await run({action:"sourceProgress",sources:[{...open,sourceCell:"wrong"},open]}) as
+    {documents:{idx:number;jobId:string;siteId:string;status:string}[]};
+  assert.deepEqual(documents.map(d=>[d.idx,d.jobId,d.status]),[[1,ids[1],"queued"]]);
+  type Lease={jobId:string;revision:string;leaseToken:string;locatorHash:string};
+  const claim=async()=>(await run({action:"claim",queuedOnly:true}) as {jobs:Lease[]}).jobs;
+  assert.deepEqual(await run({action:"claim",queuedOnly:true,jobIds:["00000000-0000-4000-8000-000000000000"]}),{jobs:[]});
+  const [first]=await claim();
+  assert.equal(first.jobId,ids[1]);
+  const failed={status:"unavailable",reason:"Fixture original requires source access.",pages:[]};
+  const complete=(j:Lease)=>run({action:"complete",jobId:j.jobId,revision:j.revision,locatorHash:j.locatorHash,leaseToken:j.leaseToken,result:failed});
+  await complete(first);
+  const selected={jobId:first.jobId,revision:open.revision,locatorHash:open.locatorHash,attempts:1,status:"unavailable"};
+  const retry=(s:typeof selected)=>run({action:"retrySources",sources:[s]});
+  const none={queued:0,jobIds:[]};
+  assert.deepEqual(await retry({...selected,attempts:0}),none);
+  assert.deepEqual(await retry({...selected,revision:"r0"}),none);
+  assert.deepEqual(await retry({...selected,locatorHash:"0".repeat(64)}),none);
+  assert.deepEqual(await retry(selected),{queued:1,jobIds:[first.jobId]});
+  assert.deepEqual(await retry(selected),none);
+  const [second]=await claim();assert.equal(second.jobId,first.jobId);
+  await complete(second);
+  assert.deepEqual(await retry(selected),none);
+  const {documents:[readback]}=await run({action:"sourceProgress",sources:[open]}) as
+    {documents:{attempts:number;reason:string}[]};
+  assert.deepEqual([readback.attempts,readback.reason],[2,failed.reason]);
+  const [closed]=await claim();assert.equal(closed.jobId,ids[0]);
+  await sql.query("UPDATE acq_depot_documents SET due_at=now()-interval '1 minute' WHERE id=$1",[first.jobId]);
+  assert.deepEqual(await claim(),[]);
+  await run({action:"revoke",jobId:first.jobId,revision:"r1"});
+  assert.deepEqual(await retry({...selected,attempts:2}),none);
+});

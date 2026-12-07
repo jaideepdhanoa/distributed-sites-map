@@ -20,6 +20,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -393,6 +394,8 @@ def main():
     sub = parser.add_subparsers(dest="command", required=True)
     run = sub.add_parser("run")
     run.add_argument("--max-jobs", type=int, choices=range(1, 33), default=4)
+    run.add_argument("--queued-only", action="store_true", help="Work newly queued sources without scheduled retries.")
+    run.add_argument("--job-ids", type=Path, help="Owner-only JSON list of exact job IDs eligible for this run.")
     reg = sub.add_parser("register")
     reg.add_argument("--private-root", type=Path, required=True)
     reg.add_argument("--rights-policy", type=Path)
@@ -425,9 +428,17 @@ def main():
                     counts["held"]=counts.get("held",0)+held
         print(json.dumps(counts, sort_keys=True))
         return
+    claim = {"action":"claim","limit":1}
+    if args.queued_only:
+        claim["queuedOnly"] = True
+    if args.job_ids:
+        ids = json.loads(private_read(args.job_ids, 8192))
+        if not isinstance(ids, list) or not 1 <= len(ids) <= 40 or not all(isinstance(i,str) and str(uuid.UUID(i))==i for i in ids):
+            parser.error("Expected a list of 1–40 canonical document job IDs.")
+        claim["jobIds"] = ids
     counts = collections.Counter()
     for _ in range(args.max_jobs):
-        jobs = api(token,args.release,{"action":"claim","limit":1})["jobs"]
+        jobs = api(token,args.release,claim)["jobs"]
         if not jobs:
             break
         job, = jobs

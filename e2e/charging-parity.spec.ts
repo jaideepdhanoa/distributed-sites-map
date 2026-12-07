@@ -553,20 +553,21 @@ test("shared acquisition economics open the priced drawing and preserve an unkno
     source:"synthetic-source", history:[], screens:[], canWrite:false,
   }}));
   const imagePath = "/fixtures/shared-acquisition-parcel.svg";
-  await page.route("**" + imagePath, route => route.fulfill({
+  let imageAvailable = false;
+  await page.route("**" + imagePath, route => imageAvailable ? route.fulfill({
     contentType:"image/svg+xml",
     body:'<svg xmlns="http://www.w3.org/2000/svg" width="200" height="180"><rect width="200" height="180" fill="#b6c4ad"/><rect x="20" y="20" width="160" height="140" fill="#d2d4cd" stroke="#697368"/><path d="M0 110H180" fill="none" stroke="#929993" stroke-width="22"/></svg>',
-  }));
+  }) : route.fulfill({status:503, headers:{"Cache-Control":"no-store"}, body:"Image unavailable"}));
   const polygon = [[19,28],[26,28],[26,50],[19,50]];
   const aisle = [[10,52],[85,52],[85,68],[10,68]];
   await page.route("**/api/data/space-options?*", route => {
     const params = new URL(route.request().url()).searchParams;
     return route.fulfill({json:{drawing:params.get("mix") === mix ? {
       mixId:mix, image:{id:"example", src:imagePath, kind:"site-plan", source:"Example plan", date:"2026-11-01", width:200,height:180},
-      zones:[], sketch:{stalls:[polygon,polygon.map(([x,y])=>[x+9,y]),polygon.map(([x,y])=>[x+18,y])],aisles:[aisle]},
+      zones:[{kind:"parking",label:"Example court",points:[[10,15],[85,15],[85,68],[10,68]]}],
+      sketch:{stalls:[polygon,polygon.map(([x,y])=>[x+9,y]),polygon.map(([x,y])=>[x+18,y])],aisles:[aisle],approach:[[12,60],[70,60]]},
     }:null}});
   });
-  const planLoaded = page.waitForResponse(response => new URL(response.url()).pathname === imagePath && response.ok());
   await page.goto("/charging?site="+id);
   const shared = page.getByRole("region", {name:"Shared acquisition layout"});
   await expect(shared).toContainText("$12.34 / charge");
@@ -574,10 +575,23 @@ test("shared acquisition economics open the priced drawing and preserve an unkno
   await expect(shared).toContainText("Conditional fit");
   const drawing = shared.getByRole("link", {name:"Open the 3-stall drawing"});
   await expect(drawing).toHaveAttribute("href", /spaces=1&spaceSite=PIPE-PHX-9998&mix=example-court/);
+  await expect(shared.getByRole("status")).toContainText("Source image unavailable");
+  const fallback = shared.getByRole("img", {name:"Layout drawing without source image"});
+  await expect(fallback).toBeVisible();
+  await expect(fallback.locator('polygon[fill="#126b9c"]')).toHaveCount(3);
+  await expect(fallback.locator('polygon[fill="#ebaa38"]')).toHaveCount(1);
+  await expect(fallback.locator('polygon[fill="#64e5be"]')).toHaveCount(1);
+  await expect(fallback.locator("polyline")).toHaveCount(1);
+  await expect(fallback.locator("image")).toHaveCount(0);
+  imageAvailable = true;
+  const planLoaded = page.waitForResponse(response => new URL(response.url()).pathname === imagePath && response.ok());
+  await shared.getByRole("button", {name:"Retry image"}).click();
   await planLoaded;
-  const preview = shared.getByRole("img", {name:"Site plan"});
+  const preview = shared.getByRole("img", {name:"Site plan showing Example court"});
   await expect(preview).toBeVisible();
-  await expect(preview.locator("polygon")).toHaveCount(4);
+  await expect(preview.locator("image")).toHaveAttribute("href", imagePath);
+  await expect(preview.locator('polygon[fill="#126b9c"]')).toHaveCount(3);
+  await expect(shared.getByText("Source image unavailable", {exact:false})).toHaveCount(0);
   await mkdir("review-shots", {recursive:true});
   await shared.screenshot({path:"review-shots/" + info.project.name + "-shared-drawing.png", animations:"disabled"});
   await page.goto("/charging?site="+id+"&basis=working&layout=old-mix");

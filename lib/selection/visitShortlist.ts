@@ -5,8 +5,8 @@ import { amounts } from "../charging/model";
 import type { ChargingSummary } from "../charging/summary";
 import type { NativeVisit } from "./nativeVisit";
 import type { OpportunitySite } from "./opportunity";
-import type { SelectionRow } from "./screen";
-import type { VisitRecommendation } from "./visitRecommendations";
+import { isOperatingMarket, type SelectionRow } from "./screen";
+import type { VisitAlternative, VisitRecommendation } from "./visitRecommendations";
 
 export const visitReadiness = ["Ready to arrange", "Evidence needed first", "On hold"] as const;
 export type VisitReadiness = typeof visitReadiness[number];
@@ -58,26 +58,56 @@ export function visitAreaEvidence(facts:SelectionRow["visitFacts"]) {
 
 export type VisitListItem={row:SelectionRow; recommendation:VisitRecommendation};
 
+/** Selection Review already excludes protected, dropped and off-market Pipeline records. */
+export function isActiveChargingVisit(row?:SelectionRow) {
+  return Boolean(row?.financeVisible && row.pipelineTrack==="charging" && isOperatingMarket(row.city) && !row.visitFacts?.land);
+}
+
+/** A visit can be on hold while its parcel still has a measurable arrangement. */
+export function visitLayoutSummary({row,recommendation}:VisitListItem) {
+  const {alternatives,status}=recommendation;
+  const lead=status==="recommended" ? alternatives[0] : undefined;
+  const ground=row.chargingSpace?.groundFit;
+  const maximumCount=alternatives.reduce((count,option)=>
+    ground && (ground.status==="hold" || option.stalls>ground.high) ? count : Math.max(count,option.stalls),0);
+  const largest=alternatives.filter(option=>option.stalls===maximumCount && maximumCount>0);
+  const priced=(option:VisitAlternative)=>option.baseCost!=null || option.highCost!=null;
+  const atCurrentAsk=(option:VisitAlternative)=>option.terms==="purchase" && option.price!=null && option.price===row.visitFacts?.comparableAsk;
+  const maximum=largest.find(option=>option===lead) ?? largest.find(option=>atCurrentAsk(option) && priced(option))
+    ?? largest.find(atCurrentAsk) ?? largest.find(priced) ?? largest[0];
+  const footprint=maximum && row.chargingSpace?.layouts?.find(layout=>layout.mixId===maximum.footprintId && layout.stalls===maximum.stalls);
+  const checks=maximum ? [...new Set([...maximum.checks,...(footprint?.rights?.checks ?? []),maximum.validation].filter((value):value is string=>Boolean(value)))] : [];
+  return {lead,maximum,checks};
+}
+
 export function visitExport(items:readonly VisitListItem[], visits:Record<string,NativeVisit>|undefined, origin:string) {
   const headers=["Market","Site ID","Site","Site URL","Visit status","Market rank","Why visit","Next check","Asking price","Lead layout","Modeled price",
-    "Layout stalls","Supported stalls","Additional conditional stalls","Layout evidence","Base utility allowance","Higher utility allowance",
+    "Layout stalls","Supported stalls","Additional conditional stalls","Lead layout support","Base utility allowance","Higher utility allowance",
     "Base cost per charge","Higher-utility cost per charge","Depot benchmark","Base price ceiling","Higher price ceiling","Modeled offer",
     "Net annual operating cash credited in cost per charge","Annual operating cash before displacement","Operating cash basis","Conversion works","Annual displaced income","Conditions","Layout alternatives","Acquisition disposition",
     "Visitor choice","Preferred date","Booking readiness","Broker-confirmed date","Broker contact","Decision owner",
     "Service-area evidence","Operating polygon","Single measured distance (mi)","Reviewed-frame minimum (mi)","Reviewed-frame maximum (mi)",
-    "Layout reviewed","County match checked","County evidence","Layout evidence"];
+    "Layout reviewed","County match checked","County evidence","Layout evidence URL",
+    "Largest measured layout","Largest measured stalls","Largest layout support","Largest layout supported stalls","Largest layout additional conditional stalls",
+    "Largest layout areas","Largest layout checks","Largest layout terms","Largest layout modeled price","Largest layout price basis","Largest layout price date",
+    "Largest layout base utility allowance","Largest layout higher utility allowance","Largest layout base cost per charge","Largest layout higher-utility cost per charge",
+    "Largest layout cash basis","Largest layout conversion works","Largest layout annual displaced income","Largest layout price evidence","Largest layout footprint ID","Largest layout scenario key"];
   const lines=items.map(({row,recommendation:r})=>{
-    const layout=r.alternatives[0],visit=visits?.[row.id],area=visitAreaEvidence(row.visitFacts);
+    const {lead:layout,maximum,checks}=visitLayoutSummary({row,recommendation:r});
+    const visit=visits?.[row.id],area=visitAreaEvidence(row.visitFacts);
     const link=new URL(visitRecordHref(row),origin).href;
     const unavailable="Visit records unavailable";
     return [row.city,row.id,row.name,link,r.status,r.rank,r.reasons.join(" · "),r.nextCheck,row.asking,layout?.condition,layout?.price,
       layout?.stalls,layout?.supportedStalls,layout?.conditionalStalls,layout?.support,layout?.baseUtility,layout?.highUtility,layout?.baseCost,
-      layout?.highCost,layout?.benchmark,layout?.basePriceCeiling,layout?.highPriceCeiling,layout?.offerPrice,layout?.netCashCredit ?? "Unmodeled",layout?.retainedCash ?? "Unmodeled",layout?.cashBasis,
-      layout?.conversionCost ?? "Unmodeled",layout?.displacedIncome ?? "Unmodeled",layout && [...layout.checks,layout.validation].filter(Boolean).join(" · "),
+      layout?.highCost,layout?.benchmark,layout?.basePriceCeiling,layout?.highPriceCeiling,layout?.offerPrice,layout && (layout.netCashCredit ?? "Unmodeled"),layout && (layout.retainedCash ?? "Unmodeled"),layout?.cashBasis,
+      layout && (layout.conversionCost ?? "Unmodeled"),layout && (layout.displacedIncome ?? "Unmodeled"),layout && [...layout.checks,layout.validation].filter(Boolean).join(" · "),
       r.alternatives.length,row.review?.primary.disposition,visits ? visit?.choice?.decision || "To decide" : unavailable,
       visits ? visit?.choice?.preferredDate : unavailable,visits ? visitGate(r,visit).status : unavailable,
       visits ? visit?.booking?.confirmedDate : unavailable,row.visitContact,row.review?.primary.owner,area.method,area.polygon,area.point,area.range?.[0],area.range?.[1],
-      area.frame?.reviewedOn,area.frame?.countyCheckedOn,area.frame?.countySource,area.frame?.layoutSource];
+      area.frame?.reviewedOn,area.frame?.countyCheckedOn,area.frame?.countySource,area.frame?.layoutSource,
+      maximum?.condition,maximum?.stalls,maximum?.support,maximum?.supportedStalls,maximum?.conditionalStalls,maximum?.areas.join(" · "),checks.join(" · "),
+      maximum?.terms,maximum?.price,maximum?.priceBasis,maximum?.priceDate,maximum?.baseUtility,maximum?.highUtility,maximum?.baseCost,maximum?.highCost,
+      maximum?.cashBasis,maximum?.conversionCost,maximum?.displacedIncome,maximum?.sourceUrl,maximum?.footprintId,maximum?.key];
   });
   return "\uFEFF"+[headers,...lines].map(line=>line.map(cell=>csvCell(cell ?? null)).join(",")).join("\r\n")+"\r\n";
 }

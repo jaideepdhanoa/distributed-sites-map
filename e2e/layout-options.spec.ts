@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
 import { spaceMapColors } from "../lib/spaces/mapColors";
 import { useLocalActionMap } from "./action-map";
@@ -267,7 +267,7 @@ test("review a whole parcel, switch parking geometry and inspect its aisles", as
   await expect(workspace.getByText(/Verify one-way entry/)).toBeVisible();
 });
 
-test("inspecting an area preserves the drawing and shows its place in compatible alternatives", async ({page}) => {
+async function areaFixture(page:Page) {
   const id = "PIPE-PHX-9999";
   const frame = {id:"1234567890abcdef", source:"Example survey", kind:"site-plan", date:"2026-11-01",
     width:180, height:100, metersPerPixel:0.3048};
@@ -298,6 +298,11 @@ test("inspecting an area preserves the drawing and shows its place in compatible
     if (omit) query.set("omit",omit);
     return "/?"+query;
   };
+  return {id, west, east, garden, turn, start, align:() => { aligned = true; }};
+}
+
+test("inspecting an area preserves the drawing and shows its place in compatible alternatives", async ({page}) => {
+  const {id, west, east, garden, turn, start, align} = await areaFixture(page);
   const work = page.getByTestId("map-spaces-workspace");
   const footprint = work.getByLabel("Selected footprint", {exact:true});
   const explanation = work.getByRole("region", {name:"Selected area and charging layouts"});
@@ -339,7 +344,7 @@ test("inspecting an area preserves the drawing and shows its place in compatible
   await expect(explanation).toContainText("No current site drawing");
   await expect(explanation).not.toContainText(/0 of \d+ modeled stalls/);
 
-  aligned = true;
+  align();
   await page.goto(start("Single court"));
   await expect(work.getByText("3 stalls sketched")).toBeVisible();
   const geographicFocus = () => page.evaluate(async siteId => {
@@ -356,4 +361,44 @@ test("inspecting an area preserves the drawing and shows its place in compatible
   await footprint.selectOption({label:west.label});
   await expect(explanation).toContainText("3 of 3 modeled stalls");
   await expect.poll(geographicFocus).toEqual(["outline:outdoor:" + west.label]);
+});
+
+test("building a personal combination preserves the chosen areas on reload and enforces holds", async ({page}) => {
+  const {west, east, garden, turn, start} = await areaFixture(page);
+  const work = page.getByTestId("map-spaces-workspace");
+  const builder = work.getByRole("region", {name:"Personal area combination"});
+  const action = (name:string) => builder.getByRole("button", {name,exact:true});
+  const total = builder.locator("[aria-live=polite] strong");
+  await page.goto(start("Single court"));
+  await work.getByRole("button", {name:"Build a combination",exact:true}).click();
+  await expect(total).toHaveText("3 modeled stalls");
+  await expect(builder).toContainText(garden.check);
+  await expect(builder.getByRole("button", {name:"Add Garden"})).toHaveCount(0);
+  await expect(builder.getByRole("button", {name:"Add Exit lane"})).toHaveCount(0);
+  await action("Inspect " + turn.label).click();
+  await expect(builder).toBeVisible();
+  await expect(action("Remove " + west.label)).toBeVisible();
+  await action("Add " + east.label).click();
+  await expect(action("Remove " + east.label)).toBeVisible();
+  await expect(action("Remove " + west.label)).toBeVisible();
+  await expect(page).toHaveURL(url => url.searchParams.get("combine") === "1" && url.searchParams.getAll("part").length === 2);
+  const chosenTotal = await total.textContent();
+  const chosenUrl = page.url();
+  expect(Number.parseInt(chosenTotal || "0")).toBeGreaterThan(3);
+  await expect(builder).toContainText("Cost per charge needs a cost case for this exact combination.");
+  await page.reload();
+  await expect(total).toHaveText(chosenTotal!);
+  await action("Remove " + west.label).click();
+  await expect(action("Add " + west.label)).toBeVisible();
+  await expect(action("Remove " + east.label)).toBeVisible();
+  await action("Undo").click();
+  await expect(total).toHaveText(chosenTotal!);
+  await action("Clear selection").click();
+  await expect(total).toHaveText("0 modeled stalls");
+  await action("Restore starting selection").click();
+  await expect(total).toHaveText("3 modeled stalls");
+  await expect(action("Add " + east.label)).toBeVisible();
+  await page.goto(chosenUrl + "&part=obsolete-component");
+  await expect(builder).toContainText("Drawing unavailable");
+  await expect(builder).not.toContainText("0 modeled stalls");
 });

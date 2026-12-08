@@ -5,7 +5,7 @@ import { InputError } from "@/lib/actions/text";
 import { requireAcquisitionUser, canAddAcquisitionEvidence, canReadPrivateAcquisitionSources } from "@/lib/acquisition/serverAccess";
 import { acquisitionProjectReview, authorizeProjectDecision } from "@/lib/acquisition/serverProjectReview";
 import { withAcquisitionReceipt } from "@/lib/acquisition/serverStore";
-import { automaticCensus, queueLocation, readLocation, runLocationJobs } from "@/lib/acquisition/locationStore";
+import { automaticCensus, enrollLocationLookups, queueLocation, readLocation, runLocationJobs } from "@/lib/acquisition/locationStore";
 import { canAccessPropertyLinks } from "@/lib/acquisition/propertyLinkAccess";
 import { loadPropertyLinkCatalog } from "@/lib/acquisition/propertyLinkCatalog";
 import { verifiedLinkedPins } from "@/lib/acquisition/propertyLink";
@@ -54,7 +54,7 @@ export async function GET(request:Request) {
           if (check) dossier.operatingArea={
             status:check.serviceArea === "inside" ? "inside" : "outside",
             distanceMiles:check.serviceAreaDistanceMi, boundary:check.serviceAreaPolygon, snapshotAt, diagram:check.diagram,
-            pointBasis:dossier.status === "official-pin" ? "official-parcel" : dossier.status === "linked-pin" ? "reviewed-link" : dossier.status === "geocoded" ? "address-range" : "source-pin",
+            pointBasis:dossier.status === "official-pin" ? "official-parcel" : dossier.status === "linked-pin" ? "reviewed-link" : dossier.status === "geocoded" ? "address-range" : dossier.status === "postcode-area" ? "postcode-area" : "source-pin",
           };
         }
       } catch { dossier.grid=nearbyGrid(dossier.point,null,null); }
@@ -92,7 +92,7 @@ export async function cron(request:Request) {
   const automatic=automaticCensus();
   try {
     assertEventsWritable();
-    const results = await withSql(sql=>runLocationJobs(sql,automatic));
+    const results = await withSql(async sql=>({enrolled:await enrollLocationLookups(sql,automatic),...await runLocationJobs(sql,automatic)}));
     return jsonOk({automatic,...results},results.retry ? 503 : 200);
   } catch { return jsonError("Location research could not run.",503); }
 }

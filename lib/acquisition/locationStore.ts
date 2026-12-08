@@ -4,11 +4,12 @@ import { InputError, stamp } from "../actions/text";
 import {currentVerificationSql} from "./verificationStore";
 import type {VerificationFinding} from "./verification";
 import { applyOfficialParcelLocations,locationInputs, type LocationDossier, type LocationObservation, type LocationPoint, type StreetQuery } from "./location";
-import { censusAddressPoint, censusAttribution } from "./locationGeocoder";
+import { censusAddressPoint, censusAttribution, postcodeAttribution, postcodeCentroids } from "./locationGeocoder";
 import { projectKey, projectSitePredicate, projectUrlPrefix, type ProjectReview } from "./serverProjectReview";
 
 type Lookup = {address_hash:string;state:"matched"|"ambiguous";latitude:number|null;longitude:number|null;checked_at:string};
 export const automaticCensus = () => process.env.ACQUISITION_CENSUS_AUTOMATIC==="1";
+const postcodeFingerprint = (postcode: string) => createHash("sha256").update(JSON.stringify(["uk postcode",postcode.toLowerCase()])).digest("hex");
 const fingerprint = (q: StreetQuery) => createHash("sha256").update(JSON.stringify([q.street,q.city,q.state,q.zip,q.municipalityFromMarket ? "market hint" : "source city"].map(s=>s.toLowerCase()))).digest("hex");
 
 // Verify access and fetch current observations in the same statement. A
@@ -37,9 +38,9 @@ async function currentInputs(sql: Sql, ids:string[], scope?:ProjectReview|null) 
       COALESCE((SELECT jsonb_agg(to_jsonb(l)) FROM acq_location_lookups l WHERE l.site_id=p.id),'[]'::jsonb) AS lookups
     FROM acq_sites p LEFT JOIN acq_location_jobs j ON j.site_id=p.id ${join} WHERE p.id=ANY($1::uuid[]) ${filter}`,values);
   return result.rows.map(site=>{
-    const {dossier,query}=applyOfficialParcelLocations(locationInputs(site.sources),site.reviews);
-    const hash=query ? fingerprint(query) : null;
-    return {siteId:site.id,dossier,query,hash,queued:site.queued,leaseId:site.lease_id,approvedHash:site.approved_hash,lookup:site.lookups.find(row=>row.address_hash===hash)};
+    const {dossier,query,postcode}=applyOfficialParcelLocations(locationInputs(site.sources),site.reviews);
+    const hash=query ? fingerprint(query) : postcode ? postcodeFingerprint(postcode) : null;
+    return {siteId:site.id,dossier,query,postcode:query ? undefined : postcode,hash,queued:site.queued,leaseId:site.lease_id,approvedHash:site.approved_hash,lookup:site.lookups.find(row=>row.address_hash===hash)};
   });
 }
 
@@ -59,7 +60,8 @@ export async function readLocations(sql:Sql,ids:string[],scope:ProjectReview|nul
 }
 
 function presentLocation(input:Awaited<ReturnType<typeof currentInput>>,writable:boolean):LocationDossier {
-  const {dossier,query,queued,lookup,hash,approvedHash}=input;
+  const {dossier,query,queued,lookup,hash,approvedHash,postcode}=input;
+  if (!query && postcode && hash) return presentPostcode(input,postcode,hash);
   if (!query) return dossier;
   if (lookup) {
     const source = {label:"U.S. Census Geocoder · current address ranges",url:censusAttribution,observedAt:stamp(lookup.checked_at)};
@@ -73,6 +75,40 @@ function presentLocation(input:Awaited<ReturnType<typeof currentInput>>,writable
     message:pending ? "A U.S. Census address lookup is queued. Refresh to see its result." : dossier.message};
 }
 
+function presentPostcode(input:Awaited<ReturnType<typeof currentInput>>,postcode:string,hash:string):LocationDossier {
+  const {dossier,lookup,queued,approvedHash}=input;
+  if (lookup) {
+    const source = {label:"postcodes.io · ONS Postcode Directory postcode centre",url:postcodeAttribution,observedAt:stamp(lookup.checked_at)};
+    if (lookup.state === "matched") return {...dossier,status:"postcode-area",source,point:{latitude:lookup.latitude!,longitude:lookup.longitude!},
+      message:"Approximate pin at the centre of postcode "+postcode+", not the property itself. A postcode can cover several buildings. Verify the site and entrance against property evidence."};
+    return {...dossier,status:"needs-review",source,message:"postcodes.io did not recognise postcode "+postcode+". Check the postcode or add source coordinates."};
+  }
+  const pending=queued && (automaticCensus() || approvedHash===hash);
+  return pending ? {...dossier,status:"pending",message:"A UK postcode lookup is queued. Refresh to see its result."} : dossier;
+}
+
+/**
+ * Enrol current sites whose address can be looked up but has no stored result and
+ * no queued job: UK postcodes, and civic addresses that only became readable
+ * after a parsing change. Ineligible sites are never enrolled, so the queue does
+ * not churn. Results stay in Postgres; this only adds job rows.
+ */
+export async function enrollLocationLookups(sql:Sql,automatic:boolean) {
+  if (!automatic) return 0;
+  const idle=await sql.query<{id:string}>(`SELECT p.id FROM acq_sites p
+    WHERE NOT EXISTS (SELECT 1 FROM acq_location_jobs j WHERE j.site_id=p.id) ORDER BY p.id`);
+  let enrolled=0;
+  for (let start=0; start<idle.rows.length; start+=200) {
+    const inputs=await currentInputs(sql,idle.rows.slice(start,start+200).map(row=>row.id));
+    const due=inputs.filter(input=>input.hash && !input.lookup &&
+      (input.postcode || (input.query && !input.query.municipalityFromMarket))).map(input=>input.siteId);
+    if (!due.length) continue;
+    const added=await sql.query(`INSERT INTO acq_location_jobs(site_id) SELECT unnest($1::uuid[]) ON CONFLICT(site_id) DO NOTHING RETURNING site_id`,[due]);
+    enrolled+=added.rows.length;
+  }
+  return enrolled;
+}
+
 export async function queueLocation(sql:Sql,siteId:string,scope:ProjectReview|null,expectedHash:string) {
   const {query,hash,lookup}=await currentInput(sql,siteId,scope);
   if (!query || hash!==expectedHash) throw new InputError("The property address changed. Refresh and review the current address.",409);
@@ -84,7 +120,8 @@ export async function queueLocation(sql:Sql,siteId:string,scope:ProjectReview|nu
 }
 
 type LookupFn = (address:StreetQuery)=>Promise<LocationPoint|null>;
-export async function runLocationJobs(sql:Sql,automatic:boolean,geocode:LookupFn=censusAddressPoint,limit=4) {
+type PostcodeFn = (postcodes:string[])=>Promise<Map<string,LocationPoint|null>>;
+export async function runLocationJobs(sql:Sql,automatic:boolean,geocode:LookupFn=censusAddressPoint,limit=4,postcodes:PostcodeFn=postcodeCentroids) {
   const counts={inspected:0,matched:0,needsReview:0,skipped:0,retry:0,superseded:0,deferred:0};
   if (limit<=0) return counts;
   const lease=randomUUID();
@@ -100,11 +137,12 @@ export async function runLocationJobs(sql:Sql,automatic:boolean,geocode:LookupFn
   const ids=claimed.rows.map(row=>row.site_id);
   if (!ids.length) return counts;
   const inputs=new Map((await currentInputs(sql,ids)).map(input=>[input.siteId,input]));
-  const skip:string[]=[], eligible:string[]=[];
+  const skip:string[]=[], eligible:string[]=[], byPostcode:string[]=[];
   for (const id of ids) {
     const input=inputs.get(id);
     if (!input || input.leaseId!==lease) { counts.superseded++; continue; }
-    if (!input.query || input.lookup || ((!automatic || input.query.municipalityFromMarket) && input.approvedHash!==input.hash)) skip.push(id);
+    if (!input.query && input.postcode && !input.lookup && (automatic || input.approvedHash===input.hash)) byPostcode.push(id);
+    else if (!input.query || input.lookup || ((!automatic || input.query.municipalityFromMarket) && input.approvedHash!==input.hash)) skip.push(id);
     else eligible.push(id);
   }
   counts.inspected=ids.length;
@@ -118,6 +156,7 @@ export async function runLocationJobs(sql:Sql,automatic:boolean,geocode:LookupFn
       WHERE site_id=ANY($1::uuid[]) AND lease_id=$2 RETURNING site_id`,[deferred,lease]);
     counts.deferred=released.rows.length;
   }
+  if (byPostcode.length) await runPostcodeJobs(sql,lease,byPostcode,inputs,postcodes,counts);
   for (const id of eligible.slice(0,limit)) {
     try {
       // Recheck the lease just before transmission. A correction received
@@ -142,4 +181,32 @@ export async function runLocationJobs(sql:Sql,automatic:boolean,geocode:LookupFn
     }
   }
   return counts;
+}
+
+// One bulk request covers every claimed postcode (at most 64 per run).
+async function runPostcodeJobs(sql:Sql,lease:string,ids:string[],inputs:Map<string,Awaited<ReturnType<typeof currentInputs>>[number]>,
+  lookup:PostcodeFn,counts:Awaited<ReturnType<typeof runLocationJobs>>) {
+  const retry=async(id:string)=>{
+    await sql.query(`UPDATE acq_location_jobs SET lease_id=NULL,
+      due_at=now()+LEAST(attempts,24)*interval '1 hour' WHERE site_id=$1 AND lease_id=$2`,[id,lease]);
+    counts.retry++;
+  };
+  let points:Map<string,LocationPoint|null>;
+  try { points=await lookup(ids.map(id=>inputs.get(id)!.postcode!)); }
+  catch { for (const id of ids) await retry(id); return; }
+  const current=new Map((await currentInputs(sql,ids)).map(input=>[input.siteId,input]));
+  for (const id of ids) {
+    const before=inputs.get(id)!, now=current.get(id);
+    if (!now || now.leaseId!==lease || now.hash!==before.hash || !now.postcode) { counts.superseded++; continue; }
+    if (!points.has(now.postcode)) { await retry(id); continue; }
+    const point=points.get(now.postcode)!;
+    const saved = await sql.query(`WITH owned AS (
+      DELETE FROM acq_location_jobs WHERE site_id=$1 AND lease_id=$2 RETURNING site_id)
+      INSERT INTO acq_location_lookups(site_id,address_hash,state,latitude,longitude)
+      SELECT site_id,$3,$4,$5,$6 FROM owned ON CONFLICT DO NOTHING RETURNING state`,
+      [id,lease,now.hash,point ? "matched" : "ambiguous",point?.latitude ?? null,point?.longitude ?? null]);
+    if (!saved.rows.length) counts.superseded++;
+    else if (point) counts.matched++;
+    else counts.needsReview++;
+  }
 }

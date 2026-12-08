@@ -2,7 +2,7 @@ import { csvCell } from "../acquisition/periodReport";
 import { workingDrawingHref } from "../spaces/reviewLink";
 import type { SelectionRow } from "./screen";
 import { siteDeepLink } from "./visitRecordLink";
-import { higherCostBasis } from "./higherCostBasis";
+import { higherCostBasis, higherCostBasisCell } from "./higherCostBasis";
 import { isActiveChargingVisit } from "./visitShortlist";
 
 /** The review order and commercial assumptions are filed against a specific drawing.
@@ -46,5 +46,6 @@ export function sharedAcquisitionTable(rows: readonly SelectionRow[], url: URL) 
 
 export function sharedAcquisitionCsv(rows: readonly SelectionRow[], url: URL) {
   const table = sharedAcquisitionTable(rows,url);
-  return "\uFEFF"+[table.header,...table.rows].map(line => line.map(csvCell).join(",")).join("\r\n")+"\r\n";
+  const basisColumn = table.header.indexOf("Higher cost basis");
+  return "\uFEFF"+[table.header,...table.rows].map(line => line.map((cell,i) => i === basisColumn ? higherCostBasisCell(cell, csvCell) : csvCell(cell)).join(",")).join("\r\n")+"\r\n";
 }

@@ -68,7 +68,7 @@ test("the higher cost column carries the +50% estimate with a basis label beside
   assert.equal(header[at("Base cost per charge") + 1], "Higher cost per charge");
   const byId = Object.fromEntries(rows.map(r => [r[at("Site ID")], r]));
   assert.equal(byId[estimated.id][at("Higher cost per charge")], "17.21");
-  assert.equal(byId[estimated.id][at("Higher cost basis")], "'+50% estimate");
+  assert.equal(byId[estimated.id][at("Higher cost basis")], "+50% estimate");
   assert.equal(byId[filed.id][at("Higher cost per charge")], "20.59");
   assert.equal(byId[filed.id][at("Higher cost basis")], "Filed");
   assert.equal(byId[unpriced.id][at("Higher cost per charge")], "");

@@ -1,6 +1,6 @@
 import { workingDrawingHref } from "../spaces/reviewLink";
 import { siteDeepLink } from "./visitRecordLink";
-import { higherCostBasis } from "./higherCostBasis";
+import { higherCostBasis, higherCostBasisCell } from "./higherCostBasis";
 import { hasAreaEvidence } from "./visitAreaEvidence";
 import { csvCell } from "../acquisition/periodReport";
 import { amounts } from "../charging/model";
@@ -95,6 +95,7 @@ export function visitExport(items:readonly VisitListItem[], visits:Record<string
     "Largest layout base utility allowance","Largest layout higher utility allowance","Largest layout base cost per charge","Largest layout higher-utility cost per charge",
     "Largest layout cash basis","Largest layout conversion works","Largest layout annual displaced income","Largest layout price evidence","Largest layout footprint ID","Largest layout scenario key",
     "Shared acquisition order","Shared footprint ID","Shared drawing URL","Shared modeled price","Shared filed stalls","Shared base cost per charge","Shared higher cost per charge","Shared higher cost basis","Shared case status"];
+  const basisColumn=headers.indexOf("Shared higher cost basis");
   const lines=items.map(({row,recommendation:r})=>{
     const {lead:layout,maximum,checks}=visitLayoutSummary({row,recommendation:r});
     const visit=visits?.[row.id],area=visitAreaEvidence(row.visitFacts);
@@ -115,5 +116,5 @@ export function visitExport(items:readonly VisitListItem[], visits:Record<string
       shared?.order,shared?.mixId,shared?.drawingAvailable ? new URL(workingDrawingHref(row.id,shared.mixId),origin).href : null,
       shared?.price,shared?.stalls,shared?.baseCost?.toFixed(2),shared?.higherCost?.toFixed(2),higherCostBasis(shared),shared?.status];
   });
-  return "\uFEFF"+[headers,...lines].map(line=>line.map(cell=>csvCell(cell ?? null)).join(",")).join("\r\n")+"\r\n";
+  return "\uFEFF"+[headers,...lines].map(line=>line.map((cell,i)=>i === basisColumn ? higherCostBasisCell(cell ?? null, csvCell) : csvCell(cell ?? null)).join(",")).join("\r\n")+"\r\n";
 }

@@ -111,7 +111,7 @@ test("visit CSV labels the shared higher cost as filed or the +50% estimate",()=
   assert.equal(byId[filed.id][at("Shared higher cost per charge")], "20.59");
   assert.equal(byId[filed.id][at("Shared higher cost basis")], "Filed");
   assert.equal(byId[estimated.id][at("Shared higher cost per charge")], "17.21");
-  assert.equal(byId[estimated.id][at("Shared higher cost basis")], "'+50% estimate");
+  assert.equal(byId[estimated.id][at("Shared higher cost basis")], "+50% estimate");
   assert.equal(byId[none.id][at("Shared higher cost per charge")], "");
   assert.equal(byId[none.id][at("Shared higher cost basis")], "");
   assert.equal(byId[estimated.id][at("Shared base cost per charge")], "19.25");

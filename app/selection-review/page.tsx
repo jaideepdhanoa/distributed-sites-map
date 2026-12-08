@@ -2,7 +2,7 @@
 import { MAX_ACQUISITION_DISCOUNT } from "@/lib/charging/acquisitionOffer";
 import { diligenceLayout } from "@/lib/charging/diligenceLayout";
 import { dropReasons } from "@/lib/selection/dropReasons";
-import { displayedFit,pipelineCost,screenBasis } from "@/lib/charging/pipelineCost";
+import { displayedFit, pipelineCost } from "@/lib/charging/pipelineCost";
 import { amounts } from "@/lib/charging/model";
 import { marketSequence,diligenceOrder,incompatibleMarkets } from "@/lib/charging/merit";
 import {ChargingLink} from "@/components/ChargingLink";
@@ -185,9 +185,9 @@ function SelectionList() {
         {r.mirrorStage && r.stage !== r.mirrorStage && <p>Workbook stage: {r.mirrorStage}</p>}
         {!droppedView && r.financeVisible && !r.charging?.fitReview && <p>Workbook base savings: {r.amount === null ? "Unmodeled" : (r.amount*100).toFixed(1)+"%"}</p>}
         {r.charging && match(r.review)?.disposition !== "Dropped" && <div className="charging-preview"><strong>Charging · {r.charging.merit.action}</strong>{r.review && r.charging.merit.next !== match(r.review)?.next && <p>{r.charging.merit.next}</p>}
-          <p>{fit?.groundFit ? <a className="text-link" href={reviewedSpaceHref(r.id,origin+"#"+r.id)}>{fit.value}</a> : fit?.value} · {cost.value}{cost.amount!=null && "/charge"}<small>{cost.basis}</small></p><small>{r.charging.merit.netValue!=null?"Standalone downside network value "+amounts(r.charging.merit.netValue):"Investment rank pending"}</small>{!r.charging.selected && <p>{filedScreenLabel(r.charging.screen)}</p>}
+          <p>{fit?.groundFit ? <a className="text-link" href={reviewedSpaceHref(r.id,origin+"#"+r.id)}>{fit.value}</a> : fit?.value} · {cost.amount!=null ? <ChargingLink site={r.id} returnTo={origin+"#"+r.id}>{cost.value+"/charge"}</ChargingLink> : cost.value}<small>{cost.basis}</small></p><small>{r.charging.merit.netValue!=null?"Standalone downside network value "+amounts(r.charging.merit.netValue):"Investment rank pending"}</small>{!r.charging.selected && <p>{filedScreenLabel(r.charging.screen)}</p>}
           {r.financeVisible && <GroundFitPrices fit={fit} charging={r.charging}/>}
-          <ChargingLink site={r.id} basis={screenBasis(r.charging)} revision={r.charging.selected} returnTo={origin+"#"+r.id}/></div>}
+          <ChargingLink site={r.id} returnTo={origin+"#"+r.id}/></div>}
         {!droppedView && <PhotoFitChecks checks={r.chargingSpace?.photoChecks}/>}
         {!droppedView && r.research && <SelectionResearch row={r.research} fitReview={r.charging?.fitReview}/>}
         {(r.hasRecord || r.mapped) && <a href={reviewLink("/",{site:r.id,city:r.city,funnel:"pipeline",sheet:"full",...(serviceView?{track:"service"}:{})},origin+"#"+r.id)}>Open site record</a>}

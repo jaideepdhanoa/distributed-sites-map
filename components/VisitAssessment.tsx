@@ -1,4 +1,4 @@
-import { explanationUrl, workingEconomicsHref } from "@/lib/charging/evidence";
+import { explanationUrl } from "@/lib/charging/evidence";
 import { amounts } from "@/lib/charging/model";
 import { currentUtilityRates } from "@/lib/charging/utility";
 import { pipelineCost, pricedCaseContext, pricedCaseLabel } from "@/lib/charging/pipelineCost";
@@ -47,7 +47,7 @@ function NativeLayouts({recommendation:r,origin,utility}:{recommendation:VisitRe
         ...(utility ? {utilityRates:currentUtilityRates.version} : {}),
       })}>Inspect this layout in the cost model</a></p>}
     </section>)}
-    <a className="text-link" href={explanationUrl(r.siteId,undefined,origin)}>Open site cost model</a>
+    <a className="text-link" href={explanationUrl(r.siteId,undefined,origin)+"#cost"}>Open site cost model</a>
     <small className="visit-revisions">{r.layoutRevision && <span>Layout revision · {r.layoutRevision}</span>}
       {r.sourceRevision && <span>Cost input revision · {r.sourceRevision}</span>}</small>
   </details>;
@@ -73,9 +73,9 @@ export function VisitAssessment({row,recommendation:r,origin,showNextCheck=true}
       <div><dt>Broker contact</dt><dd>{row.visitContact || "Unconfirmed"}</dd></div></dl>
     <section><h3>Charging economics</h3>
       {shared && <div><b>Shared acquisition layout</b> · {shared.stalls} {shared.drawingAvailable ? "drawn" : "filed"} stalls
-        {shared.status==="priced" ? <> · {shared.support} fit · Base {money(shared.baseCost,2)} / charge · Higher {money(shared.higherCost,2)} / charge</> : " · "+shared.reason}
+        {shared.status==="priced" ? <> · {shared.support} fit · Base {shared.baseCost == null ? money(null,2) : <a className="text-link" href={explanationUrl(row.id,undefined,origin)+"#cost"}>{money(shared.baseCost,2)}</a>} / charge · Higher {money(shared.higherCost,2)} / charge{shared.higherEstimated && " (+50% utility estimate)"}</> : " · "+shared.reason}
         <p>{shared.drawingAvailable && <><a className="text-link" href={workingDrawingHref(row.id,shared.mixId,origin)}>Open shared drawing</a>{" · "}</>}
-          <a className="text-link" href={workingEconomicsHref(row.id,shared.mixId,origin)}>Shared purchase assumptions</a></p>
+          <a className="text-link" href={explanationUrl(row.id,undefined,origin)+"#cost"}>Shared purchase assumptions</a></p>
       </div>}
       {lead && <p><b>{lead===maximum ? "Recommended visit layout · largest measured" : "Recommended visit layout"}</b> · {lead.stalls} {lead.stalls===1?"stall":"stalls"} · {supportLabels[lead.support]}
         {" · Base "+money(lead.baseCost,2)+" / charge · Higher utility "+money(lead.highCost,2)+" / charge"}</p>}
@@ -86,7 +86,7 @@ export function VisitAssessment({row,recommendation:r,origin,showNextCheck=true}
         <p>{maximum.condition}{maximum.price!=null && " · "+money(maximum.price)+(maximum.terms ? " "+maximum.terms : "")}
           {maximum.priceBasis && " · "+maximum.priceBasis}</p>
         {checks.length>0 && <p><b>Layout checks</b> · {checks.join(" · ")}</p>}</div>}
-      {!shared && <p><b>Site-wide charging estimate</b> · {cost.value}{cost.amount!=null && " / charge"}{cost.basis && " · "+cost.basis}{siteCase && " · "+pricedCaseLabel(siteCase)}</p>}
+      {!shared && <p><b>Site-wide charging estimate</b> · {cost.amount!=null ? <a className="text-link" href={explanationUrl(row.id,undefined,origin)+"#cost"}>{cost.value+" / charge"}</a> : cost.value}{cost.basis && " · "+cost.basis}{siteCase && " · "+pricedCaseLabel(siteCase)}</p>}
       <p><b>Saved charging case</b> · {savedVisitCase(row.charging)}{row.charging?.selected && <> · <a className="text-link" href={explanationUrl(row.id,row.charging.selected,origin)}>Open saved revision</a></>}</p>
       <NativeLayouts recommendation={r} origin={origin} utility={Boolean(row.charging?.grid)}/>
     </section>

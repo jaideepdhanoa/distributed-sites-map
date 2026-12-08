@@ -1,6 +1,7 @@
 import { canReadFinancials } from "../agent/access";
 import { layoutGroundBasis } from "../spaces/groundFitDisplay";
 import { pipelineCost, pricedCaseContext, pricedCaseLabel } from "../charging/pipelineCost";
+import { explanationUrl } from "../charging/evidence";
 import type { DealProps } from "../types";
 import type { PropertyEvidence } from "./propertyEvidence";
 import { addResearchFinding, type LinkedCharging, type PropertyResearchResult } from "./propertyResearch";
@@ -28,7 +29,8 @@ export function linkedChargingResearch(site: DealProps | null): LinkedCharging |
   const basis = [costPerCharge!==null ? pricedCaseLabel(context) : fit?.basis, costPerCharge!==null ? price.basis : "",
     footprint?.condition || (savedFit ? savedFit.condition : "")].filter(Boolean).join(" · ");
   return {stalls,costPerCharge,basis:basis || "Current site layout and price required.",
-    href:"/?"+new URLSearchParams({funnel:"pipeline",site:site.deal_id,city:site.city,sheet:"full"})};
+    // A priced case opens the detailed cost per charge at its headline; otherwise the site record.
+    href:costPerCharge!==null ? explanationUrl(site.deal_id)+"#cost" : "/?"+new URLSearchParams({funnel:"pipeline",site:site.deal_id,city:site.city,sheet:"full"})};
 }
 
 export function addLinkedResearch(report: PropertyResearchResult, evidence: PropertyEvidence, premises: string) {

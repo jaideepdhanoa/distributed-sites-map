@@ -28,7 +28,8 @@ test("visit CSV escapes untrusted values and includes current record dates",()=>
   const row={id:recommendation.siteId,name:"=example()",mapped:true,city:"PHX"} as SelectionRow;
   const csv=visitExport([{row,recommendation}],{[row.id]:booked},"https://example.test");
   assert.ok(csv.includes('"\'=example()"'));
-  assert.ok(csv.includes("https://example.test/?funnel=pipeline&site=PIPE-TST-9800"));
+  assert.match(csv,/[,"]https:\/\/distributedsites\.com\/\?site=PIPE-TST-9800[,"]/);
+  assert.ok(!csv.includes("funnel=pipeline"));
   assert.ok(csv.includes('"Visit","2026-12-18","Ready to arrange","2026-12-19"'));
   assert.ok(visitExport([{row,recommendation}],undefined,"https://example.test").includes("Visit records unavailable"));
 });
@@ -86,4 +87,32 @@ test("visit cards and CSV distinguish an actual recommended layout from the larg
   const rec={...recommendation,alternatives:[maximum,differentPrice]};
   assert.equal(visitLayoutSummary({row,recommendation:rec}).maximum,maximum);
   assert.equal(visitLayoutSummary({row:{...row,chargingSpace:{...row.chargingSpace!,groundFit:{status:"hold",low:0,high:0,checks:[]}}},recommendation:rec}).maximum,undefined);
+});
+
+test("visit CSV labels the shared higher cost as filed or the +50% estimate",()=>{
+  const shared = {order:1, mixId:"m", status:"priced", drawingAvailable:false, stalls:9, price:2300000, baseCost:19.25, higherCost:20.5912, higherEstimated:false};
+  const filed = {id:"PIPE-PHX-9200", name:"Filed higher", mapped:true, city:"PHX", financeVisible:true, charging:{workingLayout:shared}} as unknown as SelectionRow;
+  const estimated = {id:"PIPE-MIA-9201", name:"Estimated higher", mapped:true, city:"MIA", financeVisible:true,
+    charging:{workingLayout:{...shared, higherCost:17.2123, higherEstimated:true}}} as unknown as SelectionRow;
+  const none = {id:"PIPE-PHX-9202", name:"No shared layout", mapped:true, city:"PHX", financeVisible:true} as unknown as SelectionRow;
+  const lines = visitExport([{row:filed,recommendation},{row:estimated,recommendation},{row:none,recommendation}],undefined,"https://example.test")
+    .replace(/^\uFEFF/,"").trim().split("\r\n");
+  const cells = (line: string) => { const out: string[] = []; let c = ""; let q = false;
+    for (let i = 0; i < line.length; i++) { const ch = line[i];
+      if (q) { if (ch === '"' && line[i+1] === '"') { c += '"'; i++; } else if (ch === '"') q = false; else c += ch; }
+      else if (ch === '"') q = true; else if (ch === ",") { out.push(c); c = ""; } else c += ch; }
+    out.push(c); return out; };
+  const header = cells(lines[0]);
+  const at = (name: string) => header.indexOf(name);
+  assert.equal(at("Shared higher cost basis"), at("Shared higher cost per charge") + 1);
+  assert.equal(header[at("Shared higher cost basis") + 1], "Shared case status");
+  const rows = lines.slice(1).map(cells);
+  const byId = Object.fromEntries(rows.map(r => [r[at("Site ID")], r]));
+  assert.equal(byId[filed.id][at("Shared higher cost per charge")], "20.59");
+  assert.equal(byId[filed.id][at("Shared higher cost basis")], "Filed");
+  assert.equal(byId[estimated.id][at("Shared higher cost per charge")], "17.21");
+  assert.equal(byId[estimated.id][at("Shared higher cost basis")], "+50% estimate");
+  assert.equal(byId[none.id][at("Shared higher cost per charge")], "");
+  assert.equal(byId[none.id][at("Shared higher cost basis")], "");
+  assert.equal(byId[estimated.id][at("Shared base cost per charge")], "19.25");
 });

@@ -14,3 +14,8 @@ export function visitRecordHref(row: Pick<SelectionRow, "id" | "city" | "mapped"
   if (returnTo) params.set("returnTo", returnTo);
   return params.size ? path + "?" + params : path;
 }
+
+/** The canonical site deep link used in exported sheets. Always the production host, with no other parameters. */
+export function siteDeepLink(id: string) {
+  return "https://distributedsites.com/?site=" + encodeURIComponent(id);
+}

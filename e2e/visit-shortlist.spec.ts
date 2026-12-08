@@ -213,7 +213,10 @@ test("shared acquisition review links the exact drawing and cost assumptions",as
   await expect(page.getByRole("heading",{name:"Shared acquisition review",exact:true})).toBeVisible();
   const card=page.getByRole("article").filter({hasText:row.name});
   await expect(card.getByText("$17.25",{exact:true})).toBeVisible();
-  await expect(card.getByText("Allowance unverified")).toBeVisible();
+  await expect(card.getByText(/\+50% estimate/)).toBeVisible();
+  const cost=new URL((await card.getByRole("link",{name:"$17.25",exact:true}).getAttribute("href"))!,page.url());
+  expect(cost.searchParams.get("site")).toBe(row.id);
+  expect(cost.hash).toBe("#cost");
   await expect(card.getByText("conditional fit")).toBeVisible();
   await mkdir("review-shots",{recursive:true});
   await page.screenshot({path:"review-shots/"+info.project.name+"-shared-acquisition.png",animations:"disabled"});

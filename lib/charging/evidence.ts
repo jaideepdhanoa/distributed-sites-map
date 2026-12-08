@@ -35,7 +35,7 @@ export function explanationUrl(site:string,revision?:string|null,returnTo?:strin
 
 /** A shared cost link must reopen the footprint named when the figures were shared. */
 export function workingEconomicsHref(site:string,mixId:string,returnTo?:string) {
-  return explanationUrl(site,undefined,returnTo) + "&" + new URLSearchParams({basis:"working",layout:mixId});
+  return explanationUrl(site,undefined,returnTo) + "&" + new URLSearchParams({basis:"working",layout:mixId}) + "#cost";
 }
 
 export function reviseSource(input:Inputs,key:Key,value:number|null,evidence:Evidence):Inputs{

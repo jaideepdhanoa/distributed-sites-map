@@ -7,7 +7,7 @@ import { UtilityComparison } from "./UtilityComparison";
 import { currentUtilityRates,legacyUtilityRates,utilityEvidence,utilityLayouts } from "@/lib/charging/utility";
 import type { SavedUtility } from "@/lib/charging/utilityStore";
 import { WorkingAcquisitionLayout } from "./WorkingAcquisitionLayout";
-import { ScreeningLedger } from "./ScreeningLedger";
+
 import { PreliminaryChargingCost } from "./PreliminaryChargingCost";
 import { displayedDepot, pipelineCost, pricedCaseContext, pricedCaseLabel, screenBasis } from "@/lib/charging/pipelineCost";
 import { chargingActionLabel, siteMerit } from "@/lib/charging/merit";
@@ -21,9 +21,10 @@ import type { DealProps } from "@/lib/types";
 
 import {ChargingLink} from "./ChargingLink";
 import {ChargingExplanation} from "./ChargingExplanation";
-import {changeValue,explanationUrl,workingEconomicsHref,planning,reviseSource,sourceValue,trialValue} from "@/lib/charging/evidence";
+import { changeValue, explanationUrl, planning, reviseSource, sourceValue, trialValue } from "@/lib/charging/evidence";
 
 import {listScreen} from "@/lib/charging/listScreen";
+import {calibratedCase,headlineFootprint,higherUtilityCase,onHeadlineFootprint,stallFollowers} from "@/lib/charging/calibration";
 import {readListTrial} from "@/lib/charging/listTrial";
 import type {SavedScreen} from "@/lib/charging/screenLedger";
 
@@ -37,8 +38,8 @@ export function ChargingSiteSection({deal}:{deal:DealProps}) {
   const cost=pipelineCost(c),depot=displayedDepot(c),priced=pricedCaseContext(c);
   return <section className="charging-preview" aria-label="Charging economics"><strong>Charging economics</strong>
     <p>{chargingActionLabel(c.merit.action)}</p>
-    <p>{cost.value}{cost.amount!=null && " per charge"} · {amounts(depot.amount,2)} {depot.label}</p>
-    {priced && <small>{pricedCaseLabel(priced)}</small>}<small>{cost.basis}</small><p>{c.merit.next}</p>{!c.selected && <p className="layer-meta">{filedScreenLabel(c.screen)}</p>}<ChargingLink site={deal.deal_id} basis={screenBasis(c)} revision={c.selected}/></section>;
+    <p>{cost.amount!=null ? <ChargingLink site={deal.deal_id}>{cost.value+" per charge"}</ChargingLink> : cost.value} · {amounts(depot.amount,2)} {depot.label}</p>
+    {priced && <small>{pricedCaseLabel(priced)}</small>}<small>{cost.basis}</small><p>{c.merit.next}</p>{!c.selected && <p className="layer-meta">{filedScreenLabel(c.screen)}</p>}<ChargingLink site={deal.deal_id}/></section>;
 }
 export function ChargingEditor({site,revision,explain=false,screenId,basis:requestedBasis,layoutName,omitted,utilityCase,offerLayoutKey:pinnedLayout,offerSource,offerRates,visitRow,visitSource}:{site:string;visitRow?:string|null;visitSource?:string|null;offerRates?:string|null;offerLayoutKey?:string|null;offerSource?:string|null;utilityCase?:string|null;revision?:string|null;explain?:boolean;screenId?:string|null;basis?:string|null;layoutName?:string|null;omitted?:string[]}) {
   const [payload,setPayload]=useState<Payload|null>(null),[failed,setFailed]=useState(false),[attempt,retry]=useState(0);
@@ -56,23 +57,12 @@ export function ChargingEditor({site,revision,explain=false,screenId,basis:reque
   if(screenId && !saved)return <p role="status">This screening alternative is unavailable. <a className="text-link" href={explanationUrl(site)}>Current site calculation</a></p>;
   const c=payload.site.charging;
   const working = c?.workingLayout;
-  const defaultWorking = working && explain && !requestedBasis && !revision && !screenId && !utilityCase && !layoutName && !visitRow && !pinnedLayout;
-  if (requestedBasis === "working" || defaultWorking) {
-    if (!working || (layoutName && layoutName !== working.mixId)) return <p role="status">This shared layout has changed. <ChargingLink site={site}>Open current site economics</ChargingLink></p>;
-    const returnTo = workingEconomicsHref(site, working.mixId, new URLSearchParams(window.location.search).get("returnTo") ?? undefined);
-    return <section className="charging-editor" aria-label="Charging economics editor">
-      <h2 className="charging-title">{payload.site.name || site}</h2>
-      <WorkingAcquisitionLayout site={site} working={working} returnTo={returnTo} inLedger preview/>
-      {working.status === "priced" && working.ledger && <details className="disclosure">
-        <summary className="disclosure">Calculation and sensitivity</summary>
-        <ScreeningLedger bases={[working.ledger]} initialIndex={0} excluded={[]} higherUtility={working.higherUtility}/>
-      </details>}
-      <div className="charging-screen-link">
-        <ChargingLink site={site} basis={c.grid ? "utility" : "screen"}>Compare other modeled layouts</ChargingLink>
-        <ChargingLink site={site} basis="detail" revision={c.selected}>Open detailed operating case</ChargingLink>
-      </div>
-    </section>;
-  }
+  if (requestedBasis === "working" && (!working || (layoutName && layoutName !== working.mixId)))
+    return <p role="status">This shared layout has changed. <ChargingLink site={site}>Open current site economics</ChargingLink></p>;
+  // Every cost per charge figure opens the detailed operating case, seeded from the ledger behind the figure.
+  // A site without a priced headline keeps its evidence request or screening view.
+  const caseDefault = explain && (requestedBasis === "working" || (!requestedBasis && !screenId && !utilityCase && !layoutName && !visitRow && !pinnedLayout && Boolean(headlineFootprint(c))));
+  if (caseDefault) return <Editor key={site+":"+attempt} data={payload} revision={revision} explain updateHistory={history=>setPayload({...payload,history})} reload={()=>retry(attempt+1)}/>;
   const currentOffer=requestedBasis==="offer";
   const basis=currentOffer ? (c?.utility ? "utility" : "screen") : requestedBasis;
   const offerLayoutKey=currentOffer ? c?.offerCase?.key : pinnedLayout;
@@ -136,9 +126,11 @@ export function ChargingEditor({site,revision,explain=false,screenId,basis:reque
 
 const defaultEvidence=planning;
 function Editor({data,reload,revision,explain,updateHistory}:{updateHistory:(rows:SavedCase[])=>void;data:Payload;reload:()=>void;revision?:string|null;explain:boolean}) {
-  const {site}=data, seed=initialCase(site);
+  const {site}=data, head=headlineFootprint(site.charging), seed=calibratedCase(site) ?? initialCase(site);
+  const working=site.charging?.workingLayout;
   const [history,setHistory]=useState(data.history??[]);
-  const original=revision?history.find(c=>keyOf(c)===revision):history.find(c=>c.selected);
+  // The figure shown across the app opens its own case. A saved scenario opens only when named in the link.
+  const original=revision?history.find(c=>keyOf(c)===revision):head?undefined:history.find(c=>c.selected);
   const [draft,setDraft]=useState<Inputs>(original?.inputs??seed);
   const [parent,setParent]=useState<SavedCase|undefined>(original);
   const [name,setName]=useState(original?.name??"Moove staffed");
@@ -158,9 +150,13 @@ function Editor({data,reload,revision,explain,updateHistory}:{updateHistory:(row
   const [reviewed,setReviewed]=useState(false);
   const request=useRef<{body:string;requestId:string;id:string}|null>(null);
   const trace:CalculationTrace={annual:[],throughput:[],hours:null,perHour:null,total:null};
-  const fitReview = pricingFitReview(site,draft);
-  const pricedDraft = caseWithSpaceEvidence(site,draft);
+  const headlineCase = onHeadlineFootprint(draft,head);
+  const fitReview = headlineCase ? undefined : pricingFitReview(site,draft);
+  const pricedDraft = headlineCase ? draft : caseWithSpaceEvidence(site,draft);
   const current=calculate(pricedDraft,trace), compare=history.find(r=>keyOf(r)===other);
+  const higherCase = head && headlineCase ? higherUtilityCase(head,draft.values.upgrade) : undefined;
+  const higher = higherCase && {...higherCase,cost:calculate({...pricedDraft,values:{...pricedDraft.values,upgrade:higherCase.upgrade}}).siteCost};
+  const depotLabel = draft.comparator==="workbook" ? "Workbook depot proxy" : "Local depot";
   const screen=fitReview ? [] : paidScreen(site),drivers=diligenceDrivers(draft,current);
   const savedReference=parent?.result.network;
   const originalInputs=!!parent && JSON.stringify(draft)===JSON.stringify(parent.inputs);
@@ -172,8 +168,13 @@ function Editor({data,reload,revision,explain,updateHistory}:{updateHistory:(row
   const later=parent && history.find(row=>row.id===parent.id && row.revision>parent.revision);
   const updatedSources=parent && later?keys.filter(k=>JSON.stringify(sourceValue(parent.inputs,k))!==JSON.stringify(sourceValue(later.inputs,k))):[];
   function edit(next:Inputs){setDraft(next);setStatus("");}
+  function withStalls(next:Inputs,key:Key,value:number|null){
+    if(key!=="stalls" || !headlineCase)return next;
+    const updates=stallFollowers(draft.values,draft.values.stalls,value,head?.ledger.inputs);
+    return (Object.entries(updates) as [Key,number][]).reduce((input,[k,v])=>trialValue(input,k,v),next);
+  }
   function setValue(key:Key,value:number|null){
-    edit(changeValue(draft,key,value));
+    edit(withStalls(changeValue(draft,key,value),key,value));
   }
   function stamp(key:Key,patch:Partial<Evidence>){
     const source=sourceValue(draft,key);
@@ -191,7 +192,7 @@ function Editor({data,reload,revision,explain,updateHistory}:{updateHistory:(row
     edit({...draft,sourceValues,evidence:{...draft.evidence,[key]:{...planning,source:"",reviewer:data.reviewer}}});
   }
   function tryValue(key:Key,value:number|null){
-    const next=changeValue(draft,key,value);
+    const next=withStalls(changeValue(draft,key,value),key,value);
     if(next===draft)return;
     if(!trial){setTrial({inputs:draft,name});setName((name.slice(0,64)+" · alternative").slice(0,80));}
     edit(next);
@@ -270,9 +271,10 @@ function Editor({data,reload,revision,explain,updateHistory}:{updateHistory:(row
     <div className="segmented cost-modes" role="group" aria-label="Charging view">
       <button type="button" className={explaining?"segmented on":"segmented"} aria-pressed={explaining} onClick={()=>setExplaining(true)}>Explanation</button>
       <button type="button" className={explaining?"segmented":"segmented on"} aria-pressed={!explaining} onClick={()=>setExplaining(false)}>Case editor</button></div>
-    {explaining && site.charging?.preliminary && ("reason" in site.charging.preliminary
-      ? <p className="purchase-check">Pipeline estimate · {site.charging.preliminary.reason}</p>
-      : <a className="text-link" href={explanationUrl(site.deal_id)+"&basis=screen"}>Open current screening ledger</a>)}
+    {explaining && <div className="charging-screen-link">
+      {site.charging?.preliminary && ("reason" in site.charging.preliminary
+        ? <p className="purchase-check">Pipeline estimate · {site.charging.preliminary.reason}</p>
+        : <ChargingLink site={site.deal_id} basis={site.charging.grid ? "utility" : "screen"}>Compare other modeled layouts</ChargingLink>)}</div>}
     <div className="charging-controls">
       <label>Work on a case<select className="secondary" value={parent?keyOf(parent):""} onChange={e=>{const row=history.find(r=>keyOf(r)===e.target.value);load(row);pin(row);}}>
         <option value="">New planning case</option>{history.map(r=><option key={keyOf(r)} value={keyOf(r)}>{r.name} · v{r.revision}{r.selected?" · selected operating case":""}</option>)}</select></label>
@@ -300,10 +302,13 @@ function Editor({data,reload,revision,explain,updateHistory}:{updateHistory:(row
     {explaining?<ChargingExplanation key={parent?keyOf(parent):"draft"} draft={draft} seed={seed} trace={trace} result={current} reference={reference} referenceBasis={referenceBasis} priorNetwork={trial && !fitReview?networkReference(site,trial.inputs)?.cost??null:null}
       baseline={trial && !fitReview?calculate(trial.inputs):current} trial={!!trial} onTrial={tryValue} reset={()=>{if(trial){edit(trial.inputs);setName(trial.name);setTrial(null);}}}
       stale={stale} legacy={!!parent && !parent.inputs.sourceValues} author={parent?.author}
-      reviewSource={key=>{setSourceField(key);setExplaining(false);}}/>:<>
+      reviewSource={key=>{setSourceField(key);setExplaining(false);}}
+      header={working && <WorkingAcquisitionLayout site={site.deal_id} working={working} header
+        returnTo={typeof window==="undefined" ? undefined : window.location.pathname+window.location.search}/>}
+      higher={higher} depotLabel={depotLabel}/>:<>
     <dl className="purchase-ledger charging-metrics" aria-live="polite">
       {metric("This site per charge",amounts(current.siteCost,2),compare?amounts(otherResult!.siteCost,2):undefined)}
-      {metric(draft.comparator==="workbook"?"Miami depot proxy per charge":"Local depot per charge",amounts(current.depot,2),compare?amounts(otherResult!.depot,2):undefined)}
+      {metric(depotLabel+" per charge",amounts(current.depot,2),compare?amounts(otherResult!.depot,2):undefined)}
       {metric("Site minus depot per charge",amounts(current.difference,2),compare?amounts(otherResult!.difference,2):undefined)}
       {metric("Peak charges per shift",shown(current.peakSessions),compare?shown(otherResult!.peakSessions):undefined)}
       {metric(draft.terms==="lease"?"Monthly rent at parity":"Purchase price at parity",current.annualGap>0?"Fails even at zero":amounts(current.ceiling),compare?amounts(otherResult!.ceiling):undefined)}
@@ -319,7 +324,7 @@ function Editor({data,reload,revision,explain,updateHistory}:{updateHistory:(row
         {metric("Year-one net cash required",amounts(current.yearOne))}{metric("Ceiling after available asset-value constraint",amounts(current.offer))}
         {metric("Annual shortfall at zero property cost",current.ceiling==null?"Unknown":amounts(current.annualGap))}
         {current.hostLimit!=null && metric("Maximum host fee per covered hour",current.hostLimit<0?"Fails with free host labor":amounts(current.hostLimit,2))}
-      </dl><p className="layer-meta">Single-site costs use annual capital recovery over the selected horizon with zero residual value. Year-one cash includes the purchase or rent and construction. Temporary spend is shown separately. The Miami proxy excludes electricity on both sides.</p></details>
+      </dl><p className="layer-meta">Single-site costs use annual capital recovery over the selected horizon with zero residual value. Year-one cash includes the purchase or rent and construction. Temporary spend is shown separately. The workbook depot proxy excludes electricity on both sides.</p></details>
     <details className="disclosure"><summary className="disclosure">Which assumption could change the decision?</summary>
       <label>Test each uncertain input by ± (%)<input className="field" type="number" min={1} max={100} value={draft.sensitivityPct} onChange={e=>{const n=e.target.valueAsNumber;if(n>=1 && n<=100)edit({...draft,sensitivityPct:n});}}/></label>
       <p>Each range changes one input. Figures show site cost minus depot cost per charge. Values at or below zero meet parity.</p>
@@ -363,7 +368,7 @@ function Editor({data,reload,revision,explain,updateHistory}:{updateHistory:(row
       {group===groups[4] && <><label>Benchmark<select className="secondary" value={draft.comparator} onChange={e=>{
         const local=e.target.value==="local";const sourceValues={...draft.sourceValues};delete sourceValues.depot;edit({...draft,sourceValues,comparator:local?"local":"workbook",comparable:false,energyScope:local?"included":"excluded",
           values:{...draft.values,depot:local?null:seed.values.depot},evidence:{...draft.evidence,depot:local?defaultEvidence:seed.evidence.depot}});
-      }}><option value="workbook">Miami workbook proxy</option><option value="local">Local depot</option></select></label>
+      }}><option value="workbook">Workbook depot proxy</option><option value="local">Local depot</option></select></label>
         <label>Energy scope on both sides<select className="secondary" disabled={draft.comparator==="workbook"} value={draft.energyScope} onChange={e=>edit({...draft,comparable:false,energyScope:e.target.value as Inputs["energyScope"]})}>
           <option value="excluded">Exclude electricity</option><option value="included">Include energy and demand charges</option></select></label>
         {draft.comparator==="local" && <label><input className="check" type="checkbox" checked={draft.comparable} onChange={e=>edit({...draft,comparable:e.target.checked})}/> Depot quote covers the same session energy, operating scope and financing horizon</label>}</>}
@@ -372,9 +377,9 @@ function Editor({data,reload,revision,explain,updateHistory}:{updateHistory:(row
     <details className="disclosure"><summary className="disclosure">Workbook network reference</summary><p>{reference?amounts(reference.cost,2)+" per charge vs "+amounts(reference.depot,2)+" at the depot · "+reference.sites+" similar sites.":"Unavailable for this footprint, staffing window or price."}</p>
       <p>Uses the filed network case at this stall count. Adjusts purchase price, host coverage and fee, conversion work and recurring lost margin. Other single-site inputs apply to the calculation above.</p></details>
     </>}
-    <div className="charging-save"><label>Case name<input className="field" value={name} maxLength={80} onChange={e=>setName(e.target.value)}/></label>
-      {data.canWrite && <button className="primary" type="button" disabled={saving || (stale && !reviewed)} onClick={()=>save()}>{saving?"Saving…":trial?"Save named alternative":"Save case"}</button>}
-      {data.canWrite && parent && !parent.selected && !later && !dirty && !trial && <button className="paper-btn" type="button" disabled={saving || stale} onClick={()=>save(true)}>{site.charging?.workingLayout ? "Select this operating case" : "Use this saved case on the site card and in Compare"}</button>}
+    <div className="charging-save"><label>{explaining?"Scenario name":"Case name"}<input className="field" value={name} maxLength={80} onChange={e=>setName(e.target.value)}/></label>
+      {data.canWrite && <button className="primary" type="button" disabled={saving || (stale && !reviewed)} onClick={()=>save()}>{saving?"Saving…":trial || explaining?"Save named scenario":"Save case"}</button>}
+      {data.canWrite && !working && parent && !parent.selected && !later && !dirty && !trial && <button className="paper-btn" type="button" disabled={saving || stale} onClick={()=>save(true)}>{site.charging?.workingLayout ? "Select this operating case" : "Use this saved case on the site card and in Compare"}</button>}
       {parent && !trial && !explaining && <button type="button" className="paper-btn" onClick={()=>{setParent(undefined);setName(name+" copy");setStatus("");request.current=null;}}>Duplicate as new case</button>}
       {data.history===null && <p>Shared history is unavailable. You can still explore a draft.</p>}
       {status && <p role="status">{status}</p>}{status && /reload|newer/i.test(status) && <button className="text-link" type="button" onClick={reload}>Reload site and cases</button>}

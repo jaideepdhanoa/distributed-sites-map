@@ -17,6 +17,8 @@ export type WorkingLayout = WorkingLayoutInput & {
   supportedStalls: number | null;
   baseCost: number | null;
   higherCost: number | null;
+  /** No higher allowance is filed. The higher cost uses a 50% larger utility upgrade. */
+  higherEstimated: boolean;
   benchmark: number | null;
   parts: NonNullable<ChargingFootprint["parts"]>;
   layoutRevision: string | null;
@@ -38,7 +40,7 @@ export function resolveWorkingLayout(
     parts.reduce((sum,part) => sum + part.stalls,0) === input.stalls;
   const pending = (reason: string): WorkingLayout => ({
     ...input, status: "needs-review", reason, drawingAvailable, parts: drawingAvailable ? parts : [], layoutRevision: fit?.revision ?? null,
-    support: null, supportedStalls: null, baseCost: null, higherCost: null, benchmark: null,
+    support: null, supportedStalls: null, baseCost: null, higherCost: null, higherEstimated: input.higherUtility == null, benchmark: null,
   });
   if (!footprint) return pending("The filed footprint or stall count no longer matches a unique current parcel drawing.");
   if (!drawingAvailable) return pending("Reconcile the areas and stalls on the current parcel drawing.");
@@ -68,13 +70,14 @@ export function resolveWorkingLayout(
     withheldOperatingCash: undefined,
   };
   const baseCost = screenLedger(ledger).perCharge;
-  const higherCost = input.higherUtility == null ? null : screenLedger(ledger, {upgrade: input.higherUtility}).perCharge;
+  const higherEstimated = input.higherUtility == null;
+  const higherCost = screenLedger(ledger, {upgrade: input.higherUtility ?? input.baseUtility * 1.5}).perCharge;
   if (baseCost == null || !Number.isFinite(baseCost) || (higherCost != null && !Number.isFinite(higherCost)))
     return pending("The filed footprint needs complete charging and cost assumptions.");
   // The ground evidence lower bound already accounts for control, operating release and access.
   const supportedStalls = footprint.groundFit?.low ?? null;
   return {
-    ...input, status: "priced", reason: input.condition, drawingAvailable, ledger, baseCost, higherCost, parts,
+    ...input, status: "priced", reason: input.condition, drawingAvailable, ledger, baseCost, higherCost, higherEstimated, parts,
     support: ground ?? (footprint.rights?.pending ? "conditional" : "drawn"),
     benchmark: ledger.proxy ?? null, supportedStalls, layoutRevision: fit?.revision ?? null,
   };

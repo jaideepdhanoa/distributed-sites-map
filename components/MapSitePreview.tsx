@@ -2,7 +2,7 @@ import { chargingActionLabel } from "@/lib/charging/merit";
 import { nextDecision, offeredTransaction, recommendation } from "@/lib/selection/opportunityDisplay";
 import { WorkingAcquisitionLayout } from "./WorkingAcquisitionLayout";
 import { workingDrawingHref } from "@/lib/spaces/reviewLink";
-import { displayedDepot, displayedFit, pipelineCost, pricedCaseContext, pricedCaseLabel, screenBasis } from "@/lib/charging/pipelineCost";
+import { displayedDepot, displayedFit, pipelineCost, pricedCaseContext, pricedCaseLabel } from "@/lib/charging/pipelineCost";
 import {ChargingLink} from "@/components/ChargingLink";
 import { filedScreenLabel } from "@/lib/charging/summary";
 import MapPanelGrip from "./MapPanelGrip";
@@ -94,7 +94,7 @@ export default function MapSitePreview(props: PreviewProps) {
         ? <WorkingAcquisitionLayout site={powerDeal.deal_id} working={powerDeal.charging.workingLayout}/>
         : <section className="charging-preview">
         <strong>Charging economics</strong><span>{chargingActionLabel(powerDeal.charging.merit.action)}</span>
-        <p>{powerDeal.charging.utility ? <ChargingLink site={powerDeal.deal_id} basis="utility">{cost.value} / charge</ChargingLink> : cost.amount == null ? cost.value : cost.value + " / charge"}
+        <p>{cost.amount == null ? cost.value : <ChargingLink site={powerDeal.deal_id}>{cost.value + " / charge"}</ChargingLink>}
           {depot?.amount!=null && " · $"+depot.amount.toFixed(2)+" "+depot.label}</p>
         {priced && <small>{pricedCaseLabel(priced)}</small>}
         <small>{cost.basis}</small>
@@ -104,7 +104,7 @@ export default function MapSitePreview(props: PreviewProps) {
           {powerDeal.charging.merit.downsideGap!=null && " · downside gap $"+powerDeal.charging.merit.downsideGap.toFixed(2)+" per charge"}
           {powerDeal.charging.result.peakSessions!=null && " · "+powerDeal.charging.result.peakSessions+" peak charges"}
           {powerDeal.charging.result.opening && " · "+powerDeal.charging.result.opening}</small>}
-        {!powerDeal.charging.selected && <p className="layer-meta">{filedScreenLabel(powerDeal.charging.screen)}</p>}<ChargingLink site={powerDeal.deal_id} basis={screenBasis(powerDeal.charging)} revision={powerDeal.charging.selected}/>
+        {!powerDeal.charging.selected && <p className="layer-meta">{filedScreenLabel(powerDeal.charging.screen)}</p>}<ChargingLink site={powerDeal.deal_id}/>
       </section>)}
       {!props.grid.open && <div className="preview-actions">
       {!showingPower && power && <PowerFollowUp deal={props.powerDeal} site={props.powerSite} primary />}

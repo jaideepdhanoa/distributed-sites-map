@@ -53,7 +53,8 @@ test("edit, save, reopen and compare a charging case",async({page},info)=>{
   const explanation=page.getByRole("region",{name:"Cost per charge explanation"});
   await expect(explanation).toBeVisible();
   await expect(explanation.getByText("Annual costs and retained cash",{exact:true})).toBeVisible();
-  await explanation.getByRole("region",{name:"Construction and interruption"}).getByRole("button",{name:"Additional conversion works ($ once)",exact:true}).click();
+  // The input appears in the sensitivities and in its evidence group; open the evidence row.
+  await explanation.getByRole("button",{name:"Additional conversion works ($ once)",exact:true}).last().click();
   await expect(explanation).toContainText("Synthetic contractor quote");
   await expect(explanation.getByRole("link",{name:"Open source document"})).toHaveAttribute("href","https://example.org/contractor-estimate");
   await explanation.getByLabel("Trial value").fill("72000");
@@ -235,7 +236,7 @@ test("explain a preliminary range with a conditional aisle on desktop and phone"
   await expect(layout.locator(".layout-only")).toContainText("3 stalls");
   await expect(layout).toContainText("Rear parking (3)");
   await expect(layout.locator(".layout-legend")).not.toContainText("+50%");
-  await page.goto("/charging?site="+site.deal_id+"&view=explain");
+  await page.goto("/charging?site="+site.deal_id+"&view=explain&basis=screen");
   await expect(choices.first()).toHaveAttribute("aria-pressed","true");
   await shared.click();
   await expect(panel.locator(".screen-result")).toContainText("$10.15");

@@ -1,4 +1,4 @@
-import { adjacentObstacles, compatible, sketchCase, sketchRow, type ParcelCase, type RowSpec, type Sketch } from "./parcelLayout";
+import { adjacentObstacles, compatible, sketchCase, sketchRow, sliceDrawnRow, type ParcelCase, type RowSpec, type Sketch } from "./parcelLayout";
 import { groundCheckedZones, groundFootprintId, groundRouteIds, groundRowRules } from "./groundEvidence";
 import { usableOutline, type Assessment, type Zone } from "./options";
 import type { ScaleFrame } from "./fitCheck";
@@ -68,15 +68,9 @@ function choices(zone:Zone, frame:ScaleFrame, blocked:Zone["points"][], obstacle
 }
 // A long row can give up individual end stalls so a neighboring row or its approach fits.
 function shortened(p:Pick):Pick[] {
-  const source=p.sketch.stalls, lane=p.sketch.aisles[0], result:Pick[]=[];
-  const translate=(point:Zone["points"][number],from:number,to:number):Zone["points"][number]=>
-    [point[0]+source[to][0][0]-source[from][0][0],point[1]+source[to][0][1]-source[from][0][1]];
-  for (let n=source.length-1;n>0;n--) for(let start=0;start+n<=source.length;start++) {
-    const end=start+n-1, last=source.length-1;
-    const aisle=[translate(lane[0],0,start),translate(lane[1],last,end),translate(lane[2],last,end),translate(lane[3],0,start)];
-    result.push({flags:p.flags,rows:[{...p.rows[0],offset:(p.sketch.firstSlot??0)+start,count:n}],
-      sketch:{stalls:source.slice(start,end+1),aisles:[aisle]}});
-  }
+  const length=p.sketch.stalls.length, result:Pick[]=[];
+  for (let count=length-1;count>0;count--) for(let start=0;start+count<=length;start++)
+    result.push({...sliceDrawnRow(p.rows[0],p.sketch,start,count),flags:p.flags});
   return result;
 }
 const empty=():Pick=>({rows:[],sketch:{stalls:[],aisles:[]},flags:0});
@@ -123,7 +117,7 @@ export function rightsSummary(rights: ReturnType<typeof layoutRights>) {
   return (rights.documented ? rights.documented + " with documented use · " : "") + rights.pending + " pending use-rights validation";
 }
 // A case link keeps pointing at the same rows after names or display order change.
-function geometryKey(value: unknown) {
+export function geometryKey(value: unknown) {
   const bytes=JSON.stringify(value);
   let a=2166136261, b=5381;
   for (let i=0;i<bytes.length;i++) {
@@ -176,8 +170,22 @@ function independentAreas(cases: ParcelCase[], zones: Zone[], frame: ScaleFrame,
   return result;
 }
 
-export function assessedCases(zones:Zone[], frame:ScaleFrame, assessment:Assessment):ParcelCase[] {
-  if (assessment.status!=="reviewed" || !(frame.bounds || frame.metersPerPixel)) return [];
+/** Additional geometric trials preserve the recorded drive aisle, measured cap and blocked edges.
+ * These candidates are for the personal editor only and do not change the system recommendation. */
+export function trialAreaRows(zone: Zone, frame: ScaleFrame, zones: Zone[], rule?: {limit: number; blockedEdges: Set<number>}) {
+  return choices(zone, frame, zones.filter(z => z.kind === "clear").map(z => z.points),
+    adjacentObstacles(zone, zones), [], rule);
+}
+
+export type AssessedParcel = {cases: ParcelCase[]; groups: Pick[][]};
+
+export function measuredComponentId(assessment: Assessment, zone: Zone, rows: RowSpec[]) {
+  return geometryKey([assessment.image?.id, zone.kind, zone.points, zone.driveAisle,
+    signature(rows.map(row => ({...row, area:""})))]);
+}
+
+export function assessedParcel(zones:Zone[], frame:ScaleFrame, assessment:Assessment):AssessedParcel {
+  if (assessment.status!=="reviewed" || !(frame.bounds || frame.metersPerPixel)) return {cases:[], groups:[]};
   zones = groundCheckedZones(assessment, zones);
   const rules = groundRowRules(assessment, zones);
   const allowed = (c:ParcelCase) => !c.rows.some(r => (r.sharedAisle || zones.find(z => z.label === r.area)?.driveAisle) && rules.get(r.area)?.blockedEdges.has(r.edge))
@@ -210,11 +218,10 @@ export function assessedCases(zones:Zone[], frame:ScaleFrame, assessment:Assessm
   }
   // Keep original named cases and their economic terms addressable, including saved links.
   const originals = [...result,...filed];
-  return [...originals,...independentAreas(originals,zones,frame,assessment)].map(c => {
+  const cases = [...originals,...independentAreas(originals,zones,frame,assessment)].map(c => {
     const componentIds=Object.fromEntries(areaCounts(c.rows).map(({area})=>{
       const zone=zones.find(z=>z.label===area)!;
-      const component=geometryKey([assessment.image?.id,zone.kind,zone.points,zone.driveAisle,
-        signature(c.rows.filter(r=>r.area===area).map(r=>({...r,area:""})))]);
+      const component = measuredComponentId(assessment, zone, c.rows.filter(row => row.area === area));
       return [area,component];
     }));
     const mask=c.rows.reduce((n,r)=>n|uses(zones.find(z=>z.label===r.area)!)|(r.sharedAisle?shared:0),0);
@@ -223,4 +230,9 @@ export function assessedCases(zones:Zone[], frame:ScaleFrame, assessment:Assessm
       ...(c.retainedAreas ? [c.retainedAreas.map(area=>groundFootprintId(assessment,zones.find(z=>z.label===area)!)).sort()] : [])]);
     return {...c,mixId,componentIds,operatingScope:String(mask)};
   });
+  return {cases, groups};
+}
+
+export function assessedCases(zones: Zone[], frame: ScaleFrame, assessment: Assessment): ParcelCase[] {
+  return assessedParcel(zones,frame,assessment).cases;
 }

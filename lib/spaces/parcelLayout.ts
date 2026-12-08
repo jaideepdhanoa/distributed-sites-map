@@ -48,8 +48,11 @@ function overlaps(a: Point[], b: Point[]) {
   }
   return surface(clip.intersection([a],[b])) > tolerance;
 }
+export function containsPolygon(outline:Point[],candidate:Point[]) {
+  return surface(clip.difference([candidate],[outline])) <= tolerance;
+}
 function fits(outline: Point[], candidate: Point[], blocked: Point[][]) {
-  return surface(clip.difference([candidate],[outline])) <= tolerance && !blocked.some(hole => overlaps(candidate,hole));
+  return containsPolygon(outline,candidate) && !blocked.some(hole => overlaps(candidate,hole));
 }
 
 /** A row starts at the chosen curb edge. Its drive aisle must also fit inside the traced area. */
@@ -88,6 +91,16 @@ export function sketchRow(zone: Zone, frame: Frame | undefined, edge: number, an
     if (group.length>=limit) break;
   }
   return sketch;
+}
+
+/** Slice a contiguous drawn row without moving its curb origin or its maneuvering aisle. */
+export function sliceDrawnRow(row:RowSpec, source:Sketch, start:number, count:number) {
+  const stalls=source.stalls, lane=source.aisles[0], last=stalls.length-1, end=start+count-1;
+  const translate=(p:Point, from:number,to:number):Point=>
+    [p[0]+stalls[to][0][0]-stalls[from][0][0],p[1]+stalls[to][0][1]-stalls[from][0][1]];
+  const aisle=[translate(lane[0],0,start),translate(lane[1],last,end),translate(lane[2],last,end),translate(lane[3],0,start)];
+  const offset=(source.firstSlot ?? row.offset ?? 0)+start;
+  return {rows:[{...row,offset,count}],sketch:{stalls:stalls.slice(start,end+1),aisles:[aisle],firstSlot:offset}};
 }
 
 export function adjacentObstacles(zone: Zone, zones: Zone[]) {

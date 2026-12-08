@@ -22,6 +22,8 @@ test("a bare listing can be identified and opened from the property workbench", 
   await expect(page.getByRole("heading",{name:address,exact:true})).toBeVisible();
   await page.goto("/acquisition");
   await page.getByLabel("Market",{exact:true}).selectOption(market);
+  // The depot view opens on pursuit sites only; a new referral is reached through open intake.
+  await page.getByLabel("Status",{exact:true}).selectOption("active");
   await page.getByRole("link",{name:"Property evidence for "+address,exact:true}).click();
   await expect(page).toHaveURL(url=>url.pathname==="/properties/"+id);
   await expect(page.getByRole("button",{name:"Property evidence",exact:true})).toHaveAttribute("aria-pressed","true");

@@ -10,3 +10,13 @@ export function additionalDepotPursuit(site: Pick<AcquisitionSite,"recordKind"|"
   return site.recordKind==="lead" && site.decision!=="pass" &&
     ["loi","in loi","loi pursuit","lease pursuit"].includes(site.sourceStatus?.trim().toLowerCase() ?? "");
 }
+
+/**
+ * Sites being pursued: a Pursue decision, or, with no decision yet, a source status of
+ * Shortlist Pursuit or Pursuing. LOI and lease pursuit stay "advanced" and are not included.
+ */
+export function pursuitCandidate(site: Pick<AcquisitionSite,"recordKind"|"decision"|"sourceStatus">) {
+  if (site.recordKind!=="lead" || site.decision==="pass" || site.decision==="hold") return false;
+  if (site.decision==="pursue") return true;
+  return !site.decision && ["shortlist pursuit","pursuing"].includes(site.sourceStatus?.trim().toLowerCase() ?? "");
+}

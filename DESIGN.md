@@ -95,6 +95,8 @@ On desktop, the Map key, Nearby sites, Market context, Layers, Map tools, site p
 
 The Spaces map and its source image keep a compact key under the layout controls, separate from the scrolling inspector. The key identifies outdoor study areas and drawn stalls at a glance. Expanding it explains the footprint, bay, keep-clear, focus, aisle and approach symbols. A numbered circle on the geographic map counts study areas. Only the individual blue rectangles represent modeled stalls.
 
+Selecting an outline keeps the current site drawing and any excluded areas. The inspector leads with what the area is, its modeled stall contribution relative to that drawing, matched evidence, and other compatible drawings that use it. Keep-clear areas remain inspectable. A missing drawing leaves the contribution unknown.
+
 ## Chips
 
 A chip, pill, or badge is a short label on one line. More than one word is fine: `Outside service area`, `Near, 4.2 mi`, `Financial screen`. It is not a sentence, and it does not join clauses with a middle dot.

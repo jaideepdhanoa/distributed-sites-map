@@ -30,9 +30,10 @@ const palette: ExpressionSpecification = [
   "case",
   ["==",["get","kind"],"stalls"],spaceMapColors.stalls,
   ["==",["get","kind"],"aisles"],spaceMapColors.aisles,
+  ["==", ["get", "kind"], "clear"], spaceMapColors.clear,
   ["get", "focused"],
   spaceMapColors.focused,
-  ["match", ["get", "kind"], "clear", spaceMapColors.clear, "bay", spaceMapColors.bay, spaceMapColors.outdoor],
+  ["match", ["get", "kind"], "bay", spaceMapColors.bay, spaceMapColors.outdoor],
 ];
 type Props = {
   map: Map | null;
@@ -192,7 +193,7 @@ export default function SpaceGeography(props: Props) {
         (f) =>
           !["clear","stalls","aisles"].includes(f.properties.kind) &&
           (f.geometry.type !== "Point" || !f.properties.aligned || map.getZoom() < 16),
-      );
+      ) || (latest.current.workspace ? hits.find(f => f.properties.kind === "clear") : undefined);
       if (!hit && !latest.current.workspace) return;
       event.stopImmediatePropagation();
       if (hit && !latest.current.edit) latest.current.onPick(hit.properties.site, hit.properties.area);
@@ -226,9 +227,10 @@ export default function SpaceGeography(props: Props) {
         }, null)
       : null;
   const selectedBounds = useMemo(() => {
-    if (!bounds || !active?.points.length) return bounds;
+    const points = whole && site ? site.zones.flatMap(z => z.points) : active?.points;
+    if (!bounds || !points?.length) return bounds;
     const footprint = new LngLatBounds();
-    for (const point of (whole && site ? site.zones.flatMap(z=>z.points) : active.points)) footprint.extend(worldPoint(point, bounds));
+    for (const point of points) footprint.extend(worldPoint(point, bounds));
     // Keep the approach and the neighboring aisle visible around the selected footprint.
     const context = LngLatBounds.fromLngLat(footprint.getSouthWest(), 15);
     context.extend(LngLatBounds.fromLngLat(footprint.getNorthEast(), 15));

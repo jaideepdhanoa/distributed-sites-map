@@ -1,6 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
 import { spaceMapColors } from "../lib/spaces/mapColors";
+import { reviewPipelineExpansion } from "../lib/spaces/pipelineExpansion";
+import type { MapSpaceSite } from "../lib/spaces/mapCatalog";
+import type { Assessment } from "../lib/spaces/options";
 import { useLocalActionMap } from "./action-map";
 
 test("compare operating layouts and model a four-stall boundary", async ({ page }, info) => {
@@ -269,17 +272,17 @@ test("review a whole parcel, switch parking geometry and inspect its aisles", as
 
 async function areaFixture(page:Page) {
   const id = "PIPE-PHX-9999";
-  const frame = {id:"1234567890abcdef", source:"Example survey", kind:"site-plan", date:"2026-11-01",
+  const frame = {id:"1234567890abcdef", source:"Example survey", kind:"site-plan" as const, date:"2026-11-01",
     width:180, height:100, metersPerPixel:0.3048};
-  const west = {kind:"parking", label:"West court", points:[[5,5],[41,5],[41,51],[5,51]], edited:false};
-  const east = {kind:"parking", label:"East court", points:[[51,5],[87,5],[87,51],[51,51]], edited:false};
-  const garden = {kind:"ground", label:"Garden", points:[[5,55],[41,55],[41,95],[5,95]], edited:false,
+  const west: MapSpaceSite["zones"][number] = {kind:"parking", label:"West court", points:[[5,5],[41,5],[41,51],[5,51]], edited:false};
+  const east: MapSpaceSite["zones"][number] = {kind:"parking", label:"East court", points:[[51,5],[87,5],[87,51],[51,51]], edited:false};
+  const garden: MapSpaceSite["zones"][number] & {check:string} = {kind:"ground", label:"Garden", points:[[5,55],[41,55],[41,95],[5,95]], edited:false,
     fitHold:"footprint", check:"Measure the tree setback."};
-  const turn = {kind:"clear", label:"Exit lane", points:[[90,55],[95,55],[95,98],[90,98]], edited:false};
-  const site = {id, name:"Example service court", market:"PHX", cohort:"active", revision:"abcdef012345",
+  const turn: MapSpaceSite["zones"][number] = {kind:"clear", label:"Exit lane", points:[[90,55],[95,55],[95,98],[90,98]], edited:false};
+  const site = {id, name:"Example service court", market:"PHX", cohort:"active" as const, revision:"abcdef012345",
     frame, center:null, zones:[west,east,garden,turn]};
-  const westRow = {area:west.label, edge:0, angle:90, count:3};
-  const eastRow = {area:east.label, edge:0, angle:90, count:2};
+  const westRow = {area:west.label, edge:0, angle:90 as const, count:3};
+  const eastRow = {area:east.label, edge:0, angle:90 as const, count:2};
   const cases = [
     {name:"Single court", condition:"Confirm access to the west court.", rows:[westRow]},
     {name:"Two courts", condition:"Confirm access to both courts.", rows:[westRow, eastRow]},
@@ -298,7 +301,10 @@ async function areaFixture(page:Page) {
     if (omit) query.set("omit",omit);
     return "/?"+query;
   };
-  return {id, west, east, garden, turn, start, align:() => { aligned = true; }};
+  return {id, west, east, garden, turn, start, site,
+    assessment:{...site, status:"reviewed", summary:"Test both courts.", recorded:null, baseline:"unconfirmed",
+      segment:"Service", image:{...frame,src}, parcelCases:cases} as Assessment,
+    align:() => { aligned = true; }};
 }
 
 test("inspecting an area preserves the drawing and shows its place in compatible alternatives", async ({page}) => {
@@ -401,4 +407,52 @@ test("building a personal combination preserves the chosen areas on reload and e
   await page.goto(chosenUrl + "&part=obsolete-component");
   await expect(builder).toContainText("Drawing unavailable");
   await expect(builder).not.toContainText("0 modeled stalls");
+});
+
+test("conditional expansion costs and replay use the same drawing on the ledger and map", async ({page}) => {
+  const {id,site,assessment}=await areaFixture(page);
+  const review=reviewPipelineExpansion(site,assessment);
+  expect(review.branches.length).toBeGreaterThan(0);
+  const branch=review.branches[0];
+  const snapshot="example-layout-revision";
+  const link=new URL(branch.href,"https://example.org");
+  link.searchParams.set("expansion",snapshot);
+  const cost={status:"priced",base:17.25,high:20.75,baseUtility:500000,highUtility:750000,
+    requiredKw:170*branch.stalls,referenceKw:170*branch.baseStalls,
+    assumptions:["Illustrative service allowance for the expanded peak."],source:"Example engineering budget"};
+  let stale=false;
+  let reads=0;
+  await page.route("**/api/data/space-options?*view=expansion*",route=>{
+    reads++;
+    return route.fulfill({json:{rows:[{...review, name:site.name,market:site.market,
+      branches:[{...branch,href:link.pathname+link.search,snapshot:stale?"revised-geometry":snapshot,cost}]}],
+      total:1,next:null}});
+  });
+  await page.route("**/api/actions/charging?site=*", route=>route.fulfill({json:{
+    site:{deal_id:id,kind:"pipeline",city:"PHX",name:site.name,stage:"Desk screen"},
+    history:[],source:"example-revision",canWrite:false}}));
+  await page.goto("/charging?site="+id+"&view=explain");
+  const toggle=page.getByText("Test additional charging stalls",{exact:true});
+  await expect(toggle).toBeVisible();
+  expect(reads).toBe(0);
+  await toggle.click();
+  await expect(page.getByText(/17\.25/).first()).toBeVisible();
+  await expect(page.getByText(/20\.75/).first()).toBeVisible();
+  const open=page.getByRole("link",{name:"Open this trial on the map"}).first();
+  await expect(open).toHaveAttribute("href",link.pathname+link.search);
+  await page.goto(await open.getAttribute("href") as string);
+  const map=page.getByTestId("map-spaces-workspace");
+  const builder=map.getByRole("region",{name:"Personal area combination"});
+  await expect(builder).toContainText(branch.stalls+" modeled stalls");
+  await expect(map.getByText(/17\.25/).first()).toBeVisible();
+  await expect(map.getByText(/20\.75/).first()).toBeVisible();
+  expect(await map.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBeTruthy();
+  const trialUrl=page.url();
+  await builder.getByRole("button",{name:"Clear selection",exact:true}).click();
+  await expect(builder).toContainText("0 modeled stalls");
+  await expect(map.getByText(/17\.25/)).toHaveCount(0);
+  stale=true;
+  await page.goto(trialUrl);
+  await expect(map.getByText(/drawing or its assumptions changed/i)).toBeVisible();
+  await expect(map.getByText(/17\.25/)).toHaveCount(0);
 });

@@ -33,12 +33,18 @@ function trialLink(site: string, zone: Zone) {
 export default function CombinationBuilder({ site, zones, choices, stalls, selected, valid, reason, activeArea, startingName, atStart, hasUndo, cost,
   onChange, onClear, onUndo, onRestore, onClose, onReset, onInspect }: Props) {
   const [copyStatus, setCopyStatus] = useState("");
-  const ordered = activeArea ? [...choices.filter(c => c.area === activeArea), ...choices.filter(c => c.area !== activeArea)] : choices;
+  const order = {add: 0, included: 1, replace: 2, blocked: 3};
+  const ordered = [...choices].sort((a, b) => {
+    if (a.area === activeArea) return -1;
+    if (b.area === activeArea) return 1;
+    return order[a.state] - order[b.state];
+  });
+  const available = choices.filter(c => c.state === "add").length;
   return <section aria-label="Personal area combination" className="space-combination-builder">
     <h3>Personal area combination</h3>
     <p className="space-combination-total" aria-live="polite"><strong>{valid ? stalls + (stalls === 1 ? " modeled stall" : " modeled stalls") : "Drawing unavailable"}</strong>
       <span>{startingName ? "Starting drawing · " + startingName : "Started with an empty drawing"}</span></p>
-    <p>Select an outline on the map or choose an area below. Only included rows count toward this total.</p>
+    <p>{valid && <><b>{selected}</b> {selected === 1 ? "area included" : "areas included"} · <b>{available}</b> available to add. </>}Select an outline on the map or choose an area below.</p>
     {reason && <p role="status">{reason}</p>}
     {onReset && <button type="button" className="paper-btn" onClick={onReset}>Open current site drawing</button>}
     {valid && selected > 0 && <p>{cost ? <><b>{cost.value}</b> per charge · {cost.name}. <a className="text-link" href={cost.href}>Cost assumptions</a></>

@@ -212,10 +212,10 @@ export default function MainMapSpaces({
   const sharedMatch = personal?.matchedCase && working?.drawingAvailable && working.mixId === personal.matchedCase.mixId && working.stalls === personal.stalls;
   const comboCost = sharedMatch
     ? working.status === "priced" && working.baseCost != null ? {
-        value: amounts(working.baseCost, 2) + (working.higherCost == null ? " base case" : "–" + amounts(working.higherCost, 2)),
-        name: "shared acquisition assumptions", href: workingEconomicsHref(id, working.mixId, "/?" + query) } : undefined
+        value: amounts(working.baseCost, 2) + (working.higherCost == null ? "" : "–" + amounts(working.higherCost, 2)),
+        name: working.higherCost == null ? "shared acquisition case at base utility" : "shared acquisition case at base and higher utility", href: workingEconomicsHref(id, working.mixId, "/?" + query) } : undefined
     : personal?.matchedCase && price && price.base.perCharge != null && price.downside.perCharge != null && range ? {
-      value: range, name: personal.matchedCase.name,
+      value: range, name: personal.matchedCase.name + (utilityPrice ? " · central and higher utility" : " · base and downside"),
       href: "/charging?" + new URLSearchParams({ site: id, view: "explain", basis: fullLayout ? "utility" : "screen",
         layout: fullLayout?.mix || fullLayout?.condition || personal.matchedCase.mixId || personal.matchedCase.name, returnTo: "/?" + query }) } : undefined;
   const requestedTrial = Boolean(area && params.get("rowTrial") === "1");

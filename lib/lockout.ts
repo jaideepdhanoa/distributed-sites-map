@@ -24,7 +24,10 @@ async function command(parts: (string | number)[]): Promise<unknown> {
     body: JSON.stringify(parts),
     cache: "no-store",
   });
-  if (!response.ok) throw new Error("lockout store rejected the command");
+  if (!response.ok) {
+    const detail = (await response.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 200);
+    throw new Error(`lockout store rejected the command (HTTP ${response.status}) ${detail}`.trim());
+  }
   const payload = (await response.json()) as { result?: unknown };
   return payload.result;
 }
@@ -46,4 +49,9 @@ export async function recordFailure(bucket: string, limit: number): Promise<void
 export async function clearFailures(bucket: string): Promise<void> {
   if (!redisConfig()) return;
   await command(["DEL", isolatedKey(`sites:fail:${bucket}`)]);
+}
+
+/** A short, secret-free reason for the logs when the lockout store fails. */
+export function lockoutFailure(error: unknown): string {
+  return (error instanceof Error ? `${error.name}: ${error.message}` : String(error)).slice(0, 300);
 }

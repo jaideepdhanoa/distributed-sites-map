@@ -1,3 +1,4 @@
+import { spaceMapColors } from "../lib/spaces/mapColors";
 import {mapChargingRangeMatches} from "../scripts/map-charging-range.cjs";
 import {preliminaryCost} from "../lib/charging/preliminary";
 import type {DealProps} from "../lib/types";
@@ -578,9 +579,9 @@ test("shared acquisition economics open the priced drawing and preserve an unkno
   await expect(shared.getByRole("status")).toContainText("Source image unavailable");
   const fallback = shared.getByRole("img", {name:"Layout drawing without source image"});
   await expect(fallback).toBeVisible();
-  await expect(fallback.locator('polygon[fill="#126b9c"]')).toHaveCount(3);
-  await expect(fallback.locator('polygon[fill="#ebaa38"]')).toHaveCount(1);
-  await expect(fallback.locator('polygon[fill="#64e5be"]')).toHaveCount(1);
+  await expect(fallback.locator(`polygon[fill="${spaceMapColors.stalls}"]`)).toHaveCount(3);
+  await expect(fallback.locator(`polygon[fill="${spaceMapColors.aisles}"]`)).toHaveCount(1);
+  await expect(fallback.locator(`polygon[fill="${spaceMapColors.outdoor}"]`)).toHaveCount(1);
   await expect(fallback.locator("polyline")).toHaveCount(1);
   await expect(fallback.locator("image")).toHaveCount(0);
   imageAvailable = true;
@@ -590,7 +591,7 @@ test("shared acquisition economics open the priced drawing and preserve an unkno
   const preview = shared.getByRole("img", {name:"Site plan showing Example court"});
   await expect(preview).toBeVisible();
   await expect(preview.locator("image")).toHaveAttribute("href", imagePath);
-  await expect(preview.locator('polygon[fill="#126b9c"]')).toHaveCount(3);
+  await expect(preview.locator(`polygon[fill="${spaceMapColors.stalls}"]`)).toHaveCount(3);
   await expect(shared.getByText("Source image unavailable", {exact:false})).toHaveCount(0);
   await mkdir("review-shots", {recursive:true});
   await shared.screenshot({path:"review-shots/" + info.project.name + "-shared-drawing.png", animations:"disabled"});

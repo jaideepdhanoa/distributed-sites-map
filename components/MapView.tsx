@@ -2,6 +2,7 @@
 
 import { askingView } from "@/lib/selection/acquisitionPrice";
 import { actionColors } from "@/lib/charging/merit";
+import { spaceMapColors } from "@/lib/spaces/mapColors";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { GeoJSONSource, Map, Marker, NavigationControl, setWorkerUrl, type ExpressionSpecification, type MapLayerMouseEvent, type MapMouseEvent, type StyleSpecification } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -2253,7 +2254,7 @@ export default function MapView(props: Props) {
       const data = { type: "FeatureCollection" as const, features };
       if (source) { source.setData(data); return; }
       map.addSource("layout-options", { type: "geojson", data });
-      const color: ExpressionSpecification = ["match", ["get", "kind"], "clear", "#f7f1df", "bay", "#ffc870", "#56d8ac"];
+      const color: ExpressionSpecification = ["match", ["get", "kind"], "clear", spaceMapColors.clear, "bay", spaceMapColors.bay, spaceMapColors.outdoor];
       map.addLayer({ id: "layout-option-fill", type: "fill", source: "layout-options", paint: { "fill-color": color, "fill-opacity": 0.32 } });
       map.addLayer({ id: "layout-option-line", type: "line", source: "layout-options", filter: ["==", ["get", "solid"], false], paint: { "line-color": color, "line-width": 2.5, "line-dasharray": [3,2] } });
       map.addLayer({ id: "layout-option-reviewed", type: "line", source: "layout-options", filter: ["==", ["get", "solid"], true], paint: { "line-color": color, "line-width": 2.5 } });

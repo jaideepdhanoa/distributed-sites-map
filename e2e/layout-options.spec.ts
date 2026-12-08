@@ -104,6 +104,8 @@ test("open an analyzed space on the main map and adjust a source-plan corner", a
   await page.route("**/api/actions/status",r=>r.fulfill({json:{enabled:true,actionRole:"contributor",username:"reviewer"}}));
   await page.goto("/?spaces=1");
   const work = page.getByTestId("map-spaces-workspace");
+  const key = work.getByRole("button", { name: /^Spaces map key/ });
+  await expect(key).toContainText("Mapped areas per site");
   const result = work.getByRole("button", {name:/Example service site/});
   await expect(result).toContainText("Up to 8 drawn stalls");
   const fit = work.getByLabel("Physical fit filter");
@@ -113,6 +115,21 @@ test("open an analyzed space on the main map and adjust a source-plan corner", a
   await result.click();
   await expect(work.getByTestId("map-space-title")).toHaveText("Segment to recheck");
   await expect(work).toContainText("Verify the surface on the operating plan.");
+  await expect(key).toBeInViewport({ ratio: 1 });
+  await expect(key).toContainText("Outdoor area under review");
+  await expect(key).toContainText("Modeled stall");
+  await key.focus();
+  await key.press("Enter");
+  const symbols = work.getByRole("region", { name: "Map symbols" });
+  await expect(symbols).toBeVisible();
+  await expect(symbols).toContainText("zero stalls");
+  await expect(symbols).toContainText("one modeled charging stall");
+  await expect(symbols).toContainText("Hatched");
+  await expect(symbols.getByText("Parcel boundary", { exact: true })).toHaveCount(0);
+  await mkdir("review-shots",{recursive:true});
+  await page.screenshot({path:"review-shots/"+info.project.name+"-spaces-map-key.png",animations:"disabled"});
+  await key.click();
+  await expect(key).toHaveAttribute("aria-expanded","false");
   await work.getByRole("button",{name:"Browse spaces"}).click();
   await fit.selectOption("measure");
   await expect(result).toBeVisible();
@@ -126,6 +143,7 @@ test("open an analyzed space on the main map and adjust a source-plan corner", a
   await expect(work.getByTestId("map-space-title")).toHaveText("East parking row");
   await work.getByRole("button",{name:"Hide overlays"}).click();
   await expect(work.locator("svg polygon")).toHaveCount(0);
+  await expect(key).toContainText("Overlays hidden");
   await work.getByRole("button",{name:"Show overlays"}).click();
   await work.getByRole("button",{name:"Edit outline"}).click();
   await work.getByText("Corner coordinates").click();
@@ -185,6 +203,14 @@ test("open a released outline in the main map on both source types", async ({pag
       await page.waitForFunction(()=>Boolean((window as unknown as {__sitesMap?:import("maplibre-gl").Map}).__sitesMap?.getSource("space-evidence-image")));
     }else await expect(work.locator("svg[role=img] image")).toBeVisible();
     const inspectedArea = work.getByLabel("Selected footprint", { exact: true });
+    const key = work.getByRole("button", { name: /^Spaces map key/ });
+    await expect(key).toBeInViewport({ ratio: 1 });
+    await key.click();
+    const symbols = work.getByRole("region", { name: "Map symbols" });
+    await expect(symbols.getByText("Outdoor area under review", {exact:true})).toBeVisible();
+    await expect(symbols.getByText("Modeled charging stall", {exact:true})).toBeVisible();
+    await expect(symbols.getByText("Parcel boundary", {exact:true})).toHaveCount(aligned ? 1 : 0);
+    await key.click();
     if (await inspectedArea.isVisible() && await inspectedArea.inputValue() === "") {
       await inspectedArea.selectOption({ index: 1 });
     }

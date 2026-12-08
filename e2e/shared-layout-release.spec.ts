@@ -1,3 +1,4 @@
+import { spaceMapColors } from "../lib/spaces/mapColors";
 import { expect, test } from "@playwright/test";
 import { amounts } from "../lib/charging/model";
 import type { SelectionRow } from "../lib/selection/screen";
@@ -104,7 +105,7 @@ test("released shared acquisition review reconciles each published drawing and i
       await expect(drawing).toBeVisible({timeout: loadTimeout});
     });
     await test.step("Count rendered parcel stalls", async () => {
-      await expect(drawing.locator('polygon[fill="#126b9c"]')).toHaveCount(filed.stalls);
+      await expect(drawing.locator(`polygon[fill="${spaceMapColors.stalls}"]`)).toHaveCount(filed.stalls);
     });
     if (checkedMap) continue;
     const map = page.getByTestId("map-spaces-workspace");

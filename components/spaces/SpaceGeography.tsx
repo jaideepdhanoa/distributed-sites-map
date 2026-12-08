@@ -15,6 +15,8 @@ import { outlineId } from "@/lib/spaces/outlineAnchor";
 import { kinds, worldPoint, type Option, type Aerial, type Point } from "@/lib/spaces/options";
 import type { MapSpaceSite, MapZone } from "@/lib/spaces/mapCatalog";
 
+import { spaceMapColors } from "@/lib/spaces/mapColors";
+
 const sourceId = "analyzed-spaces";
 const layers = [
   "space-site-halo",
@@ -26,11 +28,11 @@ const layers = [
 ];
 const palette: ExpressionSpecification = [
   "case",
-  ["==",["get","kind"],"stalls"],"#1576b2",
-  ["==",["get","kind"],"aisles"],"#ebaa38",
+  ["==",["get","kind"],"stalls"],spaceMapColors.stalls,
+  ["==",["get","kind"],"aisles"],spaceMapColors.aisles,
   ["get", "focused"],
-  "#ffc34c",
-  ["match", ["get", "kind"], "clear", "#f3eee3", "bay", "#fac477", "#53d9af"],
+  spaceMapColors.focused,
+  ["match", ["get", "kind"], "clear", spaceMapColors.clear, "bay", spaceMapColors.bay, spaceMapColors.outdoor],
 ];
 type Props = {
   map: Map | null;
@@ -118,7 +120,7 @@ export default function SpaceGeography(props: Props) {
         filter: points,
         paint: {
           "circle-radius": 12,
-          "circle-color": "#1d4e3d",
+          "circle-color": spaceMapColors.count,
           "circle-stroke-color": "#f8f4e9",
           "circle-stroke-width": 2,
           "circle-opacity": ["step", ["zoom"], 0.92, 16, ["case", ["get", "aligned"], 0, 0.92]],
@@ -175,7 +177,7 @@ export default function SpaceGeography(props: Props) {
           },
         });
       map.addLayer({id:layers[5],type:"line",source:sourceId,minzoom:15,filter:["==",["geometry-type"],"LineString"],
-        paint:{"line-color":"#fff8df","line-width":3,"line-dasharray":[2,1]}});
+        paint:{"line-color":spaceMapColors.approach,"line-width":3,"line-dasharray":[2,1]}});
     }
     if (map.isStyleLoaded() || map.getSource("sites") || map.getSource(sourceId)) install();
     else map.once("style.load", install);
@@ -241,10 +243,15 @@ export default function SpaceGeography(props: Props) {
       map.resize();
       const canvas = map.getContainer();
       const phone = canvas.clientWidth < 760;
-      const inspector = canvas.closest(".stage-map")?.querySelector(".space-map-inspector[data-placed]");
+      const stage = canvas.closest(".stage-map");
+      const canvasBox = canvas.getBoundingClientRect();
+      const header = stage?.querySelector(".space-map-header")?.getBoundingClientRect();
+      const headerBottom = header ? header.bottom - canvasBox.top + 8 : 0;
+      const top = Math.max(phone ? 76 : 86, Math.ceil(headerBottom));
+      const inspector = stage?.querySelector(".space-map-inspector[data-placed]");
       const desktopPadding = inspector
-        ? clearPanelPadding(canvas.getBoundingClientRect(), inspector.getBoundingClientRect(), { top: 86, bottom: 45, left: 45, right: 45 })
-        : { top: 86, bottom: 45, left: 45, right: 340 };
+        ? clearPanelPadding(canvasBox, inspector.getBoundingClientRect(), { top, bottom: 45, left: 45, right: 45 })
+        : { top, bottom: 45, left: 45, right: 340 };
       map.fitBounds(
         [
           [w, s],
@@ -254,7 +261,7 @@ export default function SpaceGeography(props: Props) {
           maxZoom: site ? 20 : 14,
           padding: phone
             ? {
-                top: 76,
+                top: Math.min(top, Math.floor(canvas.clientHeight * 0.42)),
                 bottom: Math.round(map.getContainer().clientHeight * (site ? 0.34 : 0.54)),
                 left: 20,
                 right: 20,
@@ -294,7 +301,7 @@ export default function SpaceGeography(props: Props) {
         map.getLayer("imagery") ? "imagery" : map.getLayer(layers[0]) ? layers[0] : undefined,
       );
       map.addLayer({id:layers[5],type:"line",source:sourceId,minzoom:15,filter:["==",["geometry-type"],"LineString"],
-        paint:{"line-color":"#fff8df","line-width":3,"line-dasharray":[2,1]}});
+        paint:{"line-color":spaceMapColors.approach,"line-width":3,"line-dasharray":[2,1]}});
     }
     if (map.isStyleLoaded() || map.getSource("sites") || map.getSource(sourceId)) install();
     else map.once("style.load", install);

@@ -4502,13 +4502,12 @@ button.mobile-search { white-space: nowrap; overflow: hidden; text-overflow: ell
 .space-map-list small { color:#56635a; margin-top:3px; }
 .space-map-status { display:flex; flex-wrap:wrap; gap:5px 12px; margin:8px 0; color:#526159; font-size:12px; }
 .space-map-inspector .space-actions { gap:6px; margin:10px 0; }
-.space-map-source { position:absolute; inset:0; padding:74px 338px 34px 16px; overflow:auto; background:#26332d; overscroll-behavior:contain; }
+.space-map-source { position:absolute; inset:0; padding:108px 338px 34px 16px; overflow:auto; background:#26332d; overscroll-behavior:contain; }
 .space-source-surface { min-height:200px; }
 .space-source-surface .option-aerial { width:100%; height:100%; margin:0; display:flex; flex-direction:column; justify-content:center; }
 .space-source-surface .option-aerial svg { height:calc(100% - 35px); width:100%; max-height:none; background:transparent; }
 .space-source-surface .option-aerial figcaption,.space-map-source > p { color:#e8eadc; }
 .space-source-zoom { position:absolute; left:20px; bottom:15px; display:flex; gap:4px; }
-.space-proposal-swatch { background:#53d9af55; border:2px dashed #337561; }
 .map-outline-corner { box-sizing:border-box; width:21px; height:21px; border:3px solid #113b2c; border-radius:50%; background:#fff8d9; box-shadow:0 0 0 2px white; cursor:grab; }
 @media(max-width:759px){
   .space-map-bar { top:max(6px,env(safe-area-inset-top)); left:6px; right:6px; gap:8px; }
@@ -4533,10 +4532,10 @@ button.mobile-search { white-space: nowrap; overflow: hidden; text-overflow: ell
 .map-space-fit dl { margin:8px 0 0; }
 .map-space-fit dt { font-weight:650; font-size:13px; margin-top:8px; }
 .map-space-fit dd { margin:2px 0 0; font-size:13px; line-height:1.4; }
-.map-overlay-toggle { position:absolute; bottom:34px; left:16px; z-index:2; }
 .space-feature-label { pointer-events:none; background:#ffd477; color:#1c281d; font:600 12px/1.2 system-ui,sans-serif; padding:5px 8px; border-radius:5px; box-shadow:0 1px 5px #19261e44; }
 .space-feature-label.keep-clear { background:#f7f4e9; }
 @media(min-width:760px) and (max-width:1090px){
+  .space-map-source { padding-top:152px; }
   .space-map-layouts { top:67px; left:16px; justify-content:flex-start; }
 }
 @media(max-width:759px){
@@ -4545,9 +4544,8 @@ button.mobile-search { white-space: nowrap; overflow: hidden; text-overflow: ell
   .space-map-inspector.selected { width:auto; max-height:42%; }
   .space-map-inspector.selected:has(#space-inspector-content [aria-expanded=true]) { max-height:55%; }
   .space-map-inspector.selected:has(.space-edit),.space-map-inspector.selected:has(.space-actions button:disabled) { max-height:34%; }
-  .space-map-source { padding-top:110px; padding-bottom:43dvh; }
-  .space-source-zoom { top:116px; }
-  .map-overlay-toggle { bottom:auto; top:116px; left:auto; right:9px; }
+  .space-map-source { padding-top:168px; padding-bottom:43dvh; }
+  .space-source-zoom { top:178px; }
   .map-space-fit > strong { font-size:20px; }
   .map-space-fit { margin:8px 0; padding-top:7px; }
 }
@@ -4560,6 +4558,36 @@ button.mobile-search { white-space: nowrap; overflow: hidden; text-overflow: ell
 }
 @media(max-width:759px) {
   .stage-map:has(.space-map-open) .maplibregl-ctrl-top-right { top:158px; }
+}
+/* Keep the key with the workspace controls, independent of the scrolling inspector. */
+.space-map-header { z-index:3; }
+.space-map-key-row { flex:1 0 100%; display:flex; align-items:flex-start; gap:6px; }
+.space-map-key { position:relative; }
+.space-map-key > .paper-btn { min-height:34px; gap:9px; }
+.space-key-preview,.space-key-preview > span,.space-key-panel dt { display:flex; align-items:center; gap:5px; }
+.space-key-preview { gap:9px; font-size:12px; }
+.space-key-swatch { flex:none; }
+.space-map-key button[aria-expanded=true] > svg { transform:rotate(180deg); }
+.space-key-panel { pointer-events:auto; position:absolute; top:calc(100% + 4px); left:0; width:min(326px,calc(100vw - 24px)); max-height:min(58dvh,460px); overflow:auto; overscroll-behavior:contain; background:#fbfaf3; border:1px solid #c6c8bc; border-radius:10px; padding:10px 12px; box-shadow:0 4px 18px #1b302827; }
+.space-key-panel dl { display:grid; gap:7px; margin:0; }
+.space-key-panel dt { font-size:13px; font-weight:650; }
+.space-key-panel dd,.space-key-panel p { color:#4b594f; font-size:12px; line-height:1.4; }
+.space-key-panel dd { margin:1px 0 0 28px; }
+.space-key-panel p { border-top:1px solid #d6d8ce; margin:8px 0 0; padding-top:7px; }
+@media(max-width:759px){
+  .space-map-header { position:absolute; top:max(6px,env(safe-area-inset-top)); left:6px; right:6px; display:flex; flex-direction:column; gap:5px; }
+  .space-map-header .space-map-bar,.space-map-header .space-map-layouts { position:static; margin:0; }
+  .space-map-key-row { align-items:stretch; }
+  .space-map-key-row > button { flex:none; }
+  .space-map-key,.space-key-preview > span { min-width:0; }
+  .space-map-key > .paper-btn { display:grid; grid-template-columns:1fr auto; justify-items:start; text-align:left; gap:3px 6px; min-height:44px; padding:5px 9px; }
+  .space-map-key > .paper-btn > svg { grid-area:1/2; }
+  .space-key-preview { grid-column:1/-1; font-size:11px; line-height:1.2; }
+  .space-key-preview .space-key-swatch { width:18px; height:13px; }
+  .space-key-panel { width:min(286px,calc(100vw - 60px)); max-height:clamp(84px,calc(45dvh - 166px),300px); }
+  .space-map-open:has(.space-map-inspector[data-compact=true]) .space-key-panel { max-height:calc(100dvh - 245px); }
+  .space-map-open:has(.space-source-zoom) .space-key-panel { width:min(286px,calc(100vw - 112px)); }
+  .space-map-open:has(.space-key-panel:not([hidden])) .space-source-zoom { left:auto; right:9px; }
 }
 @media(max-width:767px){
 }

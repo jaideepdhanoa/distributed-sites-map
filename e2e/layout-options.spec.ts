@@ -261,6 +261,7 @@ test("review a whole parcel, switch parking geometry and inspect its aisles", as
   await expect(workspace.getByText("Undeveloped ground",{exact:true})).toBeVisible();
   await workspace.getByText("Whole-parcel review",{exact:true}).click();
   await page.screenshot({path:"review-shots/"+info.project.name+"-whole-parcel.png",animations:"disabled"});
+  await workspace.getByLabel("Selected footprint",{exact:true}).selectOption({label:lot.label});
   await workspace.getByLabel("Charging layout",{exact:true}).selectOption("row");
   await workspace.getByLabel("Stall angle").selectOption("45");
   await expect(workspace.getByText(/Verify one-way entry/)).toBeVisible();

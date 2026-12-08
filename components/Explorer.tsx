@@ -16,6 +16,7 @@ import ReviewEvidence, { changeDestination } from "./queue/ReviewEvidence";
 import { previewFitFigure, screeningEvidence } from "@/lib/screeningEvidence";
 import NearbySites from "./NearbySites";
 import type { MapOutline } from "./spaces/SpaceOptions";
+import { SpaceMapSwatch } from "./spaces/SpaceMapKey";
 import FinancialPortfolio from "./FinancialPortfolio";
 import { PurchaseScenarios } from "./PurchaseScenarios";
 import { purchaseLabels, financialEvidence } from "@/lib/purchaseReview";
@@ -2119,6 +2120,8 @@ export default function Explorer() {
     else router.push(href, { scroll: false });
   }
   const spaceSqft = recordSpaces.reduce((sum, space) => sum + space.box.lengthFt * space.box.widthFt, 0);
+  const selectedLayoutSite = selectedDeal?.deal_id || (selectedSite && dealForSite(selectedSite)?.deal_id);
+  const activeLayoutOverlay = layoutOverlay && layoutOverlay.site === selectedLayoutSite && !marking ? layoutOverlay : null;
 
   return (
     <PurchaseScenarios key={me?.u || "signed-out"}><div ref={bindShell} onFocusCapture={event => {
@@ -2775,7 +2778,7 @@ export default function Explorer() {
           }}
           spaceShapes={markedSpaces}
           showSpaces={showSpaces}
-          layoutOverlay={layoutOverlay && layoutOverlay.site === (selectedDeal?.deal_id || (selectedSite && dealForSite(selectedSite)?.deal_id)) && !marking ? layoutOverlay : null}
+          layoutOverlay={activeLayoutOverlay}
           spaceDrawing={Boolean(marking)}
           spaceFly={commentFly || marking}
           selectedSpaceId={pickedSpace}
@@ -3081,7 +3084,12 @@ export default function Explorer() {
                 {showAreas && <li><i className="swatch current-area" />Service areas</li>}
                 {showDepots && <li><i className="pin-sample depot" />Depot</li>}
                 {showRings && <li><i className="pin-sample line" />Depot rings</li>}
-                {showSpaces && <li><i className="swatch space-proposal-swatch" />Analyzed space</li>}
+                {showSpaces && me && <>
+                  <li><SpaceMapSwatch symbol="outdoor" />Outdoor area under review</li>
+                  <li><SpaceMapSwatch symbol="bay" />Candidate bay</li>
+                </>}
+                {showSpaces && activeLayoutOverlay?.zones.some(zone => zone.kind === "clear") &&
+                  <li><SpaceMapSwatch symbol="clear" />Keep clear</li>}
                 {showSpaces && markedSpaces.length > 0 && <li><i className="swatch l10" />Team-drawn lot</li>}
                 {showUnscreened && <li><i className="swatch nearby" />Unscreened listing</li>}
               </ul>

@@ -118,7 +118,11 @@ function Workspace({ site, data, photos, onOverlay, refreshGround, coverage }: {
       const tab=target && kinds[target.kind].option;
       if(tab){setOption(tab);setAllAreas(false);selectArea(optionZones(row,tab).findIndex(z=>z.label===label));}
     } : undefined} onPoint={editing && !saving ? changePoint : undefined} corner={editing ? corner : undefined} onCorner={setCorner} /> : undefined}/>
-    {painted.length > 0 && <div className="space-legend">{visible.some(z => !reviewed.includes(z.label)) && <span><i className="draft-key" />Proposed area</span>}{reviewed.length > 0 && <span><i className="review-key" />Team outline</span>}{clear.length > 0 && <span><i className="clear-key" />Keep clear</span>}</div>}
+    {painted.length > 0 && <div className="space-legend">
+      {painted.some(z => z.kind !== "clear" && !reviewed.includes(z.label)) && <span><i className="draft-key" />Original study outline</span>}
+      {reviewed.length > 0 && <span><i className="review-key" />Team-edited outline</span>}
+      {clear.length > 0 && <span><i className="clear-key" />Keep clear</span>}
+    </div>}
     {zones.length > 1 && <label>Candidate area<select className="secondary" value={which} disabled={saving} onChange={e => selectArea(Number(e.target.value))}>{zones.map((z,i) => <option key={z.label} value={i}>{z.label}</option>)}</select></label>}
     {zone && <div className="space-actions" aria-label={zone.label}>
       {history.state === "ready" && status.enabled && canWrite(status.actionRole) && !editing && <button type="button" className="paper-btn" onClick={() => setEditing(true)}>Adjust outline</button>}

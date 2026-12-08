@@ -38,6 +38,7 @@ export default function CombinationBuilder({ site, zones, choices, stalls, selec
     <h3>Personal area combination</h3>
     <p className="space-combination-total" aria-live="polite"><strong>{valid ? stalls + (stalls === 1 ? " modeled stall" : " modeled stalls") : "Drawing unavailable"}</strong>
       <span>{startingName ? "Starting drawing · " + startingName : "Started with an empty drawing"}</span></p>
+    <p>Select an outline on the map or choose an area below. Only included rows count toward this total.</p>
     {reason && <p role="status">{reason}</p>}
     {onReset && <button type="button" className="paper-btn" onClick={onReset}>Open current site drawing</button>}
     {valid && selected > 0 && <p>{cost ? <><b>{cost.value}</b> per charge · {cost.name}. <a className="text-link" href={cost.href}>Cost assumptions</a></>
@@ -62,11 +63,15 @@ export default function CombinationBuilder({ site, zones, choices, stalls, selec
         clear: "",
       })[zone.kind];
       const action = choice.state === "included" ? "Remove" : choice.state === "add" ? "Add" : choice.state === "replace" ? "Replace" : undefined;
+      const displaced = choice.state === "replace" ? choices.reduce((n, c) => n + (c.state === "included" && choice.conflicts.includes(c.area) ? c.stalls : 0), 0) : 0;
+      const count = choice.state === "included" ? choice.stalls + " included" : choice.state === "add" ? "+" + choice.stalls + " if added"
+        : choice.state === "replace" ? choice.stalls + " here after swap" : "";
       const name = action === "Replace" ? "Replace " + choice.conflicts.join(", ") + " with " + choice.area : action + " " + choice.area;
       return <li key={choice.area + index}>
         <div>{zone ? <button type="button" className="text-link" onClick={() => onInspect(choice.area)} aria-label={"Inspect " + choice.area}>{choice.area}</button> : <b>{choice.area}</b>}
-          {choice.stalls > 0 && <span>{choice.stalls} {choice.stalls === 1 ? "stall" : "stalls"}</span>}</div>
+          {count && <span>{count}</span>}</div>
         {choice.reason && <p>{choice.reason}</p>}
+        {choice.state === "replace" && <p>Replacing {displaced} included {displaced === 1 ? "stall" : "stalls"} would give {stalls - displaced + choice.stalls} sitewide.</p>}
         {release && <p>{release}</p>}
         {zone?.check && (choice.state === "blocked" || activeArea === choice.area) && !choice.reason.includes(zone.check) && <p>{zone.check}</p>}
         {action && choice.nextIds && <button type="button" className="paper-btn" aria-label={name} onClick={() => onChange(choice.nextIds!)}>

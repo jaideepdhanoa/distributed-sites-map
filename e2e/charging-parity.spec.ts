@@ -593,7 +593,7 @@ test("shared acquisition economics open as the detailed case with the drawing th
   await expect(preview.locator("image")).toHaveAttribute("href", imagePath);
   await expect(preview.locator(`polygon[fill="${spaceMapColors.stalls}"]`)).toHaveCount(3);
   await mkdir("review-shots", {recursive:true});
-  await page.locator(".cost-explanation").screenshot({path:"review-shots/" + info.project.name + "-shared-case.png", animations:"disabled"});
+  await page.locator(".cost-explanation").screenshot({path:"review-shots/" + info.project.name + "-shared-drawing.png", animations:"disabled"});
   await page.goto("/charging?site="+id+"&basis=working&layout=old-mix");
   await expect(page.getByRole("status")).toContainText("shared layout has changed");
 });

@@ -145,8 +145,8 @@ test("open released charging assumptions from the portfolio",async({page})=>{
   if(record!.charging?.selected)params.set("case",record!.charging.selected);
   await page.goto("/charging?"+params);
   if(record!.charging?.selected)await expect(page.getByLabel("Work on a case")).toHaveValue(record!.charging.selected);
-  // A priced headline opens the detailed case; a site without one keeps its screening or layout view.
-  await expect(page.getByRole("region",{name:/^(Cost per charge explanation|Preliminary site cost|Charging layout comparison)$/}).first()).toBeVisible();
+  // A priced shared layout opens its cost ledger; a site without one keeps the detailed case, its screening or layout view.
+  await expect(page.getByRole("region",{name:/^(Cost per charge explanation|Preliminary site cost|Calculation and sensitivity|Charging layout comparison)$/}).first()).toBeVisible();
 });
 
 test("explain a preliminary range with a conditional aisle on desktop and phone", async ({page}, info) => {
@@ -537,7 +537,7 @@ test("released market cost buckets partition the visible operating sites", async
   }
 });
 
-test("shared acquisition economics open as the detailed case with the drawing thumbnail and an estimated higher case", async ({page}, info) => {
+test("shared acquisition economics open the cost ledger with the drawing and an estimated higher case", async ({page}, info) => {
   const id = "PIPE-PHX-9998", mix = "example-court";
   // Synthetic ledger: every amount is an example, not a site value.
   const ledger:LedgerBasis = {mixId:mix, terms:"purchase", condition:"Confirm the common aisle.", space:"3 drawn stalls",
@@ -575,26 +575,38 @@ test("shared acquisition economics open as the detailed case with the drawing th
   });
   await page.goto("/charging?site="+id);
   const shared = page.getByRole("region", {name:"Shared acquisition layout"});
+  await expect(shared).toContainText(amounts(baseCost,2) + " / charge");
+  await expect(shared).toContainText(amounts(higherCost,2) + " / charge");
+  await expect(shared).toContainText("+50% estimate");
   await expect(shared).toContainText("Conditional fit");
-  await expect(shared.locator(".working-layout-condition")).toHaveText("Confirm the common aisle.");
-  const thumb = shared.getByRole("link", {name:"Open the 3-stall drawing", exact:true}).first();
-  await expect(thumb).toHaveAttribute("href", /spaces=1&spaceSite=PIPE-PHX-9998&mix=example-court/);
-  await expect(shared.getByRole("status")).toContainText("Aerial unavailable");
-  // The headline, the labeled higher estimate and the calibrated inputs are open at the top, not behind a disclosure.
-  const reading = page.locator("#cost");
-  await expect(reading).toContainText(amounts(baseCost,2));
-  await expect(reading).toContainText(amounts(higherCost,2));
-  await expect(reading).toContainText("+50% estimate");
-  await expect(page.locator(".cost-explanation details")).toHaveCount(0);
-  await expect(page.getByText("Assumed (workbook calibration)").first()).toBeVisible();
+  const drawing = shared.getByRole("link", {name:"Open the 3-stall drawing"});
+  await expect(drawing).toHaveAttribute("href", /spaces=1&spaceSite=PIPE-PHX-9998&mix=example-court/);
+  await expect(shared.getByRole("status")).toContainText("Source image unavailable");
+  const fallback = shared.getByRole("img", {name:"Layout drawing without source image"});
+  await expect(fallback).toBeVisible();
+  await expect(fallback.locator(`polygon[fill="${spaceMapColors.stalls}"]`)).toHaveCount(3);
+  await expect(fallback.locator(`polygon[fill="${spaceMapColors.aisles}"]`)).toHaveCount(1);
+  await expect(fallback.locator(`polygon[fill="${spaceMapColors.outdoor}"]`)).toHaveCount(1);
+  await expect(fallback.locator("polyline")).toHaveCount(1);
+  await expect(fallback.locator("image")).toHaveCount(0);
+  // The cost ledger is open at the top, with the detailed case one click below it.
+  const ledgerSection = page.locator("#cost");
+  await expect(ledgerSection.locator("details")).toHaveJSProperty("open", true);
+  await expect(ledgerSection).toContainText("Annual cost ledger");
+  await expect(ledgerSection).toContainText("Largest changes in the tested assumptions");
+  await expect(ledgerSection.locator(".screen-result strong")).toContainText(amounts(baseCost,2));
+  await expect(page.getByRole("link", {name:"Open detailed operating case"})).toHaveAttribute("href", /basis=detail/);
   imageAvailable = true;
-  await page.reload();
-  const preview = page.getByRole("region", {name:"Shared acquisition layout"}).getByRole("img", {name:"Site plan showing Example court"});
+  const planLoaded = page.waitForResponse(response => new URL(response.url()).pathname === imagePath && response.ok());
+  await shared.getByRole("button", {name:"Retry image"}).click();
+  await planLoaded;
+  const preview = shared.getByRole("img", {name:"Site plan showing Example court"});
   await expect(preview).toBeVisible();
   await expect(preview.locator("image")).toHaveAttribute("href", imagePath);
   await expect(preview.locator(`polygon[fill="${spaceMapColors.stalls}"]`)).toHaveCount(3);
+  await expect(shared.getByText("Source image unavailable", {exact:false})).toHaveCount(0);
   await mkdir("review-shots", {recursive:true});
-  await page.locator(".cost-explanation").screenshot({path:"review-shots/" + info.project.name + "-shared-drawing.png", animations:"disabled"});
+  await shared.screenshot({path:"review-shots/" + info.project.name + "-shared-drawing.png", animations:"disabled"});
   await page.goto("/charging?site="+id+"&basis=working&layout=old-mix");
   await expect(page.getByRole("status")).toContainText("shared layout has changed");
 });

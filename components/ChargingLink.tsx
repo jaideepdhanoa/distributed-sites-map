@@ -3,9 +3,9 @@ import type {ReactNode} from "react";
 import {explanationUrl} from "@/lib/charging/evidence";
 
 export function ChargingLink({site,revision,returnTo,children,basis}:{site:string;workingMix?:string;revision?:string|null;returnTo?:string;basis?:"screen"|"detail"|"utility"|"working";children?:ReactNode}){
-  // The site case, its saved revision and the shared layout all open the detailed case at its headline.
-  const caseView=!basis || basis==="detail" || basis==="working";
-  const href=caseView ? explanationUrl(site,revision,returnTo)+"#cost" : explanationUrl(site,undefined,returnTo)+"&basis="+basis;
+  // A cost figure opens the shared layout's cost ledger at #cost, or the detailed case for a site without a shared layout.
+  // The detailed operating case is named explicitly so it stays one click from the ledger.
+  const href=!basis || basis==="working" ? explanationUrl(site,revision,returnTo)+"#cost" : explanationUrl(site,basis==="detail"?revision:undefined,returnTo)+"&basis="+basis;
   return <a className="text-link" href={href} onClick={event=>{
     event.stopPropagation();
     if (returnTo) return;

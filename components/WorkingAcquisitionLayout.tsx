@@ -39,11 +39,12 @@ export function higherUtilityLabel(working: WorkingLayout) {
   return working.higherUtility == null ? "+50% estimate · " + amounts(working.baseUtility * 1.5) : amounts(working.higherUtility);
 }
 
-export function WorkingAcquisitionLayout({site, working, returnTo, header = false, preview = false, trial = false}: {
+export function WorkingAcquisitionLayout({site, working, returnTo, header = false, inLedger = false, preview = false, trial = false}: {
   site: string;
   working: WorkingLayout;
   returnTo?: string;
   header?: boolean;
+  inLedger?: boolean;
   preview?: boolean;
   trial?: boolean;
 }) {
@@ -68,13 +69,22 @@ export function WorkingAcquisitionLayout({site, working, returnTo, header = fals
       {" · "}{priced ? support : "Needs review"}</p>
     {preview && working.drawingAvailable && <ParcelDrawing key={site + working.mixId} site={site} mix={working.mixId} stalls={working.stalls}/>}
     {priced && <dl className="short-case-costs">
-      <div><dt>Base utility · {amounts(working.baseUtility)}</dt><dd>{trial ? amounts(working.baseCost, 2) + " / charge" :
+      <div><dt>Base utility · {amounts(working.baseUtility)}</dt><dd>{trial || inLedger ? amounts(working.baseCost, 2) + " / charge" :
         <ChargingLink site={site} returnTo={returnTo}>{amounts(working.baseCost, 2) + " / charge"}</ChargingLink>}</dd></div>
       <div><dt>Higher utility · {higherUtilityLabel(working)}</dt>
         <dd>{working.higherCost == null ? "Unpriced" : amounts(working.higherCost, 2) + " / charge"}</dd></div>
     </dl>}
     <p>{working.condition}</p>
     {!priced && <p role="status">{working.reason}</p>}
-    <ChargingLink site={site} returnTo={returnTo}>{trial ? "Open the original shared case" : "Open cost per charge"}</ChargingLink>
+    {inLedger ? <>
+      <dl className="visit-metrics">
+        <div><dt>Modeled purchase price</dt><dd>{amounts(working.price)}</dd></div>
+        <div><dt>Annual operating cash before displacement</dt><dd>{amounts(working.retainedCash)}</dd></div>
+        <div><dt>Additional conversion works</dt><dd>{amounts(working.conversionCost)}</dd></div>
+        <div><dt>Annual cash lost to conversion</dt><dd>{amounts(working.annualDisplaced)}</dd></div>
+        <div><dt>Depot benchmark per charge</dt><dd>{amounts(working.benchmark, 2)}</dd></div>
+      </dl>
+      <p><a className="text-link" href={working.source} target="_blank" rel="noreferrer">Acquisition assumptions ↗</a> · <time dateTime={working.asOf}>{working.asOf}</time></p>
+    </> : <ChargingLink site={site} returnTo={returnTo}>{trial ? "Open the original shared case" : "Open cost per charge"}</ChargingLink>}
   </section>;
 }

@@ -7,7 +7,7 @@ import { UtilityComparison } from "./UtilityComparison";
 import { currentUtilityRates,legacyUtilityRates,utilityEvidence,utilityLayouts } from "@/lib/charging/utility";
 import type { SavedUtility } from "@/lib/charging/utilityStore";
 import { WorkingAcquisitionLayout } from "./WorkingAcquisitionLayout";
-
+import { ScreeningLedger } from "./ScreeningLedger";
 import { PreliminaryChargingCost } from "./PreliminaryChargingCost";
 import { displayedDepot, pipelineCost, pricedCaseContext, pricedCaseLabel, screenBasis } from "@/lib/charging/pipelineCost";
 import { chargingActionLabel, siteMerit } from "@/lib/charging/merit";
@@ -21,7 +21,7 @@ import type { DealProps } from "@/lib/types";
 
 import {ChargingLink} from "./ChargingLink";
 import {ChargingExplanation} from "./ChargingExplanation";
-import { changeValue, explanationUrl, planning, reviseSource, sourceValue, trialValue } from "@/lib/charging/evidence";
+import { changeValue, explanationUrl, planning, reviseSource, sourceValue, trialValue, workingEconomicsHref } from "@/lib/charging/evidence";
 
 import {listScreen} from "@/lib/charging/listScreen";
 import {calibratedCase,headlineFootprint,higherUtilityCase,onHeadlineFootprint,stallFollowers} from "@/lib/charging/calibration";
@@ -59,9 +59,29 @@ export function ChargingEditor({site,revision,explain=false,screenId,basis:reque
   const working = c?.workingLayout;
   if (requestedBasis === "working" && (!working || (layoutName && layoutName !== working.mixId)))
     return <p role="status">This shared layout has changed. <ChargingLink site={site}>Open current site economics</ChargingLink></p>;
-  // Every cost per charge figure opens the detailed operating case, seeded from the ledger behind the figure.
-  // A site without a priced headline keeps its evidence request or screening view.
-  const caseDefault = explain && (requestedBasis === "working" || (!requestedBasis && !screenId && !utilityCase && !layoutName && !visitRow && !pinnedLayout && Boolean(headlineFootprint(c))));
+  // A priced shared layout opens its cost ledger, expanded, at #cost. The detailed operating case is one click below it.
+  // A site without a priced shared layout keeps the detailed case, its evidence request or its screening view.
+  const sharedLedger = working?.status === "priced" ? working.ledger : undefined;
+  if (explain && working && sharedLedger &&
+    (requestedBasis === "working" || (!requestedBasis && !revision && !screenId && !utilityCase && !layoutName && !visitRow && !pinnedLayout))) {
+    const returnTo = workingEconomicsHref(site, working.mixId, new URLSearchParams(window.location.search).get("returnTo") ?? undefined);
+    return <section className="charging-editor" aria-label="Charging economics editor">
+      <h2 className="charging-title">{payload.site.name || site}</h2>
+      <section id="cost" tabIndex={-1} aria-label="Calculation and sensitivity">
+        <details className="disclosure" open>
+          <summary className="disclosure">Calculation and sensitivity</summary>
+          <ScreeningLedger bases={[sharedLedger]} initialIndex={0} excluded={[]} higherUtility={working.higherUtility}/>
+        </details>
+      </section>
+      <div className="charging-screen-link">
+        <ChargingLink site={site} basis={c?.grid ? "utility" : "screen"}>Compare other modeled layouts</ChargingLink>
+        <ChargingLink site={site} basis="detail">Open detailed operating case</ChargingLink>
+      </div>
+      <WorkingAcquisitionLayout site={site} working={working} returnTo={returnTo} inLedger preview/>
+    </section>;
+  }
+  const plainLink = !requestedBasis && !screenId && !utilityCase && !layoutName && !visitRow && !pinnedLayout;
+  const caseDefault = explain && (requestedBasis === "working" || ((plainLink || (requestedBasis === "detail" && !screenId)) && Boolean(headlineFootprint(c))));
   if (caseDefault) return <Editor key={site+":"+attempt} data={payload} revision={revision} explain updateHistory={history=>setPayload({...payload,history})} reload={()=>retry(attempt+1)}/>;
   const currentOffer=requestedBasis==="offer";
   const basis=currentOffer ? (c?.utility ? "utility" : "screen") : requestedBasis;

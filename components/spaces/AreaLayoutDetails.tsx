@@ -32,6 +32,7 @@ type Props = {
   current?: ParcelCase;
   parent?: ParcelCase;
   custom: boolean;
+  personal?: boolean;
   excluded: boolean;
   cases: ParcelCase[];
   ready: boolean;
@@ -45,7 +46,7 @@ type Props = {
   onOverview: () => void;
 };
 
-export default function AreaLayoutDetails({ zone, unique, current, parent, custom, excluded, cases, ready, loading, inTrial, sharedCondition, evidence, checks, onLayout, onOverview, children }: Props) {
+export default function AreaLayoutDetails({ zone, unique, current, parent, custom, personal, excluded, cases, ready, loading, inTrial, sharedCondition, evidence, checks, onLayout, onOverview, children }: Props) {
   const selected = current && unique ? contribution(current, zone.label) : undefined;
   const alternatives = unique ? cases.flatMap(candidate => {
     if (!custom && parent === candidate) return [];
@@ -63,7 +64,7 @@ export default function AreaLayoutDetails({ zone, unique, current, parent, custo
     <div className="space-area-contribution" aria-live="polite">
       {selected && current ? <>
         <strong>{selected.area} of {selected.total} modeled stalls</strong>
-        <span>From this area in {custom ? "your combination based on " : sharedCondition ? "the shared drawing, " : "the drawing, "}{current.name}.</span>
+        <span>{personal ? "From this area in your personal combination." : <>From this area in {custom ? "your combination based on " : sharedCondition ? "the shared drawing, " : "the drawing, "}{current.name}.</>}</span>
         {excluded && <span>You excluded this area from the combination.</span>}
       </> : <span>{!unique ? "This area name matches multiple outlines. Its stall contribution is unknown."
         : loading ? "Loading this site’s drawing…"
@@ -81,7 +82,7 @@ export default function AreaLayoutDetails({ zone, unique, current, parent, custo
       <summary className="disclosure">{custom ? "Original layout assumptions" : "Layout assumptions"}</summary>
       <p>{current.condition}</p>
     </details>}
-    {ready && unique && <div className="space-area-alternatives">
+    {ready && unique && !personal && <div className="space-area-alternatives">
       {alternatives.length ? <>
         <b>Other layouts using this area</b>
         <ul>{alternatives.map(({candidate, area, total}) => <li key={candidate.mixId ?? candidate.name}>

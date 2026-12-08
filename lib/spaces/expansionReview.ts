@@ -31,6 +31,11 @@ function operatingUse(layout:ParcelCase,zones:Map<string,Zone>) {
   return description[0].toUpperCase()+description.slice(1);
 }
 
+export function operatingTerms(layout:ParcelCase,zones:Map<string,Zone>) {
+  return [operatingUse(layout,zones),...(layout.period && layout.period!=="all-hours" ? [layout.period] : []),
+    ...(layout.retainedAreas?.length ? ["retain "+layout.retainedAreas.join(", ")] : [])].join(" · ");
+}
+
 type Trial={ids:string[];depth:number;predicted:number};
 type Search={
   base:ParcelCase; start:number; reference:boolean; tested:number; seen:Set<string>; frontier:Trial[];
@@ -133,14 +138,12 @@ export function reviewExpansion(catalog:CombinationCatalog,reference:ParcelCase,
     const rank=[result.stalls,Number(comparableBase),source.start,Number(source.reference),-changes.length];
     const comparison=old ? preference(old.rank,rank) : -1;
     if(old && (comparison>0 || comparison===0 && old.trialKey<=trialKey)) return;
-    const terms=[operatingUse(layout,zones),...(layout.period && layout.period!=="all-hours" ? [layout.period] : []),
-      ...(layout.retainedAreas?.length ? ["retain "+layout.retainedAreas.join(", ")] : [])];
     const specific=changes.filter(p=>p.to>0).map(p=>zones.get(p.area)?.check).filter((s):s is string=>Boolean(s));
     const condition=["Conditional field-check trial. Verify pavement edges, curbs or landscaping, continuous vehicle access and the operating release.",
       ...new Set(specific)].join(" ");
     const rights=rightsSummary(layoutRights(layout.rows,catalog.zones));
     winners.set(branch,{source,rank,trialKey,value:{
-      scope:terms.join(" · "),baseMix:source.base.mixId!,baseName:source.base.name,baseStalls:source.start,ids:trial.ids,
+      scope:operatingTerms(layout,zones),baseMix:source.base.mixId!,baseName:source.base.name,baseStalls:source.start,ids:trial.ids,
       stalls:result.stalls,delta:result.stalls-source.start,knownStalls:baseline,aboveKnown:result.stalls-baseline,hasFiledBranch:knownBranch!==undefined,
       changes,condition,rights,matchedMix:result.matchedCase?.mixId,checkedLayouts:0,
     }});

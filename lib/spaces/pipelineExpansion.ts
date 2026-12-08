@@ -1,23 +1,27 @@
 import { headlineLayout } from "../charging/headlineLayout";
 import type { ChargingSummary } from "../charging/summary";
 import {serviceAllowance} from "../charging/utility";
-import { assessedParcel, geometryKey } from "./assessedMix";
-import { buildCombinationCatalog, resolveCombination } from "./areaCombination";
-import { priceExpansion } from "./expansionEconomics";
-import { reviewExpansion, reviewExpansionBelow, type ExpansionBranch } from "./expansionReview";
+import { areaCounts, assessedParcel, geometryKey, layoutRights, rightsSummary } from "./assessedMix";
+import { buildCombinationCatalog, combinationIds, resolveCombination } from "./areaCombination";
+import { priceExpansion, priceExistingExpansion } from "./expansionEconomics";
+import { operatingTerms, reviewExpansion, reviewExpansionBelow, type ExpansionBranch } from "./expansionReview";
 import type { MapSpaceSite } from "./mapCatalog";
 import type { Assessment } from "./options";
 import { spaceIdentity } from "./spaceIdentity";
 
 export type PricedExpansion = ExpansionBranch & { cost: ReturnType<typeof priceExpansion>; href: string; snapshot: string };
+export type ExistingExpansion = {
+  mix:string; name:string; scope:string; stalls:number; delta:number; parts:{area:string;stalls:number}[];
+  condition:string; rights:string; href:string; cost:ReturnType<typeof priceExistingExpansion>;
+};
 export type PipelineExpansionReview = {
   site: string; status: "reviewed" | "unavailable" | "out-of-scope"; reason?: string;
   reference?: { name: string; mix: string; stalls: number; basis: string };
-  branches: PricedExpansion[]; checks: string[]; tested: number; limited: boolean;
+  branches: PricedExpansion[]; filedAlternatives: ExistingExpansion[]; checks: string[]; tested: number; limited: boolean;
 };
 
 export function expansionUnavailable(site: string, reason: string): PipelineExpansionReview {
-  return { site, status: "unavailable", reason, branches: [], checks: [], tested: 0, limited: false };
+  return { site, status: "unavailable", reason, branches: [], filedAlternatives:[], checks: [], tested: 0, limited: false };
 }
 
 export function expansionMapHref(site: string, base: string, parts: string[], snapshot?:string) {
@@ -48,6 +52,32 @@ export function reviewPipelineExpansion(site: MapSpaceSite, assessment: Assessme
   if (!reference?.mixId) return {...result, checks, reason:"No compatible measured site drawing is available as a starting point."};
   const review = reviewExpansion(catalog, reference);
   if (review.reason && !review.tested) return {...result, checks, reason:review.reason};
+  // Assessed and explicitly filed versions can be aliases of exactly the same operating proposal.
+  // Retain separate choices when either the release, access or economic terms differ.
+  const existing=new Map<string,{result:ExistingExpansion;system:boolean}>();
+  const zones=new Map(catalog.zones.map(z=>[z.label,z]));
+  for(const candidate of cases) {
+    const mix=candidate.mixId;
+    const parts=areaCounts(candidate.rows);
+    const stalls=parts.reduce((sum,p)=>sum+p.stalls,0);
+    if(!mix || stalls<=review.baseStalls) continue;
+    const ids=combinationIds(candidate);
+    const replay=resolveCombination(catalog,ids,candidate);
+    if(!replay.valid || replay.stalls!==stalls) continue;
+    const scope=operatingTerms(candidate,zones);
+    const cost:ExistingExpansion["cost"]=candidate.period && candidate.period!=="all-hours" ?
+      {base:null,high:null,reason:"Model completed charges within the available operating hours.",source:undefined} :
+      priceExistingExpansion(charging,mix,stalls);
+    const signature=JSON.stringify([[...ids].sort(),scope,candidate.approach ?? null,candidate.condition,
+      candidate.conversionCost ?? null,candidate.lostAnnualCash ?? null,cost]);
+    const previous=existing.get(signature);
+    if(previous && (!previous.system || candidate.system)) continue;
+    const href="/?"+new URLSearchParams({spaces:"1",spaceSite:site.id,mix});
+    const rights=rightsSummary(layoutRights(candidate.rows,catalog.zones));
+    existing.set(signature,{system:!!candidate.system,result:{name:candidate.name,mix,stalls,parts,scope,cost,
+      condition:candidate.condition,delta:stalls-review.baseStalls,rights,href}});
+  }
+  const filedAlternatives=[...existing.values()].map(x=>x.result).sort((a,b)=>b.stalls-a.stalls || a.name.localeCompare(b.name));
   const grid=charging?.grid ?? {spare:null,frontage:null,nearby:null,conflict:false};
   const branches:PricedExpansion[]=[];
   for (const largest of review.branches) {
@@ -74,5 +104,5 @@ export function reviewPipelineExpansion(site: MapSpaceSite, assessment: Assessme
   }
   return {site:site.id,status:"reviewed",reference:{name:reference.name,mix:reference.mixId,stalls:review.baseStalls,
     basis:working ? "Shared acquisition drawing" : match ? "Current screening drawing" : "System drawing"},
-    branches, checks, tested:review.tested, limited:review.limited, reason:review.reason};
+    branches, filedAlternatives, checks, tested:review.tested, limited:review.limited, reason:review.reason};
 }

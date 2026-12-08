@@ -130,3 +130,28 @@ test("the Pipeline view returns separate snapshots and map geometry for both ser
   assert.equal(reviewPipelineExpansion({...site,cohort:"off-market"},assessment).status,"out-of-scope");
   assert.equal(reviewPipelineExpansion({...site,revision:"changed"},assessment).status,"unavailable");
 });
+
+test("an existing larger release remains visible even when no new trial beats its capacity",()=>{
+  const lotA=lot("Paved court",30,30);
+  const image={...frame,id:"existing-test",source:"Synthetic survey",src:"",date:"2025"};
+  const assessment={status:"reviewed",revision:"current",image,zones:[lotA],
+    parcelCases:[term([lotA.label],2),{...term([lotA.label],5),condition:"Release the full court."}]} as Assessment;
+  const site={id:"PIPE-PHX-9999",cohort:"active",pipelineTrack:"charging",revision:assessment.revision,
+    frame:image,zones:[{...lotA,edited:false}]} as MapSpaceSite;
+  const {cases}=assessedParcel(site.zones,image,assessment);
+  const two=cases.find(c=>!c.system && c.name==="Layout 2")!;
+  const charging={workingLayout:{mixId:two.mixId,stalls:2,drawingAvailable:true}} as Parameters<typeof reviewPipelineExpansion>[2];
+  const result=reviewPipelineExpansion(site,assessment,charging);
+  assert.deepEqual(result.branches,[]);
+  assert.equal(result.filedAlternatives.length,1);
+  const larger=result.filedAlternatives[0];
+  assert.equal(larger.stalls,5);
+  assert.equal(larger.delta,3);
+  assert.equal(larger.name,"Layout 5");
+  assert.deepEqual(larger.parts,[{area:lotA.label,stalls:5}]);
+  assert.equal(larger.condition,"Release the full court.");
+  assert.equal(larger.cost.base,null);
+  assert.match(larger.cost.reason ?? "",/ledger|price|cost/i);
+  assert.equal(new URLSearchParams(larger.href.slice(2)).get("mix"),larger.mix);
+  assert.ok(larger.mix.startsWith("filed-"));
+});

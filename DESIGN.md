@@ -97,6 +97,8 @@ The Spaces map and its source image keep a compact key under the layout controls
 
 Selecting an outline keeps the current site drawing and any excluded areas. The inspector leads with what the area is, its modeled stall contribution relative to that drawing, matched evidence, and other compatible drawings that use it. Keep-clear areas remain inspectable. A missing drawing leaves the contribution unknown.
 
+The personal combination builder starts from the drawing in view and keeps its component selection in the site link. Adding an area preserves selected rows. Replacing a conflicting area names the affected selection and requires a separate action. The map draws the resulting stalls and vehicle aisles. Unmeasured and held areas show the missing check. Personal edits never change the shared acquisition case. A price requires a matching geometry and operating case.
+
 ## Chips
 
 A chip, pill, or badge is a short label on one line. More than one word is fine: `Outside service area`, `Near, 4.2 mi`, `Financial screen`. It is not a sentence, and it does not join clauses with a middle dot.

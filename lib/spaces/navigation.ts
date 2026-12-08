@@ -9,8 +9,10 @@ export function navigateSpaces(open: boolean, site?: string, area?: string, layo
   if (!sameSite) {
     url.searchParams.delete("mix");
     url.searchParams.delete("omit");
+    url.searchParams.delete("combine");
+    url.searchParams.delete("part");
   }
-  for (const key of ["spaces", "spaceSite", "spaceArea", "spaceLayout", "discussion", "note"])
+  for (const key of ["spaces", "spaceSite", "spaceArea", "spaceLayout", "discussion", "note", "rowTrial"])
     url.searchParams.delete(key);
   if (!open) url.searchParams.delete("spaceScope");
   if (enteringFromMap) url.searchParams.set("spaceScope", "map");

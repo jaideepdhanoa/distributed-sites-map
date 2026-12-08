@@ -36,7 +36,7 @@ import { checkSpaceFit, fitChecks, type FitCheck } from "@/lib/spaces/fitCheck";
 import MapSpaceFit from "./MapSpaceFit";
 import OptionAerial from "./OptionAerial";
 import { bestRow, sketchCase, sketchRow, type Angle } from "@/lib/spaces/parcelLayout";
-import { areaCounts, assessedCases, layoutRights, rightsSummary } from "@/lib/spaces/assessedMix";
+import { areaCounts, assessedParcel, layoutRights, rightsSummary } from "@/lib/spaces/assessedMix";
 import OutlineTools from "./OutlineTools";
 import ParcelInventory from "./ParcelInventory";
 import PhotoFitChecks from "./PhotoFitChecks";
@@ -44,6 +44,10 @@ import {BrowserReviewLink} from "./BrowserReviewLink";
 import SpaceGeography from "./SpaceGeography";
 import SpaceMapKey from "./SpaceMapKey";
 import AreaLayoutDetails from "./AreaLayoutDetails";
+import CombinationBuilder from "./CombinationBuilder";
+import { useCombinationLink } from "./useCombinationLink";
+import { buildCombinationCatalog, combinationChoices, combinationIds, resolveCombination } from "@/lib/spaces/areaCombination";
+import { workingEconomicsHref } from "@/lib/charging/evidence";
 import { currentAreaEvidence } from "@/lib/spaces/groundEvidence";
 
 const cohorts = { active: "Open sites for layout review", "off-market": "Off market", dropped: "Dropped" } as const;
@@ -131,10 +135,13 @@ export default function MainMapSpaces({
   const [study,setStudy] = useState("default");
   const [edge,setEdge] = useState(0);
   const [angle,setAngle] = useState<Angle>(90);
-  const cases = useMemo(() => site && assessment?.image?.id===site.frame.id && catalog?.reviewsAvailable
-    ? assessedCases(site.zones,site.frame,assessment) : [],[site,assessment,catalog?.reviewsAvailable]);
+  const assessed = useMemo(() => site && assessment?.image?.id===site.frame.id && catalog?.reviewsAvailable
+    ? assessedParcel(site.zones,site.frame,assessment) : {cases:[], groups:[]},[site,assessment,catalog?.reviewsAvailable]);
+  const cases = assessed.cases;
   const [localMix,setLocalMix]=useState<{site:string;from:string;name:string;omitted:string[]}|null>(null);
   const query=params.toString();
+  const builder = useCombinationLink(id, query);
+  const combining = builder.ids !== null;
   // Render a checkbox immediately while the router commits the shareable URL.
   const pending=localMix?.site===id && localMix.from===query ? localMix : null;
   useEffect(()=>{setLocalMix(prev=>prev && (prev.site!==id || prev.from!==query) ? null : prev);},[id,query]);
@@ -157,8 +164,8 @@ export default function MainMapSpaces({
   const preferredIndex = cases.findIndex(c => c.mixId === preferred && (!working || working.drawingAvailable && c.rows.reduce((n, row) => n + row.count, 0) === working.stalls));
   const defaultIndex = namedCase ? namedIndex : working ? preferredIndex : Math.max(0, preferredIndex);
   const caseIndex = study === "default" ? defaultIndex : Number(study);
-  const contextCase = (filter === "all" || inspected) && Number.isInteger(caseIndex) ? cases[caseIndex] : undefined;
-  const selectedCase = !area ? contextCase : undefined;
+  const contextCase = (combining || filter === "all" || inspected) && Number.isInteger(caseIndex) ? cases[caseIndex] : undefined;
+  const selectedCase = !area && !combining ? contextCase : undefined;
   const parts=contextCase ? areaCounts(contextCase.rows) : [];
   const attached=!!contextCase && (contextCase.mixId===namedCase || contextCase.name===namedCase);
   const omitted=attached ? parts.filter(p=>exclusions.includes(p.area)).map(p=>p.area) : [];
@@ -166,29 +173,52 @@ export default function MainMapSpaces({
     rows:contextCase.rows.filter(r=>!(attached && exclusions.includes(r.area))),
     approach:attached && exclusions.length>0 ? undefined : contextCase.approach
   }),[contextCase,attached,exclusions]);
-  const rights = filtered?.rows.length && site ? layoutRights(filtered.rows,site.zones) : null;
+  const combinationCatalog = useMemo(() => combining && site && assessment?.image?.id === site.frame.id && catalog?.reviewsAvailable
+    ? buildCombinationCatalog(site.zones, site.frame, assessment, cases, assessed.groups) : undefined,
+    [combining, site, assessment, catalog?.reviewsAvailable, cases, assessed.groups]);
+  const missingStart = Boolean(combinationCatalog && namedCase && namedIndex < 0);
+  const personal = useMemo(() => combinationCatalog && !missingStart && builder.ids ? resolveCombination(combinationCatalog, builder.ids, contextCase) : undefined,
+    [combinationCatalog, builder.ids, contextCase, missingStart]);
+  const offers = useMemo(() => combinationCatalog && !missingStart && builder.ids ? combinationChoices(combinationCatalog, builder.ids, contextCase) : [],
+    [combinationCatalog, builder.ids, contextCase, missingStart]);
+  const drawnLayout = combining ? personal?.layout : filtered;
+  const rights = drawnLayout?.rows.length && site ? layoutRights(drawnLayout.rows,site.zones) : null;
   const matchingCase=omitted.length && filtered ? cases.find(c=>JSON.stringify(c.rows)===JSON.stringify(filtered.rows)) : undefined;
   const canTestRow = active && !active.fitHold && active.kind !== "bay" && active.kind !== "clear";
-  const rowTrial = study === "row" && canTestRow;
+  const rowTrial = !combining && study === "row" && canTestRow;
   const sketch = useMemo(() => {
     if (draft || !site) return null;
+    if (combining) return personal?.valid ? personal.sketch ?? null : null;
     if (filtered) return sketchCase(filtered,site.zones,site.frame);
     if (rowTrial && active) return sketchRow(active,site.frame,edge,angle,100,site.zones.filter(z=>z.kind==="clear").map(z=>z.points));
     return null;
-  },[active,angle,draft,edge,rowTrial,filtered,site]);
+  },[active,angle,draft,edge,rowTrial,filtered,site,combining,personal]);
   const siteCost = pipelineCost(charging);
   const utilityLayoutsForSite = useMemo(() => charging?.grid ? utilityLayouts(estimate) : [], [charging, estimate]);
-  const costCase=matchingCase || selectedCase;
+  const costCase=combining ? personal?.matchedCase : matchingCase || selectedCase;
   const showingWorking = Boolean(working?.drawingAvailable && selectedCase?.mixId === working.mixId && selectedCase.rows.reduce((n, row) => n + row.count, 0) === working.stalls && !omitted.length);
-  const price=costCase && estimate && "layouts" in estimate ? estimate.layouts.find(l=>
-    l.mixId ? l.mixId===costCase.mixId : l.condition===costCase.name+". "+costCase.condition && l.stalls===costCase.rows.reduce((n,r)=>n+r.count,0)) : undefined;
-  const subset=price && !matchingCase && omitted.length ? remainingBasis(price.ledger,omitted,estimate && "layouts" in estimate ? estimate.layouts.map(l=>l.ledger):[]) : undefined;
+  const priceMatches=costCase && estimate && "layouts" in estimate ? estimate.layouts.filter(l =>
+    combining ? !!l.mixId && l.mixId === costCase.mixId && l.stalls === personal?.stalls && l.ledger.terms === charging?.term
+      && l.groundFit?.status !== "hold" && (l.groundFit == null || l.groundFit.high >= l.stalls)
+      : l.mixId ? l.mixId===costCase.mixId : l.condition===costCase.name+". "+costCase.condition && l.stalls===costCase.rows.reduce((n,r)=>n+r.count,0)) : [];
+  const price = !combining || priceMatches.length === 1 ? priceMatches[0] : undefined;
+  const subset=!combining && price && !matchingCase && omitted.length ? remainingBasis(price.ledger,omitted,estimate && "layouts" in estimate ? estimate.layouts.map(l=>l.ledger):[]) : undefined;
   const base=subset && screenLedger(subset).perCharge, high=subset && higherUpgradeCase(subset).perCharge;
-  const fullLayout = price && estimate && "layouts" in estimate && (!omitted.length || matchingCase)
+  const fullLayout = price && estimate && "layouts" in estimate && (combining || !omitted.length || matchingCase)
     ? utilityLayoutsForSite[estimate.layouts.indexOf(price)] : undefined;
   const utilityPrice = fullLayout && charging?.grid ? priceLayout(fullLayout, charging.grid, defaultUtilityTrial) : undefined;
   const range = utilityPrice ? amounts(utilityPrice.priceCentral, 2) + "–" + amounts(utilityPrice.priceHigh, 2)
     : subset ? base!=null && high!=null ? amounts(base,2)+"–"+amounts(high,2) : null : price ? costRange(price) : null;
+  const sharedMatch = personal?.matchedCase && working?.drawingAvailable && working.mixId === personal.matchedCase.mixId && working.stalls === personal.stalls;
+  const comboCost = sharedMatch
+    ? working.status === "priced" && working.baseCost != null ? {
+        value: amounts(working.baseCost, 2) + (working.higherCost == null ? " base case" : "–" + amounts(working.higherCost, 2)),
+        name: "shared acquisition assumptions", href: workingEconomicsHref(id, working.mixId, "/?" + query) } : undefined
+    : personal?.matchedCase && price && price.base.perCharge != null && price.downside.perCharge != null && range ? {
+      value: range, name: personal.matchedCase.name,
+      href: "/charging?" + new URLSearchParams({ site: id, view: "explain", basis: fullLayout ? "utility" : "screen",
+        layout: fullLayout?.mix || fullLayout?.condition || personal.matchedCase.mixId || personal.matchedCase.name, returnTo: "/?" + query }) } : undefined;
+  const requestedTrial = Boolean(area && params.get("rowTrial") === "1");
   const prior = history.reviews.find(
     (x) =>
       x.review?.option === layout &&
@@ -250,7 +280,7 @@ export default function MainMapSpaces({
     return () => controller.abort();
   }, [id, frame, open, attempt]);
   useEffect(() => {
-    setStudy("default"); setEdge(0); setAngle(90);
+    setStudy(requestedTrial ? "row" : "default"); setEdge(0); setAngle(90);
     setDraft(null);
     setCorner(0);
     setReviewOpen(false);
@@ -258,7 +288,7 @@ export default function MainMapSpaces({
     setThread(discussionRequested);
     setMessage("");
     setDiscard(null);
-  }, [id, area, open, filter, discussionRequested]);
+  }, [id, area, open, filter, discussionRequested, requestedTrial]);
   useEffect(() => {
     if (!dirty) return;
     const leave = (e: BeforeUnloadEvent) => {
@@ -374,6 +404,14 @@ export default function MainMapSpaces({
       {inspectable.map(z => <option key={outlineId(z)} value={outlineId(z)}>{z.label}</option>)}
     </select>
   </label>;
+  const startIds = () => combinationIds(filtered);
+  const openBuilder = () => {
+    setStudy("default");
+    setOverlays(true);
+    builder.begin(startIds(), contextCase?.mixId);
+    inspector.current?.scrollTo(0, 0);
+  };
+  const builderEntry = site && !draft && !combining && <button type="button" className="paper-btn" onClick={openBuilder}>Build a combination</button>;
   return (
     <>
       <SpaceGeography
@@ -415,7 +453,7 @@ export default function MainMapSpaces({
               </button>
             )}
           </header>
-          {site && (
+          {site && !combining && (
             <div className="space-map-layouts space-tabs" role="group" aria-label="Operating layout">
               {(["all",...Object.keys(options)] as ("all"|Option)[]).map((key) => (
                 <button
@@ -524,23 +562,35 @@ export default function MainMapSpaces({
             {catalog && !catalog.reviewsAvailable && (
               <p role="status">Showing analysis outlines. Team edits are temporarily unavailable.</p>
             )}
-            {site && !active && inspectable.length > 0 && (filter === "all" || area) && <>
+            {site && !combining && !active && inspectable.length > 0 && (filter === "all" || area) && <>
               <small>{site.name} · {markets[site.market] || site.market}</small>
               <h3 data-testid="map-space-title">Areas on this parcel</h3>
               {areaPicker}
+              {builderEntry}
             </>}
+            {site && combining && !draft && <CombinationBuilder
+              site={site.id} zones={site.zones} choices={offers} stalls={personal?.stalls ?? 0} selected={builder.ids?.length ?? 0}
+              valid={personal?.valid ?? false} reason={missingStart ? "The starting drawing has changed or is unavailable. Open the current site drawing to start a new combination." : personal?.reason ?? (!combinationCatalog ?
+                (imageError || (catalog?.reviewsAvailable === false ? "The latest outline edits are unavailable." : "Loading current area drawings…")) : undefined)}
+              activeArea={inspected?.label} startingName={contextCase?.name} atStart={JSON.stringify(builder.ids) === JSON.stringify(startIds())}
+              hasUndo={builder.canUndo} cost={comboCost} onChange={builder.change} onClear={() => builder.change([])}
+              onUndo={builder.undo} onRestore={() => builder.change(startIds())} onClose={builder.end}
+              onReset={missingStart ? () => { builder.end(); const url = new URL(window.location.href); url.searchParams.delete("mix"); url.searchParams.delete("omit");
+                window.history.replaceState(null, "", url); rememberSearch(url.pathname + url.search); } : undefined}
+              onInspect={label => { const zone = site.zones.find(z => z.label === label); if (zone) pick(site.id, outlineId(zone)); }}
+            />}
             {site && inspected && !draft && <AreaLayoutDetails
               zone={inspected} unique={site.zones.filter(z => z.label === inspected.label).length === 1}
-              current={filtered && (sketch || !filtered.rows.length) ? filtered : undefined} parent={contextCase}
-              custom={omitted.length > 0} excluded={omitted.includes(inspected.label)}
+              current={drawnLayout && (sketch || !drawnLayout.rows.length) ? drawnLayout : undefined} parent={combining ? personal?.matchedCase : contextCase}
+              personal={combining} custom={omitted.length > 0 || combining} excluded={!combining && omitted.includes(inspected.label)}
               cases={cases} ready={Boolean(assessment?.status === "reviewed" && assessment.image?.id === site.frame.id
                 && (site.frame.bounds || site.frame.metersPerPixel) && catalog?.reviewsAvailable)} loading={!assessment && !imageError}
               inTrial={Boolean(rowTrial)} checks={site.photoChecks}
-              sharedCondition={!omitted.length && working?.drawingAvailable && working.mixId === contextCase?.mixId && sketch?.stalls.length === working.stalls ? working.condition : undefined}
+              sharedCondition={!combining && !omitted.length && working?.drawingAvailable && working.mixId === contextCase?.mixId && sketch?.stalls.length === working.stalls ? working.condition : undefined}
               evidence={assessment ? currentAreaEvidence(assessment, inspected, site.zones) : []}
-              onLayout={candidate => { writeMix(candidate.mixId ?? candidate.name, []); setStudy("default"); setOverlays(true); }}
+              onLayout={candidate => { if (combining) builder.end(); writeMix(candidate.mixId ?? candidate.name, []); setStudy("default"); setOverlays(true); }}
               onOverview={() => leave(() => navigateSpaces(true, site.id))}
-            >{areaPicker}</AreaLayoutDetails>}
+            >{areaPicker}{builderEntry}</AreaLayoutDetails>}
             {site && area && !inspected && <p role="status">The requested outline is unavailable in this view. Choose another area.</p>}
             {catalog && !site && (
               <>
@@ -627,19 +677,19 @@ export default function MainMapSpaces({
                 </div>
               </>
             )}
-            {site && filter==="all" && !area && !draft && assessment && !cases.length && <p className="layer-meta">{catalog?.reviewsAvailable ? "No system combination fits the currently usable, scaled outlines." : "Latest outline edits are unavailable."}</p>}
-            {site && !area && !draft && !working && headline && siteCost.amount != null && <p className="layer-meta">
+            {site && !combining && filter==="all" && !area && !draft && assessment && !cases.length && <p className="layer-meta">{catalog?.reviewsAvailable ? "No system combination fits the currently usable, scaled outlines." : "Latest outline edits are unavailable."}</p>}
+            {site && !combining && !area && !draft && !working && headline && siteCost.amount != null && <p className="layer-meta">
               <b>{headline.ledger.validation ? "Conditional site estimate" : "Site estimate"}</b> · {counted(headline.stalls,"stall","stalls")} · {siteCost.value}/charge.
               {charging?.utility && <> {amounts(charging.utility.central)} central utility budget.</>} {headline.ledger.validation}{" "}
               <ChargingLink site={site.id} basis={screenBasis(charging)} returnTo={"/?"+params.toString()}>Compare assumptions</ChargingLink>
             </p>}
-            {site && working && !area && !draft && !showingWorking && <WorkingAcquisitionLayout site={site.id} working={working} returnTo={back || undefined}/>}
-            {site && filter === "all" && !area && !draft && cases.length > 0 && study === "default" && defaultIndex < 0 &&
+            {site && !combining && working && !area && !draft && !showingWorking && <WorkingAcquisitionLayout site={site.id} working={working} returnTo={back || undefined}/>}
+            {site && !combining && filter === "all" && !area && !draft && cases.length > 0 && study === "default" && defaultIndex < 0 &&
               <p role="status">The requested drawing is unavailable on the current parcel. Choose another layout to inspect.</p>}
-            {site && !area && !draft && <PhotoFitChecks checks={site.photoChecks}/>}
-            {site && !area && !draft && <BrowserReviewLink site={site.id} review={site.browserReview}/>}
-            {site && filter==="all" && !area && !draft && <ParcelInventory inventory={assessment?.inventory} zones={site.zones}/>}
-            {site && !draft && (filter==="all" && !area && cases?.length || rowTrial || canTestRow) ? <div className="parcel-sketch">
+            {site && !combining && !area && !draft && <PhotoFitChecks checks={site.photoChecks}/>}
+            {site && !combining && !area && !draft && <BrowserReviewLink site={site.id} review={site.browserReview}/>}
+            {site && !combining && filter==="all" && !area && !draft && <ParcelInventory inventory={assessment?.inventory} zones={site.zones}/>}
+            {site && !combining && !draft && (filter==="all" && !area && cases?.length || rowTrial || canTestRow) ? <div className="parcel-sketch">
               {charging?.selected && <p><b>Saved operating case</b> · {charging.name} · {charging.selectedStalls??"Unknown"} stalls · {charging.stale?"Needs recalculation":amounts(charging.result.siteCost,2)+"/charge"} <a className="text-link" href={"/charging?"+new URLSearchParams({site:site.id,case:charging.selected,view:"explain",basis:"detail"})}>Open saved case</a></p>}
               <label>Charging layout<select aria-label="Charging layout" className="secondary" value={contextCase ? String(caseIndex) : rowTrial ? "row" : "none"} onChange={event=>{
                 const value=event.target.value;
@@ -686,7 +736,7 @@ export default function MainMapSpaces({
                 ["site",site.id],["view","explain"],["basis",fullLayout ? "utility" : "screen"],["layout",fullLayout ? (fullLayout.mix || fullLayout.condition) : costCase?.mixId ?? selectedCase.name],
                 ...(matchingCase ? [] : omitted).map(p=>["omit",p]),["returnTo","/?"+params.toString()]])}>See cost per charge</a>}
             </div> : null}
-            {site && !active && !area && (filter !== "all" || !inspectable.length) && (
+            {site && !combining && !active && !area && (filter !== "all" || !inspectable.length) && (
               <>
                 <small>
                   {markets[site.market] || site.market} · {site.name}
@@ -701,13 +751,14 @@ export default function MainMapSpaces({
                 </p>
               </>
             )}
-            {site && active && active.kind !== "clear" && (
+            {site && !combining && active && active.kind !== "clear" && (
               <>
                 <small>
                   {site.name} · {markets[site.market] || site.market} · {site.id}
                 </small>
                 {(!inspected || draft) && <h3 data-testid="map-space-title">{selectedCase ? "Areas on this parcel" : active.label}</h3>}
                 {(!inspected || draft) && areaPicker}
+                {!inspected && builderEntry}
                 {!selectedCase && <div className="space-map-status">
                   <span>{active.edited ? "Team-edited outline" : "Analysis proposal"}</span>
                   {prior?.review && <span>{prior.review.disposition==="Dismiss option" ? "Dismissed" : "Kept for diligence"}</span>}

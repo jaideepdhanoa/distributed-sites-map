@@ -11,13 +11,19 @@ const cities: Record<string, number[]> = cityCenters;
 const domestic: Record<string, string> = {
   phx: "PHX", phoenix: "PHX", las: "LAS", "las vegas": "LAS", mia: "MIA", miami: "MIA",
 };
+// Natural Earth names that are not unique worldwide (London, Ontario; Birmingham,
+// Alabama) are left out of cityCenters.json. These markets are the UK cities.
+// City centres rounded to 0.1 degree, the same precision as cityCenters.json.
+const ambiguous: Record<string, number[]> = {
+  london: [-0.1, 51.5], birmingham: [-1.9, 52.5],
+};
 
 export function marketAreas(markets: string[]): MarketArea[] {
   const counts = new Map<string, number>();
   for (const market of markets) counts.set(market, (counts.get(market) || 0) + 1);
   return [...counts].flatMap(([market, count]) => {
     const key = market.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
-    const city = Object.hasOwn(domestic, key) ? CITY_VIEW[domestic[key]].center : Object.hasOwn(cities, key) ? cities[key] : null;
+    const city = Object.hasOwn(domestic, key) ? CITY_VIEW[domestic[key]].center : Object.hasOwn(ambiguous, key) ? ambiguous[key] : Object.hasOwn(cities, key) ? cities[key] : null;
     return city ? [{ market, count, center: [city[0], city[1]] as [number, number] }] : [];
   }).sort((a, b) => b.count - a.count || a.market.localeCompare(b.market));
 }

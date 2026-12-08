@@ -4,7 +4,7 @@ import type { LocationDossier, LocationPoint } from "./location";
 import { readLocations } from "./locationStore";
 import type { ProjectReview } from "./serverProjectReview";
 
-export type MapLocation = {id:string;point:LocationPoint|null;basis:"Official parcel pin"|"Source pin"|"Address match"|"Reviewed property link"|"Location disputed"|"Needs location review"|"Lookup pending"|"Unlocated"|"Summary only"};
+export type MapLocation = {id:string;point:LocationPoint|null;basis:"Official parcel pin"|"Source pin"|"Address match"|"Postcode area"|"Reviewed property link"|"Location disputed"|"Needs location review"|"Lookup pending"|"Unlocated"|"Summary only"};
 
 export async function portfolioLocations(sql:Sql,ids:string[],fullAccess:boolean,project:ProjectReview|null):Promise<MapLocation[]> {
   const visible=new Map<string,MapLocation>();
@@ -14,7 +14,7 @@ export async function portfolioLocations(sql:Sql,ids:string[],fullAccess:boolean
   }
   if (fullAccess || project) {
     for (const {id,dossier} of await readLocations(sql,ids,project)) {
-      const basis=dossier.status==="official-pin" ? "Official parcel pin" : dossier.status==="source-pin" ? "Source pin" : dossier.status==="geocoded" ? "Address match" :
+      const basis=dossier.status==="official-pin" ? "Official parcel pin" : dossier.status==="source-pin" ? "Source pin" : dossier.status==="geocoded" ? "Address match" : dossier.status==="postcode-area" ? "Postcode area" :
         dossier.status==="needs-review" ? (dossier.conflictingSources ? "Location disputed" : "Needs location review") : dossier.status==="pending" ? "Lookup pending" : "Unlocated";
       visible.set(id,{id,point:dossier.point,basis});
     }
@@ -26,7 +26,8 @@ export function applyLinkedPins(locations:MapLocation[],links:Map<string,Locatio
   return locations.map((row):MapLocation=>{
     const link=links.get(row.id);
     if (!link || row.basis==="Location disputed" || row.basis==="Summary only") return row;
-    if (!row.point) return {...row,point:link,basis:"Reviewed property link"};
+    // A postcode centre only approximates the area. A reviewed property link is more specific.
+    if (!row.point || row.basis==="Postcode area") return {...row,point:link,basis:"Reviewed property link"};
     const separation=milesBetween(row.point.longitude,row.point.latitude,link.longitude,link.latitude);
     return separation>0.06214 ? {...row,point:null,basis:"Location disputed"} : row;
   });
@@ -34,10 +35,11 @@ export function applyLinkedPins(locations:MapLocation[],links:Map<string,Locatio
 
 export function applyDossierLink(dossier:LocationDossier,point:LocationPoint):LocationDossier {
   if (dossier.conflictingSources) return dossier;
-  const [result]=applyLinkedPins([{id:"selected",point:dossier.point,basis:dossier.point ? "Source pin" : "Unlocated"}],new Map([["selected",point]]));
+  const approximateArea=dossier.status==="postcode-area";
+  const [result]=applyLinkedPins([{id:"selected",point:approximateArea ? null : dossier.point,basis:dossier.point && !approximateArea ? "Source pin" : "Unlocated"}],new Map([["selected",point]]));
   if (result.basis==="Location disputed") return {...dossier,status:"needs-review",point:null,canRequest:false,addressHash:undefined,conflictingSources:true,
     message:"The acquisition location and the reviewed Distributed Sites property differ by over 100 metres. Check the pin and property link."};
-  if (dossier.point) return dossier;
+  if (dossier.point && !approximateArea) return dossier;
   return {...dossier,status:"linked-pin",point,canRequest:false,addressHash:undefined,
     source:{label:"Reviewed Distributed Sites property link",url:"",observedAt:""},
     message:"The reviewed physical property supplies this pin. See the linked property evidence below for its research and validation."};

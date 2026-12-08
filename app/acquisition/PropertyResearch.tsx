@@ -32,7 +32,7 @@ function NearbyGrid({grid}:{grid:LocalGrid}) {
 
 const locationBasis: Record<LocationDossier["status"], string> = {
   "official-pin":"Verified official parcel location", "source-pin": "Coordinates reported by source", "linked-pin": "Pin from reviewed property match",
-  geocoded: "Approximate Census address match", pending: "Address lookup pending",
+  geocoded: "Approximate Census address match", "postcode-area": "Approximate UK postcode centre", pending: "Address lookup pending",
   available: "Address ready for lookup", "needs-review": "Location needs review",
   "no-address": "Street address unrecorded", "outside-coverage": "Outside Census coverage",
 };
@@ -41,7 +41,7 @@ function OperatingAreaFinding({ area }: { area: NonNullable<LocationDossier["ope
   const position = area.status === "inside" ? "Pin inside "+area.boundary
     : (area.distanceMiles < 0.01 ? "Less than 0.01" : area.distanceMiles.toLocaleString(undefined, { maximumFractionDigits: area.distanceMiles < 1 ? 2 : 1 }))+" mi outside "+area.boundary;
   return <>{area.diagram && <FleetBoundaryDiagram diagram={area.diagram}/>}<strong>{position}</strong>
-    <small>{area.pointBasis === "official-parcel" ? "Verified parcel pin" : area.pointBasis === "address-range" ? "Approximate street pin" : area.pointBasis === "source-pin" ? "Source-reported pin" : "Reviewed property pin"} · Distributed Sites boundary{area.snapshotAt && " · "+displayDate(area.snapshotAt)}</small>
+    <small>{area.pointBasis === "official-parcel" ? "Verified parcel pin" : area.pointBasis === "address-range" ? "Approximate street pin" : area.pointBasis === "postcode-area" ? "Approximate postcode-centre pin" : area.pointBasis === "source-pin" ? "Source-reported pin" : "Reviewed property pin"} · Distributed Sites boundary{area.snapshotAt && " · "+displayDate(area.snapshotAt)}</small>
   </>;
 }
 

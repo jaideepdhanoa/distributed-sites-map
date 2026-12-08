@@ -5,7 +5,7 @@ import type { AcquisitionSource } from "./serverTypes";
 export type LocationPoint = { latitude: number; longitude: number };
 export type LocationSource = { label: string; observedAt: string; url: string };
 export type LocationDossier = {
-  status: "source-pin" | "official-pin" | "linked-pin" | "geocoded" | "pending" | "available" | "needs-review" | "no-address" | "outside-coverage";
+  status: "source-pin" | "official-pin" | "linked-pin" | "geocoded" | "postcode-area" | "pending" | "available" | "needs-review" | "no-address" | "outside-coverage";
   address: string | null;
   point: LocationPoint | null;
   source: LocationSource | null;
@@ -20,7 +20,7 @@ export type LocationDossier = {
   operatingArea?: {
     status: "inside" | "outside"; distanceMiles: number; boundary: string;
     diagram?: import("../selection/fleetAreaDiagram").FleetAreaDiagram;
-    snapshotAt: string | null; pointBasis: "address-range" | "source-pin" | "reviewed-link" | "official-parcel";
+    snapshotAt: string | null; pointBasis: "address-range" | "postcode-area" | "source-pin" | "reviewed-link" | "official-parcel";
   };
 };
 export type LocationObservation = Pick<AcquisitionSource, "sourceSystem"|"address"|"recordKind"|"market"|"facts"|"observedAt"|"sourceUrl"|"sourceUpdatedAt"> & Partial<Pick<AcquisitionSource,"siteName"|"sourceText">>;
@@ -49,7 +49,26 @@ const cityByMarket=new Map([
 ]);
 const usStates=new Set("AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY PR".split(" "));
 
+// Listing notes around an otherwise complete civic address: a trailing
+// "(MGM sublease)", "- Google Maps" or a unit after the state. Numbers, ranges
+// and street names are never rewritten.
+function withoutListingNotes(value: string) {
+  let next = value.trim();
+  for (let i = 0; i < 3; i++) {
+    next = next.replace(/\s*\([^()]{1,60}\)\s*$/,"").replace(/\s*-\s*Google (?:Maps|Link)\s*$/i,"")
+      .replace(/,\s*(?:Unit|Ste|Suite|#)\s*[A-Za-z0-9-]{1,8}\s*$/i,"").trim();
+  }
+  return next;
+}
+
 export function streetQuery(value: string, market: string, facts: Record<string,string>): StreetQuery | null {
+  const parsed = civicStreetQuery(value, market, facts);
+  if (parsed) return parsed;
+  const cleaned = withoutListingNotes(value);
+  return cleaned && cleaned !== value.trim() ? civicStreetQuery(cleaned, market, facts) : null;
+}
+
+function civicStreetQuery(value: string, market: string, facts: Record<string,string>): StreetQuery | null {
   const state = stateByMarket.get(clean(market));
   const overseas = /^(?:london|tokyo|dubai|abu dhabi|toronto|vancouver|montreal|sao paulo|mexico city)(?:$|\s*[-(])/i.test(market);
   if (overseas) return null;
@@ -73,6 +92,14 @@ export function streetQuery(value: string, market: string, facts: Record<string,
   const match = addressPattern.exec(address);
   if (!match || !usStates.has(match[3].toUpperCase()) || (state && match[3].toUpperCase() !== state)) return null;
   return {street:match[1], city:match[2], state:match[3].toUpperCase(), zip:match[4] ?? "",...(hint ? {municipalityFromMarket:true as const} : {})};
+}
+
+const ukPostcodePattern = /(?:^|[^A-Za-z0-9])((?:[A-Z]{1,2}[0-9][A-Z0-9]?|GIR) ?[0-9][A-Z]{2})(?![A-Za-z0-9])/g;
+/** A single, complete UK postcode in an address. Two different postcodes are not a location. */
+export function ukPostcode(value: string | null | undefined): string | null {
+  if (!value || value.length > 240) return null;
+  const found = new Set([...value.matchAll(ukPostcodePattern)].map(m => m[1].replace(/\s+/g,"").replace(/^(.+)(.{3})$/,"$1 $2")));
+  return found.size === 1 ? [...found][0] : null;
 }
 
 export function locationPoint(lat: unknown, lng: unknown): LocationPoint | null {
@@ -121,7 +148,7 @@ function reportedPoints(facts: Record<string,string>) {
   return result.filter((p): p is LocationPoint => p !== null);
 }
 
-export function locationInputs(rows: LocationObservation[]): {dossier:LocationDossier; query: StreetQuery|null} {
+export function locationInputs(rows: LocationObservation[]): {dossier:LocationDossier; query: StreetQuery|null; postcode?: string} {
   const base:LocationDossier = {status:"no-address", address:null, point:null, source:null, parcels:[], message:"Add a street address or source coordinates to locate this property.", canRequest:false};
   // A project reader can only match the market reported by their own visible sources.
   const markets = new Set(rows.filter(row => row.recordKind === "lead" && row.market.trim())
@@ -183,7 +210,12 @@ export function locationInputs(rows: LocationObservation[]): {dossier:LocationDo
   if (points[0]) return {dossier:{...base,...points[0],status:"source-pin",message:"Coordinates reported by a current source. Confirm the parcel and access on site."},query:null};
   if (!located.length) return {dossier:base,query:null};
   const {query} = located[0];
-  if (!eligible) return {dossier:{...base,status:"outside-coverage",message:"U.S. Census address lookup needs a complete U.S. civic address. A submitted property pin can locate a site in any market."},query:null};
+  if (!eligible) {
+    // Outside U.S. Census coverage. A UK postcode can still place an approximate postcode-centre pin.
+    const postcode = ukPostcode(located[0].address);
+    if (postcode) return {dossier:{...base,status:"outside-coverage",message:"The UK postcode "+postcode+" can place an approximate pin at the centre of the postcode once the location lookup runs."},query:null,postcode};
+    return {dossier:{...base,status:"outside-coverage",message:"U.S. Census address lookup needs a complete U.S. civic address. A submitted property pin can locate a site in any market."},query:null};
+  }
   if (!query) return {dossier:{...base,status:"needs-review",message:"Provide a numbered street, municipality and state for a precise address lookup."},query:null};
   if (query.municipalityFromMarket) return {dossier:{...base,status:"available",confirmMunicipality:query.city,
     message:"The source gives a street but no municipality. The market suggests "+query.city+". Confirm that city before sending the displayed civic address to the U.S. Census Geocoder, or correct the referral."},query};

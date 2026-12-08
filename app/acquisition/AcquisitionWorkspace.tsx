@@ -9,7 +9,7 @@ import type { MapLocation } from "@/lib/acquisition/locationPortfolio";
 import type { AcquisitionSite } from "@/lib/acquisition/serverTypes";
 import { screenAcquisition, screeningUseLabels, screeningUses } from "@/lib/acquisition/screening";
 import SiteWorkspaceNav from "@/components/SiteWorkspaceNav";
-import { openIntakeCandidate } from "@/lib/acquisition/openIntake";
+import { openIntakeCandidate, pursuitCandidate } from "@/lib/acquisition/openIntake";
 import { loadAcquisitionPage, loadSourceHistory } from "./clientRead";
 import RagHistory from "./RagHistory";
 import PilotReviewReport from "./PilotReviewReport";
@@ -122,7 +122,7 @@ export default function AcquisitionWorkspace({ property }: { property?:PropertyC
   }
   const pageNumber = Math.max(1, Number.parseInt(params.get("page") || "1",10) || 1);
   const projectReviewer = Boolean(data?.sites.some(s=>s.projectReview));
-  const defaultState = data?.canReadPrivateSources ? "active" : projectReviewer ? "project" : "source-open";
+  const defaultState = projectReviewer && !data?.canReadPrivateSources ? "project" : "pursuit";
   const market = params.get("market") || "", state = params.get("state") || defaultState;
   const view = params.get("view") || "inbox";
   const browsing = !property && !["new","capacity","rag-history","reports"].includes(view);
@@ -211,6 +211,7 @@ export default function AcquisitionWorkspace({ property }: { property?:PropertyC
         if (s.sourceLifecycle === "closed" || s.sourceLifecycle === "advanced") return false;
       } else if (state.startsWith("source-") && state !== "source-"+s.sourceLifecycle) return false;
       const open = openIntakeCandidate(s);
+      if (state === "pursuit" && !pursuitCandidate(s)) return false;
       if (state === "active" && !open) return false;
       if (state === "owner" && (!open || s.owner)) return false;
       if (state === "due" && (!open || !s.dueDate || s.dueDate > today)) return false;
@@ -300,6 +301,7 @@ export default function AcquisitionWorkspace({ property }: { property?:PropertyC
             <option value="">All uses</option>{Object.entries(screeningUseLabels).map(([key,label])=><option key={key} value={key}>{label}</option>)}<option value="other">Other or unspecified</option>
           </select></label>
           <label>Status<select aria-label="Status" className="secondary" value={state} onChange={e=>filter("state",e.target.value)}>
+            <option value="pursuit">Pursuing</option>
             <option value="leads">All leads</option>
             <optgroup label="Source status"><option value="source-open">Open and unclassified</option><option value="source-active">Active in source</option><option value="source-advanced">Advanced in source</option>
               <option value="source-closed">Closed in source</option><option value="source-unknown">Unclassified in source</option></optgroup>{projectReviewer && <option value="project">Project referrals</option>}{data.canReadPrivateSources && <><option value="active">Open intake and pursuits</option><option value="pending">New referrals</option><option value="owner">Open without an owner</option><option value="due">Next action due</option><option value="missing-address">Street address needed</option><option value="tracked">Tracked opportunities</option><option value="overdue">First decision past due</option><option value="conflicts">Conflicting evidence</option></>}
@@ -318,7 +320,7 @@ export default function AcquisitionWorkspace({ property }: { property?:PropertyC
         <CandidateResults key={[view,market,use,state,query,sort,data.canReadPrivateSources,projectReviewer].join("|")} sites={scoped} map={mapView}
           selectedId={siteId} page={pageNumber} pins={pins} canReadPrivate={data.canReadPrivateSources} flags={flagged}
           sourceScope={data.canReadPrivateSources?"Full-source access":projectReviewer?"Project review access":"Summary access"}
-          recordSection={view==="map"?"evidence":null}
+          recordSection={view==="map"?"evidence":null} countNoun={state==="pursuit"?"pursuing":"matching"}
           href={href} open={openRecord} close={closeRecord}/>
         {mapView && <div className="candidate-map-stage"><PortfolioMap key={data.canReadPrivateSources?"full":projectReviewer?"project":"shared"}
           sites={scoped} selectedId={siteId} onSelect={id=>openRecord(id,"evidence")} onMarket={value=>filter("market",value)}
@@ -350,7 +352,7 @@ function MarketOverview({leads,href,detailed,historyAccess}:{detailed:boolean;hi
   const markets = Array.from(new Set(leads.map(s=>s.market))).sort();
   if (!detailed) return <section><h2>Market overview</h2><div className="acq-table-wrap"><table className="acq-table">
     <caption>Visible source records by market</caption><thead><tr><th>Market</th><th>Identified leads</th></tr></thead>
-    <tbody>{markets.map(m=><tr key={m}><th><Link className="text-link" href={href({view:null,market:m,state:"leads",q:null,use:null,page:null,sort:null,section:null})}>{m}</Link></th><td>{leads.filter(s=>s.market===m).length}</td></tr>)}</tbody>
+    <tbody>{markets.map(m=><tr key={m}><th><Link className="text-link" href={href({view:null,market:m,state:null,q:null,use:null,page:null,sort:null,section:null})}>{m}</Link></th><td>{leads.filter(s=>s.market===m).length}</td></tr>)}</tbody>
   </table></div></section>;
   const pending = leads.filter(isFirstPass);
   return <section><h2>Market overview</h2><div className="acq-metrics">
@@ -360,7 +362,7 @@ function MarketOverview({leads,href,detailed,historyAccess}:{detailed:boolean;hi
     <div><strong>{leads.filter(s=>!s.owner && s.decision!=="pass" && s.sourceLifecycle!=="closed" && s.sourceLifecycle!=="advanced").length}</strong><span>Open without owner</span></div>
   </div>
   {markets.length ? <div className="acq-table-wrap"><table className="acq-table"><caption>Decisions by market</caption><thead><tr>{["Market","New referrals","Other imported","Pursue","Hold","Pass"].map(s=><th key={s}>{s}</th>)}</tr></thead>
-    <tbody>{markets.map(m=>{const sites=leads.filter(s=>s.market===m); return <tr key={m}><th><Link className="text-link" href={href({view:null,market:m,state:"leads",q:null,use:null,page:null,sort:null,section:null})}>{m}</Link></th>
+    <tbody>{markets.map(m=>{const sites=leads.filter(s=>s.market===m); return <tr key={m}><th><Link className="text-link" href={href({view:null,market:m,state:null,q:null,use:null,page:null,sort:null,section:null})}>{m}</Link></th>
       <td>{sites.filter(isFirstPass).length}</td><td>{sites.filter(s=>!s.decision && !isFirstPass(s)).length}</td>
       {(["pursue","hold","pass"] as const).map(d=><td key={d}>{sites.filter(s=>s.decision===d).length}</td>)}</tr>;})}</tbody></table></div>
     : <p>No identified leads are available for reporting.</p>}

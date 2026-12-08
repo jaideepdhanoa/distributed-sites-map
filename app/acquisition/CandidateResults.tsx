@@ -17,7 +17,7 @@ type PinFilter = "all" | "mapped" | "unmapped";
 type Props = {
   sites:AcquisitionSite[]; map:boolean; selectedId:string|null; page:number; pins:MapLocation[]|null;
   sourceScope:string; recordSection:string|null; canReadPrivate:boolean; flags:Map<string,{late:boolean;conflict:boolean}>;
-  href:CandidateHref; open:(id:string)=>void; close:()=>void;
+  href:CandidateHref; open:(id:string)=>void; close:()=>void; countNoun?:string;
 };
 
 function statusTone(site: AcquisitionSite) {
@@ -47,7 +47,7 @@ const columns: SheetColumn<AcquisitionSite>[] = [
   {id:"updated",label:"Updated",text:s=>displayDate(s.updatedAt),compare:(a,b)=>a.updatedAt.localeCompare(b.updatedAt)}
 ];
 
-export default function CandidateResults({sites,map,selectedId,page,pins,sourceScope,recordSection,canReadPrivate,flags,href,open,close}:Props) {
+export default function CandidateResults({sites,map,selectedId,page,pins,sourceScope,recordSection,canReadPrivate,flags,href,open,close,countNoun="matching"}:Props) {
   const [pinFilter,setPinFilter]=useState<PinFilter>("all");
   const readings=useMemo(()=>new Map(sites
     .filter(site=>(canReadPrivate || site.projectReview) && site.sources.length)
@@ -94,7 +94,7 @@ export default function CandidateResults({sites,map,selectedId,page,pins,sourceS
   return <div className={"candidate-results "+(map?"candidate-rail":"candidate-table")}>
     <header className="candidate-results-heading">
       <div><h2 id="candidate-results-title">{map?"Depot candidates":"Candidate list"}</h2>
-        <p>{ordered.length.toLocaleString()} matching <span className="candidate-scope">· {sourceScope}</span></p></div>
+        <p>{ordered.length.toLocaleString()} {countNoun} <span className="candidate-scope">· {sourceScope}</span></p></div>
       {map && pins && <label className="candidate-pin-select"><span className="sr">Filter by map location</span>
         <select className="secondary" aria-label="Filter by map location" value={pinFilter} onChange={e=>setPinFilter(e.target.value as PinFilter)}>
           <option value="all">All locations</option><option value="mapped">Mapped</option><option value="unmapped">Without a visible pin</option>

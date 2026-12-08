@@ -108,7 +108,7 @@ for (const width of [1360, 390]) {
     await signIn(page.request, "acqreader");
     await page.reload({ waitUntil: "domcontentloaded" });
     const status = map.getByRole("combobox", { name: "Status", exact: true });
-    await expect(status).toHaveValue("source-open");
+    await expect(status).toHaveValue("pursuit");
     await expect(map).toContainText("0 mapped · 1 without a visible pin");
     await expect(map.getByRole("link", { name: names[1], exact: true })).toHaveCount(0);
     await status.selectOption("leads");

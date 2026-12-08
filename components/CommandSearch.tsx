@@ -171,7 +171,7 @@ export default function CommandSearch({
         const hits:PropertySearchHit[]=acq.status==="fulfilled" ? acq.value?.properties??[] : [];
         setProperties(hits.map(row=>{
           const path="/properties/"+encodeURIComponent(row.id);
-          return {id:row.id,title:row.name,detail:[row.address!==row.name && row.address,row.market].filter(Boolean).join(" · "),path,url:path};
+          return {id:row.id,title:row.name,detail:[row.address!==row.name && row.address,row.market,row.closed && "Dropped"].filter(Boolean).join(" · "),path,url:path};
         }));
         setStatus(ds.status==="rejected" || acq.status==="rejected" ? "partial" : "ready");
       });

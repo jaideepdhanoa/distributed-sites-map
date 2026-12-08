@@ -86,6 +86,15 @@ function rowSlice(catalog:CombinationCatalog, parent:CombinationComponent, start
   const known=catalog.index.get(scopedId(parent.area,measuredComponentId(catalog.assessment,zone,rows)));
   return known ?? {id:parent.id+"~"+start+"~"+count,area:parent.area,rows,sketch,stalls:count,trial:true};
 }
+/** Shorten an existing component without moving the stalls at the retained end.
+ * A previously sliced row keeps its original parent in the shareable map identifier. */
+export function trimmedCombinationRow(catalog:CombinationCatalog, part:CombinationComponent, count:number, fromEnd=false) {
+  const [root,offset] = part.id.split("~");
+  const parent = catalog.index.get(root);
+  if (!parent || count<1 || count>=part.stalls) return;
+  const start = Number(offset || 0)+(fromEnd ? part.stalls-count : 0);
+  return rowSlice(catalog,parent,start,count);
+}
 function readComponent(catalog:CombinationCatalog,id:string) {
   const known=catalog.index.get(id);
   if (known) return known;

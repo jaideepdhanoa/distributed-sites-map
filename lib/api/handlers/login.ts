@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { cookieWriteAllowed } from "@/lib/changes/csrf";
 import { findUserByLogin, loginLockName, passwordMatches } from "@/lib/login";
-import { clearFailures, lockStatus, recordFailure } from "@/lib/lockout";
+import { clearFailures, lockoutFailure, lockStatus, recordFailure } from "@/lib/lockout";
 import { sessionCookieOptions, signSession, SESSION_COOKIE } from "@/lib/session";
 
 const GENERIC = "Wrong username or password.";
@@ -50,25 +50,25 @@ export async function POST(request: Request) {
       return denied(UNAVAILABLE, 503);
     }
     if (ipState === "locked" || userState === "locked") return denied(LOCKED);
-  } catch {
-    console.error(JSON.stringify({ event: "lockout_error" }));
-    return denied(UNAVAILABLE, 503);
+  } catch (error) {
+    // The attempt counter is unreachable. Passwords are still checked below, so sign-in keeps working.
+    console.error(JSON.stringify({ event: "lockout_error", step: "check", failOpen: true, reason: lockoutFailure(error) }));
   }
   const ok = passwordMatches(user, password);
   if (!user || !ok) {
     try {
       if (lockName) await recordFailure(`user:${lockName}`, USER_LIMIT);
       await recordFailure(`ip:${ip}`, IP_LIMIT);
-    } catch {
-      return denied(UNAVAILABLE, 503);
+    } catch (error) {
+      console.error(JSON.stringify({ event: "lockout_error", step: "record", failOpen: true, reason: lockoutFailure(error) }));
     }
     console.info(JSON.stringify({ event: "login_failed", known: Boolean(user) }));
     return denied(GENERIC);
   }
   try {
     await clearFailures(`user:${user.u}`);
-  } catch {
-    return denied(UNAVAILABLE, 503);
+  } catch (error) {
+    console.error(JSON.stringify({ event: "lockout_error", step: "clear", failOpen: true, reason: lockoutFailure(error) }));
   }
   const response = nativeForm
     ? new NextResponse(null, { status: 303, headers: { ...RESPONSE_HEADERS, Location: "/" } })

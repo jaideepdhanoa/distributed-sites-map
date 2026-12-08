@@ -44,6 +44,9 @@ import {BrowserReviewLink} from "./BrowserReviewLink";
 import SpaceGeography from "./SpaceGeography";
 import SpaceMapKey from "./SpaceMapKey";
 import AreaLayoutDetails from "./AreaLayoutDetails";
+import { SiteExpansionReview } from "./ExpansionReview";
+import { spaceIdentity } from "@/lib/spaces/spaceIdentity";
+import { isOperatingMarket } from "@/lib/selection/screen";
 import CombinationBuilder from "./CombinationBuilder";
 import { useCombinationLink } from "./useCombinationLink";
 import { buildCombinationCatalog, combinationChoices, combinationIds, resolveCombination } from "@/lib/spaces/areaCombination";
@@ -151,6 +154,7 @@ export default function MainMapSpaces({
     setLocalMix({site:id,from:query,name,omitted});
     const url=new URL(window.location.href);
     url.searchParams.set("mix",name);
+    url.searchParams.delete("expansion");
     url.searchParams.delete("omit");
     for(const label of omitted) url.searchParams.append("omit",label);
     window.history.replaceState(null,"",url);
@@ -568,8 +572,11 @@ export default function MainMapSpaces({
               {areaPicker}
               {builderEntry}
             </>}
+            {site && !draft && spaceIdentity(site.id)?.kind==="pipeline" && isOperatingMarket(site.market) && site.cohort==="active" && (site.pipelineTrack ?? "charging")==="charging" &&
+              <SiteExpansionReview key={site.id+"-"+(params.get("expansion") ?? "")} site={site.id}
+                selection={combining && params.get("expansion") ? {snapshot:params.get("expansion")!,mix:namedCase ?? "",ids:builder.ids ?? []} : undefined}/>}
             {site && combining && !draft && <CombinationBuilder
-              site={site.id} zones={site.zones} choices={offers} stalls={personal?.stalls ?? 0} selected={builder.ids?.length ?? 0}
+              site={site.id} reviewingExpansion={Boolean(params.get("expansion"))} zones={site.zones} choices={offers} stalls={personal?.stalls ?? 0} selected={builder.ids?.length ?? 0}
               valid={personal?.valid ?? false} reason={missingStart ? "The starting drawing has changed or is unavailable. Open the current site drawing to start a new combination." : personal?.reason ?? (!combinationCatalog ?
                 (imageError || (catalog?.reviewsAvailable === false ? "The latest outline edits are unavailable." : "Loading current area drawings…")) : undefined)}
               activeArea={inspected?.label} startingName={contextCase?.name} atStart={JSON.stringify(builder.ids) === JSON.stringify(startIds())}

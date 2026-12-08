@@ -127,3 +127,45 @@ test("released shared acquisition review reconciles each published drawing and i
   }
   expect(checkedMap).toBe(true);
 });
+
+test("released expansion trial reconciles the ledger and the personal drawing", async ({page}) => {
+  test.skip(process.env.MAP_PRODUCTION_CHECK !== "1", "Requires signed-in production records.");
+  test.setTimeout(10 * 60_000);
+  const timeout = 80_000;
+  const portfolio = page.getByRole("region", {name:"Pipeline expansion results"});
+  await page.goto("/selection-review?view=expansion", {waitUntil:"domcontentloaded", timeout});
+  await expect(page.locator('meta[name="build-sha"]')).toHaveAttribute("content", process.env.E2E_EXPECTED_SHA!);
+  await expect(portfolio).toBeVisible({timeout});
+  // Use whatever is currently on file. Some portfolios legitimately have no expansion.
+  const first = portfolio.getByRole("link", {name:"Open this trial on the map", includeHidden:true}).first();
+  await expect.poll(async () => (await first.count()) > 0 || (await portfolio.getByRole("status").innerText()).includes("Complete"),
+    {timeout:5 * 60_000}).toBe(true);
+  if (!(await first.count())) {
+    await expect(portfolio.getByRole("status")).toContainText("Complete");
+    await expect(portfolio.getByRole("alert")).toHaveCount(0);
+    return;
+  }
+  const mapUrl = new URL((await first.getAttribute("href"))!, page.url());
+  const site = mapUrl.searchParams.get("spaceSite");
+  expect(site).toBeTruthy();
+  const source = await page.request.get("/api/data/space-options?" + new URLSearchParams({view:"expansion",site:site!}), {timeout});
+  expect(source.ok()).toBe(true);
+  const {rows} = await source.json() as {rows: import("../lib/spaces/pipelineExpansion").PipelineExpansionReview[]};
+  const branch = rows[0]?.branches.find(item => item.snapshot === mapUrl.searchParams.get("expansion"));
+  expect(branch).toBeDefined();
+  const cost = branch!.cost;
+  const expectedCost = cost.status === "priced" ?
+    amounts(cost.base,2) + " base / " + (cost.high == null ? "Not priced" : amounts(cost.high,2)) + " higher" :
+    cost.reason;
+  expect(expectedCost).toBeTruthy();
+  const target = page.locator(".expansion-trial").filter({has:page.locator('a[href="' + branch!.href + '"]')});
+  await page.goto("/charging?" + new URLSearchParams({site:site!,expansion:"1"}), {waitUntil:"domcontentloaded",timeout});
+  await expect(target).toBeVisible({timeout});
+  await expect(target).toContainText(expectedCost!);
+  await target.getByRole("link",{name:"Open this trial on the map"}).click();
+  const personal = page.getByRole("region",{name:"Personal area combination"});
+  await expect(personal).toContainText(branch!.stalls + " modeled stall", {timeout});
+  const selected = page.getByTestId("map-spaces-workspace").locator(".expansion-trial");
+  await expect(selected).toHaveCount(1, {timeout});
+  await expect(selected).toContainText(expectedCost!);
+});

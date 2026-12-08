@@ -455,3 +455,37 @@ test("selection and shortlist carry the reviewed count, priced alternatives and 
   await expect(card.getByLabel("Cost per charge by space evidence")).toContainText("Supported · 4 stalls $18.00/charge");
   expect(await page.locator("main").evaluate(el=>el.scrollWidth <= el.clientWidth+1)).toBe(true);
 });
+
+test("Pipeline expansion review paginates the active pool and shows why a cost is withheld",async ({page})=>{
+  const first="PIPE-LAS-9999", second="PIPE-PHX-9998";
+  const baseline={status:"reviewed",reference:{basis:"Current screening drawing",name:"Example court",mix:"example-mix",stalls:4},
+    tested:12,limited:false,checks:[],branches:[],filedAlternatives:[]};
+  const changed={scope:"Bay conversion",baseMix:"example-mix",baseName:"Example court",baseStalls:4,stalls:6,delta:2,
+    ids:["test-row"],changes:[{area:"Test service bay",from:0,to:2}],condition:"Confirm release of the bay.",
+    rights:"Right to release the bay is pending.",cost:{status:"withheld",base:null,high:null,requiredKw:1020,referenceKw:680,
+      assumptions:[],reason:"Price the operator's displaced income."},snapshot:"example-snapshot",href:"/?spaceSite="+first+"&spaces=1"};
+  await page.route("**/api/data/selection-review",r=>r.fulfill({json:{rows:[],hasInputs:true,mismatches:0}}));
+  const larger={mix:"filed-example",name:"Example long parking row",scope:"Retained operations",stalls:8,delta:4,
+    parts:[{area:"North row",stalls:8}],condition:"Confirm customer access.",rights:"Access unconfirmed.",
+    cost:{base:null,high:null,reason:"Review the purchase and utility terms."},href:"/?spaces=1&spaceSite="+second+"&mix=filed-example"};
+  const cursors:string[]=[];
+  await page.route("**/api/data/space-options?*view=expansion*",r=>{
+    const cursor=new URL(r.request().url()).searchParams.get("after")||"";
+    cursors.push(cursor);
+    return r.fulfill({json:{rows:cursor
+      ? [{...baseline,site:second,market:"PHX",name:"Example parking court",filedAlternatives:[larger]}]
+      : [{...baseline,site:first,market:"LAS",name:"Example bay",branches:[changed]}],total:2,next:cursor?null:first}});
+  });
+  await page.goto("/selection-review?view=expansion");
+  const region=page.getByRole("region",{name:"Pipeline expansion results"});
+  await expect(region).toContainText("2 of 2 sites");
+  expect([...new Set(cursors)]).toEqual(["",first]);
+  await region.getByText("Example parking court",{exact:true}).click();
+  const existing=region.getByRole("region",{name:"Larger existing drawings"});
+  await expect(existing.getByRole("heading",{name:/8 conditional stalls.*\+4 vs current drawing/})).toBeVisible();
+  await expect(existing.getByRole("link",{name:"Open existing drawing"})).toHaveAttribute("href",larger.href);
+  await region.getByText("Example bay",{exact:true}).click();
+  await expect(region).toContainText(changed.cost.reason);
+  await expect(region.getByRole("heading",{name:/6 conditional stalls/})).toBeVisible();
+  expect(await region.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBeTruthy();
+});

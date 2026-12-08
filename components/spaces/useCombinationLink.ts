@@ -26,6 +26,7 @@ export function useCombinationLink(site: string, query: string) {
       url.searchParams.delete("rowTrial");
     } else {
       url.searchParams.delete("combine");
+      url.searchParams.delete("expansion");
     }
     setPending({ site, from: query, ids: next });
     window.history.replaceState(null, "", url);

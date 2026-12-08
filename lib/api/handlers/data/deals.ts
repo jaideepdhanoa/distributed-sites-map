@@ -1,3 +1,6 @@
+import { offMapSelectionRows } from "@/lib/selection/offMapRows";
+import { isOperatingMarket } from "@/lib/selection/screen";
+import { expansionPage, type ExpansionQuery } from "@/lib/spaces/expansionSource";
 import { acquisitionReview } from "@/lib/selection/acquisitionShortlist";
 import type { ActionRole } from "@/lib/actions/roles";
 import { NextResponse } from "next/server";
@@ -34,7 +37,7 @@ import { withPricing } from "@/lib/pricingLoad";
 import { overlayHeldStages } from "@/lib/changes/heldStage";
 import { overlayDealStages, readDeals } from "@/lib/changes/read";
 import { overlayStageFile } from "@/lib/stageOverlayLoad";
-import { omitProtectedDeals, omitProtectedSites } from "@/lib/protectedSite";
+import { isProtectedId, omitProtectedDeals, omitProtectedSites } from "@/lib/protectedSite";
 import { workbookSizeReview } from "@/lib/charging/fitEvidence";
 import { loadSuggestedDrops, withSuggestedDrops } from "@/lib/suggestedDrop";
 import { redactGmailPayload } from "@/lib/displayText";
@@ -58,7 +61,8 @@ async function readMapFeatures(role: ActionRole) {
   return { features, dropped, workbookSizeIds };
 }
 
-export async function loadMapDeals(role: ActionRole, includePurchase = true, reviewedForVisits?: Map<string,SpaceAssessment>) {
+export async function loadMapDeals(role: ActionRole, includePurchase = true, reviewedForVisits?: Map<string,SpaceAssessment>,
+  expansion?: ExpansionQuery) {
   const purchase = includePurchase && canReadFinancials(role) ? purchaseFile() : null;
   const allowed = includePurchase && canReadFinancials(role);
   const [{ features, dropped, workbookSizeIds }, saved, pendingDrops, captured] = await Promise.all([
@@ -79,9 +83,23 @@ export async function loadMapDeals(role: ActionRole, includePurchase = true, rev
   ]);
   const reviews = opportunityRegister()?.sites;
   const research = allowed ? selectionResearch() : null;
+  const selection = readGeneratedOptional("selection-inputs.json") as Record<string,Inputs> | undefined;
+  let requested:Set<string>|undefined;
+  if (expansion) {
+    const mapped = features.flatMap(f=>f.properties?.kind==="pipeline" ? [f.properties] : []);
+    const offMap = await offMapSelectionRows(new Set(mapped.map(d=>String(d.deal_id))),selection);
+    const pipeline:Record<string,unknown>[] = [...mapped,...offMap.features.map(f=>f.properties)];
+    for (const d of pipeline) {
+      const id=String(d.deal_id), market=String(d.city ?? id.split("-")[1]);
+      if (isProtectedId(id) || !d.stage || /dropped|off[ -]?market/i.test(String(d.stage)) || d.stage_group==="dropped" ||
+          !isOperatingMarket(market) || selection?.[id]?.land || pipelineTrack(reviews?.[id]?.primary.disposition)!=="charging") continue;
+      expansion.sources.set(id,{id,name:String((allowed && reviews?.[id]?.name) || d.name || d.address || id),market,current:false});
+    }
+    requested=new Set(expansionPage(expansion).rows.map(row=>row.id));
+  }
   // Use the reviewed outlines, including edits made on the main map. A changed
   // shape invalidates the scenario that referred to the previous footprint.
-  const resolved = await resolveSpaceAssessments(features);
+  const resolved = await resolveSpaceAssessments(features, requested);
   const photoHolds = new Set(resolved.entries.filter(photoReviewDeferred).map(site=>site.id));
   const assessments = new Map<string,Assessment>(resolved.entries.flatMap(site => site.assessment && site.kind === "pipeline" ? [[site.id,site.assessment.row]] : []));
   if (allowed && reviewedForVisits) {
@@ -91,7 +109,13 @@ export async function loadMapDeals(role: ActionRole, includePurchase = true, rev
   }
   const outlines = await mapCatalog(features, [...assessments]);
   const bySite = new Map(outlines.sites.map(site => [site.id,site]));
-  const selection = readGeneratedOptional("selection-inputs.json") as Record<string,Inputs> | undefined;
+  if (expansion && requested) for (const id of requested) {
+    const source=expansion.sources.get(id)!;
+    const mapSite=bySite.get(id);
+    source.mapped=mapSite ? {...mapSite,cohort:"active",pipelineTrack:"charging"} : undefined;
+    source.assessment=assessments.get(id);
+    source.current=outlines.reviewsAvailable && resolved.observationsAvailable;
+  }
   const layouts = new Map(outlines?.reviewsAvailable ? outlines.sites.map(site => {
     const zones = site.zones.filter(zone => zone.kind !== "clear");
     const revision = createHash("sha256").update(JSON.stringify([site.revision, site.frame.id,
@@ -100,7 +124,8 @@ export async function loadMapDeals(role: ActionRole, includePurchase = true, rev
   }) : []);
   const universe=allowed ? readGeneratedOptional("sites.geojson") as {features:{properties:SiteProps}[]}|undefined : undefined;
   const powerLinks=universe && catalogPowerRecords(omitProtectedSites(universe.features).map(f=>f.properties),features.map(f=>f.properties as DealProps));
-  const enriched = features.map(feature => {
+  const pageFeatures=requested ? features.filter(f=>requested.has(String(f.properties?.deal_id))) : features;
+  const enriched = pageFeatures.map(feature => {
     const raw = feature.properties as DealProps;
     const d = photoHolds.has(raw.deal_id) ? withDeferredPhotos(raw) : raw;
     const inputs = purchase?.sites[d.deal_id];

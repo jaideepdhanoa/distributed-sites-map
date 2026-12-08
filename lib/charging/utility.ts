@@ -55,9 +55,11 @@ type Grid = Pick<UtilityEvidence,"spare"|"frontage"|"nearby"|"conflict">;
 const finite=(n:unknown):n is number=>typeof n==="number" && Number.isFinite(n) && n>=0;
 const ordered=(low?:number,high?:number)=>finite(low) && finite(high) && high>=low;
 
-export function priceLayout(layout:UtilityLayout,grid:Grid,trial:UtilityTrial,rates:UtilityRates=currentUtilityRates) {
-  const t=trial.overrides[layout.key]??{}, profile=t.profile??trial.profile;
-  const peak=t.cap??layout.stalls*profiles[profile];
+/** Service allowances and evidence apply to the requested load. */
+export function serviceAllowance(stalls:number, grid:Grid, trial:UtilityTrial=defaultUtilityTrial,
+  t:LayoutTrial={}, rates:UtilityRates=currentUtilityRates) {
+  const profile=t.profile??trial.profile;
+  const peak=t.cap??stalls*profiles[profile];
   const managed=t.cap!=null || profile!=="Unmanaged";
   const spare=finite(trial.spare) && trial.spareSource?.trim() && trial.spareDate ? trial.spare:grid.spare;
   const extra=Math.max(0,peak-(spare??0));
@@ -81,7 +83,12 @@ export function priceLayout(layout:UtilityLayout,grid:Grid,trial:UtilityTrial,ra
     high=route(rates.overheadUSDPerFoot.high,rates.undergroundUSDPerFoot.high,t.equipmentHigh!,t.otherHigh!);
     applied=true;
   }
-  const central=(low+high)/2;
+  return {profile,peak,managed,spare,extra,feeder,basis,low,central:(low+high)/2,high,evidenceSkipped:!!t.method && !applied};
+}
+
+export function priceLayout(layout:UtilityLayout,grid:Grid,trial:UtilityTrial,rates:UtilityRates=currentUtilityRates) {
+  const t=trial.overrides[layout.key]??{};
+  const {profile,peak,managed,spare,extra,feeder,basis,low,central,high,evidenceSkipped}=serviceAllowance(layout.stalls,grid,trial,t,rates);
   const controls=managed?(t.controls??trial.controls??0):0, fees=managed?(t.fees??trial.fees??0):0;
   const fixed=layout.annualWithoutUtility+(controls+(t.conversion??0))*layout.annualFactor+fees+(t.lost??0);
   const price = (upgrade: number) =>
@@ -91,7 +98,7 @@ export function priceLayout(layout:UtilityLayout,grid:Grid,trial:UtilityTrial,ra
     priceCentral:price(central),priceHigh:price(high),priceFree:price(0),
     ceiling:annualBudget==null || layout.annualFactor<=0?null:annualBudget/layout.annualFactor,
     remaining:annualBudget==null?null:annualBudget-high*layout.annualFactor,
-    evidenceSkipped:!!t.method && !applied};
+    evidenceSkipped};
 }
 export type PricedLayout=ReturnType<typeof priceLayout>;
 export function compareUtility(layouts:UtilityLayout[],grid:Grid,trial=defaultUtilityTrial,rates:UtilityRates=currentUtilityRates) {

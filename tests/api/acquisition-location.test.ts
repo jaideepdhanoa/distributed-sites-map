@@ -158,10 +158,32 @@ test("intake enrolls existing and future current sources atomically, rejects sta
   const suggested=await readLocation(sql,hintId,null,true);
   assert.equal(suggested.confirmMunicipality,"Phoenix");
   assert.ok(suggested.addressHash);
-  assert.equal((await runLocationJobs(sql,true,async()=>{throw Error("no transfer without a confirmed municipality");})).skipped,1);
-  await queueLocation(sql,hintId,null,suggested.addressHash!);
-  assert.equal((await runLocationJobs(sql,false,async()=>where)).matched,1);
-  assert.match((await readLocation(sql,hintId,null,true)).message,/reviewer confirmed/);
+  // Without a reviewer, only the automatic worker looks up a market-hinted street, and the pin says the city was assumed.
+  assert.equal((await runLocationJobs(sql,false,async()=>{throw Error("no manual authorization");})).inspected,0);
+  const asked:string[]=[];
+  assert.equal((await runLocationJobs(sql,true,async q=>{asked.push(q.city+", "+q.state);return where;})).matched,1);
+  assert.deepEqual(asked,["Phoenix, AZ"]);
+  const assumed=await readLocation(sql,hintId,null,true);
+  assert.equal(assumed.status,"market-city");assert.deepEqual(assumed.point,where);
+  assert.match(assumed.message,/city was assumed to be Phoenix from the market/);
+  assert.ok(assumed.addressHash);
+  assert.equal((await portfolioLocations(sql,[hintId],true,null))[0].basis,"City assumed from market");
+  assert.equal((await runLocationJobs(sql,true,async()=>{throw Error("already looked up");})).inspected,0);
+  // A reviewer's confirmation is stored separately and replaces the assumed label.
+  const there={latitude:33.5,longitude:-112.2};
+  assert.equal((await queueLocation(sql,hintId,null,suggested.addressHash!)).queued,true);
+  assert.equal((await runLocationJobs(sql,false,async()=>there)).matched,1);
+  const confirmed=await readLocation(sql,hintId,null,true);
+  assert.equal(confirmed.status,"geocoded");assert.deepEqual(confirmed.point,there);
+  assert.match(confirmed.message,/reviewer confirmed/);
+  assert.equal((await portfolioLocations(sql,[hintId],true,null))[0].basis,"Address match");
+  assert.equal((await queueLocation(sql,hintId,null,suggested.addressHash!)).queued,false);
+  // A market city that the Census does not match gives no pin and no repeat lookups.
+  const wrongCity=await ingest("98","hint2","700 Example Street");
+  assert.equal((await runLocationJobs(sql,true,async()=>null)).needsReview,1);
+  const unmatched=await readLocation(sql,wrongCity,null,true);
+  assert.equal(unmatched.point,null);assert.equal(unmatched.status,"available");assert.equal(unmatched.confirmMunicipality,"Phoenix");
+  assert.equal((await runLocationJobs(sql,true,async()=>{throw Error("not again");})).inspected,0);
   const hidden="8d7e6d2a-84ef-47ce-8603-2f09c6ac15db";
   const summary=await portfolioLocations(sql,[old,id,hidden],false,null);
   assert.equal(summary.length,2);assert.ok(summary.every(site=>!site.point && site.basis==="Summary only"));

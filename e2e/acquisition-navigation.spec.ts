@@ -1,3 +1,4 @@
+import { spaceMapColors } from "../lib/spaces/mapColors";
 import { expect, test, type Page } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
 import type { Map as SiteMap } from "maplibre-gl";
@@ -195,7 +196,7 @@ test("open the released map record and switch evidence sections", async ({page})
     if (working.drawingAvailable) {
       const drawing = economics.locator('[aria-label="' + working.stalls + '-stall parcel drawing"] svg');
       await expect(drawing).toBeVisible();
-      await expect(drawing.locator('polygon[fill="#126b9c"]')).toHaveCount(working.stalls);
+      await expect(drawing.locator(`polygon[fill="${spaceMapColors.stalls}"]`)).toHaveCount(working.stalls);
       const link = economics.getByRole("link", {name:"Open the " + working.stalls + "-stall drawing"});
       const target = new URL((await link.getAttribute("href"))!, page.url());
       expect(target.searchParams.get("spaceSite")).toBe(id);

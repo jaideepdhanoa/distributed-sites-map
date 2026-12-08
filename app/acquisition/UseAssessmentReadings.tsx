@@ -47,7 +47,7 @@ export default function UseAssessmentReadings({site,family,documents,findings,ch
     return <li key={check.id}>
       <h4>{check.label}</h4>
       {modeled && charging && <div className="assessment-reading">
-        <p className="assessment-value">{modeled}</p>
+        <p className="assessment-value">{price!=null ? <a className="text-link" href={charging.href}>{modeled}</a> : modeled}</p>
         <small className="research-citation">{charging.basis}</small>
         <a className="text-link" href={charging.href}>Open linked charging analysis</a>
       </div>}

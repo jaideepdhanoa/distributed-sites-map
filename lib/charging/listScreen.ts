@@ -61,18 +61,19 @@ function workingListTrial(working: WorkingLayout, assumptions: ListAssumptions):
   const {inputs} = working.ledger;
   const baseUtility = assumptions.upgrade ?? working.baseUtility;
   const higherUtility = assumptions.upgrade != null && working.higherUtility != null ? baseUtility * 1.5 : working.higherUtility;
+  const higherUpgrade = higherUtility ?? baseUtility * 1.5;
   const ledger = {...working.ledger, creditCash:assumptions.creditCash, inputs:{...inputs,
     upgrade:baseUtility, unitBuild:assumptions.unitBuild ?? inputs.unitBuild, postCost:assumptions.attendant ?? inputs.postCost}};
   const base = screenLedger(ledger);
   return {...working, ledger, baseUtility, higherUtility, baseCost:base.perCharge, retainedCash:-base.costs.cash,
-    higherCost:higherUtility == null ? null : screenLedger(ledger,{upgrade:higherUtility}).perCharge};
+    higherCost:screenLedger(ledger,{upgrade:higherUpgrade}).perCharge, higherEstimated:higherUtility == null};
 }
 
 /** Label each price in compact list rows and mobile cards. */
 export function listCostFigures(screen:ReturnType<typeof listScreen>) {
   const working = screen.workingLayout;
   if (working?.baseCost != null) return amounts(working.baseCost,2) + " base · " +
-    (working.higherCost == null ? "higher utility unpriced" : amounts(working.higherCost,2) + " higher utility");
+    (working.higherCost == null ? "higher utility unpriced" : amounts(working.higherCost,2) + (working.higherEstimated ? " higher utility (+50% estimate)" : " higher utility"));
   const layout = screen.estimate && "layouts" in screen.estimate ? screen.estimate.layouts[0] : undefined;
   if(screen.utility)return screen.cost.value;
   return layout ? amounts(layout.base.perCharge,2)+" base · "+amounts(layout.downside.perCharge,2)+" higher utility" : screen.cost.value;

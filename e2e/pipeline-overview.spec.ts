@@ -119,7 +119,7 @@ test("filter layouts and reprice the pipeline from the list", async ({page}, inf
   await page.screenshot({path:`review-shots/${info.project.name}-pipeline-charging.png`,animations:"disabled"});
 });
 
-test("a large conditional layout stays compact and opens its own calculation", async ({page}, info) => {
+test("a large conditional layout stays compact and opens its site case", async ({page}, info) => {
   const name = "Example service yard";
   const condition = "Yard conversion. Validate the shared drive aisle and confirm the equipment can move.";
   const validation = "Obtain a construction quote sized for the drawn layout.";
@@ -151,9 +151,11 @@ test("a large conditional layout stays compact and opens its own calculation", a
   if (!phone) expect((await row.boundingBox())!.height).toBeLessThan(115);
   await mkdir("review-shots",{recursive:true});
   await page.screenshot({path:`review-shots/${info.project.name}-pipeline-scan.png`,animations:"disabled"});
-  await row.getByRole("button",{name:phone?"View calculation":"$11.00 base · $12.00 higher utility"}).click();
-  const dialog=page.getByRole("dialog");
-  await expect(dialog).toContainText(validation);
-  await expect(dialog).toContainText(primary.next);
-  await expect(dialog.getByRole("link",{name:"Open unit economics ledger"})).toHaveAttribute("href",/layout=mix-example-yard/);
+  // With the list assumptions unedited, the figure opens the detailed site case at its headline in one click.
+  const cost=row.getByRole("link",{name:phone?"Open cost per charge":"$11.00 base · $12.00 higher utility"});
+  const href=new URL((await cost.getAttribute("href"))!,page.url());
+  expect(href.pathname).toBe("/charging");
+  expect(href.searchParams.get("site")).toBe("PIPE-PHX-9876");
+  expect(href.searchParams.get("basis")).toBeNull();
+  expect(href.hash).toBe("#cost");
 });

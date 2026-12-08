@@ -213,7 +213,7 @@ export default function MainMapSpaces({
   const comboCost = sharedMatch
     ? working.status === "priced" && working.baseCost != null ? {
         value: amounts(working.baseCost, 2) + (working.higherCost == null ? "" : "–" + amounts(working.higherCost, 2)),
-        name: working.higherCost == null ? "shared acquisition case at base utility" : "shared acquisition case at base and higher utility", href: workingEconomicsHref(id, working.mixId, "/?" + query) } : undefined
+        name: working.higherCost == null ? "shared acquisition case at base utility" : working.higherEstimated ? "shared acquisition case at base utility and the +50% higher utility estimate" : "shared acquisition case at base and higher utility", href: workingEconomicsHref(id, working.mixId, "/?" + query) } : undefined
     : personal?.matchedCase && price && price.base.perCharge != null && price.downside.perCharge != null && range ? {
       value: range, name: personal.matchedCase.name + (utilityPrice ? " · central and higher utility" : " · base and downside"),
       href: "/charging?" + new URLSearchParams({ site: id, view: "explain", basis: fullLayout ? "utility" : "screen",
@@ -679,7 +679,7 @@ export default function MainMapSpaces({
             )}
             {site && !combining && filter==="all" && !area && !draft && assessment && !cases.length && <p className="layer-meta">{catalog?.reviewsAvailable ? "No system combination fits the currently usable, scaled outlines." : "Latest outline edits are unavailable."}</p>}
             {site && !combining && !area && !draft && !working && headline && siteCost.amount != null && <p className="layer-meta">
-              <b>{headline.ledger.validation ? "Conditional site estimate" : "Site estimate"}</b> · {counted(headline.stalls,"stall","stalls")} · {siteCost.value}/charge.
+              <b>{headline.ledger.validation ? "Conditional site estimate" : "Site estimate"}</b> · {counted(headline.stalls,"stall","stalls")} · <ChargingLink site={site.id} returnTo={"/?"+params.toString()}>{siteCost.value+"/charge"}</ChargingLink>.
               {charging?.utility && <> {amounts(charging.utility.central)} central utility budget.</>} {headline.ledger.validation}{" "}
               <ChargingLink site={site.id} basis={screenBasis(charging)} returnTo={"/?"+params.toString()}>Compare assumptions</ChargingLink>
             </p>}
@@ -722,8 +722,8 @@ export default function MainMapSpaces({
                 {rights.checks.map(check=><p key={check}>{check}</p>)}</div>}
               {showingWorking && working && <div className="mix-price">
                 {working.status === "priced" ? <>
-                  <p><b>{amounts(working.baseCost, 2)}</b> per charge at {amounts(working.baseUtility)} base utility</p>
-                  <p>{working.higherCost == null ? "Higher utility unverified" : amounts(working.higherCost, 2) + " per charge at " + amounts(working.higherUtility) + " higher utility"}</p>
+                  <p><b><ChargingLink site={site.id} returnTo={"/?" + query}>{amounts(working.baseCost, 2)}</ChargingLink></b> per charge at {amounts(working.baseUtility)} base utility</p>
+                  <p>{working.higherCost == null ? "Higher utility unpriced" : amounts(working.higherCost, 2) + " per charge at " + (working.higherEstimated ? amounts(working.baseUtility * 1.5) + " higher utility (+50% estimate)" : amounts(working.higherUtility) + " higher utility")}</p>
                 </> : <p role="status">{working.reason}</p>}
                 <small>Modeled purchase price {amounts(working.price)} · {working.condition}</small>
               </div>}
@@ -731,7 +731,7 @@ export default function MainMapSpaces({
                 <small>{utilityPrice ? "Central to higher site utility estimate" : "Workbook utility allowance trial"} · excludes electricity{price.operatingConversion && !price.ledger.conversionRecorded ? " and unquoted conversion works" : ""}.</small></p>}
               {selectedCase && sketch && omitted.length>0 && !range && <p>Price the retained areas in the ledger.</p>}
               {sketch && sketch.stalls.length>20 && <p>Verify construction and utility costs for this larger layout.</p>}
-              {showingWorking && working && <ChargingLink site={site.id} basis="working" workingMix={working.mixId} returnTo={"/?" + query}>See shared cost assumptions</ChargingLink>}
+              {showingWorking && working && <ChargingLink site={site.id} returnTo={"/?" + query}>See shared cost assumptions</ChargingLink>}
               {!showingWorking && selectedCase && sketch && <a className="text-link" href={"/charging?"+new URLSearchParams([
                 ["site",site.id],["view","explain"],["basis",fullLayout ? "utility" : "screen"],["layout",fullLayout ? (fullLayout.mix || fullLayout.condition) : costCase?.mixId ?? selectedCase.name],
                 ...(matchingCase ? [] : omitted).map(p=>["omit",p]),["returnTo","/?"+params.toString()]])}>See cost per charge</a>}

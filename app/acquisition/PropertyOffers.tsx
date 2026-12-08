@@ -34,7 +34,7 @@ export default function PropertyOffers({offers}:{offers:PropertyOffer[]}) {
             if (offer.kind==="referral") return "No depot charging case shown";
             const charging=offer.charging;
             if (charging?.costPerCharge==null) return "No eligible priced layout";
-            return <><strong>{charging.costPerCharge.toLocaleString("en-US",{style:"currency",currency:"USD"})} / charge</strong>
+            return <><strong><a className="text-link" href={charging.href}>{charging.costPerCharge.toLocaleString("en-US",{style:"currency",currency:"USD"})} / charge</a></strong>
               {charging.stalls!=null && <div>{charging.stalls} charging stalls</div>}
               <small>{charging.basis}</small><a className="text-link" href={charging.href}>Open charging case</a></>;
           })}

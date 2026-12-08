@@ -43,8 +43,8 @@ export default function SharedAcquisitionReview({data,error,retry,back,query}:{
             </div>
             <dl className="shortlist-metrics">
               <div><dt>{working?.drawingAvailable ? "Drawn stalls" : "Filed stalls"}</dt><dd>{filed.stalls}</dd><small>{working?.support ? working.support+" fit" : "Needs review"}</small></div>
-              <div><dt>Base / charge</dt><dd>{amounts(working?.baseCost ?? null,2)}</dd><small>{amounts(filed.baseUtility)} utility</small></div>
-              <div><dt>Higher / charge</dt><dd>{amounts(working?.higherCost ?? null,2)}</dd><small>{filed.higherUtility==null ? "Allowance unverified" : amounts(filed.higherUtility)+" utility"}</small></div>
+              <div><dt>Base / charge</dt><dd>{working?.baseCost == null ? amounts(null,2) : <a className="text-link" href={workingEconomicsHref(row.id,filed.mixId,from)}>{amounts(working.baseCost,2)}</a>}</dd><small>{amounts(filed.baseUtility)} utility</small></div>
+              <div><dt>Higher / charge</dt><dd>{amounts(working?.higherCost ?? null,2)}</dd><small>{filed.higherUtility==null ? "+50% estimate · "+amounts(filed.baseUtility*1.5)+" utility" : amounts(filed.higherUtility)+" utility"}</small></div>
             </dl></header>
             <p>{filed.condition}</p>
             {status==="needs-review" && <p><b>Needs review</b> · {reason}</p>}

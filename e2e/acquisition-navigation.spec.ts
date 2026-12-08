@@ -205,8 +205,14 @@ test("open the released map record and switch evidence sections", async ({page})
     if (working.status === "priced") {
       await expect(economics.locator(".short-case-costs dd")).toHaveText([
         amounts(working.baseCost, 2) + " / charge",
-        working.higherCost == null ? "Unverified" : amounts(working.higherCost, 2) + " / charge",
+        working.higherCost == null ? "Unpriced" : amounts(working.higherCost, 2) + " / charge",
       ]);
+      // The record's cost per charge opens the detailed case at its headline in one click.
+      const cost = new URL((await economics.locator(".short-case-costs dd a").first().getAttribute("href"))!, page.url());
+      expect(cost.pathname).toBe("/charging");
+      expect(cost.searchParams.get("site")).toBe(id);
+      expect(cost.searchParams.get("basis")).toBeNull();
+      expect(cost.hash).toBe("#cost");
     } else {
       await expect(economics.getByRole("status").filter({hasText:working.reason})).toBeVisible();
     }

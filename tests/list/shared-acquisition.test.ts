@@ -34,6 +34,7 @@ test("shared review and export use the same current drawing, terms, reviewed ord
   assert.equal(priced["Base cost per charge"],14.32);
   assert.equal(priced["Supported stalls"],0);
   assert.equal(priced["Higher cost per charge"],null);
+  assert.equal(priced["Site URL"],"https://distributedsites.com/?site="+site.id);
   assert.equal(sharedAcquisitionTable(rows,new URL("?scope=PIPE-PHX-9111",url)).rows.length,1);
 });
 

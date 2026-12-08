@@ -28,7 +28,8 @@ test("visit CSV escapes untrusted values and includes current record dates",()=>
   const row={id:recommendation.siteId,name:"=example()",mapped:true,city:"PHX"} as SelectionRow;
   const csv=visitExport([{row,recommendation}],{[row.id]:booked},"https://example.test");
   assert.ok(csv.includes('"\'=example()"'));
-  assert.ok(csv.includes("https://example.test/?funnel=pipeline&site=PIPE-TST-9800"));
+  assert.match(csv,/[,"]https:\/\/distributedsites\.com\/\?site=PIPE-TST-9800[,"]/);
+  assert.ok(!csv.includes("funnel=pipeline"));
   assert.ok(csv.includes('"Visit","2026-12-18","Ready to arrange","2026-12-19"'));
   assert.ok(visitExport([{row,recommendation}],undefined,"https://example.test").includes("Visit records unavailable"));
 });

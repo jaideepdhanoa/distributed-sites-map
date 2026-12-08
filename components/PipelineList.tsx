@@ -406,6 +406,8 @@ export default function PipelineList({
     (key === "parity" ? row.screen?.workingLayout ? row.screen.workingLayout.support === "supported" && row.screen.cost.amount != null && row.screen.proxy != null && row.screen.cost.amount <= row.screen.proxy : row.screen?.utility ? row.screen.utility.qualifying>0 : !!row.screen?.estimate && "layouts" in row.screen.estimate && !row.screen.estimate.layouts[0].ledger.hypothetical && layoutGroundBasis(row.screen.estimate.layouts[0]) !== "conditional" &&
       row.screen.cost.amount != null && row.screen.proxy != null && row.screen.cost.amount <= row.screen.proxy : row.screen?.group === key || listSpace(row.deal.chargingSpace,row.deal.charging,row.screen?.estimate).group === key);
   const ordered = signedIn && Object.hasOwn(coverageLabels,coverage) ? scopedRows.filter(row=>matches(row, coverage)) : scopedRows;
+  // Edited list assumptions are a list-wide trial; only then does a number open the trial calculation instead of the site case.
+  const listTrial = hasListChanges(assumptions);
   const detailRow = costPanel && costPanel !== "assumptions" ? ordered.find(row=>row.deal.deal_id === costPanel) : undefined;
   const scope = ordered.map(row=>row.deal.deal_id).join("|");
   const origin = "/?" + params;
@@ -691,7 +693,7 @@ export default function PipelineList({
                 </label>
               ),
               secondaryAction:signedIn && row.deal.kind==="pipeline" && <div className="pipeline-dialog-actions">
-                {row.screen?.workingLayout ? <button type="button" className="text-link" onClick={()=>setCostPanel(id)}>View shared acquisition calculation</button> : row.screen?.utility || row.deal.charging?.parcelGap && !row.screen?.estimate ? <ChargingLink site={id} basis="utility">Inspect layout estimate</ChargingLink> : row.screen?.estimate ? <button type="button" className="text-link" onClick={()=>setCostPanel(id)}>View calculation</button>
+                {listTrial && (row.screen?.workingLayout || row.screen?.estimate) ? <button type="button" className="text-link" onClick={()=>setCostPanel(id)}>View edited calculation</button> : row.screen?.workingLayout || row.screen?.utility || row.deal.charging?.parcelGap || row.screen?.estimate ? <ChargingLink site={id}>Open cost per charge</ChargingLink>
                   : row.deal.charging && <ChargingLink site={id} revision={row.deal.charging.selected}>View charging case</ChargingLink>}
                 {row.screen?.workingLayout?.drawingAvailable && <a className="text-link" href={workingDrawingHref(id, row.screen.workingLayout.mixId, origin)}>Open shared acquisition drawing</a>}
                 {row.deal.kind === "pipeline" && <a className="text-link" href={reviewedSpaceHref(id, origin)} onClick={()=>rememberReviewPosition(listScroller(), id, picked)}>{row.deal.chargingSpace?.browserReview ? browserReviewLabel(row.deal.chargingSpace.browserReview) : "Review space evidence"}</a>}
@@ -733,7 +735,7 @@ export default function PipelineList({
             if (!screen) return "—";
             const label = listCostLabel(screen, row.deal.charging);
             return <span className="pipeline-measure">
-              {screen.workingLayout ? <button type="button" className="text-link" onClick={ev=>{ev.stopPropagation();setCostPanel(id);}}>{listCostFigures(screen)}</button> : screen.utility || row.deal.charging?.parcelGap && !screen.estimate ? <ChargingLink site={id} basis="utility">{screen.cost.value}</ChargingLink> : screen.estimate ? <button type="button" className="text-link" onClick={ev=>{ev.stopPropagation();setCostPanel(id);}}>{listCostFigures(screen)}</button>
+              {listTrial && (screen.workingLayout || screen.estimate) ? <button type="button" className="text-link" onClick={ev=>{ev.stopPropagation();setCostPanel(id);}}>{listCostFigures(screen)}</button> : screen.workingLayout || screen.estimate ? <ChargingLink site={id}>{listCostFigures(screen)}</ChargingLink> : screen.utility || row.deal.charging?.parcelGap ? <ChargingLink site={id}>{screen.cost.value}</ChargingLink>
                 : row.deal.charging ? <ChargingLink site={id} revision={row.deal.charging.selected}>{screen.cost.value}</ChargingLink> : screen.cost.value}
               {label && <small>{label}</small>}
             </span>;

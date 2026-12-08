@@ -1,5 +1,5 @@
 import { workingDrawingHref } from "../spaces/reviewLink";
-import { visitRecordHref } from "./visitRecordLink";
+import { siteDeepLink } from "./visitRecordLink";
 import { hasAreaEvidence } from "./visitAreaEvidence";
 import { csvCell } from "../acquisition/periodReport";
 import { amounts } from "../charging/model";
@@ -97,7 +97,7 @@ export function visitExport(items:readonly VisitListItem[], visits:Record<string
   const lines=items.map(({row,recommendation:r})=>{
     const {lead:layout,maximum,checks}=visitLayoutSummary({row,recommendation:r});
     const visit=visits?.[row.id],area=visitAreaEvidence(row.visitFacts);
-    const link=new URL(visitRecordHref(row),origin).href;
+    const link=siteDeepLink(row.id);
     const unavailable="Visit records unavailable";
     const shared=row.financeVisible ? row.charging?.workingLayout : undefined;
     return [row.city,row.id,row.name,link,r.status,r.rank,r.reasons.join(" · "),r.nextCheck,row.asking,layout?.condition,layout?.price,
@@ -112,7 +112,7 @@ export function visitExport(items:readonly VisitListItem[], visits:Record<string
       maximum?.terms,maximum?.price,maximum?.priceBasis,maximum?.priceDate,maximum?.baseUtility,maximum?.highUtility,maximum?.baseCost,maximum?.highCost,
       maximum?.cashBasis,maximum?.conversionCost,maximum?.displacedIncome,maximum?.sourceUrl,maximum?.footprintId,maximum?.key,
       shared?.order,shared?.mixId,shared?.drawingAvailable ? new URL(workingDrawingHref(row.id,shared.mixId),origin).href : null,
-      shared?.price,shared?.stalls,shared?.baseCost?.toFixed(2),shared?.higherCost?.toFixed(2),shared?.status];
+      shared?.price,shared?.stalls,shared?.baseCost?.toFixed(2),shared?.higherEstimated ? null : shared?.higherCost?.toFixed(2),shared?.status];
   });
   return "\uFEFF"+[headers,...lines].map(line=>line.map(cell=>csvCell(cell ?? null)).join(",")).join("\r\n")+"\r\n";
 }

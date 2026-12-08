@@ -45,14 +45,16 @@ test("the exact shared drawing uses the filed purchase, cash, and two distinct u
   assert.equal(trial.cost.amount,screenLedger(working.ledger,{unitBuild:20000}).perCharge);
 });
 
-test("an unconfirmed higher allowance stays blank, including list trials", () => {
+test("an unconfirmed higher allowance is priced as a labeled +50% estimate, including list trials", () => {
   const data = {...site,opportunityReview:{...site.opportunityReview!,workingLayout:{...input,higherUtility:null}}};
   const working = resolveWorkingLayout(data,assumptions)!;
   assert.equal(working.status,"priced");
-  assert.equal(working.higherCost,null);
+  assert.equal(working.higherEstimated,true);
+  assert.equal(working.higherCost,screenLedger(working.ledger!,{upgrade:input.baseUtility*1.5}).perCharge);
   const trial = listScreen({...site,charging:{workingLayout:working} as ChargingSummary},{...defaultListAssumptions,upgrade:10000});
-  assert.equal(trial.workingLayout?.higherCost,null);
-  assert.match(listCostFigures(trial),/unpriced/);
+  assert.equal(trial.workingLayout?.higherEstimated,true);
+  assert.equal(trial.workingLayout?.higherCost,screenLedger(trial.workingLayout!.ledger!,{upgrade:15000}).perCharge);
+  assert.match(listCostFigures(trial),/\+50% estimate/);
 });
 
 test("stale geometry, held rights and missing finance cannot inherit an alternative price", () => {

@@ -5,7 +5,7 @@ import { currentUtilityRates } from "@/lib/charging/utility";
 import { chargingActionLabel } from "@/lib/charging/merit";
 import { AcquisitionOfferTerms, compactMoney as compact, offerStatus } from "./AcquisitionOfferTerms";
 import type { AcquisitionOfferCase } from "@/lib/charging/acquisitionOffer";
-import { explanationUrl, workingEconomicsHref } from "@/lib/charging/evidence";
+import { explanationUrl } from "@/lib/charging/evidence";
 import { DiligenceLayout } from "./DiligenceLayout";
 import SiteCoverageReview from "./SiteCoverageReview";
 import type { SelectionRow } from "@/lib/selection/screen";
@@ -15,7 +15,7 @@ import { previewAtWord } from "@/lib/displayText";
 import { reviewedSpaceHref, workingDrawingHref } from "@/lib/spaces/reviewLink";
 import { visitRecordHref } from "@/lib/selection/visitRecordLink";
 import { reviewLink } from "@/lib/reviewNavigation";
-import { displayedFit, pipelineCost, pricedCaseContext, pricedCaseLabel, screenBasis } from "@/lib/charging/pipelineCost";
+import { displayedFit, pipelineCost, pricedCaseContext, pricedCaseLabel } from "@/lib/charging/pipelineCost";
 import { amounts } from "@/lib/charging/model";
 import { filedScreenLabel } from "@/lib/charging/summary";
 import { ChargingLink } from "./ChargingLink";
@@ -71,6 +71,8 @@ export default function ShortlistCard({ row, review, option, origin }:Props) {
     params.set("layout",layout.mixId || layout.condition);
   }
   const ledgerUrl = explanationUrl(row.id,undefined,origin)+"&"+params;
+  // Every headline cost opens the detailed site case at its headline; offers keep their own ledger.
+  const caseUrl = explanationUrl(row.id,undefined,origin)+"#cost";
   return <article aria-labelledby={"title-"+row.id} className="shortlist-card">
     <header className={"shortlist-summary"+(offer ? " shortlist-with-offer" : "")}>
       <div className="shortlist-identity"><h2 id={"title-"+row.id}>{recordUrl ? <a href={recordUrl}>{row.name}</a> : row.name}</h2>
@@ -79,8 +81,8 @@ export default function ShortlistCard({ row, review, option, origin }:Props) {
       </div>
       {shared ? <dl className="shortlist-metrics shortlist-offer-metrics">
         <div><dt>Modeled purchase</dt><dd>{compact(shared.price)}</dd></div>
-        <div><dt>Base / charge</dt><dd>{amounts(shared.baseCost,2)}</dd><small>{compact(shared.baseUtility)} utility</small></div>
-        <div><dt>Higher / charge</dt><dd>{amounts(shared.higherCost,2)}</dd><small>{shared.higherUtility == null ? "Allowance unverified" : compact(shared.higherUtility)+" utility"}</small></div>
+        <div><dt>Base / charge</dt><dd>{shared.baseCost == null ? amounts(null,2) : <a className="text-link" href={caseUrl}>{amounts(shared.baseCost,2)}</a>}</dd><small>{compact(shared.baseUtility)} utility</small></div>
+        <div><dt>Higher / charge</dt><dd>{amounts(shared.higherCost,2)}</dd><small>{shared.higherUtility == null ? "+50% estimate · "+compact(shared.baseUtility*1.5)+" utility" : compact(shared.higherUtility)+" utility"}</small></div>
       </dl> : offer && point && row.financeVisible ? <dl className="shortlist-metrics shortlist-offer-metrics">
         <AcquisitionOfferTerms offer={offer} href={ledgerUrl}/>
         <div><dt>{offer.ask == null ? "Modeled" : "At ask"} / charge</dt>
@@ -88,13 +90,13 @@ export default function ShortlistCard({ row, review, option, origin }:Props) {
           <small>{utilityLabel} · {compact(point.upgrade)} upgrade</small></div>
       </dl> : row.financeVisible && <dl className="shortlist-metrics shortlist-cost-pair">
         <div><dt>{u?"Central":"Base"}{u ? " · "+compact(u.central)+" utility" : layout && <> · {compact(layout.base.upgrade)} utility</>}</dt><dd>
-          {u ? <a className="text-link" href={ledgerUrl}>{amounts(u.price,2)}</a> : layout ? <a className="text-link" href={ledgerUrl}>{amounts(layout.base.perCharge,2)}</a> : cost.value}</dd></div>
+          {u ? <a className="text-link" href={caseUrl}>{amounts(u.price,2)}</a> : layout ? <a className="text-link" href={caseUrl}>{amounts(layout.base.perCharge,2)}</a> : charging ? <a className="text-link" href={caseUrl}>{cost.value}</a> : cost.value}</dd></div>
         <div><dt>Higher utility{u ? " · "+compact(u.high) : layout && <> · {compact(layout.downside.upgrade)}</>}</dt><dd>{u ? amounts(u.highPrice,2) : layout ? amounts(layout.downside.perCharge,2) : "—"}</dd></div>
       </dl>}
     </header>
     {shared && <p className="shortlist-open-review"><b>{shared.status==="priced" ? shared.support+" fit" : "Needs review"}</b> · {shared.reason}{" · "}
       {shared.drawingAvailable && <><a className="text-link" href={workingDrawingHref(row.id,shared.mixId,origin)}>Open parcel drawing</a>{" · "}</>}
-      <a className="text-link" href={workingEconomicsHref(row.id,shared.mixId,origin)}>Shared cost assumptions</a></p>}
+      <a className="text-link" href={caseUrl}>Shared cost assumptions</a></p>}
     {!shared && fit?.groundFit && <p className="shortlist-open-review">Site-wide stall evidence · <a className="text-link" href={reviewedSpaceHref(row.id, origin)}>{fit.value}</a> · {fit.basis}</p>}
     <PhotoFitChecks checks={row.chargingSpace?.photoChecks}/>
     {review.shortlistConcern && <p className="shortlist-open-review"><b>Conditional shortlist</b> · {previewAtWord(review.shortlistConcern,150).preview}
@@ -117,8 +119,8 @@ export default function ShortlistCard({ row, review, option, origin }:Props) {
       {row.financeVisible && !offer && !shared && <dl className="shortlist-figures">
         <div><dt>Asking price</dt><dd>{row.asking || "Price needs confirmation"}</dd></div>
         <div><dt>{fit?.groundFit ? "Site-wide stall evidence" : "Charging spaces"}</dt><dd>{fit?.value || row.option || "Needs measurement"}{fit?.basis && <small>{fit.basis}</small>}</dd></div>
-        <div><dt>Site cost per charge</dt><dd>{u ? <a className="text-link" href={ledgerUrl}>{amounts(u.price,2)} central</a> : layout ? <a className="text-link" href={ledgerUrl}>{amounts(layout.base.perCharge,2)} base</a> : charging
-          ? <ChargingLink site={row.id} basis={screenBasis(charging)} revision={charging.selected} returnTo={origin}>{cost.value}</ChargingLink>
+        <div><dt>Site cost per charge</dt><dd>{u ? <a className="text-link" href={caseUrl}>{amounts(u.price,2)} central</a> : layout ? <a className="text-link" href={caseUrl}>{amounts(layout.base.perCharge,2)} base</a> : charging
+          ? <ChargingLink site={row.id} returnTo={origin}>{cost.value}</ChargingLink>
           : cost.value}<small>{u ? u.condition : layout ? layout.condition : cost.basis}</small></dd></div>
       </dl>}
       {row.financeVisible && !offer && <DiligenceLayout site={row.id} charging={charging}/>}
@@ -137,7 +139,7 @@ export default function ShortlistCard({ row, review, option, origin }:Props) {
       {row.financeVisible && !charging?.fitReview && <p>{row.readiness} · Workbook base savings {row.amount == null ? "unmodeled" : (100*row.amount).toFixed(1)+"%"}</p>}
       {charging && <><h4>{shared ? "Operating case" : "Charging case"} · {charging.name}</h4><p><b>{chargingActionLabel(charging.merit.action)}</b></p><p>{charging.merit.next}</p>
         {!shared && <p>{cost.value}{cost.amount != null && "/charge"} · {cost.basis}{!charging.stale && charging.merit.netValue != null && " · Standalone downside network value "+amounts(charging.merit.netValue)}</p>}
-        {!charging.selected && <p>{filedScreenLabel(charging.screen)}</p>}<ChargingLink site={row.id} revision={charging.selected} returnTo={origin}/></>}
+        {!charging.selected && <p>{filedScreenLabel(charging.screen)}</p>}<ChargingLink site={row.id} returnTo={origin}/></>}
       {row.research && <SelectionResearch row={row.research} fitReview={charging?.fitReview}/>}
     </details>
     </details>

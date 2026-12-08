@@ -2,6 +2,7 @@ import { csvCell } from "../acquisition/periodReport";
 import { workingDrawingHref } from "../spaces/reviewLink";
 import type { SelectionRow } from "./screen";
 import { siteDeepLink } from "./visitRecordLink";
+import { higherCostBasis } from "./higherCostBasis";
 import { isActiveChargingVisit } from "./visitShortlist";
 
 /** The review order and commercial assumptions are filed against a specific drawing.
@@ -28,7 +29,7 @@ export function sharedAcquisitionRows(rows: readonly SelectionRow[], params: URL
 const cents = (value: number | null | undefined) => value == null ? null : Number(value.toFixed(2));
 export function sharedAcquisitionTable(rows: readonly SelectionRow[], url: URL) {
   const header = ["Review order","Site ID","Market","Site","Site URL","Drawing URL","Footprint ID","Filed stalls","Drawn stalls","Fit status","Status",
-    "Modeled purchase price","Base utility allowance","Higher utility allowance","Base cost per charge","Higher cost per charge","Depot benchmark",
+    "Modeled purchase price","Base utility allowance","Higher utility allowance","Base cost per charge","Higher cost per charge","Higher cost basis","Depot benchmark",
     "Annual retained cash","Conversion works","Annual displaced income","Layout condition","Review note","Reviewed on","Drawing revision",
     "Drawing areas","Source URL","Visit hold","Supported stalls"];
   const data = sharedAcquisitionRows(rows,url.searchParams).map(({row,filed,working,name,status,reason}) => {
@@ -36,7 +37,7 @@ export function sharedAcquisitionTable(rows: readonly SelectionRow[], url: URL) 
     return [filed.order,row.id,row.city,name,siteDeepLink(row.id),
       working?.drawingAvailable ? new URL(workingDrawingHref(row.id,filed.mixId),url.origin).href : null,
       filed.mixId,filed.stalls,working?.drawingAvailable ? filed.stalls : null,working?.support,status,filed.price,filed.baseUtility,filed.higherUtility,
-      cents(priced?.baseCost),cents(priced?.higherEstimated ? null : priced?.higherCost),cents(priced?.benchmark),filed.retainedCash,filed.conversionCost,filed.annualDisplaced,
+      cents(priced?.baseCost),cents(priced?.higherCost),higherCostBasis(priced),cents(priced?.benchmark),filed.retainedCash,filed.conversionCost,filed.annualDisplaced,
       filed.condition,reason,filed.asOf,working?.layoutRevision,working?.parts.map(p => p.area+" ("+p.stalls+")").join(" · "),
       filed.source,row.visitHold,working?.supportedStalls];
   });

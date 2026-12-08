@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sharedAcquisitionRows, sharedAcquisitionTable } from "../../lib/selection/sharedAcquisition";
+import { sharedAcquisitionCsv, sharedAcquisitionRows, sharedAcquisitionTable } from "../../lib/selection/sharedAcquisition";
 import type { SelectionRow } from "../../lib/selection/screen";
 
 const site = {
@@ -45,4 +45,33 @@ test("an unpriced current drawing remains available, with costs withheld",()=>{
   assert.ok(rows[0][header.indexOf("Drawing URL")]);
   assert.equal(rows[0][header.indexOf("Drawn stalls")],7);
   assert.equal(rows[0][header.indexOf("Base cost per charge")],null);
+});
+
+const parseCsv = (csv: string) => csv.replace(/^\uFEFF/,"").trim().split("\r\n").map(line => {
+  const cells: string[] = []; let cell = ""; let quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (quoted) { if (ch === '"' && line[i+1] === '"') { cell += '"'; i++; } else if (ch === '"') quoted = false; else cell += ch; }
+    else if (ch === '"') quoted = true; else if (ch === ",") { cells.push(cell); cell = ""; } else cell += ch;
+  }
+  cells.push(cell); return cells;
+});
+
+test("the higher cost column carries the +50% estimate with a basis label beside it",()=>{
+  const base = site.charging!.workingLayout!;
+  const estimated = {...site, id:"PIPE-MIA-9120", charging:{workingLayout:{...base, higherUtility:null, higherCost:17.2123, higherEstimated:true}}} as unknown as SelectionRow;
+  const filed = {...site, id:"PIPE-PHX-9121", charging:{workingLayout:{...base, higherUtility:150000, higherCost:20.5912, higherEstimated:false}}} as unknown as SelectionRow;
+  const unpriced = {...site, id:"PIPE-PHX-9122", charging:{workingLayout:{...base, status:"needs-review", baseCost:null, higherCost:null, higherEstimated:true}}} as unknown as SelectionRow;
+  const [header, ...rows] = parseCsv(sharedAcquisitionCsv([estimated,filed,unpriced], url));
+  const at = (name: string) => header.indexOf(name);
+  assert.equal(at("Higher cost basis"), at("Higher cost per charge") + 1);
+  assert.equal(header[at("Base cost per charge") + 1], "Higher cost per charge");
+  const byId = Object.fromEntries(rows.map(r => [r[at("Site ID")], r]));
+  assert.equal(byId[estimated.id][at("Higher cost per charge")], "17.21");
+  assert.equal(byId[estimated.id][at("Higher cost basis")], "'+50% estimate");
+  assert.equal(byId[filed.id][at("Higher cost per charge")], "20.59");
+  assert.equal(byId[filed.id][at("Higher cost basis")], "Filed");
+  assert.equal(byId[unpriced.id][at("Higher cost per charge")], "");
+  assert.equal(byId[unpriced.id][at("Higher cost basis")], "");
+  assert.equal(byId[estimated.id][at("Base cost per charge")], "14.32");
 });

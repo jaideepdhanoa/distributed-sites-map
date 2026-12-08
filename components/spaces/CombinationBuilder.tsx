@@ -98,6 +98,6 @@ export default function CombinationBuilder({ site, zones, choices, stalls, selec
       }}>Copy combination link</button>
       <button type="button" className="text-link" onClick={onClose}>Exit builder</button>
     </div>
-    {copyStatus && <small role="status">{copyStatus}</small>}
+    <small role="status">{copyStatus || "Your choices are stored in this map link."}</small>
   </section>;
 }

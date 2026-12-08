@@ -39,6 +39,27 @@ function costBasis(charging: ChargingSummary, mix: string, stalls: number): Basi
   return {ledger:exact[0].ledger, source:exact[0].ledger.priceBasis};
 }
 
+/** Existing larger drawings keep their own commercial and operating case. */
+export function priceExistingExpansion(charging: ChargingSummary | undefined, mix: string, stalls: number) {
+  const pending = (reason: string) => ({base:null, high:null, reason, source:undefined as string | undefined});
+  if (!charging) return pending("Financial access and a current charging ledger are needed.");
+  if (charging.fitReview?.status === "insufficient" || charging.screenTenure?.rights === "unavailable")
+    return pending("Resolve the recorded charging-rights or site-fit hold.");
+  const exact = costBasis(charging, mix, stalls);
+  if (!exact || exact.ledger.inputs.stalls !== stalls) return pending("File a current cost case for this exact drawing and offering.");
+  if (exact.ledger.allocationNeeded?.length) return pending("Allocate conversion costs and displaced operating income to this drawing.");
+  const allowance = serviceAllowance(stalls, charging.grid ?? {spare:null, frontage:null, nearby:null, conflict:false});
+  const baseUtility = exact.filedBudget ? exact.filedBudget.base : allowance.central;
+  const highUtility = exact.filedBudget ? exact.filedBudget.high : allowance.high;
+  const base = screenLedger(exact.ledger, {upgrade:baseUtility}).perCharge;
+  const high = highUtility === null ? null : screenLedger(exact.ledger, {upgrade:highUtility}).perCharge;
+  if (base === null || !Number.isFinite(base) || (high !== null && !Number.isFinite(high)))
+    return pending("Complete the cost and completed-charge inputs for this drawing.");
+  return {base, high, baseUtility, highUtility, source:exact.source, reason:undefined as string | undefined,
+    terms:exact.ledger.terms, price:exact.ledger.inputs.price, retainedCash:exact.ledger.inputs.cash,
+    annualDisplaced:exact.ledger.inputs.displaced, conversion:exact.ledger.inputs.conversion};
+}
+
 /** Price a geometry-only sensitivity through the ordinary charging ledger and utility load bands.
  * The result is separate from the shared drawing and from any saved underwriting selection. */
 export function priceExpansion({charging, branch, baseCase, trial, zones, assessment}: Inputs): ExpansionEconomics {

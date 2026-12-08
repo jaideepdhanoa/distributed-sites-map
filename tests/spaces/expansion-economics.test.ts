@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { screenLedger, type LedgerBasis } from "../../lib/charging/screenLedger";
-import { priceExpansion } from "../../lib/spaces/expansionEconomics";
+import { priceExpansion, priceExistingExpansion } from "../../lib/spaces/expansionEconomics";
 import type { ChargingSummary } from "../../lib/charging/summary";
 import type { Assessment, Zone } from "../../lib/spaces/options";
 import type { CombinationResult } from "../../lib/spaces/areaCombination";
@@ -62,4 +62,17 @@ test("a scoped window, a missing price basis, or a stale drawing cannot supply t
   assert.equal(priceExpansion(input).base,null);
   input.trial.stalls=4;
   assert.match(priceExpansion(input).reason!,/Redraw/);
+});
+
+
+test("an existing larger alternative uses its own offering and cash and requires its exact ID", () => {
+  const input=example();
+  const target={...ledger,mixId:"target",inputs:{...ledger.inputs,stalls:20,price:1000000,cash:0}};
+  const row={mixId:"target",stalls:20,parcel:true,ledger:target};
+  const charging={...input.charging,preliminary:{layouts:[row]}} as unknown as ChargingSummary;
+  const priced=priceExistingExpansion(charging,"target",20);
+  assert.equal(priced.base,screenLedger(target,{upgrade:2250000}).perCharge);
+  assert.equal(priced.high,screenLedger(target,{upgrade:3000000}).perCharge);
+  assert.equal(priceExistingExpansion(charging,"different",20).base,null);
+  assert.equal(priceExistingExpansion(undefined,"target",20).high,null);
 });

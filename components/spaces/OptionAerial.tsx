@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import type { Aerial, Zone, Point } from "@/lib/spaces/options";
+import { spaceMapColors } from "@/lib/spaces/mapColors";
 import { kinds } from "@/lib/spaces/options";
 
 export default function OptionAerial({ image, zones, sketch, focus, active, labels=false, thumbnail=false, orientationEdge, reviewed = [], onSelect, onPoint, corner, onCorner }: {
@@ -44,8 +45,8 @@ export default function OptionAerial({ image, zones, sketch, focus, active, labe
       {zones.map((z, i) => {
         const clear = z.kind === "clear", selected = !active || active === z.label;
         const points = z.points.map(([x,y]) => [x * image.width / 100, y * image.height / 100].join(",")).join(" ");
-        const amber = labels && selected && !clear;
-        const fill = clear ? "url(#" + pattern + ")" : amber ? "#ffbb3d" : z.kind === "bay" ? "#ffbb62" : "#64e5be";
+        const amber = labels && active === z.label && !clear;
+        const fill = clear ? "url(#" + pattern + ")" : amber ? spaceMapColors.focused : z.kind === "bay" ? spaceMapColors.bay : spaceMapColors.outdoor;
         return <g key={z.label + i} opacity={clear || selected ? 1 : .65} onClick={!clear && onSelect ? () => onSelect(z.label) : undefined} style={!clear && onSelect ? { cursor: "pointer" } : undefined}><title>{z.label} · {kinds[z.kind].label}</title>
           <polygon points={points} fill={fill} fillOpacity={clear ? .7 : .35} stroke="#152b27" strokeWidth="4" vectorEffect="non-scaling-stroke" />
           <polygon points={points} fill="none" stroke={clear ? "#fff" : amber ? "#ffe08b" : z.kind === "bay" ? "#ffe49a" : "#abffe0"} strokeWidth="2"
@@ -64,9 +65,9 @@ export default function OptionAerial({ image, zones, sketch, focus, active, labe
       })}
       {sketch && (["aisles","stalls"] as const).map(key=>sketch[key].map((ring,i)=>
         <polygon key={key+i} pointerEvents="none" points={ring.map(([x,y])=>[x*image.width/100,y*image.height/100].join(",")).join(" ")}
-          fill={key==="stalls"?"#126b9c":"#ebaa38"} fillOpacity={.66} stroke="white" strokeWidth={1.4} vectorEffect="non-scaling-stroke" />))}
+          fill={key==="stalls"?spaceMapColors.stalls:spaceMapColors.aisles} fillOpacity={.66} stroke="white" strokeWidth={1.4} vectorEffect="non-scaling-stroke" />))}
       {sketch?.approach && <polyline pointerEvents="none" points={sketch.approach.map(([x,y])=>[x*image.width/100,y*image.height/100].join(",")).join(" ")}
-        fill="none" stroke="#fff8df" strokeWidth="3" strokeDasharray="6 3" vectorEffect="non-scaling-stroke"/>}
+        fill="none" stroke={spaceMapColors.approach} strokeWidth="3" strokeDasharray="6 3" vectorEffect="non-scaling-stroke"/>}
       {onPoint && zones.find(z => z.label === active)?.points.map(([x,y], index) => (
         <g key={index} transform={`translate(${x * image.width / 100},${y * image.height / 100})`}
           style={{touchAction:"none",cursor:"grab"}} onClick={event => event.stopPropagation()}

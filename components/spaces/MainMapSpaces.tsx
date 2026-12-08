@@ -42,6 +42,7 @@ import ParcelInventory from "./ParcelInventory";
 import PhotoFitChecks from "./PhotoFitChecks";
 import {BrowserReviewLink} from "./BrowserReviewLink";
 import SpaceGeography from "./SpaceGeography";
+import SpaceMapKey from "./SpaceMapKey";
 
 const cohorts = { active: "Open sites for layout review", "off-market": "Off market", dropped: "Dropped" } as const;
 const markets = { PHX: "Phoenix", LAS: "Las Vegas", MIA: "Miami", SNA: "Orange County" } as Record<
@@ -372,7 +373,7 @@ export default function MainMapSpaces({
         muted={blocked || (!enabled && !open) || inSource}
         layout={filter}
         sketch={sketch} whole={filter==="all" && !area && !draft && !rowTrial}
-        overlays={overlays}
+        overlays={!site || overlays}
         edit={Boolean(draft) && !saving}
         onPick={pick}
         onPoint={move}
@@ -418,17 +419,15 @@ export default function MainMapSpaces({
               ))}
             </div>
           )}
+          <div className="space-map-key-row">
+            <SpaceMapKey site={Boolean(site)} source={inSource} overlays={!site || overlays} />
+            {site && !draft && (
+              <button type="button" className="paper-btn" aria-pressed={overlays} onClick={() => setOverlays(value => !value)}>
+                {overlays ? "Hide overlays" : "Show overlays"}
+              </button>
+            )}
           </div>
-          {site && !draft && (
-            <button
-              type="button"
-              className="paper-btn map-overlay-toggle"
-              aria-pressed={overlays}
-              onClick={() => setOverlays((v) => !v)}
-            >
-              {overlays ? "Hide overlays" : "Show overlays"}
-            </button>
-          )}
+          </div>
           {inSource && (
             <div className="space-map-source">
               {image ? (

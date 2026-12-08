@@ -13,7 +13,7 @@ import { VisitDates, useVisitRegister } from "./VisitBooking";
 export type VisitResult={rows:SelectionRow[];filed?:FiledReview[];visitRecommendations?:VisitRecommendation[]};
 const marketNames:Record<string,string>={PHX:"Phoenix",LAS:"Las Vegas",MIA:"Miami"};
 export function ReviewViews({visits, query, sharedCount}:{visits:boolean; query:URLSearchParams; sharedCount?:number}) {
-  function href(view:"shortlist"|"shared"|"visits") {
+  function href(view:"shortlist"|"shared"|"visits"|"expansion") {
     const next = new URLSearchParams(view === "shortlist" ? {disposition:"Shortlist"} : {view});
     for (const key of ["market","scope","returnTo","q"]) {
       const value=query.get(key);
@@ -24,6 +24,7 @@ export function ReviewViews({visits, query, sharedCount}:{visits:boolean; query:
   return <nav className="visit-view-links" aria-label="Site review views">
     <a className="text-link" href={href("shared")} aria-current={query.get("view")==="shared" ? "page" : undefined}>Shared acquisition review{sharedCount != null && " ("+sharedCount+")"}</a>
     <a className="text-link" href={href("shortlist")} aria-current={!visits && query.get("view")!=="shared" && query.get("disposition")==="Shortlist" ? "page" : undefined}>Acquisition shortlist</a>
+    <a className="text-link" href={href("expansion")} aria-current={query.get("view")==="expansion" ? "page" : undefined}>Pipeline expansion review</a>
     <a className="text-link" href={href("visits")} aria-current={visits ? "page" : undefined}>Visit recommendations</a>
   </nav>;
 }

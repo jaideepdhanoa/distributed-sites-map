@@ -40,6 +40,11 @@ export async function GET(request: Request) {
   if (!isSession(session)) return session;
   const params = new URL(request.url).searchParams;
   const view = params.get("view"), id = params.get("site") || "";
+  if (view === "expansion") {
+    const {readExpansionPage} = await import("./expansionRead");
+    const page = await readExpansionPage(params, session.actionRole);
+    return json(page.body, page.status);
+  }
   if (view === "photo-screening") {
     return json({automaticScreening: await groundScreenInventory(await readSpaceInventory())});
   }

@@ -9,6 +9,7 @@ type Props = {
   choices: CombinationChoice[];
   stalls: number;
   valid: boolean;
+  reviewingExpansion?: boolean;
   reason?: string;
   selected: number;
   activeArea?: string;
@@ -30,7 +31,7 @@ function trialLink(site: string, zone: Zone) {
   return "/?" + query;
 }
 
-export default function CombinationBuilder({ site, zones, choices, stalls, selected, valid, reason, activeArea, startingName, atStart, hasUndo, cost,
+export default function CombinationBuilder({ site, zones, choices, stalls, selected, valid, reviewingExpansion, reason, activeArea, startingName, atStart, hasUndo, cost,
   onChange, onClear, onUndo, onRestore, onClose, onReset, onInspect }: Props) {
   const [copyStatus, setCopyStatus] = useState("");
   const order = {add: 0, included: 1, replace: 2, blocked: 3};
@@ -48,7 +49,7 @@ export default function CombinationBuilder({ site, zones, choices, stalls, selec
     {reason && <p role="status">{reason}</p>}
     {onReset && <button type="button" className="paper-btn" onClick={onReset}>Open current site drawing</button>}
     {valid && selected > 0 && <p>{cost ? <><b>{cost.value}</b> per charge · {cost.name}. <a className="text-link" href={cost.href}>Cost assumptions</a></>
-      : "Cost per charge needs a cost case for this exact combination."}</p>}
+      : reviewingExpansion ? "The expansion review above shows this trial’s current cost status." : "Cost per charge needs a cost case for this exact combination."}</p>}
     <div className="space-combination-actions">
       <button type="button" className="paper-btn" onClick={onUndo} disabled={!hasUndo}>Undo</button>
       <button type="button" className="paper-btn" onClick={onClear} disabled={!selected}>Clear selection</button>

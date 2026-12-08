@@ -1,4 +1,6 @@
 "use client";
+import { SiteExpansionReview } from "./spaces/ExpansionReview";
+import { showsExpansionReview } from "@/lib/selection/pipelineTrack";
 import { caseWithSpaceEvidence, verifiedStalls, pricingFitReview } from "@/lib/charging/fitEvidence";
 import { headlineLayout } from "@/lib/charging/headlineLayout";
 import { acquisitionPrice } from "@/lib/selection/acquisitionPrice";
@@ -54,6 +56,7 @@ export function ChargingEditor({site,revision,explain=false,screenId,basis:reque
   if(revision && revision!=="new" && !payload.history?.some(row=>keyOf(row)===revision))return <p role="status">This saved revision is unavailable. <a className="text-link" href={explanationUrl(site)}>Open the current site case</a></p>;
   const saved=screenId?payload.screens?.find(row=>row.id===screenId):undefined;
   if(screenId && !saved)return <p role="status">This screening alternative is unavailable. <a className="text-link" href={explanationUrl(site)}>Current site calculation</a></p>;
+  const expansion = showsExpansionReview(payload.site) && <SiteExpansionReview site={site} initiallyOpen={new URLSearchParams(window.location.search).get("expansion")==="1"}/>;
   const c=payload.site.charging;
   const working = c?.workingLayout;
   const defaultWorking = working && explain && !requestedBasis && !revision && !screenId && !utilityCase && !layoutName && !visitRow && !pinnedLayout;
@@ -63,6 +66,7 @@ export function ChargingEditor({site,revision,explain=false,screenId,basis:reque
     return <section className="charging-editor" aria-label="Charging economics editor">
       <h2 className="charging-title">{payload.site.name || site}</h2>
       <WorkingAcquisitionLayout site={site} working={working} returnTo={returnTo} inLedger preview/>
+      {expansion}
       {working.status === "priced" && working.ledger && <details className="disclosure">
         <summary className="disclosure">Calculation and sensitivity</summary>
         <ScreeningLedger bases={[working.ledger]} initialIndex={0} excluded={[]} higherUtility={working.higherUtility}/>
@@ -92,7 +96,7 @@ export function ChargingEditor({site,revision,explain=false,screenId,basis:reque
       return <p role="status">The inputs for this visit layout have changed. <ChargingLink site={site}>Review the current site cost model</ChargingLink></p>;
     }
   }
-  const browserReview = <BrowserReviewLink site={site} review={payload.site.chargingSpace?.browserReview}/>;
+  const browserReview = <>{expansion}<BrowserReviewLink site={site} review={payload.site.chargingSpace?.browserReview}/></>;
   if(utilityCase || basis==="utility" || (explain && !basis && !screenId && !revision && screenBasis(c)==="utility"))return <>{browserReview}<UtilityComparison
     key={[site,utilityCase,offerLayoutKey,layoutName,visitKey].join(":")} site={site}
     initialLayoutKey={visitKey ?? (!utilityCase && !layoutName && c?.decisionFootprint ? c.utility?.key : undefined)}

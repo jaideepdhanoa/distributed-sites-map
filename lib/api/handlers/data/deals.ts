@@ -1,3 +1,6 @@
+import { offMapSelectionRows } from "@/lib/selection/offMapRows";
+import { isOperatingMarket } from "@/lib/selection/screen";
+import type { ExpansionSource } from "@/lib/spaces/expansionSource";
 import { acquisitionReview } from "@/lib/selection/acquisitionShortlist";
 import type { ActionRole } from "@/lib/actions/roles";
 import { NextResponse } from "next/server";
@@ -58,7 +61,8 @@ async function readMapFeatures(role: ActionRole) {
   return { features, dropped, workbookSizeIds };
 }
 
-export async function loadMapDeals(role: ActionRole, includePurchase = true, reviewedForVisits?: Map<string,SpaceAssessment>) {
+export async function loadMapDeals(role: ActionRole, includePurchase = true, reviewedForVisits?: Map<string,SpaceAssessment>,
+  expansionSources?: Map<string,ExpansionSource>) {
   const purchase = includePurchase && canReadFinancials(role) ? purchaseFile() : null;
   const allowed = includePurchase && canReadFinancials(role);
   const [{ features, dropped, workbookSizeIds }, saved, pendingDrops, captured] = await Promise.all([
@@ -92,6 +96,21 @@ export async function loadMapDeals(role: ActionRole, includePurchase = true, rev
   const outlines = await mapCatalog(features, [...assessments]);
   const bySite = new Map(outlines.sites.map(site => [site.id,site]));
   const selection = readGeneratedOptional("selection-inputs.json") as Record<string,Inputs> | undefined;
+  if (expansionSources) {
+    const mapped = features.flatMap(f=>f.properties?.kind==="pipeline" ? [f.properties] : []);
+    const offMap = await offMapSelectionRows(new Set(mapped.map(d=>String(d.deal_id))),selection);
+    const entries = new Map(resolved.entries.filter(e=>e.kind==="pipeline").map(e=>[e.id,e]));
+    const pipeline:Record<string,unknown>[] = [...mapped,...offMap.features.map(f=>f.properties)];
+    for (const d of pipeline) {
+      const id=String(d.deal_id), market=String(d.city ?? id.split("-")[1]);
+      if (!d.stage || /dropped|off[ -]?market/i.test(String(d.stage)) || d.stage_group==="dropped" ||
+          !isOperatingMarket(market) || selection?.[id]?.land || pipelineTrack(reviews?.[id]?.primary.disposition)!=="charging") continue;
+      const entry=entries.get(id), mapSite=bySite.get(id);
+      expansionSources.set(id,{id,name:String((allowed && reviews?.[id]?.name) || entry?.name || id),market,
+        mapped:mapSite ? {...mapSite,cohort:"active",pipelineTrack:"charging"} : undefined,
+        assessment:assessments.get(id),current:outlines.reviewsAvailable && resolved.observationsAvailable});
+    }
+  }
   const layouts = new Map(outlines?.reviewsAvailable ? outlines.sites.map(site => {
     const zones = site.zones.filter(zone => zone.kind !== "clear");
     const revision = createHash("sha256").update(JSON.stringify([site.revision, site.frame.id,

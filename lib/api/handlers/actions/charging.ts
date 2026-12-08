@@ -27,6 +27,10 @@ export async function chargingSiteFor(id:string,role:ActionRole) {
   const data=await loadMapDeals(role);
   const mapped=data.features.find(f=>f.properties?.deal_id===id)?.properties as DealProps|undefined;
   if(mapped)return mapped.charging?mapped:null;
+  return unmappedCurrentChargingSite(id);
+}
+export async function unmappedCurrentChargingSite(id:string) {
+  if(!/^PIPE-(LAS|MIA|PHX)-\d{4}$/.test(id)||isProtectedId(id))return null;
   const site=await unmappedChargingSite(id);
   if(!site)return null;
   const staged=await overlayHeldStages(await overlayDealStages(await overlayStageFile({features:[{properties:{deal_id:id,stage:site.stage,stage_group:""}}]},"deal")),"deal");

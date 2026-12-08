@@ -1249,21 +1249,21 @@ export default function Explorer() {
       spaceScope: null,
       spaceSite: null,
       spaceArea: null,
-      spaceLayout: null, mix: null, omit: null, combine: null, part: null, rowTrial: null,
+      spaceLayout: null, mix: null, omit: null, combine: null, expansion: null, part: null, rowTrial: null,
     });
     chooseLayers(false);
     closeMenus();
   }
   const notConfirmed = params.get("notConfirmed") === "1";
   function setNotConfirmed(on: boolean) {
-    write({notConfirmed: on ? "1" : null, needsPerson: null, spaces: null, spaceScope: null, spaceSite: null, spaceArea: null, spaceLayout: null, mix: null, omit: null, combine: null, part: null, rowTrial: null});
+    write({notConfirmed: on ? "1" : null, needsPerson: null, spaces: null, spaceScope: null, spaceSite: null, spaceArea: null, spaceLayout: null, mix: null, omit: null, combine: null, expansion: null, part: null, rowTrial: null});
   }
   function openSpaces(id: string) {
     const mapped = siteById.get(id);
     const spaceId = (mapped && dealForSite(mapped)?.deal_id) || dealBundle.byId.get(id)?.deal_id || id;
     closeMenus();
     chooseLayers(false);
-    write({spaces:"1", spaceScope:"map", spaceSite:spaceId, spaceArea:null, spaceLayout:null, mix:null, omit:null, combine:null, part:null, rowTrial:null, view:null, panel:null});
+    write({spaces:"1", spaceScope:"map", spaceSite:spaceId, spaceArea:null, spaceLayout:null, mix:null, omit:null, combine:null, expansion:null, part:null, rowTrial:null, view:null, panel:null});
   }
   const handedOff = useRef("");
   const stepKey = `${funnel}|${stage}|${pipeStage}|${listed}|${allStages}|${allPipes}|${outsideGroup}`;

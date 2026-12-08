@@ -1,3 +1,5 @@
+import { SiteExpansionReview } from "./spaces/ExpansionReview";
+import { showsExpansionReview } from "@/lib/selection/pipelineTrack";
 import { WorkingAcquisitionLayout } from "./WorkingAcquisitionLayout";
 import PhotoFitChecks from "./spaces/PhotoFitChecks";
 import {BrowserReviewLink} from "./spaces/BrowserReviewLink";
@@ -112,6 +114,7 @@ export default function RecordBrief({ target, pnl, power, snapshot, ...input }: 
           <dl>{siteCheck}{highlight}</dl>
         </section>}
       {metrics}
+      {input.signedIn && input.deal && showsExpansionReview(input.deal) && <SiteExpansionReview key={input.deal.deal_id} site={input.deal.deal_id}/>}
       {snapshot}
       <h3 className="record-sources-heading">Evidence and sources</h3>
       {input.signedIn && operatingReviewEnabled() && input.deal && !input.site?.land_only && !input.site?.quarantine && canAssessDistributedDeal(input.deal) &&

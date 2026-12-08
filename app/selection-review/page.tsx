@@ -15,6 +15,7 @@ import PhotoFitChecks from "@/components/spaces/PhotoFitChecks";
 import { GroundFitPrices } from "@/components/GroundFitPrices";
 import ShortlistCard from "@/components/ShortlistCard";
 import VisitShortlist, { ReviewViews, type VisitResult } from "@/components/VisitShortlist";
+import { PipelineExpansionResults } from "@/components/spaces/ExpansionReview";
 import SharedAcquisitionReview from "@/components/SharedAcquisitionReview";
 import { sharedAcquisitionRows } from "@/lib/selection/sharedAcquisition";
 import "./shortlist.css";
@@ -45,7 +46,9 @@ function SelectionList() {
   const origin="/selection-review?" + params;
   const scope=params.has("scope") ? new Map(params.get("scope")?.split("|").map((id,i)=>[id,i])) : null;
   useEffect(()=>{if(data) restoreReviewPosition(pane.current);},[data]);
+  const expansionView=params.get("view")==="expansion";
   useEffect(() => {
+    if (expansionView) return;
     const controller = new AbortController();
     setError(false);
     fetch("/api/data/selection-review",{cache:"no-store",signal:controller.signal})
@@ -53,7 +56,15 @@ function SelectionList() {
       .then(value => { if (!controller.signal.aborted) setData(value); })
       .catch(() => { if (!controller.signal.aborted) setError(true); });
     return () => controller.abort();
-  },[attempt]);
+  },[attempt,expansionView]);
+  if (expansionView) return <main className="space-review-page" ref={pane}>
+    <a className="text-link" href={back}>← Pipeline list</a>
+    <ReviewViews visits={false} query={new URLSearchParams(params.toString())}/>
+    <h1>Pipeline expansion review</h1>
+    <p>Compare conditional stall layouts and service allowances across active charging sites. Open a site to see the changed rows, costs and field checks.</p>
+    {(market || query || scope) && <p>Filtered to {market || "all markets"}{query && " · "+query}{scope && " · selected sites"}. <a className="text-link" href="/selection-review?view=expansion">Show all active charging sites</a></p>}
+    <PipelineExpansionResults market={market} scope={params.get("scope")} query={query}/>
+  </main>;
   if (params.get("view") === "visits") {
     return <VisitShortlist data={data} error={error} retry={()=>setAttempt(n=>n+1)} back={back}/>;
   }

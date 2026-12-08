@@ -4803,3 +4803,11 @@ button.mobile-search { white-space: nowrap; overflow: hidden; text-overflow: ell
 @media (max-width: 700px) {
   .map-switch button.chip svg { display: none; }
 }
+
+.expansion-review { margin-block:10px; }
+.expansion-review > summary { padding-block:5px; }
+.expansion-trial { border-left:3px solid #88a891; padding:6px 12px; margin:12px 0; overflow-wrap:anywhere; }
+.expansion-trial h4 { margin:0 0 5px; font-size:16px; }
+.expansion-trial h4 small { display:inline-block; font-size:13px; font-weight:normal; }
+.expansion-trial p,.expansion-trial ul { margin:6px 0; }
+.expansion-trial ul { padding-inline-start:20px; }

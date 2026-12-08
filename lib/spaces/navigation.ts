@@ -10,6 +10,7 @@ export function navigateSpaces(open: boolean, site?: string, area?: string, layo
     url.searchParams.delete("mix");
     url.searchParams.delete("omit");
     url.searchParams.delete("combine");
+    url.searchParams.delete("expansion");
     url.searchParams.delete("part");
   }
   for (const key of ["spaces", "spaceSite", "spaceArea", "spaceLayout", "discussion", "note", "rowTrial"])

@@ -60,7 +60,8 @@ export function ChargingEditor({site,revision,explain=false,screenId,basis:reque
   if (requestedBasis === "working" && (!working || (layoutName && layoutName !== working.mixId)))
     return <p role="status">This shared layout has changed. <ChargingLink site={site}>Open current site economics</ChargingLink></p>;
   // Every cost per charge figure opens the detailed operating case, seeded from the ledger behind the figure.
-  const caseDefault = explain && (requestedBasis === "working" || (!requestedBasis && !screenId && !utilityCase && !layoutName && !visitRow && !pinnedLayout));
+  // A site without a priced headline keeps its evidence request or screening view.
+  const caseDefault = explain && (requestedBasis === "working" || (!requestedBasis && !screenId && !utilityCase && !layoutName && !visitRow && !pinnedLayout && Boolean(headlineFootprint(c))));
   if (caseDefault) return <Editor key={site+":"+attempt} data={payload} revision={revision} explain updateHistory={history=>setPayload({...payload,history})} reload={()=>retry(attempt+1)}/>;
   const currentOffer=requestedBasis==="offer";
   const basis=currentOffer ? (c?.utility ? "utility" : "screen") : requestedBasis;

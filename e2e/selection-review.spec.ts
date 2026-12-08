@@ -301,7 +301,8 @@ test("scan acquisition costs in base order and open the qualifying layout", asyn
   const first=cards.first();
   await expect(first).toContainText("Base · $1M utility");
   await expect(first).toContainText("Higher utility · $1.5M");
-  await expect(first.getByRole("link",{name:"$11.00"})).toHaveAttribute("href",/layout=example-yard-0/);
+  // The headline figure opens the detailed site case at its headline; layout comparison stays a secondary view.
+  await expect(first.getByRole("link",{name:"$11.00"})).toHaveAttribute("href",/^\/charging\?site=PIPE-LAS-9200&view=explain&returnTo=[^#]*#cost$/);
   await expect(first.getByText("Validate access to the yard.",{exact:false})).toBeHidden();
   expect((await first.boundingBox())!.height).toBeLessThan(info.project.name==="mobile"?150:100);
   expect(await page.locator("main").evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);

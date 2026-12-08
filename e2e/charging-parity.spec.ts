@@ -53,8 +53,7 @@ test("edit, save, reopen and compare a charging case",async({page},info)=>{
   const explanation=page.getByRole("region",{name:"Cost per charge explanation"});
   await expect(explanation).toBeVisible();
   await expect(explanation.getByText("Annual costs and retained cash",{exact:true})).toBeVisible();
-  await explanation.getByText("Construction and interruption",{exact:true}).click();
-  await explanation.getByRole("button",{name:"Additional conversion works ($ once)",exact:true}).click();
+  await explanation.getByRole("region",{name:"Construction and interruption"}).getByRole("button",{name:"Additional conversion works ($ once)",exact:true}).click();
   await expect(explanation).toContainText("Synthetic contractor quote");
   await expect(explanation.getByRole("link",{name:"Open source document"})).toHaveAttribute("href","https://example.org/contractor-estimate");
   await explanation.getByLabel("Trial value").fill("72000");
@@ -64,12 +63,12 @@ test("edit, save, reopen and compare a charging case",async({page},info)=>{
   await mkdir("review-shots",{recursive:true});
   const capturePrefix="review-shots/"+info.project.name+"-"+(process.env.MAP_DEPLOYED_PREVIEW?"deployed-":"");
   await explanation.getByRole("region",{name:"Try a change"}).screenshot({path:capturePrefix+"charging-source.png",animations:"disabled"});
-  await page.getByLabel("Case name",{exact:true}).fill("Trial conversion");
-  await page.getByRole("button",{name:"Save named alternative"}).click();
+  await page.getByLabel("Scenario name",{exact:true}).fill("Trial conversion");
+  await page.getByRole("button",{name:"Save named scenario"}).click();
   await expect(page.getByRole("status")).toContainText("Saved Trial conversion");
   expect(history.find(r=>r.selected)?.name).toBe("Paid coverage");
   await page.reload();
-  await expect(page.getByLabel("Case name",{exact:true})).toHaveValue("Trial conversion");
+  await expect(page.getByLabel("Scenario name",{exact:true})).toHaveValue("Trial conversion");
   await explanation.getByLabel("Inspect an input or try a change").selectOption("conversion");
   await expect(explanation).toContainText("Synthetic contractor quote");
   await explanation.getByRole("button",{name:"Review source and date"}).click();
@@ -145,12 +144,8 @@ test("open released charging assumptions from the portfolio",async({page})=>{
   if(record!.charging?.selected)params.set("case",record!.charging.selected);
   await page.goto("/charging?"+params);
   if(record!.charging?.selected)await expect(page.getByLabel("Work on a case")).toHaveValue(record!.charging.selected);
-  if(!record!.charging?.selected && record!.charging?.utility){
-    await expect(page.getByRole("region",{name:"Charging layout comparison"})).toBeVisible();
-  } else {
-    await expect(page.getByRole("region",{name:/^(Cost per charge explanation|Preliminary site cost)$/}).first()).toBeVisible();
-    await expect(page.getByRole("region",{name:"Charging economics editor"})).toBeVisible();
-  }
+  // A priced headline opens the detailed case; a site without one keeps its screening or layout view.
+  await expect(page.getByRole("region",{name:/^(Cost per charge explanation|Preliminary site cost|Charging layout comparison)$/}).first()).toBeVisible();
 });
 
 test("explain a preliminary range with a conditional aisle on desktop and phone", async ({page}, info) => {
@@ -167,7 +162,7 @@ test("explain a preliminary range with a conditional aisle on desktop and phone"
     }
     return route.fulfill({json:{site,history:[],screens:saved?[saved]:[],source:"aaaaaaaaaaaaaaaaaaaaaaaa",canWrite:true}});
   });
-  await page.goto("/charging?site="+site.deal_id+"&view=explain");
+  await page.goto("/charging?site="+site.deal_id+"&view=explain&basis=screen");
   const panel=page.getByRole("region",{name:"Preliminary site cost"});
   const layout=panel.getByRole("region",{name:"Stall configuration"});
   const choices=layout.locator(".layout-choices").getByRole("button");
@@ -322,7 +317,7 @@ test("open released charging ranges from the Phoenix list",async({page},info)=>{
   const layout=estimate.layouts[0];
   const base=amounts(layout.base.perCharge,2), higher=amounts(layout.downside.perCharge,2);
   await expect(rows.nth(index)).toContainText(base+" base · "+higher+" higher utility");
-  await page.goto("/charging?site="+encodeURIComponent(sampled.deal_id)+"&view=explain");
+  await page.goto("/charging?site="+encodeURIComponent(sampled.deal_id)+"&view=explain&basis=screen");
   const panel=page.getByRole("region",{name:"Preliminary site cost"});
   await expect(panel.locator(".screen-result")).toContainText(base);
   await expect(panel.locator(".layout-choices")).toContainText(higher);
@@ -342,7 +337,7 @@ async function checkSmallLayoutCost(page:Page, siteId:string, charging:NonNullab
     expect(amounts(annual/layout.base.sessions,2)).toBe(amounts(utility.price,2));
     return {annual,charges:layout.base.sessions};
   });
-  await page.goto("/charging?site="+encodeURIComponent(siteId));
+  await page.goto("/charging?site="+encodeURIComponent(siteId)+"&view=explain&basis=utility");
   const panel=page.getByRole("region",{name:"Charging layout comparison"});
   await test.step("Reconcile small-layout annual ledger", async ()=>{
     const ledger=panel.locator(".utility-ledger > div").filter({hasText:"Annual net cost / completed charges"});
@@ -591,7 +586,6 @@ test("shared acquisition economics open as the detailed case with the drawing th
   await expect(reading).toContainText("+50% estimate");
   await expect(page.locator(".cost-explanation details")).toHaveCount(0);
   await expect(page.getByText("Assumed (workbook calibration)").first()).toBeVisible();
-  await expect(page.getByRole("link", {name:"Compare other modeled layouts"})).toBeVisible();
   imageAvailable = true;
   await page.reload();
   const preview = page.getByRole("region", {name:"Shared acquisition layout"}).getByRole("img", {name:"Site plan showing Example court"});

@@ -43,8 +43,27 @@ function Results({row}:{row:SiteResult}) {
   return <>
     {row.reference && <p>{row.reference.basis} · <strong>{row.reference.stalls} stalls</strong> · {row.reference.name}</p>}
     {row.reason && <p>{row.reason}</p>}
+    {Boolean(row.filedAlternatives?.length) && <section aria-label="Larger existing drawings">
+      <h3>Larger existing drawings</h3>
+      {row.filedAlternatives.map(option=><article className="expansion-trial" key={option.mix}>
+        <h4>{option.stalls} conditional stalls <small>+{option.delta} vs current drawing</small></h4>
+        <p>{option.name} · {option.scope}</p>
+        <ul>{option.parts.map(p=><li key={p.area}>{p.stalls} × {p.area}</li>)}</ul>
+        <p>{option.condition}</p><p>{option.rights}</p>
+        <p><strong>Cost per charge for this drawing</strong> · {option.cost.base!=null ?
+          costLabel(option.cost.base)+" base / "+costLabel(option.cost.high)+" higher" :
+          option.cost.reason || "Confirm the operating terms for this drawing."}</p>
+        {option.cost.base!=null && <details className="disclosure"><summary className="disclosure">Price and operating assumptions</summary>
+          <p>{option.cost.terms==="lease" ? "Monthly rent" : "Purchase price"} · {amounts(option.cost.price)} · {option.cost.source}</p>
+          <p>Utility allowance · {amounts(option.cost.baseUtility)} base / {option.cost.highUtility==null ? "Higher allowance needed" : amounts(option.cost.highUtility)+" higher"}</p>
+          <p>Annual operating cash · {amounts(option.cost.retainedCash)} before {amounts(option.cost.annualDisplaced)} displaced. Additional conversion works · {amounts(option.cost.conversion)}.</p>
+        </details>}
+        <a className="text-link" href={option.href}>Open existing drawing</a>
+      </article>)}
+    </section>}
+    {!!row.branches.length && <h3>New field trials</h3>}
     {row.branches.map(b=><Trial key={b.href} branch={b}/>)}
-    {row.status==="reviewed" && !row.branches.length && <p>No tested combination added stalls to its operating layout.</p>}
+    {row.status==="reviewed" && !row.branches.length && <p>The new combinations tested did not add stalls beyond the existing layouts for their operating scope.</p>}
     {row.status==="reviewed" && <p className="layer-meta">{row.tested} combinations tested{row.limited ? " · Search limit reached" : ""}.</p>}
     {row.checks.length>0 && <details className="disclosure"><summary className="disclosure">Areas awaiting checks ({row.checks.length})</summary>
       <ul>{row.checks.map((s,i)=><li key={i}>{s}</li>)}</ul></details>}
@@ -107,16 +126,17 @@ export function PipelineExpansionResults({market,scope,query}:{market:string;sco
   const scoped=scope ? new Set(scope.split("|")) : null;
   const matching=rows.filter(r=>(!market || r.market===market) && (!scoped || scoped.has(r.site)) &&
     (!query || (r.name+" "+r.site).toLowerCase().includes(query.toLowerCase())));
-  function delta(row:SiteResult){return Math.max(0,...row.branches.map(b=>b.stalls-(row.reference?.stalls??b.baseStalls)));}
+  function delta(row:SiteResult) {
+    return Math.max(0,...(row.filedAlternatives ?? []).map(b=>b.delta),...row.branches.map(b=>b.stalls-(row.reference?.stalls??b.baseStalls)));
+  }
   const sorted=matching.sort((a,b)=>delta(b)-delta(a) || Number(Boolean(b.branches.length))-Number(Boolean(a.branches.length)) || a.name.localeCompare(b.name));
   return <section aria-label="Pipeline expansion results">
     <p role="status">{total==null ? "Loading active Pipeline…" : rows.length+" of "+total+" sites screened"}{finished && " · Complete"}</p>
     {error && <p role="alert">{error} <button type="button" className="text-link" onClick={()=>retry(n=>n+1)}>Retry review</button></p>}
-    {!!matching.length && <p>{matching.filter(r=>r.branches.length).length} of {matching.length} displayed sites have a larger tested operating layout.</p>}
+    {!!matching.length && <p>{matching.filter(r=>delta(r)>0).length} of {matching.length} displayed sites exceed their current drawing. {matching.filter(r=>r.branches.length).length} have new field trials.</p>}
     {finished && !matching.length && <p>No active charging sites match these filters.</p>}
     {sorted.map(row=><details className="disclosure expansion-review" key={row.site}>
-      <summary className="disclosure"><b>{row.name}</b> · {row.market} · {row.branches.length ?
-        delta(row)>0 ? "+"+delta(row)+" vs current drawing" : "Operating alternatives" : row.status==="reviewed" ? "No tested gain" : "Needs a drawing or current evidence"}</summary>
+      <summary className="disclosure"><b>{row.name}</b> · {row.market} · {delta(row)>0 ? "+"+delta(row)+" vs current drawing" : row.branches.length ? "Operating alternatives" : row.status==="reviewed" ? "No tested gain" : "Needs a drawing or current evidence"}</summary>
       <Results row={row}/>
     </details>)}
   </section>;

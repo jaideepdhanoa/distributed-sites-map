@@ -4,7 +4,13 @@ import type { Option } from "./options";
 export function navigateSpaces(open: boolean, site?: string, area?: string, layout?: Option) {
   const url = new URL(window.location.href);
   const enteringFromMap = open && !url.searchParams.has("spaces");
-  for (const key of ["spaces", "spaceSite", "spaceArea", "spaceLayout", "discussion", "note", "mix", "omit"])
+  const sameSite = open && site && site === url.searchParams.get("spaceSite");
+  // Inspecting another area of this site keeps the selected drawing and its exclusions.
+  if (!sameSite) {
+    url.searchParams.delete("mix");
+    url.searchParams.delete("omit");
+  }
+  for (const key of ["spaces", "spaceSite", "spaceArea", "spaceLayout", "discussion", "note"])
     url.searchParams.delete(key);
   if (!open) url.searchParams.delete("spaceScope");
   if (enteringFromMap) url.searchParams.set("spaceScope", "map");

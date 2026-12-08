@@ -4501,6 +4501,17 @@ button.mobile-search { white-space: nowrap; overflow: hidden; text-overflow: ell
 .space-map-list .menu-item { display:block; width:100%; text-align:left; padding:9px 3px; border-bottom:1px solid #d9ddd1; border-radius:0; }
 .space-map-list small { color:#56635a; margin-top:3px; }
 .space-map-status { display:flex; flex-wrap:wrap; gap:5px 12px; margin:8px 0; color:#526159; font-size:12px; }
+.space-area-layout { border-bottom:1px solid #c8cfc2; padding-bottom:12px; margin-bottom:12px; }
+.space-area-layout h3 { margin-top:4px; }
+.space-area-layout p { margin:8px 0; }
+.space-area-contribution { background:#e6ece1; border-left:3px solid #28503b; border-radius:4px; padding:8px 10px; }
+.space-area-contribution strong,.space-area-contribution span { display:block; }
+.space-area-contribution strong { font-size:17px; }
+.space-area-contribution span,.space-area-alternatives { font-size:13px; }
+.space-area-alternatives ul { padding:0; margin:4px 0 8px; list-style:none; }
+.space-area-alternatives li { display:grid; gap:1px; padding:4px 0; }
+.space-area-alternatives button { justify-self:start; text-align:left; }
+.space-area-alternatives li > span { color:#546454; font-size:12px; }
 .space-map-inspector .space-actions { gap:6px; margin:10px 0; }
 .space-map-source { position:absolute; inset:0; padding:108px 338px 34px 16px; overflow:auto; background:#26332d; overscroll-behavior:contain; }
 .space-source-surface { min-height:200px; }

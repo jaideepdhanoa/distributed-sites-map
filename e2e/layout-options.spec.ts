@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
+import { spaceMapColors } from "../lib/spaces/mapColors";
+import { useLocalActionMap } from "./action-map";
 
 test("compare operating layouts and model a four-stall boundary", async ({ page }, info) => {
   const sample = { summary:"Two working canopy rows border the circulation loop.",status:"reviewed",recorded:0,baseline:"recorded",segment:"Wash",cohort:"active",revision:"abcdef012345",
@@ -194,7 +196,7 @@ test("open a released outline in the main map on both source types", async ({pag
   });
   const status=await (await page.request.get("/api/actions/status")).json();
   for(const aligned of [true,false]){
-    const site=active.find(s=>Boolean(s.frame.bounds)===aligned);
+    const site=active.find(s=>Boolean(s.frame.bounds)===aligned && s.zones.some(zone=>zone.kind !== "clear"));
     expect(Boolean(site)).toBe(true);
     await page.goto("/?"+new URLSearchParams({spaces:"1",spaceSite:site!.id}));
     const work=page.getByTestId("map-spaces-workspace");
@@ -212,7 +214,8 @@ test("open a released outline in the main map on both source types", async ({pag
     await expect(symbols.getByText("Parcel boundary", {exact:true})).toHaveCount(aligned ? 1 : 0);
     await key.click();
     if (await inspectedArea.isVisible() && await inspectedArea.inputValue() === "") {
-      await inspectedArea.selectOption({ index: 1 });
+      const candidate = site!.zones.find(zone => zone.kind !== "clear")!;
+      await inspectedArea.selectOption({ label: candidate.label });
     }
     if(status.enabled && ["contributor","reviewer"].includes(status.actionRole)){
       await work.getByRole("button",{name:"Edit outline"}).click();
@@ -261,4 +264,95 @@ test("review a whole parcel, switch parking geometry and inspect its aisles", as
   await workspace.getByLabel("Charging layout",{exact:true}).selectOption("row");
   await workspace.getByLabel("Stall angle").selectOption("45");
   await expect(workspace.getByText(/Verify one-way entry/)).toBeVisible();
+});
+
+test("inspecting an area preserves the drawing and shows its place in compatible alternatives", async ({page}) => {
+  const id = "PIPE-PHX-9999";
+  const frame = {id:"1234567890abcdef", source:"Example survey", kind:"site-plan", date:"2026-11-01",
+    width:180, height:100, metersPerPixel:0.3048};
+  const west = {kind:"parking", label:"West court", points:[[5,5],[41,5],[41,51],[5,51]], edited:false};
+  const east = {kind:"parking", label:"East court", points:[[51,5],[87,5],[87,51],[51,51]], edited:false};
+  const garden = {kind:"ground", label:"Garden", points:[[5,55],[41,55],[41,95],[5,95]], edited:false,
+    fitHold:"footprint", check:"Measure the tree setback."};
+  const turn = {kind:"clear", label:"Exit lane", points:[[90,55],[95,55],[95,98],[90,98]], edited:false};
+  const site = {id, name:"Example service court", market:"PHX", cohort:"active", revision:"abcdef012345",
+    frame, center:null, zones:[west,east,garden,turn]};
+  const westRow = {area:west.label, edge:0, angle:90, count:3};
+  const eastRow = {area:east.label, edge:0, angle:90, count:2};
+  const cases = [
+    {name:"Single court", condition:"Confirm access to the west court.", rows:[westRow]},
+    {name:"Two courts", condition:"Confirm access to both courts.", rows:[westRow, eastRow]},
+  ];
+  const src = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="180" height="100"><rect width="180" height="100" fill="silver"/></svg>';
+  let aligned = false;
+  const catalogSite = () => aligned ? {...site, center:[-112.005,33.405],
+    frame:{...frame,bounds:[-112.0055,33.4054,-112.0044,33.4046]}} : site;
+  await useLocalActionMap(page);
+  await page.route("**/api/data/space-options?view=map", route => route.fulfill({json:{sites:[catalogSite()], reviewsAvailable:true}}));
+  await page.route("**/api/data/space-options?site=*", route => route.fulfill({json:{assessment:{row:{
+    ...site, status:"reviewed", image:{...catalogSite().frame,src}, parcelCases:cases,
+  }}}}));
+  const start = (mix:string, omit?:string) => {
+    const query = new URLSearchParams({spaces:"1", spaceSite:id, mix});
+    if (omit) query.set("omit",omit);
+    return "/?"+query;
+  };
+  const work = page.getByTestId("map-spaces-workspace");
+  const footprint = work.getByLabel("Selected footprint", {exact:true});
+  const explanation = work.getByRole("region", {name:"Selected area and charging layouts"});
+
+  await page.goto(start("Single court"));
+  const sourceImage = work.getByRole("img", {name:/Site plan showing/});
+  const highlighted = sourceImage.locator(`polygon[fill="${spaceMapColors.focused}"]`);
+  await expect(sourceImage.locator(`polygon[fill="${spaceMapColors.stalls}"]`)).toHaveCount(3);
+  await expect(footprint).toHaveValue("");
+  await expect(highlighted).toHaveCount(0);
+  await footprint.selectOption({label:east.label});
+  await expect(highlighted).toHaveCount(1);
+  await expect(explanation).toContainText("0 of 3 modeled stalls");
+  await expect(page).toHaveURL(url => url.searchParams.get("mix") === "Single court");
+  await explanation.getByRole("button", {name:/^Show layout (Two courts|Existing parking and pads)/}).first().click();
+  await expect(explanation).toContainText("2 of 5 modeled stalls");
+  await footprint.selectOption({label:garden.label});
+  await expect(explanation).toContainText("0 of 5 modeled stalls");
+  await expect(explanation).toContainText(garden.check);
+  await expect(explanation.getByRole("button", {name:/^Show layout /})).toHaveCount(0);
+
+  await footprint.selectOption({label:turn.label});
+  await expect(explanation).toContainText("0 of 5 modeled stalls");
+  await expect(explanation).toContainText("Reserved for vehicle access or operations");
+  await explanation.getByRole("button", {name:"View whole layout"}).click();
+  await expect(work.getByText("5 stalls sketched")).toBeVisible();
+  await expect(footprint).toHaveValue("");
+  await expect(highlighted).toHaveCount(0);
+
+  await page.goto(start("Two courts",east.label));
+  await footprint.selectOption({label:east.label});
+  await expect(explanation).toContainText("0 of 3 modeled stalls");
+  await expect(page).toHaveURL(url => url.searchParams.get("omit") === east.label);
+  await page.reload();
+  await expect(explanation).toContainText("0 of 3 modeled stalls");
+
+  await page.goto(start("Unavailable revision"));
+  await footprint.selectOption({label:east.label});
+  await expect(explanation).toContainText("No current site drawing");
+  await expect(explanation).not.toContainText(/0 of \d+ modeled stalls/);
+
+  aligned = true;
+  await page.goto(start("Single court"));
+  await expect(work.getByText("3 stalls sketched")).toBeVisible();
+  const geographicFocus = () => page.evaluate(async siteId => {
+    const map = (window as Window & {__sitesMap?:import("maplibre-gl").Map}).__sitesMap;
+    const source = map?.getSource<import("maplibre-gl").GeoJSONSource>("analyzed-spaces");
+    type AreaFeature = {properties?:{site?:string; area?:string; focused?:boolean}};
+    const data = await source?.getData() as {type:string; features?:AreaFeature[]} | undefined;
+    const areas = data?.type === "FeatureCollection" && data.features
+      ? data.features.filter(feature => feature.properties?.site === siteId && feature.properties.area)
+      : [];
+    return areas.length ? areas.filter(feature => feature.properties?.focused).map(feature => feature.properties?.area) : null;
+  },id);
+  await expect.poll(geographicFocus).toEqual([]);
+  await footprint.selectOption({label:west.label});
+  await expect(explanation).toContainText("3 of 3 modeled stalls");
+  await expect.poll(geographicFocus).toEqual(["outline:outdoor:" + west.label]);
 });

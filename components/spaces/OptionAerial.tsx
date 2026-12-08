@@ -3,8 +3,8 @@ import type { Aerial, Zone, Point } from "@/lib/spaces/options";
 import { spaceMapColors } from "@/lib/spaces/mapColors";
 import { kinds } from "@/lib/spaces/options";
 
-export default function OptionAerial({ image, zones, sketch, focus, active, labels=false, thumbnail=false, orientationEdge, reviewed = [], onSelect, onPoint, corner, onCorner }: {
-  focus?: Zone[]; sketch?: import("@/lib/spaces/parcelLayout").Sketch | null; image: Aerial; zones: Zone[]; active?: string; labels?:boolean; thumbnail?:boolean; orientationEdge?:number | null; reviewed?: string[]; onSelect?: (area: string) => void; onPoint?: (point: Point, corner?: number) => void; corner?: number; onCorner?: (corner: number) => void;
+export default function OptionAerial({ image, zones, sketch, focus, active, labels=false, thumbnail=false, orientationEdge, reviewed = [], onSelect, onPoint, corner, onCorner, inspectClear=false }: {
+  inspectClear?: boolean; focus?: Zone[]; sketch?: import("@/lib/spaces/parcelLayout").Sketch | null; image: Aerial; zones: Zone[]; active?: string; labels?:boolean; thumbnail?:boolean; orientationEdge?:number | null; reviewed?: string[]; onSelect?: (area: string, zone: Zone) => void; onPoint?: (point: Point, corner?: number) => void; corner?: number; onCorner?: (corner: number) => void;
 }) {
   const frameLabel = image.kind === "site-plan" ? "Site plan" : image.kind === "site-photo" ? "Site photo" : "Site aerial";
   const points=focus?.flatMap(z=>z.points);
@@ -47,7 +47,7 @@ export default function OptionAerial({ image, zones, sketch, focus, active, labe
         const points = z.points.map(([x,y]) => [x * image.width / 100, y * image.height / 100].join(",")).join(" ");
         const amber = labels && active === z.label && !clear;
         const fill = clear ? "url(#" + pattern + ")" : amber ? spaceMapColors.focused : z.kind === "bay" ? spaceMapColors.bay : spaceMapColors.outdoor;
-        return <g key={z.label + i} opacity={clear || selected ? 1 : .65} onClick={!clear && onSelect ? () => onSelect(z.label) : undefined} style={!clear && onSelect ? { cursor: "pointer" } : undefined}><title>{z.label} · {kinds[z.kind].label}</title>
+        return <g key={z.label + i} opacity={clear || selected ? 1 : .65} onClick={(!clear || inspectClear) && onSelect ? () => onSelect(z.label, z) : undefined} style={(!clear || inspectClear) && onSelect ? { cursor: "pointer" } : undefined}><title>{z.label} · {kinds[z.kind].label}</title>
           <polygon points={points} fill={fill} fillOpacity={clear ? .7 : .35} stroke="#152b27" strokeWidth="4" vectorEffect="non-scaling-stroke" />
           <polygon points={points} fill="none" stroke={clear ? "#fff" : amber ? "#ffe08b" : z.kind === "bay" ? "#ffe49a" : "#abffe0"} strokeWidth="2"
             strokeDasharray={clear || reviewed.includes(z.label) ? undefined : "6 4"} vectorEffect="non-scaling-stroke" />

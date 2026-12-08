@@ -103,6 +103,11 @@ function activeEvidence(assessment: Assessment) {
     && other.source.kind === row.source.kind && other.source.reference === row.source.reference
     && other.source.permission === row.source.permission && other.source.date >= row.source.date));
 }
+/** Evidence the inspector can attribute to this exact current footprint and its registered approaches. */
+export function currentAreaEvidence(assessment: Assessment, zone: Zone, zones: Zone[]) {
+  return activeEvidence(assessment).filter(note => note.source.permission === "permitted" && !navigationSource(note.source)
+    && matches(note, zone) && live(note, assessment, zones));
+}
 function registeredRoutes(zone: Zone, edge: number, notes: GroundObservation[]) {
   const filed = zone.approaches?.filter(route => route.edge === edge).map(route => route.id) ?? [];
   const observed = notes.filter(n => matches(n,zone) && n.edge === edge && n.approach && n.source.permission === "permitted"

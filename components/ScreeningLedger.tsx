@@ -144,7 +144,7 @@ export function ScreeningLedger({bases,initialIndex,excluded,saveContext,initial
     const unit=volume || ["stalls","ports","perPost"].includes(k)?"count":k==="years"?"years":["closing","rate","tax"].includes(k)?"percent":"money";
     const scale=primary?volume?{base:r.perStall,fallback:1,factor:1,limit:1e10}:{base:k==="cash"?availableCash:k==="displaced"?testedCash || basis.inputs.displaced:basis.inputs[k],
       fallback:k==="tax"?5:k==="conversion" || k==="upgrade"?250000:100000,negative:k==="cash",factor:k==="displaced"?1:k==="price"?1.5:2,limit:unit==="percent"?100:1e10}:undefined;
-    return <div className={primary?"ledger-control":"ledger-secondary"} key={k}><LedgerNumber label={label} caption={primary?undefined:captions[k]} unit={unit} scale={scale} value={volume?r.perStall*v.volume/100:v[k]} valid={n=>validChange(k,toValue(n))} onValue={n=>change(k,toValue(n))}/>
+    return <div className={primary?"ledger-control":"ledger-secondary"} key={k}><LedgerNumber label={label} caption={volume?label:primary?undefined:captions[k]} unit={unit} scale={scale} value={volume?r.perStall*v.volume/100:v[k]} valid={n=>validChange(k,toValue(n))} onValue={n=>change(k,toValue(n))}/>
       {presets[k] && <div className="ledger-presets" role="group" aria-label={label+" scenarios"}>
         {presets[k]!.map(([title,n])=>{const amount=Math.round(n*100)/100;
           const impact=diff(screenLedger(basis,{...changes,[k]:amount}).perCharge);

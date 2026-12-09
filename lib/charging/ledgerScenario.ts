@@ -52,7 +52,7 @@ export function scenarioChanges(head: HeadlineFootprint, saved: Inputs, seed?: I
   }
   if (x.dwell != null && x.dwell > 0) {
     const perStall = v.benchmark / v.referenceYears / v.referenceStalls;
-    // A longer stall visit lowers completed charges. A shorter one cannot exceed the calibrated service capacity.
+    // A longer stall visit lowers completed charges. A shorter one cannot exceed the calibrated volume.
     set("volume", Math.min(covered * 60 / x.dwell / perStall * 100, v.volume));
   }
   const notApplied = [...skipped];

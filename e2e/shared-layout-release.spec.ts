@@ -93,12 +93,17 @@ test("released shared acquisition review reconciles each published drawing and i
       await page.goto(ledgerUrl.href, {waitUntil: "domcontentloaded", timeout: loadTimeout});
       await expect(ledger).toBeVisible({timeout: loadTimeout});
       if (working.status === "priced") {
-        // The detailed case opens at the same headline, with the higher figure labeled when it is the +50% estimate.
-        const reading = page.locator("#cost");
-        await expect(reading).toContainText(amounts(working.baseCost, 2), {timeout: loadTimeout});
-        if (working.higherCost != null) await expect(reading).toContainText(amounts(working.higherCost, 2));
-        if (working.higherUtility == null) await expect(reading).toContainText("+50% estimate");
-        await expect(page.locator(".cost-explanation details")).toHaveCount(0);
+        // The cost ledger is open at #cost and starts at the same headline as the shared summary.
+        await expect(page.locator("#cost details")).toHaveJSProperty("open", true, {timeout: loadTimeout});
+        await expect(page.locator("#cost .screen-result strong")).toContainText(amounts(working.baseCost, 2));
+        await expect(ledger.locator(".short-case-costs dd")).toHaveText([
+          amounts(working.baseCost, 2) + " / charge",
+          working.higherCost == null ? "Unpriced" : amounts(working.higherCost, 2) + " / charge",
+        ]);
+        // The operating assumptions and the labeled higher estimate sit on the same page, and there is no separate detailed case.
+        await expect(page.getByRole("region", {name:"Operating assumptions"})).toContainText("Assumed (workbook calibration)");
+        if (working.higherUtility == null) await expect(page.locator("#cost")).toContainText("+50% estimate");
+        await expect(page.getByRole("link", {name:"Open detailed operating case"})).toHaveCount(0);
       } else {
         await expect(ledger.getByRole("status").filter({hasText:working.reason})).toBeVisible();
       }
@@ -122,6 +127,7 @@ test("released shared acquisition review reconciles each published drawing and i
       const returnLink = map.getByRole("link", {name:"See shared cost assumptions", exact:true});
       const url = new URL((await returnLink.getAttribute("href"))!, page.url());
       expect(url.searchParams.get("site")).toBe(item.row.id);
+      expect(url.searchParams.get("layout")).toBe(filed.mixId);
       expect(url.hash).toBe("#cost");
       await returnLink.click();
       await expect(ledger).toBeVisible({timeout: loadTimeout});

@@ -16,6 +16,8 @@ import { selectedCases, sourceRevision } from "@/lib/charging/source";
 import { unmappedChargingSite } from "@/lib/charging/unmapped";
 import { initialCase } from "@/lib/charging/model";
 import {listScreen} from "@/lib/charging/listScreen";
+import { headlineFootprint } from "@/lib/charging/calibration";
+import { headlineLedger } from "@/lib/charging/ledgerScenario";
 import { screenHistory, screenSaveSchema, saveScreen } from "@/lib/charging/screenStore";
 import { saveSchema } from "@/lib/charging/schema";
 import { overlayStageFile } from "@/lib/stageOverlayLoad";
@@ -76,7 +78,8 @@ export async function POST(request:Request) {
   if(parsed.data.sourceRevision!==(site.charging?.sourceRevision??sourceRevision(site)))return jsonError("The site evidence changed. Reload and review the new inputs.",409);
   const d=parsed.data;
   if("kind" in d){
-    const saved=await runWrite(session,{action:"charging.screen",targetId:site.deal_id},sql=>saveScreen(sql,site.deal_id,session.u,d,d.listTrial?listScreen(site,d.listTrial).estimate:site.charging?.preliminary));
+    const head=headlineFootprint(site.charging),headline=head && headlineLedger(head);
+    const saved=await runWrite(session,{action:"charging.screen",targetId:site.deal_id},sql=>saveScreen(sql,site.deal_id,session.u,d,d.listTrial?listScreen(site,d.listTrial).estimate:site.charging?.preliminary,d.listTrial?undefined:headline));
     return isResponse(saved)?saved:jsonOk({saved});
   }
   if(d.inputs.comparator==="workbook" && d.inputs.values.depot!==initialCase(site).values.depot)return jsonError("Refresh the filed depot proxy or select a local benchmark.",409);

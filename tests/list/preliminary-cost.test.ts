@@ -120,6 +120,22 @@ test("saved screening alternative is immutable, retries safely and stays out of 
   assert.equal(screenSaveSchema.safeParse({...request,changes:{stalls:1.5}}).success,false);
 });
 
+test("the headline ledger saves a named scenario with an operating volume change",async()=>{
+  const sql=await memorySql();await migrate(sql);
+  const estimate=preliminaryCost(deal,assumptions);
+  assert.ok("layouts" in estimate);
+  const basis=estimate.layouts[0].ledger,site="PIPE-PHX-9996";
+  const request=screenSaveSchema.parse({kind:"screen",name:"Slower turnover",id:randomUUID(),sourceRevision:"c".repeat(24),basis:JSON.parse(JSON.stringify(basis)),scenario:0,changes:{volume:75}});
+  await assert.rejects(saveScreen(sql,site,"reviewer",request,estimate),/shared across/);
+  await assert.rejects(saveScreen(sql,site,"reviewer",request,estimate,{...basis,condition:"Another"}),/shared across/);
+  const saved=await saveScreen(sql,site,"reviewer",request,estimate,basis);
+  assert.equal(saved.inputs.changes.volume,75);
+  // A headline ledger that is not one of the compared layouts still saves.
+  const only=await saveScreen(sql,site,"reviewer",{...request,id:randomUUID()},undefined,basis);
+  assert.equal(only.inputs.basis.inputs.stalls,basis.inputs.stalls);
+  await assert.rejects(saveScreen(sql,site,"reviewer",{...request,id:randomUUID(),changes:{benchmark:1}},estimate,basis),/shared across/);
+});
+
 test("a layout's conversion and displaced income reconcile when business credit is removed",()=>{
   for(const lostAnnualCash of [1000,8000]){
     const layout={stalls:4,condition:"Parking",parcel:true,conversionCost:10000,lostAnnualCash};

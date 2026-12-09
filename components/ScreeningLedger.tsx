@@ -17,13 +17,22 @@ type Line={key:keyof ReturnType<typeof screenLedger>["costs"];label:string;fact:
 function selectFields(changes:Changes,local:boolean):Changes{
   return Object.fromEntries(Object.entries(changes).filter(([k])=>localFields.has(k as LedgerKey)===local));
 }
-export function ScreeningLedger({bases,initialIndex,excluded,saveContext,initial,higherUtility}:{
+export function ScreeningLedger({bases,initialIndex,excluded,saveContext,initial,higherUtility,higherLabel,startChanges,operating,scenario}:{
   bases:LedgerBasis[];initialIndex:number;excluded:string[];saveContext?:SaveContext;initial?:SavedScreen;higherUtility?:number|null;
+  /** Names the higher utility allowance, such as "+50% estimate", and prices it beside the layout. */
+  higherLabel?:string;
+  /** Open on a saved scenario's changes instead of the starting estimate. */
+  startChanges?:Changes;
+  /** Show the operating assumptions, labeled with where the calibrated volume comes from. */
+  operating?:string;
+  /** Name the save form a scenario rather than a screening alternative. */
+  scenario?:boolean;
 }){
   const first=bases[initialIndex];
   const selectedParts=first.parts?.filter(p=>!excluded.includes(p.area));
   const subset=excluded.length && selectedParts?{stalls:selectedParts.reduce((n,p)=>n+p.stalls,0)}:{};
-  const start=initial?savedChanges(initial):subset;
+  const origin=initial?savedChanges(initial):subset;
+  const start=startChanges??origin;
   const [index,setIndex]=useState(initialIndex);
   const [common,setCommon]=useState<Changes>(()=>selectFields(start,false));
   const [locals,setLocals]=useState<Record<number,Changes>>(()=>({[initialIndex]:selectFields(start,true)}));
@@ -93,6 +102,8 @@ export function ScreeningLedger({bases,initialIndex,excluded,saveContext,initial
   function savedLink(id:string){
     const query=new URLSearchParams(window.location.search);
     query.delete("case");query.delete("basis");query.set("site",saveContext!.site);query.set("view","explain");query.set("screen",id);
+    // A scenario reopens on the cost page. A screening alternative reopens on the layout comparison.
+    if(scenario)query.set("basis","detail");
     return "?"+query.toString();
   }
   const currentParts=basis.parts?.filter(p=>!omitted.includes(p.area));
@@ -125,14 +136,17 @@ export function ScreeningLedger({bases,initialIndex,excluded,saveContext,initial
     conversion:[["As modeled",basis.inputs.conversion],["+$100k",basis.inputs.conversion+100000]],
     cash:[[basis.withheldOperatingCash!=null?"Source cash":"Starting cash",availableCash],...(availableCash>0?[["Half",availableCash/2],["None",0]] as [string,number][]:[])],
     displaced:testedCash>0?[["No loss",0],["Lose 25%",testedCash*.25],["Lose all",testedCash]]:[["No loss",0],["$10k/year",10000]],
+    volume:[["Workbook volume",basis.inputs.volume],["−25%",basis.inputs.volume*.75]],
   };
   const captions:Partial<Record<LedgerKey,string>>={closing:"Closing",years:"Term",rate:"Capital rate",perPost:"Stalls per post",ports:"Stalls / charger",insurance:"Insurance / yr",perCharger:"Upkeep / charger"};
   function control(k:LedgerKey,primary:boolean){
-    const label=k==="price"?(lease?"Monthly rent ($)":"Purchase price ($)"):k==="cash"?"Business cash before displacement ($/year)":ledgerFields[k];
-    const unit=k==="years"?"years":["closing","rate","tax"].includes(k)?"percent":["stalls","ports","perPost"].includes(k)?"count":"money";
-    const scale=primary?{base:k==="cash"?availableCash:k==="displaced"?testedCash || basis.inputs.displaced:basis.inputs[k],
+    // Operating volume is shown as completed charges per stall per year and stored as a share of the benchmark.
+    const volume=k==="volume",toValue=(n:number)=>volume?n/r.perStall*100:n;
+    const label=volume?"Completed charges per stall per year":k==="price"?(lease?"Monthly rent ($)":"Purchase price ($)"):k==="cash"?"Business cash before displacement ($/year)":ledgerFields[k];
+    const unit=volume || ["stalls","ports","perPost"].includes(k)?"count":k==="years"?"years":["closing","rate","tax"].includes(k)?"percent":"money";
+    const scale=primary?volume?{base:r.perStall,fallback:1,factor:1,limit:1e10}:{base:k==="cash"?availableCash:k==="displaced"?testedCash || basis.inputs.displaced:basis.inputs[k],
       fallback:k==="tax"?5:k==="conversion" || k==="upgrade"?250000:100000,negative:k==="cash",factor:k==="displaced"?1:k==="price"?1.5:2,limit:unit==="percent"?100:1e10}:undefined;
-    return <div className={primary?"ledger-control":"ledger-secondary"} key={k}><LedgerNumber label={label} caption={primary?undefined:captions[k]} unit={unit} scale={scale} value={v[k]} valid={n=>validChange(k,n)} onValue={n=>change(k,n)}/>
+    return <div className={primary?"ledger-control":"ledger-secondary"} key={k}><LedgerNumber label={label} caption={volume?label:primary?undefined:captions[k]} unit={unit} scale={scale} value={volume?r.perStall*v.volume/100:v[k]} valid={n=>validChange(k,toValue(n))} onValue={n=>change(k,toValue(n))}/>
       {presets[k] && <div className="ledger-presets" role="group" aria-label={label+" scenarios"}>
         {presets[k]!.map(([title,n])=>{const amount=Math.round(n*100)/100;
           const impact=diff(screenLedger(basis,{...changes,[k]:amount}).perCharge);
@@ -149,7 +163,7 @@ export function ScreeningLedger({bases,initialIndex,excluded,saveContext,initial
     {v.stalls>20 && <p>Verify construction and utility costs for this larger layout.</p>}
     {initial && !basis.siteDrivers && <p>Historical case · original utilization of {num(v.volume)}% of the workbook benchmark.</p>}
     <section className="layout-ledger" aria-label="Stall configuration"><h3>Stall configuration</h3>
-      <p className="layout-legend">Base utility upgrade <b>{amounts(r.upgrade)}</b>{!initial && higher && (higherUtility !== undefined || r.upgrade > 0) && <> · Higher utility <b>{amounts(higher.upgrade)}</b>{higherUtility === undefined && " (+50%)"}. Both use the same layout and utilization.</>}{higherUtility === null && " · Higher utility unverified"}</p>
+      <p className="layout-legend">Base utility upgrade <b>{amounts(r.upgrade)}</b>{!initial && higher && (higherUtility !== undefined || r.upgrade > 0) && <> · Higher utility <b>{amounts(higher.upgrade)}</b>{higherLabel ? " ("+higherLabel+")" : higherUtility === undefined && " (+50%)"}{higherLabel && higher.perCharge!=null && <> → <b>{amounts(higher.perCharge,2)}</b> / charge</>}. Both use the same layout and utilization.</>}{higherUtility === null && " · Higher utility unverified"}</p>
       <div className="layout-choices" style={{"--layout-columns":columns} as CSSProperties}>{bases.map((b,i)=>{
         const c=comparisons[i],higher=higherUpgrades[i],stalls=locals[i]?.stalls??projected[i].inputs.stalls;
         const content=<><b className="layout-count">{stalls} {stalls===1?"stall":"stalls"}</b><span className="layout-name">{nameOf(b)}</span>{b.validation && <span>{b.priceBasis} · {amounts(b.inputs.price)}</span>}
@@ -176,6 +190,10 @@ export function ScreeningLedger({bases,initialIndex,excluded,saveContext,initial
       <small>Same utilization per stall across layouts. Confirm circulation, aisle access and operating rights. {omitted.length>0 && "Costs reflect the retained areas."}</small>
     </section>
     {ranked.length>0 && <p className="screen-insight"><b>Largest tested change</b> · {ranked[0].label} · {ranked[0].test} · <b>{delta(ranked[0].impact!)}/charge</b></p>}
+    {operating && <section className="layout-ledger" aria-label="Operating assumptions"><h3>Operating assumptions</h3>
+      <p className="layer-meta">Completed charges per stall are the same at every stall count. They set the annual charges that each cost row below is divided by.</p>
+      <div className="screen-item">{control("volume",true)}
+        <small>{changes.volume!=null?"Trial value · workbook volume is "+num(r.perStall*basis.inputs.volume/100)+" charges per stall per year":operating}</small></div></section>}
     <h3>Annual cost ledger</h3><p className="layer-meta">Drag to try a value. Click the amount to enter an exact figure, even outside the slider range. Upfront costs use {recovery}.</p>
     <div className="screen-table"><div className="screen-line screen-head"><span>Site driver</span><span>Annual cost</span><span>$/charge</span></div>
       {linesByPriority.map(line=>{const impact=diff(screenLedger(basis,{...changes,...line.test}).perCharge);
@@ -199,9 +217,9 @@ export function ScreeningLedger({bases,initialIndex,excluded,saveContext,initial
     <h3>What needs verification?</h3>
     <p>Confirm the selected areas can operate together, get a utility quote for the {amounts(v.upgrade)} allowance and price the conversion work.{!lease && " Check retained business earnings and the cash lost when each area changes use."}</p>
 
-    {(custom || initial || index!==initialIndex) && <button className="text-link" type="button" onClick={()=>{setIndex(initialIndex);setAreas({[initialIndex]:excluded});setCommon(selectFields(start,false));setLocals({[initialIndex]:selectFields(start,true)});clearStatus();}}>Reset to starting estimate</button>}
-    {saveContext?.canWrite && !initial && priced && custom && <form className="screen-save" onSubmit={save}><label>Alternative name<input className="field" required maxLength={80} value={name} onChange={e=>{setName(e.target.value);setSaved(null);}}/></label>
-      <button type="submit" className="paper-btn" disabled={saving||!!saved||!priced||!name.trim()}>{saving?"Saving…":"Save screening alternative"}</button></form>}
-    <p role="status">{status}{saved && <> <a className="text-link" href={savedLink(saved.id)}>Reopen saved ledger</a></>}</p>
+    {(custom || initial || index!==initialIndex) && <button className="text-link" type="button" onClick={()=>{setIndex(initialIndex);setAreas({[initialIndex]:excluded});setCommon(selectFields(origin,false));setLocals({[initialIndex]:selectFields(origin,true)});clearStatus();}}>Reset to starting estimate</button>}
+    {saveContext?.canWrite && !initial && priced && custom && <form className="screen-save" onSubmit={save}><label>{scenario?"Scenario name":"Alternative name"}<input className="field" required maxLength={80} value={name} onChange={e=>{setName(e.target.value);setSaved(null);}}/></label>
+      <button type="submit" className="paper-btn" disabled={saving||!!saved||!priced||!name.trim()}>{saving?"Saving…":scenario?"Save named scenario":"Save screening alternative"}</button></form>}
+    <p role="status">{status}{saved && <> <a className="text-link" href={savedLink(saved.id)}>{scenario?"Reopen saved scenario":"Reopen saved ledger"}</a></>}</p>
   </div>;
 }

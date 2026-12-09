@@ -102,6 +102,8 @@ export function ScreeningLedger({bases,initialIndex,excluded,saveContext,initial
   function savedLink(id:string){
     const query=new URLSearchParams(window.location.search);
     query.delete("case");query.delete("basis");query.set("site",saveContext!.site);query.set("view","explain");query.set("screen",id);
+    // A scenario reopens on the cost page. A screening alternative reopens on the layout comparison.
+    if(scenario)query.set("basis","detail");
     return "?"+query.toString();
   }
   const currentParts=basis.parts?.filter(p=>!omitted.includes(p.area));

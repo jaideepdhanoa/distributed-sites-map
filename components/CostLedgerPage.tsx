@@ -1,7 +1,7 @@
 "use client";
 import {useEffect,useMemo,useState,type ReactNode} from "react";
 import {calibratedCase,calibrationLabel,type HeadlineFootprint} from "@/lib/charging/calibration";
-import {ledgerHigher,scenarioChanges} from "@/lib/charging/ledgerScenario";
+import {headlineLedger,ledgerHigher,scenarioChanges} from "@/lib/charging/ledgerScenario";
 import type {SavedCase} from "@/lib/charging/model";
 import {savedChanges,type SavedScreen} from "@/lib/charging/screenLedger";
 import type {DealProps} from "@/lib/types";
@@ -22,6 +22,7 @@ export function CostLedgerPage({site,payload,head,initialKey,children}:{
   payload:{site:DealProps;source:string;history:SavedCase[]|null;screens?:SavedScreen[];canWrite:boolean};
 }){
   const [key,setKey]=useState(initialKey);
+  const ledger=useMemo(()=>headlineLedger(head),[head]);
   const screens=useMemo(()=>(payload.screens??[]).filter(row=>onHeadlineLedger(row,head)),[payload.screens,head]);
   const cases=payload.history??[];
   const seed=useMemo(()=>calibratedCase(payload.site),[payload.site]);
@@ -31,25 +32,25 @@ export function CostLedgerPage({site,payload,head,initialKey,children}:{
     const screen=key.startsWith("screen:")?screens.find(row=>row.id===key.slice(7)):undefined;
     const row=key.startsWith("case:")?cases.find(r=>caseKey(r)===key):undefined;
     if(screen){
-      const current=canonical(screen.inputs.basis)===canonical(head.ledger);
-      return {bases:[current?head.ledger:screen.inputs.basis],excluded:screen.inputs.omitted??[],start:current?savedChanges(screen):undefined,initial:current?undefined:screen,
+      const current=canonical(screen.inputs.basis)===canonical(ledger);
+      return {bases:[current?ledger:screen.inputs.basis],excluded:screen.inputs.omitted??[],start:current?savedChanges(screen):undefined,initial:current?undefined:screen,
         note:"Opened saved scenario "+screen.name+" · saved by "+screen.author+" on "+when(screen.at)+"."+(current?"":" The site inputs have changed since, so it shows the figures as saved.")};
     }
     if(row){
       const {changes,notApplied,layoutChanged}=scenarioChanges(head,row.inputs,seed);
-      return {bases:[head.ledger],excluded:[] as string[],start:changes,initial:undefined,
+      return {bases:[ledger],excluded:[] as string[],start:changes,initial:undefined,
         note:"Opened saved scenario "+row.name+" · v"+row.revision+" · saved by "+row.author+" on "+when(row.at)+"."+
           (layoutChanged?" It was saved on a different layout or terms, so its values are applied to the current layout.":"")+
           (notApplied.length?" Not in the ledger, so not applied: "+notApplied.slice(0,6).join(", ")+(notApplied.length>6?" and "+(notApplied.length-6)+" more":"")+".":"")};
     }
-    return {bases:[head.ledger],excluded:[] as string[],start:undefined,initial:undefined,note:""};
-  },[key,screens,cases,head,seed]);
+    return {bases:[ledger],excluded:[] as string[],start:undefined,initial:undefined,note:""};
+  },[key,screens,cases,head,ledger,seed]);
   function choose(next:string){
     setKey(next);
     const url=new URL(window.location.href);
     url.searchParams.delete("case");url.searchParams.delete("screen");
     if(next.startsWith("case:"))url.searchParams.set("case",next.slice(5));
-    if(next.startsWith("screen:"))url.searchParams.set("screen",next.slice(7));
+    if(next.startsWith("screen:")){url.searchParams.set("screen",next.slice(7));url.searchParams.set("basis","detail");}
     window.history.replaceState(window.history.state,"",url);
   }
   const higher=ledgerHigher(head);

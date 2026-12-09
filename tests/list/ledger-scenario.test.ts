@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { HeadlineFootprint } from "../../lib/charging/calibration";
-import { ledgerHigher, scenarioChanges } from "../../lib/charging/ledgerScenario";
+import { headlineLedger, ledgerHigher, scenarioChanges } from "../../lib/charging/ledgerScenario";
 import { fields, keys, type Inputs } from "../../lib/charging/model";
 import { screenLedger, type LedgerBasis } from "../../lib/charging/screenLedger";
 
@@ -54,4 +54,15 @@ test("the higher allowance is estimated unless it was filed or planned", () => {
   assert.deepEqual(ledgerHigher(head()), {higherUtility:undefined, label:"+50% estimate"});
   assert.deepEqual(ledgerHigher(head({higherEstimated:false})), {higherUtility:135000, label:"Filed allowance"});
   assert.deepEqual(ledgerHigher(head({model:"utility", higherUpgrade:150000})), {higherUtility:150000, label:"Higher planning estimate"});
+});
+
+test("the headline ledger opens at the utility allowance that priced the headline", () => {
+  assert.equal(headlineLedger(head()), ledger);
+  const central = headlineLedger(head({upgrade:1_000_000}));
+  assert.equal(central.inputs.upgrade, 1_000_000);
+  assert.equal(ledger.inputs.upgrade, 90000);
+  assert.equal(screenLedger(central).perCharge, screenLedger(ledger, {upgrade:1_000_000}).perCharge);
+  // A scenario at that allowance is no change from the headline.
+  const saved = seed(); saved.values.upgrade = 1_000_000;
+  assert.deepEqual(scenarioChanges(head({upgrade:1_000_000}), saved, seed()).changes, {});
 });

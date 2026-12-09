@@ -1,11 +1,17 @@
 import {higherUtilityCase,type HeadlineFootprint} from "./calibration";
 import {fields,keys,type Inputs,type Key} from "./model";
-import {validChange,type Changes,type LedgerKey} from "./screenLedger";
+import {validChange,type Changes,type LedgerBasis,type LedgerKey} from "./screenLedger";
 
 /** Staffed hours in a year with 24-hour coverage, as the workbook ledger assumes. */
 const covered = 365 * 24;
 /** Keys the ledger reads from an earlier detailed-case scenario. */
 const mapped = new Set<Key>(["stalls","ask","rent","rate","closing","years","tax","build","upgrade","conversion","cash","loss","posts","wage","fixed","dwell"]);
+
+/** The ledger behind the displayed cost per charge, at the utility allowance that priced it. */
+export function headlineLedger(head: HeadlineFootprint): LedgerBasis {
+  const {ledger} = head;
+  return ledger.inputs.upgrade === head.upgrade ? ledger : {...ledger, inputs:{...ledger.inputs, upgrade:head.upgrade}};
+}
 
 /** The higher utility allowance the ledger tests, and its label: filed, +50% estimate or planning estimate. */
 export function ledgerHigher(head: HeadlineFootprint) {
@@ -21,7 +27,7 @@ const differs = (a: number | null | undefined, b: number | null | undefined) =>
 /** Reopen a saved detailed-case scenario on the ledger: each input it can express becomes a change to the
  * ledger's own inputs. Inputs the ledger does not have are named so the reader knows they were not applied. */
 export function scenarioChanges(head: HeadlineFootprint, saved: Inputs, seed?: Inputs): {changes: Changes; notApplied: string[]; layoutChanged: boolean} {
-  const v = head.ledger.inputs, lease = head.ledger.terms === "lease", x = saved.values;
+  const ledger = headlineLedger(head), v = ledger.inputs, lease = ledger.terms === "lease", x = saved.values;
   const changes: Changes = {};
   const set = (key: LedgerKey, n: number | null | undefined, base = v[key]) => {
     if (n != null && Number.isFinite(n) && validChange(key, n) && differs(n, base)) changes[key] = n;
@@ -33,7 +39,7 @@ export function scenarioChanges(head: HeadlineFootprint, saved: Inputs, seed?: I
   set("unitBuild", stalls > 0 && x.build != null ? x.build / stalls : null);
   set("upgrade", x.upgrade);
   set("conversion", x.conversion);
-  const baseCash = head.ledger.creditCash === false ? Math.min(v.cash, lease ? 0 : v.displaced) : v.cash;
+  const baseCash = ledger.creditCash === false ? Math.min(v.cash, lease ? 0 : v.displaced) : v.cash;
   set("cash", x.cash, baseCash);
   if (!lease) set("displaced", x.loss);
   set("postCost", x.wage != null ? x.wage * covered : null);

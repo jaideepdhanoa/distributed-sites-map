@@ -503,9 +503,11 @@ test("inspect utility pricing, change the profile and trace a scoped quote",asyn
   await mkdir("review-shots",{recursive:true});
   await page.screenshot({path:"review-shots/"+info.project.name+"-utility-comparison.png"});
   await panel.getByRole("link",{name:/Open saved operating case.*Prior six-stall case/}).click();
-  await expect(page.getByRole("button",{name:"Explanation",exact:true})).toHaveAttribute("aria-pressed","true");
-  await expect(page.getByLabel("Work on a case")).toHaveValue(saved.id+":1");
-  await expect(page.getByText("Site evidence or model changed")).toBeVisible();
+  // A saved case reopens on the one cost page, as a scenario.
+  await expect(page.getByLabel("Saved scenarios")).toHaveValue("case:"+saved.id+":1");
+  await expect(page.getByText("Opened saved scenario Prior six-stall case")).toBeVisible();
+  await expect(page.locator("#cost details")).toHaveJSProperty("open",true);
+  await expect(page.locator("#cost .screen-result")).toBeVisible();
 
 });
 
@@ -635,7 +637,7 @@ test("shared acquisition economics open one cost ledger with operating assumptio
   await page.getByLabel("Saved scenarios").selectOption("screen:" + (posted as any).id);
   await expect(page.locator("#cost .screen-result strong")).toContainText(amounts(slowerCost,2));
   await expect(page.getByText("Opened saved scenario Slower turnover")).toBeVisible();
-  await page.goto("/charging?site="+id+"&screen="+(posted as any).id);
+  await page.goto("/charging?site="+id+"&basis=detail&screen="+(posted as any).id);
   await expect(page.getByLabel("Saved scenarios")).toHaveValue("screen:" + (posted as any).id);
   await expect(page.locator("#cost .screen-result strong")).toContainText(amounts(slowerCost,2));
   await page.goto("/charging?site="+id+"&basis=working&layout=old-mix");

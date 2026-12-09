@@ -100,7 +100,10 @@ test("released shared acquisition review reconciles each published drawing and i
           amounts(working.baseCost, 2) + " / charge",
           working.higherCost == null ? "Unpriced" : amounts(working.higherCost, 2) + " / charge",
         ]);
-        await expect(page.getByRole("link", {name:"Open detailed operating case"})).toHaveAttribute("href", /basis=detail/);
+        // The operating assumptions and the labeled higher estimate sit on the same page, and there is no separate detailed case.
+        await expect(page.getByRole("region", {name:"Operating assumptions"})).toContainText("Assumed (workbook calibration)");
+        if (working.higherUtility == null) await expect(page.locator("#cost")).toContainText("+50% estimate");
+        await expect(page.getByRole("link", {name:"Open detailed operating case"})).toHaveCount(0);
       } else {
         await expect(ledger.getByRole("status").filter({hasText:working.reason})).toBeVisible();
       }

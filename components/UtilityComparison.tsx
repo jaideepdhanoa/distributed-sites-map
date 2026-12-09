@@ -99,7 +99,7 @@ export function UtilityComparison({snapshot,site,title,source,canWrite,saved,his
   const savedLinks=<>{history.length>0 && <details className="disclosure"><summary className="disclosure">Saved layout comparisons ({history.length})</summary>
     {history.map(h=><p key={h.id}><a className="text-link" href={viewUrl(site,"utility",{utilityCase:h.id})}>{h.name}</a> · {h.author} · {new Date(h.at).toLocaleDateString()}</p>)}</details>}</>;
   const operatingCase=<a className="text-link" href={viewUrl(site,"detail",selectedCase ? {case:selectedCase.id+":"+selectedCase.revision} : {})}>
-    {selectedCase ? "Open saved operating case · "+selectedCase.name+" · v"+selectedCase.revision+" · "+new Date(selectedCase.at).toLocaleDateString() : "Open detailed operating case"}</a>;
+    {selectedCase ? "Open saved operating case · "+selectedCase.name+" · v"+selectedCase.revision+" · "+new Date(selectedCase.at).toLocaleDateString() : "Open cost per charge"}</a>;
   if (initialLayout && !requestedLayout) return <section className="utility-inspect">{header}<p role="status">This layout has changed. <a className="text-link" href={viewUrl(site,"utility")}>Open current site estimate</a></p></section>;
   if(!row)return <section className="utility-inspect">{header}<h3>Layout estimate pending</h3><p>{reason||"A usable footprint and property terms are needed."}</p>
     <p>A priced layout pairs a stall count and usable approach with a cost per completed charge.</p>{next && <p><b>Next check</b> · {next}</p>}{savedLinks}

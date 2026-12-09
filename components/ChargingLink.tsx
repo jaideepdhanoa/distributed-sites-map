@@ -3,8 +3,7 @@ import type {ReactNode} from "react";
 import {explanationUrl} from "@/lib/charging/evidence";
 
 export function ChargingLink({site,revision,returnTo,children,basis}:{site:string;workingMix?:string;revision?:string|null;returnTo?:string;basis?:"screen"|"detail"|"utility"|"working";children?:ReactNode}){
-  // A cost figure opens the shared layout's cost ledger at #cost, or the detailed case for a site without a shared layout.
-  // The detailed operating case is named explicitly so it stays one click from the ledger.
+  // A cost figure opens the site's one cost page, the cost ledger at #cost.
   const href=!basis || basis==="working" ? explanationUrl(site,revision,returnTo)+"#cost" : explanationUrl(site,basis==="detail"?revision:undefined,returnTo)+"&basis="+basis;
   return <a className="text-link" href={href} onClick={event=>{
     event.stopPropagation();

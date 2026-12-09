@@ -4,7 +4,7 @@ import type { Sql } from "../actions/db";
 import { InputError } from "../actions/text";
 import {validListTrial} from "./listTrial";
 import type { PreliminaryCost,ListAssumptions } from "./preliminary";
-import { ledgerFields, remainingBasis, screenLedger, validChange, type LedgerKey, type SavedScreen } from "./screenLedger";
+import { ledgerFields, remainingBasis, screenLedger, validChange, type LedgerBasis, type LedgerKey, type SavedScreen } from "./screenLedger";
 
 export const screenVersion="preliminary-ledger/1";
 const key=z.enum(Object.keys(ledgerFields) as [LedgerKey,...LedgerKey[]]);
@@ -18,16 +18,18 @@ export async function screenHistory(sql:Sql,site:string) {
   return (await sql.query<SavedScreen>("SELECT "+projection+" FROM charging_case_revisions WHERE site_id=$1 AND model_version=$2 ORDER BY saved_at DESC",[site,screenVersion])).rows;
 }
 
-export async function saveScreen(sql:Sql,site:string,author:string,request:z.infer<typeof screenSaveSchema>,estimate:PreliminaryCost|undefined) {
-  const basis=estimate && "layouts" in estimate && estimate.layouts.find(layout=>
-    isDeepStrictEqual(JSON.parse(JSON.stringify(layout.ledger)),request.basis))?.ledger;
+/** `headline` is the ledger behind the site's displayed cost per charge. Its page also adjusts the operating volume. */
+export async function saveScreen(sql:Sql,site:string,author:string,request:z.infer<typeof screenSaveSchema>,estimate:PreliminaryCost|undefined,headline?:LedgerBasis) {
+  const matches=(ledger:LedgerBasis)=>isDeepStrictEqual(JSON.parse(JSON.stringify(ledger)),request.basis);
+  const basis=(estimate && "layouts" in estimate && estimate.layouts.find(layout=>matches(layout.ledger))?.ledger) ||
+    (headline && matches(headline) ? headline : undefined);
   if (!basis) throw new InputError("The screening inputs changed. Reload the ledger before saving.",409);
   if (basis.terms==="lease" && (request.changes.cash!=null || request.changes.displaced!=null))
     throw new InputError("Retained seller cash is outside this lease screen.",400);
   const omitted=request.omitted;
   if (omitted?.length && (!basis.parts || omitted.some(area=>!basis.parts!.some(p=>p.area===area)) ||
     !basis.parts.some(p=>!omitted.includes(p.area)))) throw new InputError("Review the selected layout areas.",400);
-  if (["volume","benchmark","referenceYears","referenceStalls"].some(k=>k in request.changes))
+  if (["benchmark","referenceYears","referenceStalls"].some(k=>k in request.changes) || ("volume" in request.changes && !(headline && matches(headline))))
     throw new InputError("Utilization is shared across site configurations.",400);
   const resolved=remainingBasis(basis,omitted??[],estimate && "layouts" in estimate?estimate.layouts.map(l=>l.ledger):[]);
   if(omitted?.length && request.changes.stalls!==resolved.inputs.stalls)

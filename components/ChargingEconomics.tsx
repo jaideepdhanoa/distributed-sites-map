@@ -7,7 +7,7 @@ import { UtilityComparison } from "./UtilityComparison";
 import { currentUtilityRates,legacyUtilityRates,utilityEvidence,utilityLayouts } from "@/lib/charging/utility";
 import type { SavedUtility } from "@/lib/charging/utilityStore";
 import { WorkingAcquisitionLayout } from "./WorkingAcquisitionLayout";
-import { ScreeningLedger } from "./ScreeningLedger";
+import { CostLedgerPage, onHeadlineLedger } from "./CostLedgerPage";
 import { PreliminaryChargingCost } from "./PreliminaryChargingCost";
 import { displayedDepot, pipelineCost, pricedCaseContext, pricedCaseLabel, screenBasis } from "@/lib/charging/pipelineCost";
 import { chargingActionLabel, siteMerit } from "@/lib/charging/merit";
@@ -59,29 +59,19 @@ export function ChargingEditor({site,revision,explain=false,screenId,basis:reque
   const working = c?.workingLayout;
   if (requestedBasis === "working" && (!working || (layoutName && layoutName !== working.mixId)))
     return <p role="status">This shared layout has changed. <ChargingLink site={site}>Open current site economics</ChargingLink></p>;
-  // A priced shared layout opens its cost ledger, expanded, at #cost. The detailed operating case is one click below it.
-  // A site without a priced shared layout keeps the detailed case, its evidence request or its screening view.
-  const sharedLedger = working?.status === "priced" ? working.ledger : undefined;
-  if (explain && working && sharedLedger &&
-    (requestedBasis === "working" || (!requestedBasis && !revision && !screenId && !utilityCase && !layoutName && !visitRow && !pinnedLayout))) {
-    const returnTo = workingEconomicsHref(site, working.mixId, new URLSearchParams(window.location.search).get("returnTo") ?? undefined);
-    return <section className="charging-editor" aria-label="Charging economics editor">
-      <h2 className="charging-title">{payload.site.name || site}</h2>
-      <section id="cost" tabIndex={-1} aria-label="Calculation and sensitivity">
-        <details className="disclosure" open>
-          <summary className="disclosure">Calculation and sensitivity</summary>
-          <ScreeningLedger bases={[sharedLedger]} initialIndex={0} excluded={[]} higherUtility={working.higherUtility}/>
-        </details>
-      </section>
-      <div className="charging-screen-link">
-        <ChargingLink site={site} basis={c?.grid ? "utility" : "screen"}>Compare other modeled layouts</ChargingLink>
-        <ChargingLink site={site} basis="detail">Open detailed operating case</ChargingLink>
-      </div>
-      <WorkingAcquisitionLayout site={site} working={working} returnTo={returnTo} inLedger preview/>
-    </section>;
+  // One page answers every cost link: the cost ledger, expanded at #cost, with the operating assumptions, the higher utility estimate
+  // and named scenarios. A saved case or a case link from an older detailed-case URL opens on that scenario.
+  // Only a site with nothing priced yet still falls through to the case editor, its evidence request or its screening view.
+  const head=headlineFootprint(c);
+  if (head && (!requestedBasis || requestedBasis==="detail" || requestedBasis==="working") && !utilityCase && !visitRow && !pinnedLayout &&
+    (!layoutName || requestedBasis==="working") && (!saved || onHeadlineLedger(saved,head))) {
+    const returnTo = working ? workingEconomicsHref(site, working.mixId, new URLSearchParams(window.location.search).get("returnTo") ?? undefined) : undefined;
+    return <CostLedgerPage site={site} payload={payload} head={head} initialKey={saved ? "screen:"+saved.id : revision && revision!=="new" ? "case:"+revision : ""}>
+      <div className="charging-screen-link"><ChargingLink site={site} basis={c?.grid ? "utility" : "screen"}>Compare other modeled layouts</ChargingLink></div>
+      {working && <WorkingAcquisitionLayout site={site} working={working} returnTo={returnTo} inLedger preview/>}
+    </CostLedgerPage>;
   }
-  const plainLink = !requestedBasis && !screenId && !utilityCase && !layoutName && !visitRow && !pinnedLayout;
-  const caseDefault = explain && (requestedBasis === "working" || ((plainLink || (requestedBasis === "detail" && !screenId)) && Boolean(headlineFootprint(c))));
+  const caseDefault = explain && requestedBasis === "working";
   if (caseDefault) return <Editor key={site+":"+attempt} data={payload} revision={revision} explain updateHistory={history=>setPayload({...payload,history})} reload={()=>retry(attempt+1)}/>;
   const currentOffer=requestedBasis==="offer";
   const basis=currentOffer ? (c?.utility ? "utility" : "screen") : requestedBasis;
@@ -139,7 +129,7 @@ export function ChargingEditor({site,revision,explain=false,screenId,basis:reque
       <PreliminaryChargingCost estimate={estimate??{reason:"Current site estimate unavailable"}} initial={saved} layoutIndex={index ?? decisionIndex} layoutName={layoutName} omitted={omitted}
         hypothetical={!!(estimate && "layouts" in estimate && estimate.layouts[0]?.ledger?.hypothetical)} saveContext={{site,source:payload.source,canWrite:payload.canWrite && !saved,listTrial}}/>
       {alternatives}
-      <a className="text-link" href={"?"+href}>Open detailed operating case</a></section>;
+      <a className="text-link" href={"?"+href}>Open cost per charge</a></section>;
   }
   return <><div className="charging-screen-link">{inspectLink} {browserReview}</div><Editor key={site+":"+attempt} data={payload} revision={revision} explain={explain} updateHistory={history=>setPayload({...payload,history})} reload={()=>retry(attempt+1)}/>{alternatives}</>;
 }

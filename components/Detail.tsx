@@ -253,20 +253,42 @@ function SiteSnapshot({ site, deal, signedIn, tiles, pending }: {
   </section>;
 }
 
+const correspondenceCache = new Map<string, { name: string; email: string } | null>();
+
 function useCorrespondenceContact(siteId: string, enabled: boolean) {
-  const [contact, setContact] = useState<{ name: string; email: string } | null>(null);
+  const [contact, setContact] = useState<{ name: string; email: string } | null>(() => correspondenceCache.get(siteId) ?? null);
+  const [settled, setSettled] = useState(() => !enabled || correspondenceCache.has(siteId));
   useEffect(() => {
     if (!enabled || !siteId) return undefined;
+    const cached = correspondenceCache.get(siteId);
+    if (cached !== undefined) {
+      setContact(cached);
+      setSettled(true);
+      return undefined;
+    }
+    setContact(null);
+    let cancel = false;
     const controller = new AbortController();
+    setSettled(false);
     fetch(`/api/data/comms?id=${encodeURIComponent(siteId)}`, { signal: controller.signal, cache: "no-store" })
-      .then(async (response) => (response.ok ? response.json() as Promise<{ rows?: { person?: string; summary?: string }[] }> : null))
+      .then(async (response) => (response.ok ? response.json() as Promise<{ rows?: { person?: string; summary?: string }[]; internal?: { person?: string; summary?: string }[] }> : null))
       .then((body) => {
-        if (!controller.signal.aborted) setContact(contactFromComms(body?.rows || []));
+        const next = contactFromComms([...(body?.rows || []), ...(body?.internal || [])]);
+        correspondenceCache.set(siteId, next);
+        if (!cancel) {
+          setContact(next);
+          setSettled(true);
+        }
       })
-      .catch(() => undefined);
-    return () => controller.abort();
+      .catch(() => {
+        if (!cancel) setSettled(true);
+      });
+    return () => {
+      cancel = true;
+      controller.abort();
+    };
   }, [siteId, enabled]);
-  return contact;
+  return { contact, settled };
 }
 
 function SummaryStrip({ deal, site, signedIn, pending }: { deal: DealProps; site?: SiteProps | null; signedIn: boolean; pending: boolean }) {
@@ -283,8 +305,8 @@ function SummaryStrip({ deal, site, signedIn, pending }: { deal: DealProps; site
   const showNormalized = normalized != null && Number.isFinite(normalized);
   const earningsLabel = statedEmpty && showNormalized ? "Normalized EBITDA" : statedLabel;
   const earningsValue = statedEmpty && showNormalized ? plainDollars(normalized) : normalizeMoneyText(cash.value);
-  const contactName = broker || correspondence?.name || "";
-  const contactEmail = correspondence?.email || "";
+  const contactName = broker || correspondence.contact?.name || "";
+  const contactEmail = correspondence.contact?.email || "";
   return <dl className="summary-strip" aria-label="Site summary">
     <div><dt>Stage</dt><dd><StageChip deal={deal} /></dd></div>
     <div><dt>Ask</dt><dd>{!signedIn || isEmptyPhrase(ask.amount) ? <EmptyValue hint="Check the listing" /> : normalizeMoneyText(ask.amount)}</dd></div>
@@ -294,7 +316,7 @@ function SummaryStrip({ deal, site, signedIn, pending }: { deal: DealProps; site
     </>}</dd></div>
     <div><dt>Per charge</dt><dd>{!signedIn || isEmptyPhrase(cost) ? <EmptyValue hint="Needs a layout" /> : cost}</dd></div>
     <div><dt>Next</dt><dd>{next ? <span className="summary-next" title={next}>{next}</span> : <EmptyValue hint="Choose the next check" />}</dd></div>
-    <div><dt>Contact</dt><dd>{phone ? <a className="text-link" href={`tel:${phone}`}>{contactName || phone}</a> : contactEmail ? <a className="text-link" href={`mailto:${contactEmail}`}>{contactName || contactEmail}</a> : contactName ? <a className="text-link" href={`/?site=${encodeURIComponent(deal.deal_id)}&panel=activity&sheet=full`}>{contactName}</a> : <EmptyValue hint="Add a contact on the property record" />}</dd></div>
+    <div><dt>Contact</dt><dd>{phone ? <a className="text-link" href={`tel:${phone}`}>{contactName || phone}</a> : contactEmail ? <a className="text-link" href={`mailto:${contactEmail}`}>{contactName || contactEmail}</a> : contactName ? <a className="text-link" href={`/?site=${encodeURIComponent(deal.deal_id)}&panel=activity&sheet=full`}>{contactName}</a> : !correspondence.settled ? <span className="skeleton" aria-busy="true"><span className="sr">Loading contact</span></span> : <EmptyValue hint="Add a contact on the property record" />}</dd></div>
   </dl>;
 }
 

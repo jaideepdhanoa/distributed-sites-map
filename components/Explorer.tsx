@@ -4,7 +4,7 @@ import { workbookUpdateLabel } from "@/lib/actions/time";
 import {  } from "@/lib/selection/acquisitionPrice";
 import { PIN_SPLIT_ZOOM } from "@/lib/mapClusters";
 import dynamic from "next/dynamic";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ActionsDialogs, ActionsMenuButtons } from "./actions/ActionsChrome";
@@ -997,11 +997,13 @@ export default function Explorer() {
     () => explorerDeals(data?.deals.features ?? [], funnel === "pipeline", track, includeHistory),
     [data?.deals, funnel, track, includeHistory],
   );
-  useEffect(() => {
-    if (!data || !linkedId) return;
+  useLayoutEffect(() => {
+    if (!linkedId) return;
     const canonical = canonicalSiteId(linkedId, dealBundle.allDeals);
-    if (canonical !== linkedId) write({ site: canonical });
-  }, [data, linkedId, dealBundle.allDeals]);
+    if (canonical === linkedId) return;
+    setSelected(canonical);
+    write({ site: canonical });
+  }, [linkedId, dealBundle.allDeals]);
 
   const powerCatalog = useMemo(() => {
     const allSites = new Map((catalog || []).map(f => [f.properties.site_id,f.properties]));
@@ -1553,7 +1555,9 @@ export default function Explorer() {
 
   function missingLinkedSite(): boolean {
     if (!data || !linkedId || isProtectedId(linkedId)) return false;
-    const linked = resolveSiteLink(linkedId, dealBundle.allDeals);
+    const id = canonicalSiteId(linkedId, dealBundle.allDeals);
+    if (id !== linkedId) return false;
+    const linked = resolveSiteLink(id, dealBundle.allDeals);
     if (dealBundle.allById.has(linked.id)) return false;
     if (linked.kind === "universe" && !catalog) return false;
     if (/^L-/i.test(linkedId) && !listingsReady) return false;

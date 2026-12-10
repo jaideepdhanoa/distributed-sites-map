@@ -4896,25 +4896,46 @@ button.mobile-search { white-space: nowrap; overflow: hidden; text-overflow: ell
     white-space: normal;
     text-align: center;
   }
+  .shell > .bar { max-width: 100%; overflow-x: clip; }
   .shell > .bar {
     display: flex;
-    flex-flow: row nowrap;
-    align-items: center;
+    flex-flow: column nowrap;
+    align-items: stretch;
     gap: 4px;
   }
   .shell > .bar > .top {
     display: flex;
-    flex: 0 1 auto;
+    flex: none;
     flex-wrap: nowrap;
     align-items: center;
-    width: auto;
+    width: 100%;
     min-width: 0;
-    gap: 4px;
+    max-width: 100%;
+    gap: 6px;
     padding: 0;
   }
-  .shell > .bar > .phone-view-row { flex: 1 1 auto; width: auto; min-width: 0; }
-  .shell > .bar .word { font-size: 15px; }
-  .shell > .bar .site-program-select { max-width: 7.2rem; }
+  .shell > .bar .site-program-nav { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; }
+  .shell > .bar .word { flex: none; font-size: 16px; white-space: nowrap; }
+  .shell > .bar .site-program-select { flex: 1 1 auto; width: auto; min-width: 0; max-width: none; }
+  .shell > .bar > .phone-view-row {
+    display: flex;
+    flex: none;
+    flex-wrap: nowrap;
+    align-items: center;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    gap: 4px;
+  }
+  .phone-view-row .workspace-scope.phone-step {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: none;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .phone-view-row .funnel-switch.map-switch { flex: none; position: relative; z-index: 1; }
   .shell.drawer-open > .bar .top,
   .shell.drawer-open > .bar .phone-view-row { display: none !important; }
   .shell.drawer-open { --sheet-h: calc(100dvh - 108px); }

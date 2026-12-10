@@ -32,8 +32,9 @@ export function resolveSiteLink(
 }
 
 /**
- * `PHX-0106` is the short form of a pipeline id. Rewrite it only when exactly
- * one PIPE- or LAND- record matches, so a vague suffix never picks a site.
+ * `PHX-0106` is the short form of a pipeline id. Prefer the PIPE- record on the
+ * first load, including before the deal list arrives. A LAND- record is used
+ * only when no PIPE- record exists.
  */
 export function canonicalSiteId(id: string, deals: { deal_id?: string | null }[]): string {
   const trimmed = id.trim();
@@ -42,9 +43,10 @@ export function canonicalSiteId(id: string, deals: { deal_id?: string | null }[]
   if (!match) return trimmed;
   const pipe = `PIPE-${match[1]}-${match[2]}`;
   const land = `LAND-${match[1]}-${match[2]}`;
-  const hits = deals.filter((deal) => deal.deal_id === pipe || deal.deal_id === land);
-  if (hits.length === 1 && hits[0]?.deal_id) return hits[0].deal_id;
-  return trimmed;
+  const hasPipe = deals.some((deal) => deal.deal_id === pipe);
+  const hasLand = deals.some((deal) => deal.deal_id === land);
+  if (hasLand && !hasPipe) return land;
+  return pipe;
 }
 
 /** `https://host/?site=WB-LAS-0062`. The id is the only query field. */

@@ -218,7 +218,7 @@ export default function SpaceOptions({ site, photos, compact, onOpen, onOverlay,
     {row?.zones.some(z=>z.kind!=="clear") && <a className="paper-btn" href={workingMix ? workingDrawingHref(site, workingMix) : spacesMapHref(site)}>{workingMix ? "Open shared acquisition drawing" : "Open spaces on main map"}</a>}
     {row && !open && <div className="space-top">
       {row.image && <div className="space-thumb"><OptionAerial image={row.image} zones={row.zones} thumbnail/><button type="button" className="text-link" aria-label="Open annotated layout" onClick={() => setOpen(true)} /></div>}
-      <div><strong>{loaded?.browserFit?.value || fitLabel}</strong>
+      <div><strong>{row.recorded != null && row.recorded > 0 ? `${row.recorded} ${row.recorded === 1 ? "stall" : "stalls"}` : row.inventory ? "Whole-parcel assessment" : (loaded?.browserFit?.value || fitLabel)}</strong>
       <p className="layer-meta">{row.inventory ? "Whole-parcel assessment" : first ? first.label : row.status === "hold" ? "Parcel or imagery check" : row.status === "needs-image" ? "Aerial needed" : "Layout needs measurement"}</p>
       <details className="disclosure"><summary className="disclosure">Read the assessment</summary><p>{row.inventory ? row.summary : summary}</p></details>
       {loaded?.browserFit ? <small>Parcel fit · {loaded.browserFit.value}</small> : first && !row.inventory && <small>{options[opt]} · {fitLabel}{compactFit && " in outline test"}</small>}</div>

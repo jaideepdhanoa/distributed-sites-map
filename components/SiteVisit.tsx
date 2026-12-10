@@ -73,7 +73,7 @@ function SiteVisitRecord({siteId,recordActions=true}:Props) {
     <p className="layer-meta">Booking fields are the fieldwork register. They can lag the activity log.</p>
     {gate && <p><b>Booking readiness</b> · {gate.status}</p>}
     {gate && gate.reason!==current?.nextCheck && <p>{gate.reason}</p>}
-    <VisitBooking siteId={siteId} register={register} visit={visit} readOnly={!current}
+    <VisitBooking siteId={siteId} register={register} visit={visit} readOnly={!current} activityConfirmed={Boolean(activity.note)}
       held={!current || current.status!=="recommended" || visit?.choice?.decision==="Pass"} updated={coordination.updated} reload={coordination.reload}/>
     {recordActions && <>
       <p><a className="text-link" href={"/?"+activityQuery}>Review site contacts and correspondence</a></p>

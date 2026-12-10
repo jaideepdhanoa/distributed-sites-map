@@ -885,11 +885,13 @@ export default function MapView(props: Props) {
     setBasemapReady(false);
     propsRef.current.onMapFailed?.("");
     active = map;
-    map.once("idle", () => {
+    const markReady = () => {
       if (!cancelled) setBasemapReady(true);
-    });
+    };
+    map.once("load", markReady);
+    map.once("idle", markReady);
     stopTiles = watchFirstBasemapTile(map, style,
-      () => !document.hidden && !node.current?.closest(".list-open, .table-open, .reviewing, .nda-open, .loops-open"),
+      () => !document.hidden && !node.current?.closest(".list-open, .table-open, .nda-open, .loops-open"),
       () => {
         const message = "The basemap tiles did not load.";
         setMapFailed(message);
@@ -2109,6 +2111,7 @@ export default function MapView(props: Props) {
       if (!near) map.jumpTo({ center: [focus.lng, focus.lat], zoom: focus.zoom, padding: pad });
     };
     go();
+    map.resize();
     map.on("idle", go);
     const timer = window.setInterval(go, 250);
     const stop = window.setTimeout(() => window.clearInterval(timer), 3000);

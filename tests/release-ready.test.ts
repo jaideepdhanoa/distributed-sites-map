@@ -33,8 +33,9 @@ test("a Universe id opens that row, and a promoted id opens the Pipeline deal", 
   assert.equal(resolveSiteLink("nope", []).kind, "missing");
   assert.equal(siteHref("https://distributedsites.com", "WB-LAS-0062"), "https://distributedsites.com/?site=WB-LAS-0062");
   assert.equal(canonicalSiteId("PHX-0106", [{ deal_id: "PIPE-PHX-0106" }]), "PIPE-PHX-0106");
-  assert.equal(canonicalSiteId("phx-0106", [{ deal_id: "PIPE-PHX-0106" }, { deal_id: "LAND-PHX-0106" }]), "phx-0106");
-  assert.equal(canonicalSiteId("PHX-0106", []), "PHX-0106");
+  assert.equal(canonicalSiteId("phx-0106", [{ deal_id: "PIPE-PHX-0106" }, { deal_id: "LAND-PHX-0106" }]), "PIPE-PHX-0106");
+  assert.equal(canonicalSiteId("PHX-0106", []), "PIPE-PHX-0106");
+  assert.equal(canonicalSiteId("LAS-0002", [{ deal_id: "LAND-LAS-0002" }]), "LAND-LAS-0002");
   assert.equal(canonicalSiteId("PIPE-PHX-0106", [{ deal_id: "PIPE-PHX-0106" }]), "PIPE-PHX-0106");
 });
 

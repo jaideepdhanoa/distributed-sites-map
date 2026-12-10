@@ -254,7 +254,7 @@ export default function SitePhotos({ card, between, allowStreetEmbed = true, emp
   }
 
   if (deferred) return <section className="site-photos"><p className="note" data-testid="photo-empty">Photo review is deferred on this record.</p>{between}</section>;
-  if (frame && !embed && !frameSlides.length) return <section className="site-photos"><p className="note" data-testid="photo-empty">{quietEmpty}</p>{between}</section>;
+  if (frame && !embed && !frameSlides.length) return <section className="site-photos" aria-label="Site picture"><p className="note" data-testid="photo-empty">{quietEmpty}</p>{between}</section>;
   if (!frame && streetFailed && !slides.length && !shownAerial) return (
     <section className="site-photos"><p className="note">Street View unavailable. <a className="text-link" href={model.frontageUrl} target="_blank" rel="noopener noreferrer">Open in Maps</a></p>{between}</section>
   );

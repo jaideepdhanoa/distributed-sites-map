@@ -4952,7 +4952,7 @@ button.mobile-search { white-space: nowrap; overflow: hidden; text-overflow: ell
     border-radius: 0;
   }
   .shell.drawer-open.sheet-full:not(.space-marking) .site-record > .drawer-scroll { flex: 1 1 auto; min-height: 0; }
-  .shell, .shortlist-page { padding-bottom: var(--phone-nav, calc(100px + env(safe-area-inset-bottom))); }
+  .shell, .shortlist-page, .space-review-page { padding-bottom: var(--phone-nav, calc(100px + env(safe-area-inset-bottom))); }
   .shell.bar-collapsed .top, .shell.bar-collapsed .phone-view-row { display: none; }
   .selection-bar { bottom: 108px; }
   .list-cards .row-check, .pipeline-list .row-check { min-width: 44px; min-height: 44px; justify-content: center; }

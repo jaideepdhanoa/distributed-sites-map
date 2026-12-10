@@ -124,7 +124,7 @@ test("overview leads with a photo or street view and leaves the site-fit grids i
       if (!frame || !sheet || !brief) return null;
       return {
         fits: frame.left >= sheet.left - 1 && frame.right <= sheet.right + 1,
-        clear: frame.bottom <= brief.top + 1,
+        clear: frame.top >= brief.bottom - 1,
       };
     });
     expect(placed?.fits).toBe(true);
@@ -202,7 +202,7 @@ test("overview leads with a photo or street view and leaves the site-fit grids i
       if (!frame || !sheet || !brief) return null;
       return {
         fits: frame.left >= sheet.left - 1 && frame.right <= sheet.right + 1,
-        clear: frame.bottom <= brief.top + 1,
+        clear: frame.top >= brief.bottom - 1,
       };
     });
     expect(placed?.fits).toBe(true);

@@ -4938,11 +4938,9 @@ button.mobile-search { white-space: nowrap; overflow: hidden; text-overflow: ell
   .phone-view-row .funnel-switch.map-switch { flex: none; position: relative; z-index: 1; }
   .shell.drawer-open > .bar .top,
   .shell.drawer-open > .bar .phone-view-row { display: none !important; }
-  .shell.drawer-open { --sheet-h: calc(100dvh - var(--phone-nav)); --phone-nav: calc(100px + env(safe-area-inset-bottom)); }
-  .shell.drawer-open .drawer,
-  .shell.drawer-open.sheet-full .drawer,
-  .shell.drawer-open.list-open .drawer,
-  .shell.drawer-open:not(.list-open):not(.table-open):not(.nda-open):not(.loops-open):not(.reviewing) .drawer {
+  .shell.drawer-open { --phone-nav: calc(100px + env(safe-area-inset-bottom)); }
+  .shell.drawer-open.sheet-full:not(.space-marking) { --sheet-h: calc(100dvh - var(--phone-nav)); }
+  .shell.drawer-open.sheet-full:not(.space-marking) .drawer {
     top: 0;
     bottom: 0;
     height: auto;
@@ -4953,10 +4951,9 @@ button.mobile-search { white-space: nowrap; overflow: hidden; text-overflow: ell
     padding: 0 0 var(--phone-nav);
     border-radius: 0;
   }
-  .shell.drawer-open .site-record > .drawer-scroll { flex: 1 1 auto; min-height: 0; }
+  .shell.drawer-open.sheet-full:not(.space-marking) .site-record > .drawer-scroll { flex: 1 1 auto; min-height: 0; }
   .shell, .shortlist-page { padding-bottom: var(--phone-nav, calc(100px + env(safe-area-inset-bottom))); }
   .shell.bar-collapsed .top, .shell.bar-collapsed .phone-view-row { display: none; }
-  .shell.drawer-open.sheet-full { --sheet-h: calc(100dvh - 120px); }
   .selection-bar { bottom: 108px; }
   .list-cards .row-check, .pipeline-list .row-check { min-width: 44px; min-height: 44px; justify-content: center; }
   .map-summary-row { display: flex; align-items: center; gap: 8px; }

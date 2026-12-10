@@ -681,7 +681,7 @@ export default function PipelineList({
               action: signedIn && row.deal.opportunityReview ? cell(row, "priority", true) : undefined,
               measures: signedIn && row.deal.kind === "pipeline" ? [
                 ["Charging spaces", listSpace(row.deal.chargingSpace, row.deal.charging, row.screen?.estimate).value],
-                ["Cost per charge", row.screen ? listCostFigures(row.screen) : "Not on file"],
+                ["Cost per charge", row.screen ? [listCostFigures(row.screen), listCostLabel(row.screen, row.deal.charging)].filter(Boolean).join(" · ") : "Not on file"],
               ] : undefined,
               chips: (() => {
                 if (row.deal.kind === "land") return <LandPausedChip />;
@@ -696,12 +696,14 @@ export default function PipelineList({
                   <input className="check" type="checkbox" aria-label={`Select ${row.deal.name || id}, ${displayAddress(row.deal.address) || id}`} checked={pickedSet.has(id)} onChange={() => toggleRow(id)} />
                 </label>
               ),
-              secondaryAction:signedIn && row.deal.kind==="pipeline" && <details className="disclosure"><summary className="disclosure">Site links</summary><div className="pipeline-dialog-actions">
+              secondaryAction:signedIn && row.deal.kind==="pipeline" && <>
                 {listTrial && (row.screen?.workingLayout || row.screen?.estimate) ? <button type="button" className="text-link" onClick={()=>setCostPanel(id)}>View edited calculation</button> : row.screen?.workingLayout || row.screen?.utility || row.deal.charging?.parcelGap || row.screen?.estimate ? <ChargingLink site={id}>Open cost per charge</ChargingLink>
                   : row.deal.charging && <ChargingLink site={id} revision={row.deal.charging.selected}>View charging case</ChargingLink>}
+                <details className="disclosure"><summary className="disclosure">Site links</summary><div className="pipeline-dialog-actions">
                 {row.screen?.workingLayout?.drawingAvailable && <a className="text-link" href={workingDrawingHref(id, row.screen.workingLayout.mixId, origin)}>Open shared acquisition drawing</a>}
                 {row.deal.kind === "pipeline" && <a className="text-link" href={reviewedSpaceHref(id, origin)} onClick={()=>rememberReviewPosition(listScroller(), id, picked)}>{row.deal.chargingSpace?.browserReview ? browserReviewLabel(row.deal.chargingSpace.browserReview) : "Review space evidence"}</a>}
-                {onFinancials && <button type="button" className="text-link" onClick={()=>onFinancials(id)}>Open financials</button>}</div></details>,
+                {onFinancials && <button type="button" className="text-link" onClick={()=>onFinancials(id)}>Open financials</button>}</div></details>
+              </>,
               onOpen: () => onOpen(id),
             };
           })} />

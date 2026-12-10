@@ -1075,7 +1075,10 @@ export default function Explorer() {
   ])) : [];
   const reviewQueueReady = feedLoaded && loadedQueueKey === queueKey;
   const reviewScoped = Boolean(reviewScopeId);
-  const marketFeed = queueMarket === "all" ? visibleFeed : visibleFeed.filter((site) => site.city === queueMarket);
+  const marketFeed = queueMarket === "all" ? visibleFeed : [
+    ...visibleFeed.filter((site) => site.city === queueMarket),
+    ...visibleFeed.filter((site) => site.city !== queueMarket && (site.needsApproval || site.mentioned || site.assigned)),
+  ];
   const reviewList = reviewScoped ? marketFeed.filter((site) => reviewScopeIds.includes(site.siteId)) : marketFeed;
   const reviewDeepIndex = reviewDeepSite ? reviewList.findIndex((site) => site.siteId === reviewDeepSite) : -1;
   const reviewIndex = reviewDeepIndex >= 0

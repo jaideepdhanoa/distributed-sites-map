@@ -437,7 +437,7 @@ test("discussion stays a comment box, and a reviewer can accept a knock off", as
   await card.getByRole("button", { name: "Send" }).click();
   await expect(page.getByTestId("next-step")).toContainText("Drop from pipeline");
   await expect(page.getByTestId("next-step")).toContainText("Dropped");
-  await expect(page.locator("aside.drawer").getByTestId("stage-pending")).toContainText("Moved to Dropped by Reviewer, waiting for workbook");
+  await expect(page.locator("aside.drawer").getByTestId("stage-pending").first()).toContainText("Moved to Dropped by Reviewer, waiting for workbook");
   const bringBack = page.getByTestId("bring-back-dropped");
   await bringBack.scrollIntoViewIfNeeded();
   await expect(bringBack).toBeVisible();
@@ -468,7 +468,7 @@ test("an approved stage move shows on the open card without a reload", async ({ 
   await page.getByLabel("Outcome").selectOption("accepted");
   await page.getByRole("button", { name: "Send" }).click();
   const drawer = page.locator("aside.drawer");
-  await expect(drawer.getByTestId("stage-pending")).toContainText("Moved to Financial screen by Reviewer, waiting for workbook");
+  await expect(drawer.getByTestId("stage-pending").first()).toContainText("Moved to Financial screen by Reviewer, waiting for workbook");
   await expect(drawer.locator(".stage-pill").first()).toContainText("Financial screen");
   await expect(page).toHaveURL(new RegExp(`site=${id}`));
 

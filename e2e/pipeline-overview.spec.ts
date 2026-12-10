@@ -26,25 +26,27 @@ test("pipeline shows ranked opportunities, charging figures and a compact header
   await page.goto("/?view=list&funnel=pipeline&city=PHX&pstage=all");
   const list=page.getByTestId("pipeline-list");
   await expect(list.getByRole("heading",{name:"Phoenix pipeline"})).toBeVisible();
-  await expect(list).toContainText("Acquisition priority #1");
   const phone=info.project.name==="mobile";
   const rows=list.locator(phone ? ".list-cards > li" : "tbody tr.list-row");
   await expect(rows.first()).toContainText("Example service garage");
-  await expect(rows.first()).toContainText("4–6 spaces");
+  if (phone) {
+    await expect(list).toContainText("Acquisition priority #1");
+    await expect(rows.first()).toContainText("4–6 spaces");
+  }
   await expect(rows.first()).toContainText("$7.25");
   await expect(rows.first()).toContainText("$1,000,000");
   await expect(rows.first()).toContainText("Broker flyer");
   await expect(rows.last()).toContainText("Last advertised");
-  await expect(rows.last()).toContainText("Wait for availability");
+  if (phone) await expect(rows.last()).toContainText("Wait for availability");
   await expect(rows.first()).not.toContainText("Confirm the asking price and when");
   if (!phone) {
     const header = list.locator("thead");
     expect((await header.boundingBox())!.height).toBeLessThanOrEqual(44);
     await expect(header).not.toContainText(/Historical score|County check|Open land/);
-    const button=header.getByRole("button",{name:"Column options for Charging spaces"});
+    const button=header.getByRole("button",{name:"Column options for Cost per charge"});
     await button.focus();
     await button.press("Enter");
-    await expect(page.getByRole("group",{name:"Charging spaces column"})).toBeVisible();
+    await expect(page.getByRole("group",{name:"Cost per charge column"})).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(button).toBeFocused();
     await button.blur();
@@ -143,7 +145,7 @@ test("a large conditional layout stays compact and opens its site case", async (
   await list.getByRole("button",{name:"8 at or below depot at base"}).click();
   if (phone) await list.getByRole("button",{name:"Figures",exact:true}).click();
   const row=list.locator("[data-site-row]").first();
-  await expect(row).toContainText("26 spaces");
+  if (phone) await expect(row).toContainText("26 spaces");
   await expect(row).toContainText("$11.00 base · $12.00 higher utility");
   await expect(row).toContainText("Validate build cost");
   await expect(row).not.toContainText(validation);

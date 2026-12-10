@@ -54,7 +54,7 @@ test("reach the all-market shortlist from home and keyboard search", async ({pag
   await page.goto("/?city=PHX&funnel=pipeline&view=list");
   const nav=page.getByRole("navigation",{name:"Acquisition workspace"});
   await expect(page.getByRole("heading",{name:"Phoenix pipeline"})).toBeVisible();
-  await nav.getByRole("link",{name:"Acquisition shortlist"}).click();
+  await nav.getByRole("link",{name:"Shortlist"}).click();
   await expect(page).toHaveURL(url => url.pathname === "/selection-review" && url.searchParams.get("disposition") === "Shortlist" && url.searchParams.get("market") === "PHX");
   await expect(page.getByRole("heading", {name:"Example service yard"})).toBeVisible();
   await expect(page.getByRole("heading", {name:"Example repair shop"})).toHaveCount(0);

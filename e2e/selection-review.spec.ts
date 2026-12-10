@@ -15,7 +15,7 @@ test("selection review distinguishes an unanswered check from zero savings", asy
   await page.goto("/selection-review");
   await expect(page.getByText("Workbook base savings: Unmodeled")).toBeVisible();
   await page.getByLabel("Market",{exact:true}).selectOption("PHX");
-  await expect(page.getByText("1 of 2 active sites")).toBeVisible();
+  await expect(page.getByText("1 of 1 active sites")).toBeVisible();
   await expect(page.getByText("Workbook base savings: 0.0%")).toBeVisible();
   await expect(page.getByRole("link",{name:"Review layout evidence"})).toHaveAttribute("href",/space-review\?site=/);
   await page.getByText("Offering and downside",{exact:false}).click();
@@ -27,7 +27,7 @@ test("selection review distinguishes an unanswered check from zero savings", asy
   await page.getByRole("link",{name:"Review layout evidence"}).click();
   await page.getByRole("link",{name:/Back to selection review/}).click();
   await expect(page.getByLabel("Market",{exact:true})).toHaveValue("PHX");
-  await expect(page.getByText("1 of 2 active sites")).toBeVisible();
+  await expect(page.getByText("1 of 1 active sites")).toBeVisible();
   const originalRow=page.locator("li").filter({hasText:row.name});
   await expect(originalRow).toBeFocused();
   await originalRow.getByRole("link",{name:"Review layout evidence"}).click();

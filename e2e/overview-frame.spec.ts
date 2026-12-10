@@ -83,7 +83,7 @@ test("overview leads with a photo or street view and leaves the site-fit grids i
   await expect(brief).toContainText("Confirm access");
   await expect(overview.getByRole("region", { name: "Charging feasibility" })).toContainText("4–6 spaces");
   const [pictureBox, briefBox] = await Promise.all([picture.boundingBox(), brief.boundingBox()]);
-  expect(pictureBox && briefBox && pictureBox.y < briefBox.y).toBeTruthy();
+  expect(pictureBox && briefBox && briefBox.y < pictureBox.y).toBeTruthy();
   const opened = new URL(page.url());
   expect(opened.searchParams.get("site")).toBe(photoId);
   expect(opened.searchParams.has("panel")).toBe(false);

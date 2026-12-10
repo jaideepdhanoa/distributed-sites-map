@@ -89,6 +89,7 @@ import { ndaQueueAllowed } from "@/lib/nda";
 import { fullUniverseNeeded } from "@/lib/viewHelp";
 import { explorerDeals } from "@/lib/explorerDeals";
 import { canonicalSiteId, resolveSiteLink, siteHref } from "@/lib/siteLink";
+import { exitReviewSearch } from "@/lib/reviewExit";
 import { NEAR_TIP } from "@/lib/cardStatus";
 import SavedLots from "./spaces/SavedLots";
 import { canWrite } from "./actions/panel";
@@ -616,6 +617,7 @@ export default function Explorer() {
   const workQuery = useRef("");
   const workOrigin = useRef<{ query: string; top: number; left: number; cell: string; row: string } | null>(null);
   const reviewEntry = useRef<string | null>(null);
+  const leavingReview = useRef(false);
   const lastCell = useRef({ row: "", cell: "" });
   const listSelection = useRef<Record<string, string[]>>({ pipeline: [], universe: [] });
   const listScope = useRef<string[]>([]);
@@ -726,20 +728,18 @@ export default function Explorer() {
   function stopReview(next: Record<string, string | null> = {}) {
     if (mapNote && !next.view) retryMap();
     setReviewChange(null);
-    const entry = Object.keys(next).length === 0 ? reviewEntry.current : null;
-    reviewEntry.current = null;
-    if (reviewing && entry) {
-      wantedReview.current = "";
-      leaveSite.current = "";
-      const url = new URLSearchParams(entry);
-      for (const key of ["compare", "selectCompare", "review", "i", "rsite"]) url.delete(key);
-      setSelected(url.get("site"));
-      replaceSearch(url.toString(), {});
-      return;
-    }
-    if (reviewing && Object.keys(next).length === 0 && restoreOrigin(["compare", "selectCompare"])) return;
+    leavingReview.current = true;
     wantedReview.current = "";
     leaveSite.current = "";
+    const entry = Object.keys(next).length === 0 ? (reviewEntry.current || workOrigin.current?.query || null) : null;
+    reviewEntry.current = null;
+    if (Object.keys(next).length === 0) {
+      workOrigin.current = null;
+      const query = exitReviewSearch(window.location.search, entry);
+      setSelected(new URLSearchParams(query).get("site"));
+      replaceSearch(query, {});
+      return;
+    }
     write({ review: null, view: null, i: null, rsite: null, nda: null, loops: null, ...(reviewChange ? { panel: null, note: null, msg: null } : {}), ...next });
   }
 
@@ -905,6 +905,18 @@ export default function Explorer() {
 
   useEffect(() => {
     const site = params.get("site");
+    if (!site) {
+      const remembered = new URLSearchParams(currentSearch().replace(/^\?/, ""));
+      if (remembered.has("site") || remembered.has("sheet") || remembered.has("panel")) {
+        remembered.delete("site");
+        remembered.delete("sheet");
+        remembered.delete("panel");
+        remembered.delete("note");
+        remembered.delete("msg");
+        const query = remembered.toString();
+        rememberSearch(query ? `/?${query}` : "/");
+      }
+    }
     if (site && isProtectedId(site)) {
       setSelected(null);
       write({ site: null });
@@ -1568,6 +1580,7 @@ export default function Explorer() {
 
 
   useEffect(() => {
+    if (!params.get("site")) return;
     if (!data || !selected || reviewing) return;
     if (placedSite.current === selected) return;
     placedSite.current = selected;
@@ -1641,6 +1654,10 @@ export default function Explorer() {
   }, [leaveLinkedReview, data, feedLoaded, linkedReviewSite]);
 
   useEffect(() => {
+    if (leavingReview.current) {
+      if (!reviewing) leavingReview.current = false;
+      return;
+    }
     const restoreId = !reviewing ? wantedReview.current : "";
     const restoreDeal = restoreId ? dealBundle.allById.get(restoreId) : undefined;
     const restoreDropped = Boolean(restoreDeal && restoreDeal.stage_group === "dropped" && params.get("qviable") !== "0");
@@ -1696,7 +1713,7 @@ export default function Explorer() {
     }
     if (reviewDeepSite && reviewDeepIndex < 0) return;
     if (!reviewSiteId) {
-      setSelected(null);
+      if (!params.get("site")) setSelected(null);
       return;
     }
     const deal = dealFeatures.find((feature) => feature.properties.deal_id === reviewSiteId)?.properties;

@@ -88,7 +88,7 @@ import type { DealFeature, DealProps, GeoFeature, SiteFeature, SiteProps } from 
 import { ndaQueueAllowed } from "@/lib/nda";
 import { fullUniverseNeeded } from "@/lib/viewHelp";
 import { explorerDeals } from "@/lib/explorerDeals";
-import { resolveSiteLink, siteHref } from "@/lib/siteLink";
+import { canonicalSiteId, resolveSiteLink, siteHref } from "@/lib/siteLink";
 import { NEAR_TIP } from "@/lib/cardStatus";
 import SavedLots from "./spaces/SavedLots";
 import { canWrite } from "./actions/panel";
@@ -615,6 +615,7 @@ export default function Explorer() {
   const workPosition = useRef<WorkPosition | null>(null);
   const workQuery = useRef("");
   const workOrigin = useRef<{ query: string; top: number; left: number; cell: string; row: string } | null>(null);
+  const reviewEntry = useRef<string | null>(null);
   const lastCell = useRef({ row: "", cell: "" });
   const listSelection = useRef<Record<string, string[]>>({ pipeline: [], universe: [] });
   const listScope = useRef<string[]>([]);
@@ -715,6 +716,7 @@ export default function Explorer() {
     if (enteringWork && !prior.has("nda") && !prior.has("loops") && prior.get("review") !== "1" && prior.get("view") !== "review" && !prior.has("ndafrom")) {
       const scroller = document.querySelector<HTMLElement>(".list-x, .list-pane .list-scroll:not(:has(.list-x))");
       workOrigin.current = { query: prior.toString(), top: scroller?.scrollTop || 0, left: scroller?.scrollLeft || 0, ...lastCell.current };
+      if (next.review === "1") reviewEntry.current = prior.toString();
       history = true;
     }
     const patch = next.site ? { q: null, ...next } : next;
@@ -724,6 +726,17 @@ export default function Explorer() {
   function stopReview(next: Record<string, string | null> = {}) {
     if (mapNote && !next.view) retryMap();
     setReviewChange(null);
+    const entry = Object.keys(next).length === 0 ? reviewEntry.current : null;
+    reviewEntry.current = null;
+    if (reviewing && entry) {
+      wantedReview.current = "";
+      leaveSite.current = "";
+      const url = new URLSearchParams(entry);
+      for (const key of ["compare", "selectCompare", "review", "i", "rsite"]) url.delete(key);
+      setSelected(url.get("site"));
+      replaceSearch(url.toString(), {});
+      return;
+    }
     if (reviewing && Object.keys(next).length === 0 && restoreOrigin(["compare", "selectCompare"])) return;
     wantedReview.current = "";
     leaveSite.current = "";
@@ -984,6 +997,11 @@ export default function Explorer() {
     () => explorerDeals(data?.deals.features ?? [], funnel === "pipeline", track, includeHistory),
     [data?.deals, funnel, track, includeHistory],
   );
+  useEffect(() => {
+    if (!data || !linkedId) return;
+    const canonical = canonicalSiteId(linkedId, dealBundle.allDeals);
+    if (canonical !== linkedId) write({ site: canonical });
+  }, [data, linkedId, dealBundle.allDeals]);
 
   const powerCatalog = useMemo(() => {
     const allSites = new Map((catalog || []).map(f => [f.properties.site_id,f.properties]));
@@ -1042,7 +1060,8 @@ export default function Explorer() {
   ])) : [];
   const reviewQueueReady = feedLoaded && loadedQueueKey === queueKey;
   const reviewScoped = Boolean(reviewScopeId);
-  const reviewList = reviewScoped ? visibleFeed.filter((site) => reviewScopeIds.includes(site.siteId)) : visibleFeed;
+  const marketFeed = queueMarket === "all" ? visibleFeed : visibleFeed.filter((site) => site.city === queueMarket);
+  const reviewList = reviewScoped ? marketFeed.filter((site) => reviewScopeIds.includes(site.siteId)) : marketFeed;
   const reviewDeepIndex = reviewDeepSite ? reviewList.findIndex((site) => site.siteId === reviewDeepSite) : -1;
   const reviewIndex = reviewDeepIndex >= 0
     ? reviewDeepIndex
@@ -1678,8 +1697,8 @@ export default function Explorer() {
     }
     const deal = dealFeatures.find((feature) => feature.properties.deal_id === reviewSiteId)?.properties;
     const patch: Record<string, string | null> = { review: "1", i: String(reviewIndex + 1), site: reviewSiteId, funnel: "pipeline", tab: "pipeline", view: null, table: null };
-    if (deal && (deal.city === "PHX" || deal.city === "LAS" || deal.city === "MIA")) patch.city = marketSearchValue(deal.city);
-    if (deal && (deal.stage_group === "desk" || deal.stage_group === "contacted" || deal.stage_group === "later" || deal.stage_group === "dropped")) {
+    if (queueMarket === "all" && deal && (deal.city === "PHX" || deal.city === "LAS" || deal.city === "MIA")) patch.city = marketSearchValue(deal.city);
+    if (queueMarket === "all" && deal && (deal.stage_group === "desk" || deal.stage_group === "contacted" || deal.stage_group === "later" || deal.stage_group === "dropped")) {
       patch.pstage = deal.stage_group;
     }
     setSelected(reviewSiteId);
@@ -1690,7 +1709,7 @@ export default function Explorer() {
       && (params.get("city") || null) === (patch.city ?? null)
       && (params.get("pstage") || null) === (patch.pstage ?? null);
     if (!aligned) write(patch);
-  }, [reviewing, feedLoaded, reviewSiteId, reviewIndex, reviewDeepSite, reviewDeepIndex, dealFeatures.length, params, droppedReviewLink, linkedReviewSite, reviewQueueSettled, linkedInQueue, data, feed, reviewScoped, reviewQueueReady, reviewMiss, reviewScopeId]);
+  }, [reviewing, feedLoaded, reviewSiteId, reviewIndex, reviewDeepSite, reviewDeepIndex, dealFeatures.length, params, droppedReviewLink, linkedReviewSite, reviewQueueSettled, linkedInQueue, data, feed, reviewScoped, reviewQueueReady, reviewMiss, reviewScopeId, queueMarket]);
 
   function relatedPanel(current: { id: string; kind: "site" | "deal"; name?: string | null; address?: string | null; apn?: string | null }) {
     const records = [
@@ -2204,14 +2223,14 @@ export default function Explorer() {
           {!inReview && !myWork && !ndaVisible && !loopsVisible ? <MapListSwitch className="only-desktop" value={listView ? "list" : "map"} onChange={chooseWorkspaceView} /> : null}
           {desktopFilters}
           {loopsAllowed ? (
-            <button type="button" className={`paper-btn nda-launch ${ndaVisible ? "on" : ""}`} data-testid="nda-queue-tab" onClick={() => ndaVisible && restoreOrigin() ? undefined : write(ndaVisible ? { nda: null } : { nda: "1", loops: null, view: null, table: null, review: null, i: null })}>
+            <button type="button" className={`paper-btn nda-launch only-desktop ${ndaVisible ? "on" : ""}`} data-testid="nda-queue-tab" onClick={() => ndaVisible && restoreOrigin() ? undefined : write(ndaVisible ? { nda: null } : { nda: "1", loops: null, view: null, table: null, review: null, i: null })}>
               NDAs {ndaOpenCount == null ? <span className="skeleton nda-skel count" data-testid="nda-count-hold" /> : ndaOpenCount}
             </button>
           ) : null}
           {me?.u ? (
             <button
               type="button"
-              className="paper-btn ask-launch"
+              className="paper-btn ask-launch only-desktop"
               data-testid="ask-open"
               onClick={() => openContextAsk()}
             >
@@ -2246,7 +2265,7 @@ export default function Explorer() {
             ) : null}
           </div>
         </div>
-        <WorkspaceJobs active={inReview ? "review" : loopsVisible || ndaVisible ? "work" : params.has("selectCompare") || compareIds.length ? "compare" : funnel}
+        <WorkspaceJobs active={inReview ? "review" : myWork || loopsVisible || ndaVisible ? "work" : params.has("selectCompare") || compareIds.length ? "compare" : funnel === "universe" ? "universe" : null}
           canViewDepotCandidates={Boolean(me?.canViewAcquisition)}
           shortlistHref={me?.u ? `${acquisitionShortlist}${selectedMarket !== "all" ? `&market=${encodeURIComponent(selectedMarket)}` : ""}&returnTo=${encodeURIComponent(`/?${params.toString()}`)}` : undefined} allMarkets={inReview || allCities}
           openReviews={reviewQueueReady ? (inReview ? reviewList : feed).filter(item => item.status === "open").length : 0}

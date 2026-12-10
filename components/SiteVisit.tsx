@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { visitGate } from "@/lib/selection/visitShortlist";
+import { visitDisplayNote } from "@/lib/visitDisplay";
 import { VisitAssessment, visitLabels } from "./VisitAssessment";
 import { VisitBooking, useVisitRegister } from "./VisitBooking";
 import { VisitBrokerWork } from "./VisitBrokerWork";
@@ -13,17 +14,19 @@ function useVisitActivity(siteId: string) {
   useEffect(() => {
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), 15000);
-    fetch(`/api/data/timeline?id=${encodeURIComponent(siteId)}`, { signal: controller.signal, cache: "no-store" })
-      .then(async (response) => {
-        if (!response.ok) throw new Error("unavailable");
-        return response.json() as Promise<{ items?: { type?: string; summary?: string; date?: string }[] }>;
-      })
-      .then((body) => {
-        const hit = (body.items || []).find((item) => item.type === "visit" || /\bvisit\b/i.test(item.summary || ""));
-        setNote(hit ? [hit.date, hit.summary].filter(Boolean).join(" · ") : "");
-        setState("ready");
-      })
-      .catch(() => setState("error"));
+    Promise.all([
+      fetch(`/api/data/timeline?id=${encodeURIComponent(siteId)}`, { signal: controller.signal, cache: "no-store" }),
+      fetch(`/api/data/comms?id=${encodeURIComponent(siteId)}`, { signal: controller.signal, cache: "no-store" }),
+    ]).then(async ([timelineResponse, commsResponse]) => {
+      if (!timelineResponse.ok && !commsResponse.ok) throw new Error("unavailable");
+      const timeline = timelineResponse.ok ? await timelineResponse.json() as { items?: { type?: string; summary?: string; date?: string }[] } : { items: [] };
+      const comms = commsResponse.ok ? await commsResponse.json() as { rows?: { at?: string; summary?: string; person?: string }[]; internal?: { at?: string; summary?: string; person?: string }[] } : { rows: [], internal: [] };
+      setNote(visitDisplayNote(
+        (timeline.items || []).map((item) => ({ at: item.date, summary: item.summary, type: item.type })),
+        [...(comms.rows || []), ...(comms.internal || [])],
+      ));
+      setState("ready");
+    }).catch(() => setState("error"));
     return () => {
       controller.abort();
       window.clearTimeout(timer);

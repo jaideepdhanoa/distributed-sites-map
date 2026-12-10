@@ -1,5 +1,6 @@
 import { pipelineCost } from "@/lib/charging/pipelineCost";
-import { isEmptyPhrase, normalizeMoneyText } from "@/lib/displayMoney";
+import { isEmptyPhrase, normalizeMoneyText, plainDollars } from "@/lib/displayMoney";
+import { contactFromComms } from "@/lib/visitDisplay";
 import { askingView } from "@/lib/selection/acquisitionPrice";
 import EmptyValue from "./EmptyValue";
 import type { PowerRecords } from "@/lib/powerLinkIndex";
@@ -252,6 +253,22 @@ function SiteSnapshot({ site, deal, signedIn, tiles, pending }: {
   </section>;
 }
 
+function useCorrespondenceContact(siteId: string, enabled: boolean) {
+  const [contact, setContact] = useState<{ name: string; email: string } | null>(null);
+  useEffect(() => {
+    if (!enabled || !siteId) return undefined;
+    const controller = new AbortController();
+    fetch(`/api/data/comms?id=${encodeURIComponent(siteId)}`, { signal: controller.signal, cache: "no-store" })
+      .then(async (response) => (response.ok ? response.json() as Promise<{ rows?: { person?: string; summary?: string }[] }> : null))
+      .then((body) => {
+        if (!controller.signal.aborted) setContact(contactFromComms(body?.rows || []));
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [siteId, enabled]);
+  return contact;
+}
+
 function SummaryStrip({ deal, site, signedIn, pending }: { deal: DealProps; site?: SiteProps | null; signedIn: boolean; pending: boolean }) {
   const ask = askingView(deal);
   const cash = cashTile(deal);
@@ -259,14 +276,25 @@ function SummaryStrip({ deal, site, signedIn, pending }: { deal: DealProps; site
   const next = deal.opportunityReview?.primary.next || deal.next_step || "";
   const phone = site?.phone?.trim() || "";
   const broker = shownBroker(deal);
-  const cashLabel = /normal/i.test(deal.cash_flow_label || "") ? "Normalized EBITDA" : "Stated EBITDA";
+  const correspondence = useCorrespondenceContact(deal.deal_id, signedIn && !phone && !broker);
+  const normalized = deal.purchase?.inputs?.normalized;
+  const statedEmpty = !signedIn || cash.hidden || isEmptyPhrase(cash.value);
+  const statedLabel = /normal/i.test(deal.cash_flow_label || "") ? (deal.cash_flow_label || "Normalized EBITDA") : "Stated EBITDA";
+  const showNormalized = normalized != null && Number.isFinite(normalized);
+  const earningsLabel = statedEmpty && showNormalized ? "Normalized EBITDA" : statedLabel;
+  const earningsValue = statedEmpty && showNormalized ? plainDollars(normalized) : normalizeMoneyText(cash.value);
+  const contactName = broker || correspondence?.name || "";
+  const contactEmail = correspondence?.email || "";
   return <dl className="summary-strip" aria-label="Site summary">
     <div><dt>Stage</dt><dd><StageChip deal={deal} /></dd></div>
     <div><dt>Ask</dt><dd>{!signedIn || isEmptyPhrase(ask.amount) ? <EmptyValue hint="Check the listing" /> : normalizeMoneyText(ask.amount)}</dd></div>
-    <div><dt>{cashLabel}</dt><dd>{!signedIn || cash.hidden ? <EmptyValue /> : pending ? <PendingFigure /> : isEmptyPhrase(cash.value) ? <EmptyValue hint="Ask for earnings" /> : normalizeMoneyText(cash.value)}</dd></div>
+    <div><dt>{earningsLabel}</dt><dd>{!signedIn ? <EmptyValue /> : pending && !showNormalized ? <PendingFigure /> : isEmptyPhrase(earningsValue) ? <EmptyValue hint="Ask for earnings" /> : <>
+      {earningsValue}
+      {!statedEmpty && showNormalized ? <small>Normalized {plainDollars(normalized)}</small> : null}
+    </>}</dd></div>
     <div><dt>Per charge</dt><dd>{!signedIn || isEmptyPhrase(cost) ? <EmptyValue hint="Needs a layout" /> : cost}</dd></div>
     <div><dt>Next</dt><dd>{next ? <span className="summary-next" title={next}>{next}</span> : <EmptyValue hint="Choose the next check" />}</dd></div>
-    <div><dt>Contact</dt><dd>{phone ? <a className="text-link" href={`tel:${phone}`}>{broker || phone}</a> : broker ? <span>{broker}</span> : <EmptyValue hint="Add a contact on the property record" />}</dd></div>
+    <div><dt>Contact</dt><dd>{phone ? <a className="text-link" href={`tel:${phone}`}>{contactName || phone}</a> : contactEmail ? <a className="text-link" href={`mailto:${contactEmail}`}>{contactName || contactEmail}</a> : contactName ? <a className="text-link" href={`/?site=${encodeURIComponent(deal.deal_id)}&panel=activity&sheet=full`}>{contactName}</a> : <EmptyValue hint="Add a contact on the property record" />}</dd></div>
   </dl>;
 }
 

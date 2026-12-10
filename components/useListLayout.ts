@@ -66,7 +66,7 @@ export function useListLayout(options: {
   }, [allowedKey, key, signedIn, surface, userId]);
 
   useEffect(() => {
-    if (!ready || !signedIn || !userId) return undefined;
+    if (!ready || !signedIn || !userId || !dirty.current) return undefined;
     const timer = window.setTimeout(() => {
       void fetch("/api/list/layout", {
         method: "PUT",

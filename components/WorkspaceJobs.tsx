@@ -2,7 +2,7 @@ import type { FunnelMode } from "@/lib/funnelMode";
 import { reviewBadge } from "@/lib/counts";
 
 type Props = {
-  active: FunnelMode | "work" | "review" | "compare";
+  active: FunnelMode | "work" | "review" | "compare" | null;
   shortlistHref?: string;
   canViewDepotCandidates: boolean;
   openReviews: number;

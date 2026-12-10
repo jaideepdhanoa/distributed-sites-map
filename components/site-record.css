@@ -46,6 +46,14 @@
   padding: 0 var(--record-gutter); overflow-x: auto; scrollbar-width: thin;
   border-bottom: 1px solid var(--record-rule); background: var(--paper-card);
 }
+.deal-changes {
+  display: grid;
+  gap: 8px;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--record-rule);
+}
+.deal-changes > summary { margin-bottom: 4px; }
 .site-record .panel-tabs .chip {
   flex: none; min-height: 40px; padding: 5px 1px; border: 0; border-bottom: 3px solid transparent;
   border-radius: 0; background: transparent; box-shadow: none; color: var(--record-muted); font-weight: 550;
@@ -110,9 +118,20 @@
 .site-record .record-workflow .card-chips { align-items: flex-start; }
 @media (max-width: 767px) {
   .site-record .record-identity { padding-top: 2px; padding-bottom: 6px; }
-  .site-record .record-identity .close, .site-record .panel-tabs .chip { min-height: 44px; }
+  .site-record .record-identity .close, .site-record .panel-tabs .chip { min-height: 44px; min-width: 44px; }
   .site-record .record-identity .close { min-width: 44px; }
-  .site-record > .panel-tabs { gap: 15px; }
+  .site-record > .panel-tabs {
+    flex-wrap: wrap;
+    overflow: visible;
+    gap: 0 8px;
+    scrollbar-width: none;
+  }
+  .site-record .panel-tabs .chip {
+    flex: 1 1 30%;
+    justify-content: center;
+    white-space: nowrap;
+    padding: 8px 6px;
+  }
   .site-record.drawer.snap-peek .panel-sections { display: block; }
   .site-record > .sheet-handle .sheet-grab { height: 22px; }
   .site-record .record-brief > details > summary, .site-record .acquisition-brief > details > summary, .site-record .record-disclosure > summary { min-height: 44px; }

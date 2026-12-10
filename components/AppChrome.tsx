@@ -5,32 +5,28 @@ import Wordmark from "./Wordmark";
 
 const MARKETS: Record<string, string> = { PHX: "Phoenix", LAS: "Las Vegas", MIA: "Miami" };
 
-/** The same workspace links as the map, kept on screens that used to drop the nav. */
+/** The same workspace bar as the map, with the current page marked. */
 export default function AppChrome({ current }: { current: "shortlist" | "review" }) {
   const params = useSearchParams();
   const market = params.get("market") || "";
   const back = params.get("returnTo") || "/";
+  const city = market ? `&city=${encodeURIComponent(market)}` : "";
   const marketQuery = market ? `&market=${encodeURIComponent(market)}` : "";
-  const mapHref = (() => {
-    if (!back.startsWith("/") || back.startsWith("//")) return "/";
-    try {
-      const url = new URL(back, "https://local.invalid");
-      url.searchParams.delete("view");
-      url.searchParams.delete("review");
-      const search = url.searchParams.toString();
-      return (url.pathname === "/" ? "/" : url.pathname) + (search ? `?${search}` : "");
-    } catch {
-      return "/";
-    }
-  })();
+  const returnTo = back.startsWith("/") && !back.startsWith("//") ? `&returnTo=${encodeURIComponent(back)}` : "";
+  const item = (id: string, href: string, label: string, title?: string) => (
+    <a className={current === id ? "chip on" : "chip"} href={href} aria-current={current === id ? "page" : undefined} title={title} aria-label={id === "shortlist" ? "Acquisition shortlist" : undefined}>{label}</a>
+  );
   return (
     <header className="app-chrome">
       <Wordmark level="p" />
       <nav className="workspace-jobs" aria-label="Acquisition workspace">
-        <a className="chip" href={mapHref}>Map</a>
-        <a className="chip" href={`/?view=list${market ? `&city=${encodeURIComponent(market)}` : ""}`}>List</a>
-        <a className={current === "shortlist" ? "chip on" : "chip"} href={`/selection-review?disposition=Shortlist${marketQuery}`} aria-current={current === "shortlist" ? "page" : undefined} aria-label="Acquisition shortlist">Shortlist</a>
-        <a className="chip" href={`/?review=1&i=1${market ? `&qmarket=${encodeURIComponent(market)}` : ""}`}>Review</a>
+        {item("explore", `/?funnel=universe${city}`, "Explore", "All mapped sites")}
+        {item("pipeline", `/?funnel=pipeline${city}`, "Pipeline", "Acquisition pipeline")}
+        <a className="chip" href="/acquisition" title="Depot desk, separate from the shortlist">Depot candidates</a>
+        {item("shortlist", `/selection-review?disposition=Shortlist${marketQuery}${returnTo}`, "Shortlist", "Acquisition shortlist for this market")}
+        {item("compare", `/?view=list&selectCompare=1${city}`, "Compare")}
+        {item("work", `/?loops=work${city}`, "My work")}
+        {item("review", `/?review=1&i=1${market ? `&qmarket=${encodeURIComponent(market)}` : ""}${city}`, "Review")}
       </nav>
       {market ? <p className="app-chrome-scope">{MARKETS[market] || market} · this market</p> : <p className="app-chrome-scope">All markets</p>}
     </header>

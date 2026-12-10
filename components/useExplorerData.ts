@@ -40,7 +40,13 @@ export function useExplorerData(city: MarketId, needCatalog: boolean) {
     const token = ++dataGen.current;
     const controller = new AbortController();
     const read = async (path: string, cache: RequestCache = "default") => {
-      const response = await fetch(path, { signal: controller.signal, cache });
+      let response = await fetch(path, { signal: controller.signal, cache });
+      for (let attempt = 0; response.status === 503 && attempt < 4; attempt += 1) {
+        const wait = Math.min(1000 * (2 ** attempt), 8000);
+        await new Promise((resolve) => window.setTimeout(resolve, wait));
+        if (controller.signal.aborted) throw new Error("Unavailable");
+        response = await fetch(path, { signal: controller.signal, cache: "no-store" });
+      }
       if (response.status === 401) window.location.assign("/login");
       if (!response.ok) throw new Error("Unavailable");
       return response.json();

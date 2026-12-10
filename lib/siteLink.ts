@@ -3,6 +3,7 @@ import { isProtectedId } from "@/lib/protectedSite";
 const UNIVERSE_ID = /^WB-([A-Z]{2,4})-\d+$/;
 const PIPE_ID = /^PIPE-[A-Z]{2,4}-\d+$/;
 const LAND_ID = /^LAND-[A-Z]{2,4}-\d+$/;
+const SHORT_MARKET_ID = /^(PHX|LAS|MIA)-(\d+)$/;
 
 export type SiteLink =
   | { kind: "pipeline"; id: string }
@@ -28,6 +29,22 @@ export function resolveSiteLink(
   if (promoted?.deal_id) return { kind: "pipeline", id: promoted.deal_id };
   const market = match[1] === "PHX" || match[1] === "LAS" || match[1] === "MIA" ? match[1] : null;
   return { kind: "universe", id, market };
+}
+
+/**
+ * `PHX-0106` is the short form of a pipeline id. Rewrite it only when exactly
+ * one PIPE- or LAND- record matches, so a vague suffix never picks a site.
+ */
+export function canonicalSiteId(id: string, deals: { deal_id?: string | null }[]): string {
+  const trimmed = id.trim();
+  if (!trimmed || PIPE_ID.test(trimmed) || LAND_ID.test(trimmed) || UNIVERSE_ID.test(trimmed)) return trimmed;
+  const match = SHORT_MARKET_ID.exec(trimmed.toUpperCase());
+  if (!match) return trimmed;
+  const pipe = `PIPE-${match[1]}-${match[2]}`;
+  const land = `LAND-${match[1]}-${match[2]}`;
+  const hits = deals.filter((deal) => deal.deal_id === pipe || deal.deal_id === land);
+  if (hits.length === 1 && hits[0]?.deal_id) return hits[0].deal_id;
+  return trimmed;
 }
 
 /** `https://host/?site=WB-LAS-0062`. The id is the only query field. */

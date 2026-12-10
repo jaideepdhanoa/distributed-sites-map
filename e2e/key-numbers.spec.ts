@@ -17,7 +17,8 @@ test("a bare visit opens Pipeline, and an explicit Universe link still opens Uni
     await page.getByRole("dialog", { name: "Menu" }).getByRole("button", { name: "Close menu" }).click();
     await page.locator(".phone-step").click();
   } else {
-    await expect(page.getByRole("button", { name: "Pipeline", exact: true }).first()).toHaveClass(/on/);
+    await expect(page.getByRole("button", { name: "Map", exact: true }).first()).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("navigation", { name: "Acquisition workspace" }).getByRole("button", { name: "Pipeline", exact: true })).not.toHaveAttribute("aria-current", "page");
     await page.getByTestId("map-scope").click();
   }
   await expect(page.locator("nav.funnel")).toBeVisible();

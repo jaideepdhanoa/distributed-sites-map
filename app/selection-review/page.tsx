@@ -18,6 +18,7 @@ import VisitShortlist, { ReviewViews, type VisitResult } from "@/components/Visi
 import SharedAcquisitionReview from "@/components/SharedAcquisitionReview";
 import { sharedAcquisitionRows } from "@/lib/selection/sharedAcquisition";
 import "./shortlist.css";
+import AppChrome from "@/components/AppChrome";
 import { visitRecordHref } from "@/lib/selection/visitRecordLink";
 import OpportunityReview from "@/components/OpportunityReview";
 import { pipelineTrack } from "@/lib/selection/pipelineTrack";
@@ -124,11 +125,15 @@ function SelectionList() {
       </details>}
   </>;
   const dataDetails = data?.hasInputs && <details className="disclosure"><summary className="disclosure">Data details{data.mismatches > 0 && " · Stage differences"}</summary><p>{data.mismatches} stage differences across the joined records. The application stage is shown when available.</p></details>;
+  const marketName = market === "PHX" ? "Phoenix" : market === "LAS" ? "Las Vegas" : market === "MIA" ? "Miami" : market;
   return <main ref={pane} className={shortlist ? "space-review-page shortlist-page" : "space-review-page"}>
-    <a className="text-link" href={back}>← Pipeline list</a>
+    <AppChrome current="shortlist" />
+    <a className="text-link" href={back}>{back.includes("view=list") ? "← Pipeline list" : "← Map"}</a>
     <ReviewViews visits={false} query={new URLSearchParams(params.toString())} sharedCount={data ? sharedAcquisitionRows(data.rows,new URLSearchParams()).length : undefined}/>
-    {shortlist ? <header className="shortlist-intro"><h1>Acquisition shortlist</h1>
+    {shortlist ? <header className="shortlist-intro"><h1>{marketName ? `${marketName} · ` : ""}Acquisition shortlist</h1>
+      <details className="disclosure"><summary className="disclosure">How this list is ranked</summary>
       <p>This screen ranks sites against the acquisition criteria. The shared acquisition review carries the purchase assumptions and drawings used in the handout. Available sites need at least four drawn stalls. Where ground evidence has been reviewed, four stalls must have supported access and operating use. We include sites that match depot cost at current terms or with a price cut of up to {MAX_ACQUISITION_DISCOUNT*100}%. Some also need the utility upgrade to come in at the low estimate. A qualifying site with an open drop recommendation stays on the shortlist for review.</p>
+      </details>
       <details className="disclosure"><summary className="disclosure">How we calculate the offer</summary>
         <p>We test the central utility estimate first. A site can also qualify at the low end of its upgrade estimate. In the default order, those sites follow the ones that work at the central estimate.</p>
         <p>Max offer is the highest price we can pay, up to the asking price, and still match the depot cost per charge. Open a site’s details to compare offers at different upgrade costs for the same layout. If the asking price needs confirmation, we show the price assumed in the model.</p>
@@ -166,9 +171,10 @@ function SelectionList() {
     {investment && <p>Each market starts with fleet demand after existing commitments. Each ranked site uses part of its dispatch pool. Values and peak charges show the contribution remaining at that position.</p>}
     {investment && incompatible.length>0 && <p role="status">Align the valuation date, horizon, discount rate and energy per charge before ranking {incompatible.join(", ")}.</p>}
     {scope && <p className="inherited-scope">Limited to the sites from your pipeline list. <button type="button" className="text-link" onClick={()=>setReviewFilter("scope","")}>Show all active sites</button></p>}
-    {!data && !error && <p role="status">Loading pipeline…</p>}
+    {!data && !error && <div className="skeleton-block" role="status" aria-busy="true"><span className="skeleton" /><span className="skeleton short" /><span className="sr">Loading pipeline</span></div>}
     {error && <p role="alert">Pipeline could not be loaded. <button className="text-link" onClick={()=>setAttempt(a=>a+1)}>Retry</button></p>}
-    {data && <><p aria-live="polite">{droppedView ? `${droppedCount} ${droppedCount === 1 ? "site" : "sites"} with a dropped opportunity` : shortlist ? scoped.length+" shortlisted"+(conditionalCount ? " ("+conditionalCount+" conditional)" : "")+" · "+rows.length+" active pipeline sites" : serviceView ? `${scoped.length} parked service opportunities` : `${scoped.length} of ${rows.length} active sites`}</p>
+    {data && <><p aria-live="polite">{marketName ? `${marketName} · ` : "All markets · "}{droppedView ? `${droppedCount} ${droppedCount === 1 ? "site" : "sites"} with a dropped opportunity` : shortlist ? scoped.length+" shortlisted"+(conditionalCount ? " ("+conditionalCount+" conditional)" : "")+" · "+rows.length+" active pipeline sites" : serviceView ? `${scoped.length} parked service opportunities` : `${scoped.length} of ${rows.length} active sites`}</p>
+      {market ? <p><button type="button" className="text-link" onClick={() => setReviewFilter("market", "")}>Show all markets</button></p> : null}
       {!data.hasInputs && <p>Workbook screen pending. Some unlocated sites use their dated assessment cohort.</p>}
       {!shortlist && dataDetails}
       {!scoped.length && !(droppedView && showFiled && filed.length) && <p>{investment?"No current site case qualifies for investment ranking in this view.":"No sites match these filters."}</p>}

@@ -527,6 +527,7 @@ export function NextStepCard({
       ) : null}
       {type === "knock_off" ? (
         <>
+          <p className="layer-meta">This files a drop proposal. The stage stays until a reviewer drops the site.</p>
           <ReasonPicker label="Drop reason" testId="drop-reason" options={dropReasons} value={reasonCode} onChange={setReasonCode} />
           <label>
             Note
@@ -760,7 +761,7 @@ export function NextStepCard({
         {workbookBlock}
         <div className="stage-actions" role="group" aria-label="Stage actions">
           <div className="decision-actions">
-          {emptyNextStepActions(stageGroup, recordStage).map((item) => (
+          {emptyNextStepActions(stageGroup, recordStage).filter((item) => item.id !== "knock_off" && item.id !== "mark_duplicate").map((item) => (
             <button
               key={item.id}
               type="button"
@@ -776,6 +777,27 @@ export function NextStepCard({
             </button>
           ))}
           </div>
+          {emptyNextStepActions(stageGroup, recordStage).some((item) => item.id === "knock_off" || item.id === "mark_duplicate") ? (
+            <details className="disclosure deal-changes">
+              <summary className="disclosure">Deal changes</summary>
+              <p className="layer-meta">Drop and duplicate are proposals. A reviewer confirms a drop before the stage changes.</p>
+              {emptyNextStepActions(stageGroup, recordStage).filter((item) => item.id === "knock_off" || item.id === "mark_duplicate").map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  data-testid={`empty-step-${item.id}`}
+                  onClick={() => {
+                    setType(item.id);
+                    setStage("");
+                    setOpen(true);
+                  }}
+                  className="paper-btn"
+                >
+                  {nextStepTypeLabel(item.id)}
+                </button>
+              ))}
+            </details>
+          ) : null}
         </div>
       </>
     );

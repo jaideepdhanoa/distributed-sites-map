@@ -372,6 +372,7 @@ export default function MapView(props: Props) {
   const [readout, setReadout] = useState("");
   const [mapGeneration, setMapGeneration] = useState(0);
   const [mapFailed, setMapFailed] = useState("");
+  const [basemapReady, setBasemapReady] = useState(false);
   const points = useRef<[number, number][]>([]);
   const propsRef = useRef(props);
   propsRef.current = props;
@@ -669,7 +670,7 @@ export default function MapView(props: Props) {
             layout: {
               "text-field": ["get", "pill"],
               "text-font": ["Noto Sans Regular"],
-              "text-size": 12,
+              "text-size": 14,
               "text-offset": [0, 1.6],
               "text-anchor": "top",
               "text-allow-overlap": false,
@@ -881,8 +882,12 @@ export default function MapView(props: Props) {
       return;
     }
     setMapFailed("");
+    setBasemapReady(false);
     propsRef.current.onMapFailed?.("");
     active = map;
+    map.once("idle", () => {
+      if (!cancelled) setBasemapReady(true);
+    });
     stopTiles = watchFirstBasemapTile(map, style,
       () => !document.hidden && !node.current?.closest(".list-open, .table-open, .reviewing, .nda-open, .loops-open"),
       () => {
@@ -1683,7 +1688,7 @@ export default function MapView(props: Props) {
           layout: {
             "text-field": ["get", "pill"],
             "text-font": ["Noto Sans Regular"],
-            "text-size": 13,
+            "text-size": 14,
             "text-offset": [0, 1.55],
             "text-anchor": "top",
             "text-allow-overlap": false,
@@ -2285,6 +2290,11 @@ export default function MapView(props: Props) {
   return (
       <div className={`stage-map${mapFailed ? " map-unavailable" : ""}`} data-basemap={props.basemap || "positron"}>
       <div ref={node} className="map" />
+      {!mapFailed && !basemapReady ? (
+        <div className="map-skeleton" role="status" data-testid="map-skeleton">
+          <span className="sr">Loading map</span>
+        </div>
+      ) : null}
       {mapGeneration && mapRef.current ? (
         <SpaceTools
           map={mapRef.current}

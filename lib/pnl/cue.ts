@@ -55,8 +55,11 @@ export function financialsCard(statement: PnlStatement, sample = false): Financi
   };
   const sde = read("sde");
   const ebitda = read("ebitda");
+  const capturedMonths = year.months.filter(Boolean).length;
   const periodLabel = statementColumn
-    ? `${calendarYearLabel(year.annual!)} · ${year.months.filter(Boolean).length} of 12 months`
+    ? capturedMonths === 0
+      ? `${calendarYearLabel(year.annual!)} · annual total, no monthly lines`
+      : `${calendarYearLabel(year.annual!)} · ${capturedMonths} of 12 months`
     : (year.months.some(Boolean) || year.missingMonths?.length ? windowCoverage(year) : year.ranges?.[0]?.columnLabel) || `FY${year.year}`;
   const coverage = `${periodLabel}${sample ? " · Sample package" : ""}`;
   return {

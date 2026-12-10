@@ -1,16 +1,7 @@
 import Wordmark from "./Wordmark";
 
 export default function AppLoading({ destination = "Workspace" }: { destination?: string }) {
-  if (destination !== "NDAs") return (
-    <main className="app-boot" data-testid="app-loading" aria-busy="true">
-      <header className="bar"><Wordmark level="p" /></header>
-      <section className="workspace-loading" role="status">
-        <h2>{destination}</h2><p>Loading {destination.toLowerCase()}…</p>
-        {destination === "Shortlist" && [0, 1, 2].map(i => <div key={i} className="skeleton nda-skel wide" />)}
-      </section>
-    </main>
-  );
-  return (
+  if (destination === "NDAs") return (
     <main className="app-boot" data-testid="app-loading" aria-busy="true" aria-label="Loading NDAs">
       <header className="bar">
         <div className="top">
@@ -37,6 +28,27 @@ export default function AppLoading({ destination = "Workspace" }: { destination?
             ))}
           </ul>
         </aside>
+      </div>
+    </main>
+  );
+  return (
+    <main className="app-boot" data-testid="app-loading" aria-busy="true">
+      <header className="bar">
+        <div className="top">
+          <Wordmark level="p" />
+          <span className="skeleton nda-skel wide" />
+        </div>
+        <nav className="workspace-jobs" aria-hidden="true">
+          <span className="chip">Explore</span>
+          <span className="chip">Pipeline</span>
+          <span className="chip">Shortlist</span>
+          <span className="chip">Compare</span>
+        </nav>
+      </header>
+      <div className="map-skeleton" role="status">
+        <span className="sr">Loading {destination.toLowerCase()}</span>
+        <span className="map-skeleton-pin" />
+        <span className="map-skeleton-pin far" />
       </div>
     </main>
   );

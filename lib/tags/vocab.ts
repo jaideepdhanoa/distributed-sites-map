@@ -47,7 +47,7 @@ export const TAG_FAMILIES: TagFamily[] = [
       { code: "we_owe", label: "Us/we owe a reply", tone: "brass", help: "A reply is owed from our side." },
       { code: "nda_execution", label: "NDA execution", tone: "brass", help: "The stage is waiting on the NDA." },
       { code: "our_diligence", label: "Our-side diligence", tone: "brass", help: "The stage is waiting on our own checks." },
-      { code: "nothing", label: "nothing", tone: "pine", help: "Nothing is blocking the stage." },
+      { code: "nothing", label: "None", tone: "pine", help: "Nothing is blocking the stage." },
     ],
   },
   {

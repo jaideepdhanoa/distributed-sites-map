@@ -14,6 +14,31 @@
 .site-record .record-identity h2 { margin: 0; font: 600 clamp(23px, 5.8cqi, 32px)/1.08 var(--font-serif), Georgia, serif; }
 .record-identity .record-address { margin: 4px 0 0; font-size: 14px; color: var(--record-muted); }
 .record-identity .close { position: static; flex: none; float: none; margin: 0; }
+.record-close { display: flex; align-items: center; gap: 8px; flex: none; }
+.summary-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 12px;
+  margin: 0;
+  padding: 8px var(--record-gutter) 12px;
+  border-bottom: 1px solid var(--record-rule);
+}
+.summary-strip div { min-width: 0; }
+.summary-strip dt { font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-3); }
+.summary-strip dd { margin: 2px 0 0; font-weight: 650; }
+.summary-next {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-weight: 550;
+}
+.empty-value { color: var(--ink-3); font-weight: 550; }
+.empty-value small, .summary-strip small { display: block; font-weight: 450; color: var(--ink-3); }
+@media (max-width: 767px) {
+  .summary-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .site-record > .panel-tabs { flex-wrap: wrap; overflow: visible; }
+}
 .record-identity .card-chips { margin: 8px 0 0; }
 .record-identity .stage-decision { font-size: 12px; }
 .site-record > .panel-tabs {

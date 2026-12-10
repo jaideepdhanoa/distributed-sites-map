@@ -285,6 +285,8 @@ export default function PipelineList({
   mapArea,
   onClearArea,
   onDismiss,
+  choosing = false,
+  onCancelChoose,
 }: {
   title: string;
   rows: PipelineRow[];
@@ -316,6 +318,8 @@ export default function PipelineList({
   onSearchArea?: () => void;
   onClearArea?: () => void;
   onDismiss?: () => void;
+  choosing?: boolean;
+  onCancelChoose?: () => void;
 }) {
   const [assumptions, setAssumptions] = useState<ListAssumptions>(defaultListAssumptions);
   const [costPanel, setCostPanel] = useState<string|null>(null);
@@ -677,7 +681,7 @@ export default function PipelineList({
               action: signedIn && row.deal.opportunityReview ? cell(row, "priority", true) : undefined,
               measures: signedIn && row.deal.kind === "pipeline" ? [
                 ["Charging spaces", listSpace(row.deal.chargingSpace, row.deal.charging, row.screen?.estimate).value],
-                ["Cost per charge", row.screen ? [listCostFigures(row.screen), listCostLabel(row.screen, row.deal.charging)].filter(Boolean).join(" · ") : "Not estimated"],
+                ["Cost per charge", row.screen ? listCostFigures(row.screen) : "Not on file"],
               ] : undefined,
               chips: (() => {
                 if (row.deal.kind === "land") return <LandPausedChip />;
@@ -692,12 +696,12 @@ export default function PipelineList({
                   <input className="check" type="checkbox" aria-label={`Select ${row.deal.name || id}, ${displayAddress(row.deal.address) || id}`} checked={pickedSet.has(id)} onChange={() => toggleRow(id)} />
                 </label>
               ),
-              secondaryAction:signedIn && row.deal.kind==="pipeline" && <div className="pipeline-dialog-actions">
+              secondaryAction:signedIn && row.deal.kind==="pipeline" && <details className="disclosure"><summary className="disclosure">Site links</summary><div className="pipeline-dialog-actions">
                 {listTrial && (row.screen?.workingLayout || row.screen?.estimate) ? <button type="button" className="text-link" onClick={()=>setCostPanel(id)}>View edited calculation</button> : row.screen?.workingLayout || row.screen?.utility || row.deal.charging?.parcelGap || row.screen?.estimate ? <ChargingLink site={id}>Open cost per charge</ChargingLink>
                   : row.deal.charging && <ChargingLink site={id} revision={row.deal.charging.selected}>View charging case</ChargingLink>}
                 {row.screen?.workingLayout?.drawingAvailable && <a className="text-link" href={workingDrawingHref(id, row.screen.workingLayout.mixId, origin)}>Open shared acquisition drawing</a>}
                 {row.deal.kind === "pipeline" && <a className="text-link" href={reviewedSpaceHref(id, origin)} onClick={()=>rememberReviewPosition(listScroller(), id, picked)}>{row.deal.chargingSpace?.browserReview ? browserReviewLabel(row.deal.chargingSpace.browserReview) : "Review space evidence"}</a>}
-                {onFinancials && <button type="button" className="text-link" onClick={()=>onFinancials(id)}>Financials</button>}</div>,
+                {onFinancials && <button type="button" className="text-link" onClick={()=>onFinancials(id)}>Open financials</button>}</div></details>,
               onOpen: () => onOpen(id),
             };
           })} />
@@ -804,7 +808,7 @@ export default function PipelineList({
                   {displayAddress(row.deal.address) && displayAddress(row.deal.address) !== String(row.deal.name || "").trim() ? (
                     <span className="site-address" title={displayAddress(row.deal.address)}>{displayAddress(row.deal.address)}</span>
                   ) : <span className="site-address" />}
-                  {signedIn && onFinancials && row.deal.kind==="pipeline" && <button type="button" className="text-link" onClick={e=>{e.stopPropagation();onFinancials(id);}}>Financials</button>}
+                  {signedIn && onFinancials && row.deal.kind==="pipeline" && <button type="button" className="text-link" onClick={e=>{e.stopPropagation();onFinancials(id);}}>Open financials</button>}
                   <NearMark deal={row.deal} />
                   {signedIn ? (() => {
                     const drop = dealChips(row.deal, signedIn).find((chip) => chip.family === "drop_reason") || suggestedDropChip(String(row.deal.suggested_drop || ""));
@@ -819,19 +823,23 @@ export default function PipelineList({
           return cell(row, column as PipelineColumnId, signedIn);
         }}
         flexIds={["site", "asking", "capacity", "traffic", "cashFlow"]}
-        wrapIds={["priority", "chargeCost", "spaces", "site", "stage", "asking", "cashFlow"]}
+        wrapIds={["priority", "spaces", "site", "stage", "cashFlow"]}
         trailing={(row) => (
           <button type="button" className={row.noPin ? "text-link no-pin" : "text-link"} onClick={(event) => { event.stopPropagation(); onShowMap(row.deal.deal_id); }}>{row.noPin ? "No pin" : "Show on map"}</button>
         )}
       />}
-      {pickedRows.length ? (
+      {pickedRows.length || choosing ? (
         <div className="selection-bar" data-testid="selection-bar" ref={barRef}>
-          <p>{pickedRows.length.toLocaleString()} selected{pickedRows.length < 2 ? " · Select one more to compare" : pickedRows.length > 4 ? " · Choose up to 4 to compare" : ""}</p>
-          <button type="button" className="paper-btn" disabled={pickedRows.length < 2 || pickedRows.length > 4} title="Opens the compare view for 2 to 4 sites" onClick={() => onCompare?.(pickedRows.map((row) => row.deal.deal_id))}>Compare</button>
-          <button type="button" className="paper-btn" onClick={() => download(pickedRows)}>Export CSV</button>
-          <button type="button" className="paper-btn" onClick={() => { void Promise.resolve(onCopyLink?.(pickedRows.map((row) => row.deal.deal_id))).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1500); }); }}>{copied ? "Link copied" : "Copy link"}</button>
-          {canAct && onComment ? <button type="button" className="paper-btn" onClick={() => { setActionError(""); setCommentOpen(true); }}>Comment</button> : null}
-          {canAct && onDrop ? <button type="button" className="paper-btn" onClick={() => { setActionError(""); setDropOpen(true); }}>Propose drop</button> : null}
+          <p>{pickedRows.length.toLocaleString()} selected{pickedRows.length < 2 ? " · Select 2 to 4 sites" : pickedRows.length > 4 ? " · Choose up to 4 to compare" : ""}</p>
+          <button type="button" className="primary" disabled={pickedRows.length < 2 || pickedRows.length > 4} title="Opens the compare view for 2 to 4 sites" onClick={() => onCompare?.(pickedRows.map((row) => row.deal.deal_id))}>Compare</button>
+          {pickedRows.length ? <>
+            <button type="button" className="paper-btn" onClick={() => download(pickedRows)}>Export CSV</button>
+            <button type="button" className="paper-btn" onClick={() => { void Promise.resolve(onCopyLink?.(pickedRows.map((row) => row.deal.deal_id))).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1500); }); }}>{copied ? "Link copied" : "Copy link"}</button>
+            {canAct && onComment ? <button type="button" className="paper-btn" onClick={() => { setActionError(""); setCommentOpen(true); }}>Comment</button> : null}
+            {canAct && onDrop ? <details className="disclosure selection-more"><summary className="disclosure">More</summary>
+              <button type="button" className="paper-btn" onClick={() => { setActionError(""); setDropOpen(true); }}>Propose drop</button>
+            </details> : null}
+          </> : <button type="button" className="text-link" onClick={() => onCancelChoose?.()}>Dismiss</button>}
         </div>
       ) : null}
       {commentOpen ? createPortal(

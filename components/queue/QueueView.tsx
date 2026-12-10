@@ -209,10 +209,6 @@ export function ReviewBar({
           </ul>
         ) : null}
       </span>
-      <button type="button" className="primary" disabled={saving} aria-busy={saving} data-testid="queue-reviewed" onClick={onReviewed}>
-        <span className="review-long">Mark reviewed</span>
-        <span className="review-short">Mark reviewed</span>
-      </button>
       <button type="button" className="review-more" data-testid="queue-more" aria-expanded={menu != null} aria-label="More actions" onClick={() => setMenu((value) => value === "more" ? null : "more")}>
         <span className="review-long">Actions</span>
         <span className="review-short">Actions</span>
@@ -221,12 +217,13 @@ export function ReviewBar({
         <span className="review-long">Exit review</span>
         <span className="review-short">Exit</span>
       </button>
-      {menu ? <ReviewMenu mode={menu} siteId={siteId} followed={followed} moveLabel={moveLabel} onClose={() => setMenu(null)} onShowSnooze={() => setMenu("snooze")} onSnooze={onSnooze} /> : null}
+      {menu ? <ReviewMenu mode={menu} siteId={siteId} followed={followed} moveLabel={moveLabel} saving={Boolean(saving)} onReviewed={onReviewed} onClose={() => setMenu(null)} onShowSnooze={() => setMenu("snooze")} onSnooze={onSnooze} /> : null}
     </div>
   );
 }
 
-function ReviewMenu({ mode, siteId, followed, moveLabel, onClose, onShowSnooze, onSnooze }: { mode: "snooze" | "more"; siteId: string; followed: boolean; moveLabel: string; onClose: () => void; onShowSnooze: () => void; onSnooze: () => void }) {
+function ReviewMenu({ mode, siteId, followed, moveLabel, saving, onReviewed, onClose, onShowSnooze, onSnooze }: { mode: "snooze" | "more"; siteId: string; followed: boolean; moveLabel: string; saving: boolean; onReviewed: () => void; onClose: () => void; onShowSnooze: () => void; onSnooze: () => void }) {
+  const [confirmReview, setConfirmReview] = useState(false);
   const [snooze, setSnooze] = useState("");
   const [packageReason, setPackageReason] = useState("");
   const [flagUser, setFlagUser] = useState("");
@@ -255,6 +252,9 @@ function ReviewMenu({ mode, siteId, followed, moveLabel, onClose, onShowSnooze, 
   }
   return (
     <div className="review-menu" data-testid="queue-menu" role="dialog" aria-label={mode === "snooze" ? "Snooze" : "More actions"}>
+      {mode === "more" ? <button type="button" className="menu-item" disabled={saving || !siteId} aria-busy={saving} data-testid="queue-reviewed" onClick={() => { if (!confirmReview) { setConfirmReview(true); return; } onReviewed(); }}>
+        {confirmReview ? "Confirm reviewed" : "Mark reviewed"}
+      </button> : null}
       {mode === "snooze" ? (
         <form onSubmit={(event) => { event.preventDefault(); if (!packageReason) return; void act("/api/queue/snooze", { siteId, until: snooze, reason: packageReason }); }}>
           <p className="note">Snooze until a package arrives. This does not change Stage.</p>
@@ -383,12 +383,23 @@ export function ReviewRail({
   );
   return (
     <aside className="review-rail" data-testid="review-rail" aria-label="Review inbox">
-      {groups.map((group) => (
+      {groups.filter((group) => group.rows.length).map((group) => (
         <section key={group.testId} data-testid={group.testId}>
           <h2>{group.label} <small aria-hidden="true">{group.rows.length}</small></h2>
-          {group.rows.length ? group.rows.map(({ site, index }) => row(site, index)) : <p className="review-empty">Nothing in this group.</p>}
+          {group.rows.map(({ site, index }) => row(site, index))}
         </section>
       ))}
+      {groups.some((group) => !group.rows.length) ? (
+        <details className="disclosure">
+          <summary className="disclosure">Empty groups ({groups.filter((group) => !group.rows.length).length})</summary>
+          {groups.filter((group) => !group.rows.length).map((group) => (
+            <section key={group.testId} data-testid={group.testId}>
+              <h2>{group.label} <small aria-hidden="true">0</small></h2>
+              <p className="review-empty">Nothing in this group.</p>
+            </section>
+          ))}
+        </details>
+      ) : null}
       {rest.length ? (
         <section data-testid="review-other">
           <h2>Also in review <small aria-hidden="true">{rest.length}</small></h2>
@@ -437,12 +448,23 @@ export function ReviewFeedSheet({
         );
         return (
           <>
-            {groups.map((group) => (
+            {groups.filter((group) => group.rows.length).map((group) => (
               <section key={group.testId} data-testid={`${group.testId}-sheet`}>
                 <h3>{group.label} <small aria-hidden="true">{group.rows.length}</small></h3>
-                {group.rows.length ? group.rows.map(({ site, index }) => row(site, index)) : <p className="review-empty">Nothing in this group.</p>}
+                {group.rows.map(({ site, index }) => row(site, index))}
               </section>
             ))}
+            {groups.some((group) => !group.rows.length) ? (
+              <details className="disclosure">
+                <summary className="disclosure">Empty groups ({groups.filter((group) => !group.rows.length).length})</summary>
+                {groups.filter((group) => !group.rows.length).map((group) => (
+                  <section key={group.testId} data-testid={`${group.testId}-sheet`}>
+                    <h3>{group.label} <small aria-hidden="true">0</small></h3>
+                    <p className="review-empty">Nothing in this group.</p>
+                  </section>
+                ))}
+              </details>
+            ) : null}
             {rest.length ? (
               <section data-testid="review-other-sheet">
                 <h3>Also in review <small aria-hidden="true">{rest.length}</small></h3>

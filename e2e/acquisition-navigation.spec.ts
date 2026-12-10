@@ -55,7 +55,10 @@ test("reach the all-market shortlist from home and keyboard search", async ({pag
   const nav=page.getByRole("navigation",{name:"Acquisition workspace"});
   await expect(page.getByRole("heading",{name:"Phoenix pipeline"})).toBeVisible();
   await nav.getByRole("link",{name:"Acquisition shortlist"}).click();
-  await expect(page).toHaveURL(url=>url.pathname+url.search===acquisitionShortlist);
+  await expect(page).toHaveURL(url => url.pathname === "/selection-review" && url.searchParams.get("disposition") === "Shortlist" && url.searchParams.get("market") === "PHX");
+  await expect(page.getByRole("heading", {name:"Example service yard"})).toBeVisible();
+  await expect(page.getByRole("heading", {name:"Example repair shop"})).toHaveCount(0);
+  await page.getByRole("button", {name:"Show all markets"}).click();
   await expect(page.getByRole("heading", {name:"Example repair shop"})).toBeVisible();
   await page.goto(acquisitionShortlist+"&scope="+first);
   await expect(page.getByText("Limited to the sites from your pipeline list.",{exact:false})).toBeVisible();

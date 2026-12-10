@@ -49,8 +49,8 @@ export default function AutomatedGroundReview({ review, browser }: { review: Aut
   const browserChecks = review.browserAngleChecks ?? [];
   const pendingAngles = browserChecks.filter(check=>check.state==="untried");
   const reviewDate = record?.reviewedAt || review.reviewedAt;
-  return <section className={styles.evidence} aria-label="ChatGPT photo review">
-    <h4>ChatGPT photo review</h4>
+  return <section className={styles.evidence} aria-label="Photo review">
+    <h4>Photo review</h4>
     {record ? <>
       <p><strong>{reviewLabels[record.status]}{record.overdue && " · Overdue"}</strong>{record.reason && <> · {record.reason}</>}</p>
       <small>{[

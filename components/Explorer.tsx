@@ -138,6 +138,17 @@ function ActionsQuietNotice() {
 
 const AskPanel = dynamic(() => import("./agent/AskPanel").then(module => module.AskPanel));
 
+function rememberedMarket() {
+  if (typeof window === "undefined") return null;
+  try {
+    if (window.localStorage.getItem(MARKET_VERSION_KEY) !== MARKET_VERSION) return null;
+    const value = window.localStorage.getItem(MARKET_STORAGE);
+    return value === "PHX" || value === "LAS" || value === "MIA" ? value : null;
+  } catch {
+    return null;
+  }
+}
+
 export default function Explorer() {
   const params = useSearchParams();
   const router = useRouter();
@@ -176,7 +187,9 @@ export default function Explorer() {
     shell.style.setProperty("--layers-clear", `${Math.max(width, 1) + 22}px`);
   });
   const urlCity = params.get("city");
-  const selectedMarket = !urlCity || urlCity === "all" ? "all" : urlCity === "other" ? "other" : urlCity === "PHX" || urlCity === "LAS" || urlCity === "MIA" ? urlCity : "PHX";
+  const savedMarket = !urlCity && !params.get("site") && params.get("review") !== "1" && params.get("view") !== "review" ? rememberedMarket() : null;
+  const cityToken = urlCity || savedMarket;
+  const selectedMarket = !cityToken || cityToken === "all" ? "all" : cityToken === "other" ? "other" : cityToken === "PHX" || cityToken === "LAS" || cityToken === "MIA" ? cityToken : "PHX";
   const allCities = selectedMarket === "all";
   const city: MarketId = selectedMarket === "PHX" || selectedMarket === "LAS" || selectedMarket === "MIA" ? selectedMarket : "PHX";
   const query = params.get("q") || "";
@@ -187,6 +200,18 @@ export default function Explorer() {
   const {
     data, catalog, me, activity, unscreened, listingsReady, changesNote, unavailable, error, retryWorkspace,
   } = useExplorerData(city, needCatalog);
+  useEffect(() => {
+    const shell = shellRef.current;
+    if (!shell) return undefined;
+    const onScroll = (event: Event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLElement)) return;
+      if (!target.closest(".drawer-scroll, .list-scroll")) return;
+      shell.classList.toggle("bar-collapsed", target.scrollTop > 28);
+    };
+    shell.addEventListener("scroll", onScroll, true);
+    return () => shell.removeEventListener("scroll", onScroll, true);
+  }, [data]);
   const [askList, setAskList] = useState<string[]>([]);
   const [askOpen, setAskOpen] = useState(false);
   const [askSite, setAskSite] = useState<{ id: string; name: string } | null>(null);
@@ -666,13 +691,16 @@ export default function Explorer() {
     return () => cancelAnimationFrame(frame);
   }, [queryString, data]);
 
-  function restoreOrigin() {
+  function restoreOrigin(strip: string[] = []) {
     const origin = workOrigin.current;
     if (!origin) return false;
     wantedReview.current = "";
     leaveSite.current = "";
-    setSelected(new URLSearchParams(origin.query).get("site"));
-    replaceSearch(origin.query, {});
+    const url = new URLSearchParams(origin.query);
+    for (const key of strip) url.delete(key);
+    workOrigin.current = null;
+    setSelected(url.get("site"));
+    replaceSearch(url.toString(), {});
     return true;
   }
 
@@ -696,14 +724,15 @@ export default function Explorer() {
   function stopReview(next: Record<string, string | null> = {}) {
     if (mapNote && !next.view) retryMap();
     setReviewChange(null);
-    if (reviewing && Object.keys(next).length === 0 && restoreOrigin()) return;
+    if (reviewing && Object.keys(next).length === 0 && restoreOrigin(["compare", "selectCompare"])) return;
     wantedReview.current = "";
     leaveSite.current = "";
     write({ review: null, view: null, i: null, rsite: null, nda: null, loops: null, ...(reviewChange ? { panel: null, note: null, msg: null } : {}), ...next });
   }
 
   function chooseWorkspaceView(view: WorkspaceView) {
-    stopReview(view === "list" ? { view: "list" } : {});
+    if (view === "list") setSelected(null);
+    stopReview(view === "list" ? { view: "list", site: null } : {});
   }
 
   function replaceSearch(base: string, next: Record<string, string | null>, history = false) {
@@ -833,12 +862,18 @@ export default function Explorer() {
   useEffect(() => {
     const apply = () => {
       const panel = params.get("panel");
+      const phone = window.matchMedia("(max-width: 767px)").matches;
+      const named = sheetQueryRef.current;
+      if (phone && params.get("site")) {
+        setSheetSnap(named === "peek" || named === "half" || named === "full" ? named : "full");
+        return;
+      }
       const linked = panel === "visit" || panel === "purchase" || panel === "market-context" || panel === "finding" || panel === "economics" || panel === "open-land" || panel === "discussion" || panel === "numbers" || panel === "activity" || panel === "proposal" || panel === "financials" || panel === "intel" || panel === "space-options";
-      if (linked && window.matchMedia("(max-width: 767px)").matches) {
+      if (linked && phone) {
         setSheetSnap("full");
         return;
       }
-      setSheetSnap(initialSheetSnap(sheetQueryRef.current));
+      setSheetSnap(initialSheetSnap(named));
     };
     apply();
     const media = window.matchMedia("(max-width: 767px)");
@@ -1692,7 +1727,11 @@ export default function Explorer() {
   const wideCity = (pipelineWide ? pipelineDeals[0]?.city : universeWide ? visibleSites[0]?.city : "") || "";
   const home = marketFocus(allCities ? "all" : city);
   const wideFocus = !allCities && (pipelineWide || universeWide) && CITY_VIEW[wideCity] ? CITY_VIEW[wideCity] : null;
-  const focus = wideFocus ?? home;
+  const selectedRow = selected ? dealRows.find((row) => row.deal_id === selected) : undefined;
+  const selectedDealPoint = selectedRow ? dealPoint(selectedRow) : null;
+  const selectedSitePoint = !selectedDealPoint && selected ? poolById.get(selected)?.geometry?.coordinates : null;
+  const selectedFocus = selectedDealPoint || (selectedSitePoint ? [selectedSitePoint[0], selectedSitePoint[1]] as [number, number] : null);
+  const focus = selectedFocus ? { center: selectedFocus, zoom: 15 } : (wideFocus ?? home);
   const fitAll = allCities && !selected && !reviewing && (funnel === "pipeline" ? dealFeatures.length > 0 : catalogSites.length > 0);
   const dropCount = sites.filter((site) => droppedAt(site, stage) && shownInMarket(site.city) && siteInCategories(site, links, categories)).length;
 
@@ -2162,7 +2201,7 @@ export default function Explorer() {
             <button type="button" className="search scope-search" data-testid="scope-search" aria-label="Search everything" onClick={() => setCommandOpen(true)}>Search</button>
             <kbd data-testid="command-search-open" aria-hidden="true">{appleShortcut ? "⌘K" : "Ctrl K"}</kbd>
           </div>
-          <MapListSwitch className="only-desktop" value={inReview ? null : listView ? "list" : "map"} onChange={chooseWorkspaceView} />
+          {!inReview && !myWork && !ndaVisible && !loopsVisible ? <MapListSwitch className="only-desktop" value={listView ? "list" : "map"} onChange={chooseWorkspaceView} /> : null}
           {desktopFilters}
           {loopsAllowed ? (
             <button type="button" className={`paper-btn nda-launch ${ndaVisible ? "on" : ""}`} data-testid="nda-queue-tab" onClick={() => ndaVisible && restoreOrigin() ? undefined : write(ndaVisible ? { nda: null } : { nda: "1", loops: null, view: null, table: null, review: null, i: null })}>
@@ -2207,11 +2246,19 @@ export default function Explorer() {
             ) : null}
           </div>
         </div>
-        <WorkspaceJobs active={inReview ? "review" : loopsVisible || ndaVisible ? "work" : funnel}
+        <WorkspaceJobs active={inReview ? "review" : loopsVisible || ndaVisible ? "work" : params.has("selectCompare") || compareIds.length ? "compare" : funnel}
           canViewDepotCandidates={Boolean(me?.canViewAcquisition)}
-          shortlistHref={me?.u ? acquisitionShortlist : undefined} allMarkets={inReview || allCities}
+          shortlistHref={me?.u ? `${acquisitionShortlist}${selectedMarket !== "all" ? `&market=${encodeURIComponent(selectedMarket)}` : ""}&returnTo=${encodeURIComponent(`/?${params.toString()}`)}` : undefined} allMarkets={inReview || allCities}
           openReviews={reviewQueueReady ? (inReview ? reviewList : feed).filter(item => item.status === "open").length : 0}
-          onFunnel={mode => {setSelected(null); chooseFunnel(mode, true);}}
+          onFunnel={mode => {
+            setSelected(null);
+            const comparing = compareIds.length > 0 || params.has("selectCompare");
+            if (funnel === mode && !inReview && !loopsVisible && !ndaVisible) {
+              write({ view: null, site: null, table: null, ...(listView || comparing ? { compare: null, selectCompare: null } : {}) });
+              return;
+            }
+            chooseFunnel(mode, true);
+          }}
           onCompare={() => {
             const picks = listSelection.current[funnel];
             setSelected(null);
@@ -2224,15 +2271,15 @@ export default function Explorer() {
             write({fromWork:null,loops:"work",nda:null,view:null,table:null,review:null,i:null,site:null,measure:null,compare:null});
           } : undefined}
           onReview={me?.actionsEnabled ? () => {
-            if (inReview && restoreOrigin()) return;
-            write({review:inReview ? null : "1", i:inReview ? null : "1", rsite:null, view:null, table:null, q:null, qmarket:inReview ? null : "all", qstage:inReview ? null : "any", nda:null, loops:null});
+            if (inReview && restoreOrigin(["compare", "selectCompare"])) return;
+            write({review:inReview ? null : "1", i:inReview ? null : "1", rsite:null, view:null, table:null, q:null, qmarket:inReview ? null : (selectedMarket === "all" ? "all" : selectedMarket), qstage:inReview ? null : "any", nda:null, loops:null});
           } : undefined}
         />
         <div className="phone-view-row only-mobile">
           <button className="phone-step workspace-scope only-mobile" type="button" aria-controls="workspace-scope" aria-expanded={stepsOpen} onClick={toggleScope}>
             {scopeLabel}
           </button>
-          <MapListSwitch value={inReview ? null : listView ? "list" : "map"} onChange={chooseWorkspaceView} />
+          {!inReview && !myWork && !ndaVisible && !loopsVisible ? <MapListSwitch value={listView ? "list" : "map"} onChange={chooseWorkspaceView} /> : null}
           <button type="button" className="search mobile-search" data-testid="scope-search" aria-label="Search sites" onClick={() => setCommandOpen(true)} />
           <button
             type="button"
@@ -2250,9 +2297,6 @@ export default function Explorer() {
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
           </button>
         </div>
-        {listView && !ndaVisible && !loopsVisible && !inReview && params.has("selectCompare") && !compareIds.length && <p className="compare-instruction" role="status">
-          Select two to four sites in the list, then choose Compare. <button type="button" className="text-link" onClick={() => write({selectCompare:null})}>Dismiss</button>
-        </p>}
         {powerFiltered && <div className="power-scope-chips" aria-label="Active power filters">{activeFilters.filter(f=>f.id==="property-power" || f.id==="utility-coverage").map(f=><button type="button" className="chip removable" key={f.id} onClick={f.clear} aria-label={"Remove " + f.label}>{f.label} ×</button>)}</div>}
         {unavailable.length > 0 && <div role="status" className="workspace-warning">Unavailable · {unavailable.join(", ")} <button type="button" className="text-link" onClick={retryWorkspace}>Retry</button></div>}
         {missingLinkedSite() ? <p className="note" role="status" data-testid="site-missing">Site not found <button type="button" className="text-link" onClick={() => { setSelected(null); write({ site: null, view: "list" }); }}>Back to listings</button></p> : null}
@@ -2563,6 +2607,10 @@ export default function Explorer() {
               <button className={funnel === "universe" ? "chip on" : "chip"} type="button" onClick={() => chooseFunnel("universe")}>Universe</button>
               <button className={funnel === "pipeline" ? "chip on" : "chip"} type="button" onClick={() => chooseFunnel("pipeline")}>Pipeline</button>
             </div>
+            <div className="menu-group" role="group" aria-label="Workspace">
+              {me?.actionsEnabled && loopsAllowed ? <button type="button" className="menu-item" onClick={() => { setMenuOpen(false); write({ fromWork: null, loops: "work", nda: null, view: null, table: null, review: null, i: null, site: null, measure: null, compare: null }); }}>My work</button> : null}
+              {me?.actionsEnabled ? <button type="button" className="menu-item" onClick={() => { setMenuOpen(false); write({ review: "1", i: "1", rsite: null, view: null, table: null, q: null, qmarket: selectedMarket === "all" ? "all" : selectedMarket, qstage: "any", nda: null, loops: null }); }}>Review</button> : null}
+            </div>
             <div className="menu-group" role="group" aria-label="NDA and Ask">
               {me?.actionRole && ndaQueueAllowed(me.actionRole) ? (
                 <button type="button" className="menu-item" data-testid="nda-queue-menu" onClick={() => { setMenuOpen(false); if (ndaVisible && restoreOrigin()) return; write(ndaVisible ? { nda: null } : { nda: "1", loops: null, view: null, table: null, review: null, i: null }); }}>NDAs {ndaOpenCount == null ? "…" : ndaOpenCount}</button>
@@ -2773,7 +2821,7 @@ export default function Explorer() {
             setPreviewId(id);
             setSelected(id);
             setFiguresReady(false);
-            setSheetSnap("peek");
+            setSheetSnap(window.matchMedia("(max-width: 767px)").matches ? "full" : "peek");
             replaceSearch(window.location.search, { site: id }, true);
           }}
           spaceShapes={markedSpaces}
@@ -2882,6 +2930,8 @@ export default function Explorer() {
             outsideRow={outsideRow}
             unreadIds={openQueueIds}
             columns={pipelineColumns}
+            choosing={params.has("selectCompare")}
+            onCancelChoose={() => write({ selectCompare: null, compare: null })}
             selectedId={selected}
             sort={{ id: pipelineSortId, desc: sortDesc }}
             signedIn={Boolean(me?.u)}
@@ -3058,7 +3108,10 @@ export default function Explorer() {
               </div>
             ) : null}
 
-            {!selected && !inReview && <div className="only-mobile">{mapCoverage}</div>}
+            <div className="map-summary-row only-mobile">
+              {!selected && !inReview ? mapCoverage : null}
+              <span className="sr">Map summary</span>
+            </div>
             <aside data-map-panel="key" className={`map-key ${keyOpen ? "key-expanded" : ""}`} aria-label="Key">
               <div className="panel-grip-row key-grip-row"><MapPanelGrip label="Map key" />
               <button type="button" className="paper-btn key-toggle" aria-expanded={keyOpen} aria-controls="map-key-items" onClick={() => setKeyOpen(open => !open)}>

@@ -712,6 +712,7 @@ export default function Explorer() {
     replaceSearch(workQuery.current || params.toString(), { loops:"work", fromWork:null, nda:null, site:null, sheet:null, note:null, msg:null, workItem:null, panel:null });
   }
   function write(next: Record<string, string | null>, history = false) {
+    if (leavingReview.current && next.review === "1") return;
     const live = typeof window === "undefined" ? params.toString() : currentSearch();
     const prior = new URLSearchParams(live);
     const enteringWork = next.review === "1" || Boolean(next.nda) || Boolean(next.loops);
@@ -755,9 +756,9 @@ export default function Explorer() {
       else url.set(key, value);
     }
     const query = url.toString();
-    // An empty `/?` does not clear a lone search param. `/` does, and it stays a client navigation.
     const href = query ? `/?${query}` : "/";
     rememberSearch(href);
+    if (typeof window !== "undefined" && window.location.pathname + window.location.search === href && !history) return;
     // The comparison is client state. The homepage server component reads no query
     // parameters, and Next synchronizes these history changes with useSearchParams.
     if ("compare" in next || "measure" in next || "fromWork" in next) {
@@ -1202,6 +1203,7 @@ export default function Explorer() {
   });
 
   function openInReview(id: string) {
+    leavingReview.current = false;
     write({
       review: "1",
       rsite: id,
@@ -1654,10 +1656,7 @@ export default function Explorer() {
   }, [leaveLinkedReview, data, feedLoaded, linkedReviewSite]);
 
   useEffect(() => {
-    if (leavingReview.current) {
-      if (!reviewing) leavingReview.current = false;
-      return;
-    }
+    if (leavingReview.current) return;
     const restoreId = !reviewing ? wantedReview.current : "";
     const restoreDeal = restoreId ? dealBundle.allById.get(restoreId) : undefined;
     const restoreDropped = Boolean(restoreDeal && restoreDeal.stage_group === "dropped" && params.get("qviable") !== "0");
@@ -1727,8 +1726,9 @@ export default function Explorer() {
       && params.get("funnel") === "pipeline"
       && params.get("review") === "1"
       && (params.get("i") || "1") === String(reviewIndex + 1)
-      && (params.get("city") || null) === (patch.city ?? null)
-      && (params.get("pstage") || null) === (patch.pstage ?? null);
+      && !params.get("view")
+      && (!("city" in patch) || (params.get("city") || null) === (patch.city ?? null))
+      && (!("pstage" in patch) || (params.get("pstage") || null) === (patch.pstage ?? null));
     if (!aligned) write(patch);
   }, [reviewing, feedLoaded, reviewSiteId, reviewIndex, reviewDeepSite, reviewDeepIndex, dealFeatures.length, params, droppedReviewLink, linkedReviewSite, reviewQueueSettled, linkedInQueue, data, feed, reviewScoped, reviewQueueReady, reviewMiss, reviewScopeId, queueMarket]);
 
@@ -2311,6 +2311,7 @@ export default function Explorer() {
             write({fromWork:null,loops:"work",nda:null,view:null,table:null,review:null,i:null,site:null,measure:null,compare:null});
           } : undefined}
           onReview={me?.actionsEnabled ? () => {
+            leavingReview.current = false;
             if (inReview && restoreOrigin(["compare", "selectCompare"])) return;
             write({review:inReview ? null : "1", i:inReview ? null : "1", rsite:null, view:null, table:null, q:null, qmarket:inReview ? null : (selectedMarket === "all" ? "all" : selectedMarket), qstage:inReview ? null : "any", nda:null, loops:null});
           } : undefined}
@@ -2649,7 +2650,7 @@ export default function Explorer() {
             </div>
             <div className="menu-group" role="group" aria-label="Workspace">
               {me?.actionsEnabled && loopsAllowed ? <button type="button" className="menu-item" onClick={() => { setMenuOpen(false); write({ fromWork: null, loops: "work", nda: null, view: null, table: null, review: null, i: null, site: null, measure: null, compare: null }); }}>My work</button> : null}
-              {me?.actionsEnabled ? <button type="button" className="menu-item" onClick={() => { setMenuOpen(false); write({ review: "1", i: "1", rsite: null, view: null, table: null, q: null, qmarket: selectedMarket === "all" ? "all" : selectedMarket, qstage: "any", nda: null, loops: null }); }}>Review</button> : null}
+              {me?.actionsEnabled ? <button type="button" className="menu-item" onClick={() => { setMenuOpen(false); leavingReview.current = false; write({ review: "1", i: "1", rsite: null, view: null, table: null, q: null, qmarket: selectedMarket === "all" ? "all" : selectedMarket, qstage: "any", nda: null, loops: null }); }}>Review</button> : null}
             </div>
             <div className="menu-group" role="group" aria-label="NDA and Ask">
               {me?.actionRole && ndaQueueAllowed(me.actionRole) ? (

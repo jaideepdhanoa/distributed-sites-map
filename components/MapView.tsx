@@ -2099,8 +2099,9 @@ export default function MapView(props: Props) {
     const focus = props.reviewFocus;
     if (!map || !focus) return;
     let cancel = false;
+    let jumped = false;
     const go = () => {
-      if (cancel || !mapRef.current) return;
+      if (cancel || !mapRef.current || jumped) return;
       const pad = pointPadding(map);
       const center = map.getCenter();
       const padded = Math.abs((map.getPadding().right ?? 0) - pad.right) < 1;
@@ -2108,20 +2109,19 @@ export default function MapView(props: Props) {
         && Math.abs(center.lng - focus.lng) < 0.02
         && Math.abs(center.lat - focus.lat) < 0.02;
       markCentered(map, propsRef.current.selectedId || "", focus.lng, focus.lat);
-      if (!near) map.jumpTo({ center: [focus.lng, focus.lat], zoom: focus.zoom, padding: pad });
+      if (!near) {
+        jumped = true;
+        map.jumpTo({ center: [focus.lng, focus.lat], zoom: focus.zoom, padding: pad });
+      }
     };
     go();
     map.resize();
     map.on("idle", go);
-    const timer = window.setInterval(go, 250);
-    const stop = window.setTimeout(() => window.clearInterval(timer), 3000);
     return () => {
       cancel = true;
       map.off("idle", go);
-      window.clearInterval(timer);
-      window.clearTimeout(stop);
     };
-  }, [mapGeneration, reviewToken, props.reviewFocus]);
+  }, [mapGeneration, reviewToken]);
 
   useEffect(() => {
     const map = mapRef.current;

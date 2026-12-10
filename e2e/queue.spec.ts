@@ -51,6 +51,46 @@ async function hideDevOverlay(page: Page) {
   await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
 }
 
+test("exit review returns to the page that opened it in one click", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const deal = {
+    type: "Feature",
+    geometry: { type: "Point", coordinates: [-112.07, 33.45] },
+    properties: {
+      deal_id: "PIPE-PHX-0004", kind: "pipeline", city: "PHX", name: "Example wash",
+      address: "1 Example St", stage: "Desk screen", stage_group: "desk", service_area_class: "Inside",
+    },
+  };
+  const empty = { type: "FeatureCollection", features: [] };
+  await page.route("**/api/data/**", (route) => route.fulfill({ json: empty }));
+  await page.route("**/api/data/deals", (route) => route.fulfill({ json: { type: "FeatureCollection", features: [deal] } }));
+  await page.route("**/api/data/sites**", (route) => route.fulfill({ json: empty }));
+  await page.route("**/api/data/funnel", (route) => route.fulfill({ json: { funnel: { stages: [], candidates: [] }, meta: {} } }));
+  await page.route("**/api/queue**", (route) => route.fulfill({ json: { items: [{
+    siteId: "PIPE-PHX-0004", city: "PHX", firstVisit: true,
+    reasons: [{ type: "new_site", at: "2026-12-01T00:00:00Z", summary: "New site" }],
+    snapshot: { name: "Example wash", city: "PHX", lng: -112.07, lat: 33.45 },
+  }] } }));
+  await openAs(page, "contributor", "/?view=list&city=PHX&funnel=pipeline");
+  const review = page.getByRole("navigation", { name: "Acquisition workspace" }).getByRole("button", { name: /^Review/ });
+  await expect(review).toBeVisible();
+  await review.click();
+  await expect(page).toHaveURL(/review=1/, { timeout: 15000 });
+  await expect(page.locator(".review-exit")).toBeVisible();
+  await page.locator(".review-exit").click();
+  await expect.poll(() => new URL(page.url()).searchParams.get("review"), { timeout: 5000 }).toBeNull();
+  await expect(page.locator(".shell")).not.toHaveClass(/reviewing/);
+  expect(new URL(page.url()).searchParams.get("view")).toBe("list");
+  expect(new URL(page.url()).searchParams.get("city")).toBe("PHX");
+  await page.goto("/?city=PHX&funnel=pipeline", { waitUntil: "domcontentloaded" });
+  await review.click();
+  await expect(page).toHaveURL(/review=1/);
+  await page.locator(".review-exit").click();
+  await expect.poll(() => new URL(page.url()).searchParams.get("review"), { timeout: 5000 }).toBeNull();
+  expect(new URL(page.url()).searchParams.get("view")).toBeNull();
+  await expect(page.locator(".shell")).not.toHaveClass(/reviewing/);
+});
+
 test("empty My work opens Explore on a short phone screen", async ({page}) => {
   await page.setViewportSize({width:390,height:440});
   await page.route("**/api/actions/work",route=>route.fulfill({json:{rows:[]}}));

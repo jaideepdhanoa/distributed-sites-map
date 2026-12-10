@@ -22,7 +22,7 @@ export default function WorkspaceJobs({active, shortlistHref, canViewDepotCandid
         onClick={() => onFunnel(mode)}>{mode === "universe" ? "Explore" : "Pipeline"}</button>
     ))}
     {canViewDepotCandidates && <a className="chip" href="/acquisition" title="Depot desk, separate from the shortlist">Depot candidates</a>}
-    {shortlistHref && <a className="chip workspace-shortlist" href={shortlistHref} aria-label="Acquisition shortlist" title="Acquisition shortlist for this market">Shortlist</a>}
+    {shortlistHref && <a className="chip workspace-shortlist" href={shortlistHref} title="Acquisition shortlist for this market">Shortlist</a>}
     <button type="button" className={active === "compare" ? "chip on" : "chip"} aria-current={active === "compare" ? "page" : undefined} aria-label="Compare sites" onClick={onCompare}>Compare</button>
     {onWork && <button type="button" className={active === "work" ? "chip on" : "chip"} aria-current={active === "work" ? "page" : undefined} onClick={onWork}>My work</button>}
     {onReview && <button type="button" className={active === "review" ? "review-launch on" : "review-launch"} aria-current={active === "review" ? "page" : undefined} onClick={onReview}>

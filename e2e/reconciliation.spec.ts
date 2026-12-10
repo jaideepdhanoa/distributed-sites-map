@@ -37,7 +37,7 @@ test("Compare opens the filtered list and a filed link resolves outside that lis
   const compare = page.getByRole("button",{name:"Compare sites",exact:true});
   await expect(compare).toBeVisible();
   await compare.click();
-  await expect(page.getByText(/Select two to four sites in the list/)).toBeVisible();
+  await expect(page.getByText(/Select 2 to 4 sites/)).toBeVisible();
   await expect(page.getByTestId("scope-count").filter({visible:true}).first()).toContainText("1 site");
   await expect(page.getByTestId("queue-count")).toHaveText("1");
   await expect(page.getByText("Sample acquisition parcel", {exact:true}).first()).toBeVisible();

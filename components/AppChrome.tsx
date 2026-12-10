@@ -14,7 +14,7 @@ export default function AppChrome({ current }: { current: "shortlist" | "review"
   const marketQuery = market ? `&market=${encodeURIComponent(market)}` : "";
   const returnTo = back.startsWith("/") && !back.startsWith("//") ? `&returnTo=${encodeURIComponent(back)}` : "";
   const item = (id: string, href: string, label: string, title?: string) => (
-    <a className={current === id ? "chip on" : "chip"} href={href} aria-current={current === id ? "page" : undefined} title={title} aria-label={id === "shortlist" ? "Acquisition shortlist" : undefined}>{label}</a>
+    <a className={current === id ? "chip on" : "chip"} href={href} aria-current={current === id ? "page" : undefined} title={title}>{label}</a>
   );
   return (
     <header className="app-chrome">

@@ -212,21 +212,26 @@
   .review-count { min-height: 44px; padding: 4px 12px; justify-items: start; }
   .review-short { display: inline; }
   .review-bar {
-    display: flex;
-    flex-wrap: nowrap;
-    gap: 6px;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "count summary exit"
+      "since since since"
+      "nav reviewed more";
+    gap: 6px 8px;
     align-items: center;
-    min-height: 44px;
+    min-height: 0;
     padding: 6px 8px;
-    overflow-x: auto;
+    overflow: visible;
   }
-  .review-count { flex: none; }
-  .review-summary { flex: 1 1 auto; min-width: 0; }
-  .review-summary button { max-width: 100%; }
-  .review-exit { margin-left: 0; }
-  .review-nav { flex: none; }
-  .review-since-wrap, .review-since-text { flex: 1 1 6rem; min-width: 0; max-width: 9rem; }
-  .review-more { flex: none; }
+  .review-count { grid-area: count; }
+  .review-summary { grid-area: summary; min-width: 0; }
+  .review-summary button { max-width: 100%; overflow: visible; text-overflow: clip; white-space: normal; text-align: left; }
+  .review-exit { grid-area: exit; margin-left: 0; justify-self: end; }
+  .review-nav { grid-area: nav; }
+  .review-since-wrap, .review-since-text { grid-area: since; max-width: none; min-width: 0; }
+  .review-since-wrap .review-step { white-space: normal; text-align: left; text-overflow: clip; }
+  .review-more { grid-area: more; justify-self: end; }
   .review-bar .review-nav button.review-step { min-width: 44px; width: 44px; padding: 0; font-size: 0; }
   .review-bar .review-nav button.review-step::after { font-size: var(--type-lead); line-height: 1; }
   .review-bar .review-nav .review-step[aria-label="Previous"]::after { content: "‹"; }

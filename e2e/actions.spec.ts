@@ -422,7 +422,9 @@ test("discussion stays a comment box, and a reviewer can accept a knock off", as
   await openAs(page, "contributor", `/?funnel=pipeline&site=${target}`);
   await page.getByTestId("panel-tab-discussion").click();
   await expect(page.getByRole("checkbox", { name: "Propose next step" })).toHaveCount(0);
-  await page.getByTestId("next-step").getByText("Deal changes").click();
+  const dealChanges = page.getByTestId("next-step").getByRole("button", { name: "Deal changes" });
+  await dealChanges.scrollIntoViewIfNeeded();
+  await dealChanges.click();
   await page.getByTestId("next-step").getByRole("button", { name: "Drop with a reason" }).click();
   await page.getByTestId("drop-reason").getByRole("button", { name: "Sold to another buyer" }).click();
   await page.getByRole("button", { name: "Submit for approval" }).click();

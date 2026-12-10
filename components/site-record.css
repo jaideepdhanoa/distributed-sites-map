@@ -159,6 +159,13 @@
   border-radius: 10px;
   overflow: hidden;
 }
+.site-record .overview-frame .hero-frame:not(:has(img)):not(:has(iframe)) {
+  aspect-ratio: auto;
+  min-height: 0;
+  height: auto;
+}
+.linked-site-programs { display: grid; gap: 4px; margin: 0 0 12px; }
+.linked-site-programs .depot-documents { margin: 0; }
 .site-record .overview-frame .hero-frame:has([data-testid="street-view-error"]) {
   min-height: 120px;
   padding: 16px 12px 52px;

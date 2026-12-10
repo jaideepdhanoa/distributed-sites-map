@@ -3378,7 +3378,7 @@ span.listing-link.muted { text-decoration: none; }
   .shell:not(.list-open):not(.table-open):not(.nda-open):not(.loops-open):not(.reviewing) .bar {
     position: absolute;
     top: 0; left: 0; right: 0;
-    z-index: 6;
+    z-index: 45;
     background: var(--cream);
     border: 0;
     pointer-events: auto;
@@ -4936,22 +4936,30 @@ button.mobile-search { white-space: nowrap; overflow: hidden; text-overflow: ell
     text-overflow: ellipsis;
   }
   .phone-view-row .funnel-switch.map-switch { flex: none; position: relative; z-index: 1; }
-  .shell.drawer-open > .bar .top,
-  .shell.drawer-open > .bar .phone-view-row { display: none !important; }
+  .shell > .bar { overflow: visible; z-index: 45; }
+  .shell.drawer-open:not(.reviewing) > .bar .top,
+  .shell.drawer-open:not(.reviewing) > .bar .phone-view-row { display: none !important; }
   .shell.drawer-open { --phone-nav: calc(100px + env(safe-area-inset-bottom)); }
-  .shell.drawer-open.sheet-full:not(.space-marking) { --sheet-h: calc(100dvh - var(--phone-nav)); }
-  .shell.drawer-open.sheet-full:not(.space-marking) .drawer {
+  .shell.drawer-open.sheet-full:not(.space-marking):not(.reviewing) { --sheet-h: calc(100dvh - var(--phone-nav)); }
+  .shell.drawer-open.sheet-full:not(.space-marking):not(.reviewing) .drawer {
     top: 0;
     bottom: 0;
     height: auto;
     max-height: none;
+    z-index: 25;
     display: flex;
     flex-direction: column;
     box-sizing: border-box;
-    padding: 0 0 var(--phone-nav);
+    padding: 0;
     border-radius: 0;
   }
-  .shell.drawer-open.sheet-full:not(.space-marking) .site-record > .drawer-scroll { flex: 1 1 auto; min-height: 0; }
+  .shell.space-marking .drawer,
+  .shell.space-marking .phone-peek { display: none !important; }
+  .shell.drawer-open.sheet-full:not(.space-marking) .site-record > .drawer-scroll {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+  }
   .shell, .shortlist-page, .space-review-page { padding-bottom: var(--phone-nav, calc(100px + env(safe-area-inset-bottom))); }
   .shell.bar-collapsed .top, .shell.bar-collapsed .phone-view-row { display: none; }
   .selection-bar { bottom: 108px; }

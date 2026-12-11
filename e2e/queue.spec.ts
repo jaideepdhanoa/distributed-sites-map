@@ -113,6 +113,51 @@ test("the phone map nav opens Review", async ({ page }) => {
   await expect(scope).not.toContainText("Open land");
 });
 
+for (const width of [1440, 390]) {
+  test(`a stale universe preference does not open a city link at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    await page.addInitScript(() => {
+      window.localStorage.setItem("funnel-mode", "universe");
+      window.localStorage.setItem("funnel-mode-version", "2");
+    });
+    await openAs(page, "contributor", "/?city=PHX");
+    const scope = page.locator(".workspace-scope:visible");
+    await expect.poll(async () => page.evaluate(() => ({
+      funnel: new URL(window.location.href).searchParams.get("funnel"),
+      stored: window.localStorage.getItem("funnel-mode"),
+      version: window.localStorage.getItem("funnel-mode-version"),
+    }))).toEqual({ funnel: null, stored: null, version: null });
+    await expect(scope).toContainText("Phoenix");
+    await expect(scope).toContainText("Active");
+    await expect(scope).not.toContainText("Open land");
+
+    await page.goto("/?city=PHX&funnel=universe", { waitUntil: "domcontentloaded" });
+    await hideDevOverlay(page);
+    await expect(scope).toContainText("Open land");
+    expect(new URL(page.url()).searchParams.get("funnel")).toBe("universe");
+
+    await page.goto("/?city=PHX", { waitUntil: "domcontentloaded" });
+    await hideDevOverlay(page);
+    await expect(scope).toContainText("Active");
+    await expect(scope).not.toContainText("Open land");
+    const nav = page.getByRole("navigation", { name: "Acquisition workspace" });
+    await nav.getByRole("button", { name: "Explore", exact: true }).click();
+    await expect.poll(() => new URL(page.url()).searchParams.get("funnel")).toBe("universe");
+    await expect(scope).toContainText("Open land");
+    await nav.getByRole("button", { name: /^Review/ }).click();
+    await expect(page).toHaveURL(/review=1/);
+    await expect(page.locator(".shell")).toHaveClass(/reviewing/);
+    await page.locator(".review-exit, .review-done button").first().click();
+    await expect.poll(() => new URL(page.url()).searchParams.get("review")).toBeNull();
+    const returned = new URL(page.url());
+    expect(returned.searchParams.get("city")).toBe("PHX");
+    expect(returned.searchParams.get("funnel")).toBe("universe");
+    await expect(page.locator(".shell")).not.toHaveClass(/reviewing/);
+    await expect(scope).toContainText("Open land");
+    await expect(scope).not.toContainText("Active");
+  });
+}
+
 test("the phone card opens profit and loss from Overview", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openAs(page, "contributor", "/?funnel=pipeline&city=PHX&site=PIPE-PHX-0001&sheet=full");

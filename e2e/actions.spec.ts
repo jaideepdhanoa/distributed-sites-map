@@ -914,7 +914,8 @@ test("an approved drop survives a warm browser cache and a reload without a new 
     await page.goto(`/?city=PHX&funnel=pipeline&pstage=desk&view=list&site=${target}`);
     const drawer = page.locator("aside.drawer");
     await expect(drawer).toHaveAttribute("data-record", target);
-    await expect(drawer.getByTestId("stage-chip")).toHaveText("Desk screen");
+    // The site summary repeats the stage, so this check stays on the header chip.
+    await expect(drawer.getByTestId("header-chips").getByTestId("stage-chip")).toHaveText("Desk screen");
     await expect(page.getByTestId("scope-count").first()).toHaveText("2 sites");
 
     // These are ordinary browser fetches, including the all-city catalog. The
@@ -930,7 +931,7 @@ test("an approved drop survives a warm browser cache and a reload without a new 
     await expect(card).toBeVisible();
     await card.getByLabel("Outcome").selectOption("accepted");
     await card.getByRole("button", { name: "Send", exact: true }).click();
-    await expect(drawer.getByTestId("stage-chip")).toHaveText("Dropped");
+    await expect(drawer.getByTestId("header-chips").getByTestId("stage-chip")).toHaveText("Dropped");
     const saved = await withConnectionString(database, async (sql) => ({
       stage: (await sql.query<{ stage: string }>("SELECT stage FROM site_stages WHERE site_id = $1", [target])).rows[0]?.stage,
       snapshotId: (await selectLive(sql))?.id,
@@ -961,7 +962,7 @@ test("an approved drop survives a warm browser cache and a reload without a new 
     expect(fresh.map((row) => row.etag)).toEqual([null, null, null]);
 
     await page.reload();
-    await expect(drawer.getByTestId("stage-chip")).toHaveText("Dropped");
+    await expect(drawer.getByTestId("header-chips").getByTestId("stage-chip")).toHaveText("Dropped");
     await expect(page).toHaveURL(/pstage=dropped/);
     await expect(page.getByTestId("scope-count").first()).toHaveText("1 site");
     await expect(page.getByTestId("pipeline-list")).toContainText(`Synthetic cache site ${siteNumber}`);

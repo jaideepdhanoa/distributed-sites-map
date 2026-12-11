@@ -2589,7 +2589,7 @@ tr { cursor: pointer; }
 .pnl-overlay {
   position: fixed;
   inset: 0;
-  z-index: 40;
+  z-index: 60;
   display: flex;
   flex-direction: column;
   background: #faf7f1;

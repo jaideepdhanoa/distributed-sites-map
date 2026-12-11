@@ -718,8 +718,10 @@ export default function Explorer() {
     const enteringWork = next.review === "1" || Boolean(next.nda) || Boolean(next.loops);
     if (enteringWork && !prior.has("nda") && !prior.has("loops") && prior.get("review") !== "1" && prior.get("view") !== "review" && !prior.has("ndafrom")) {
       const scroller = document.querySelector<HTMLElement>(".list-x, .list-pane .list-scroll:not(:has(.list-x))");
-      workOrigin.current = { query: prior.toString(), top: scroller?.scrollTop || 0, left: scroller?.scrollLeft || 0, ...lastCell.current };
-      if (next.review === "1") reviewEntry.current = prior.toString();
+      const shown = new URLSearchParams(typeof window === "undefined" ? live : window.location.search.replace(/^\?/, ""));
+      if (!shown.get("funnel")) shown.set("funnel", funnel);
+      workOrigin.current = { query: shown.toString(), top: scroller?.scrollTop || 0, left: scroller?.scrollLeft || 0, ...lastCell.current };
+      if (next.review === "1") reviewEntry.current = shown.toString();
       history = true;
     }
     const patch = next.site ? { q: null, ...next } : next;

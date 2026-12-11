@@ -96,10 +96,35 @@ test("the phone map nav opens Review", async ({ page }) => {
   await openAs(page, "contributor", "/?city=PHX");
   const review = page.getByRole("navigation", { name: "Acquisition workspace" }).getByRole("button", { name: /^Review/ });
   await expect(review).toBeVisible();
+  const scope = page.locator(".phone-step");
+  await expect(scope).toContainText("Active");
+  await expect(scope).not.toContainText("Open land");
   await review.click();
   await expect(page).toHaveURL(/review=1/);
   await expect(page.locator(".shell")).toHaveClass(/reviewing/);
   await expect(page.locator(".review-bar, .review-done, .review-site-empty").first()).toBeVisible();
+  await page.locator(".review-exit, .review-done button").first().click();
+  await expect.poll(() => new URL(page.url()).searchParams.get("review")).toBeNull();
+  await expect(page.locator(".shell")).not.toHaveClass(/reviewing/);
+  const returned = new URL(page.url());
+  expect(returned.searchParams.get("city")).toBe("PHX");
+  expect(returned.searchParams.get("funnel")).not.toBe("universe");
+  await expect(scope).toContainText("Active");
+  await expect(scope).not.toContainText("Open land");
+});
+
+test("the phone card opens profit and loss from Overview", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openAs(page, "contributor", "/?funnel=pipeline&city=PHX&site=PIPE-PHX-0001&sheet=full");
+  const overview = page.locator("#panel-overview");
+  const figures = overview.locator(".key-strip");
+  await expect(figures.getByText("Supporting market and financial figures")).toBeVisible();
+  await figures.locator("summary").click();
+  await figures.getByTestId("revenue-tile").click();
+  const sheet = page.getByRole("dialog", { name: "Profit and loss" });
+  await expect(sheet).toBeVisible();
+  await page.getByRole("button", { name: "Close profit and loss" }).click();
+  await expect(sheet).toBeHidden();
 });
 
 test("a phone site card leaves the record body room under the wrapped tabs", async ({ page }) => {

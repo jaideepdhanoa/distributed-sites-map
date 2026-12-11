@@ -936,6 +936,7 @@ export function DealDetail({
             {acquisitionLinks}
             <RecordBrief power={power} target={{ kind: "deal", id: deal.deal_id }} pnl={pnl} deal={deal} site={universeSite} signedIn={signedIn}
               snapshot={figuresReady ? <SiteSnapshot site={universeSite} deal={deal} signedIn={signedIn} tiles={pnl.tiles} pending={figuresPending} /> : <FigureSkeleton />} />
+            {figuresReady ? <KeyStrip power={power} deal={deal} hasPin={hasPin} peers={peers || []} universeSite={universeSite} signedIn={signedIn} tiles={pnl.tiles} pending={figuresPending} /> : null}
             <SitePhotos layout="frame" card={overviewPhotos} siteKey={deal.deal_id} />
             <details className="disclosure record-disclosure">
               <summary className="disclosure">Property, contacts and sources</summary>

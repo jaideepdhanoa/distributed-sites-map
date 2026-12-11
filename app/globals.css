@@ -3051,10 +3051,10 @@ span.listing-link.muted { text-decoration: none; }
   .map-float button.primary { min-height: 44px; }
   .space-popover {
     top: auto;
-    bottom: calc(var(--phone-nav, 100px) + 84px);
+    bottom: calc(var(--phone-nav, 100px) + 156px);
     left: 8px;
     width: min(100% - 16px, 360px);
-    max-height: min(42vh, calc(100dvh - var(--phone-nav, 100px) - 168px));
+    max-height: min(42vh, calc(100dvh - var(--phone-nav, 100px) - 240px));
   }
   .space-handle { width: 44px; height: 44px; }
   .space-actions .primary, .space-actions .paper-btn { min-height: 44px; }

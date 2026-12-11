@@ -48,7 +48,8 @@ async function openDiscussion(page: import("@playwright/test").Page, id: string)
 async function discussionInView(page: import("@playwright/test").Page, id: string) {
   const drawer = page.locator("aside.drawer");
   await expect(drawer).toHaveAttribute("data-record", id);
-  await expect(page.getByTestId("key-strip")).toHaveCount(1);
+  // Overview and Site fit each render the supporting figures.
+  await expect(page.getByTestId("key-strip")).toHaveCount(2);
   await page.waitForTimeout(1200);
   const discussion = page.getByRole("tab", { name: "Diligence" });
   await expect(discussion).toHaveAttribute("aria-selected", "true");
@@ -83,7 +84,8 @@ test("a cold phone proposal link opens the full sheet", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openAs(page, "contributor", "/?site=PIPE-PHX-0008&panel=proposal");
   await expect(page.locator(".shell")).toHaveClass(/sheet-full/);
-  await expect(page.getByTestId("key-strip")).toHaveCount(1);
+  // Overview and Site fit each render the supporting figures.
+  await expect(page.getByTestId("key-strip")).toHaveCount(2);
   await expect(page.getByTestId("next-step")).toBeInViewport();
   await expect(page.getByTestId("next-step")).toHaveAttribute("data-panel", "proposal");
 });

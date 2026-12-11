@@ -470,8 +470,6 @@ test("also in review matches the other inbox sections", async ({ page }) => {
   const other = sheet.getByTestId("review-other-sheet");
   const heading = other.getByRole("heading", { name: "Also in review" });
   await expect(heading).toBeVisible();
-  const emptyGroups = sheet.getByRole("button", { name: /Empty groups/ });
-  if (await emptyGroups.count()) await emptyGroups.click();
   const assigned = sheet.getByTestId("review-assigned-sheet").getByRole("heading", { name: "Assigned" });
   const headingPad = await heading.evaluate((el) => getComputedStyle(el).paddingTop);
   const assignedPad = await assigned.evaluate((el) => getComputedStyle(el).paddingTop);

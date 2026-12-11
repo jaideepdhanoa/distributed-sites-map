@@ -448,23 +448,12 @@ export function ReviewFeedSheet({
         );
         return (
           <>
-            {groups.filter((group) => group.rows.length).map((group) => (
+            {groups.map((group) => (
               <section key={group.testId} data-testid={`${group.testId}-sheet`}>
                 <h3>{group.label} <small aria-hidden="true">{group.rows.length}</small></h3>
-                {group.rows.map(({ site, index }) => row(site, index))}
+                {group.rows.length ? group.rows.map(({ site, index }) => row(site, index)) : <p className="review-empty">Nothing in this group.</p>}
               </section>
             ))}
-            {groups.some((group) => !group.rows.length) ? (
-              <details className="disclosure">
-                <summary className="disclosure">Empty groups ({groups.filter((group) => !group.rows.length).length})</summary>
-                {groups.filter((group) => !group.rows.length).map((group) => (
-                  <section key={group.testId} data-testid={`${group.testId}-sheet`}>
-                    <h3>{group.label} <small aria-hidden="true">0</small></h3>
-                    <p className="review-empty">Nothing in this group.</p>
-                  </section>
-                ))}
-              </details>
-            ) : null}
             {rest.length ? (
               <section data-testid="review-other-sheet">
                 <h3>Also in review <small aria-hidden="true">{rest.length}</small></h3>

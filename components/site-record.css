@@ -47,12 +47,11 @@
   border-bottom: 1px solid var(--record-rule); background: var(--paper-card);
 }
 .deal-changes {
-  display: grid;
-  gap: 8px;
   margin-top: 36px;
   padding-top: 20px;
   border-top: 1px solid var(--record-rule);
 }
+.deal-changes[open] { display: grid; gap: 8px; }
 .deal-changes > summary { margin-bottom: 4px; }
 .site-record .panel-tabs .chip {
   flex: none; min-height: 40px; padding: 5px 1px; border: 0; border-bottom: 3px solid transparent;
@@ -166,6 +165,7 @@
 }
 .linked-site-programs { display: grid; gap: 4px; margin: 0 0 12px; }
 .linked-site-programs .depot-documents { margin: 0; }
+.space-summary { position: relative; z-index: 2; scroll-margin: 96px 0 140px; }
 .site-record .overview-frame .hero-frame:has([data-testid="street-view-error"]) {
   min-height: 120px;
   padding: 16px 12px 52px;

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readGenerated, resetParsedSnapshotCache } from "../lib/snapshot/read";
 import { fullUniverseNeeded, viewHelp } from "../lib/viewHelp";
-import { resolveSiteLink, siteHref } from "../lib/siteLink";
+import { canonicalSiteId, resolveSiteLink, siteHref } from "../lib/siteLink";
 import { snapshotCacheHeaders } from "../lib/guard";
 
 test("view lines stay one plain sentence", () => {
@@ -32,6 +32,11 @@ test("a Universe id opens that row, and a promoted id opens the Pipeline deal", 
   assert.deepEqual(resolveSiteLink("WB-ZZZ-0001", []), { kind: "universe", id: "WB-ZZZ-0001", market: null });
   assert.equal(resolveSiteLink("nope", []).kind, "missing");
   assert.equal(siteHref("https://distributedsites.com", "WB-LAS-0062"), "https://distributedsites.com/?site=WB-LAS-0062");
+  assert.equal(canonicalSiteId("PHX-0106", [{ deal_id: "PIPE-PHX-0106" }]), "PIPE-PHX-0106");
+  assert.equal(canonicalSiteId("phx-0106", [{ deal_id: "PIPE-PHX-0106" }, { deal_id: "LAND-PHX-0106" }]), "PIPE-PHX-0106");
+  assert.equal(canonicalSiteId("PHX-0106", []), "PIPE-PHX-0106");
+  assert.equal(canonicalSiteId("LAS-0002", [{ deal_id: "LAND-LAS-0002" }]), "LAND-LAS-0002");
+  assert.equal(canonicalSiteId("PIPE-PHX-0106", [{ deal_id: "PIPE-PHX-0106" }]), "PIPE-PHX-0106");
 });
 
 test("a published snapshot is cached per version", () => {

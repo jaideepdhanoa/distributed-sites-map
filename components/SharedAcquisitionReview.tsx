@@ -4,6 +4,7 @@ import { setReviewFilter } from "@/lib/reviewNavigation";
 import { sharedAcquisitionRows } from "@/lib/selection/sharedAcquisition";
 import { workingDrawingHref } from "@/lib/spaces/reviewLink";
 import { ReviewViews, type VisitResult } from "./VisitShortlist";
+import AppChrome from "./AppChrome";
 
 export default function SharedAcquisitionReview({data,error,retry,back,query}:{
   data: VisitResult | null; error:boolean; retry:()=>void; back:string; query:URLSearchParams;
@@ -14,7 +15,8 @@ export default function SharedAcquisitionReview({data,error,retry,back,query}:{
   exportQuery.set("format","shared-csv");
   const origin = "/selection-review?"+query;
   return <main className="space-review-page shortlist-page">
-    <a className="text-link" href={back}>← Pipeline list</a>
+    <AppChrome current="shortlist" />
+    <a className="text-link" href={back}>{back.includes("view=list") ? "← Pipeline list" : "← Map"}</a>
     <ReviewViews visits={false} query={query} sharedCount={data ? all.length : undefined}/>
     <header className="shortlist-intro"><h1>Shared acquisition review</h1>
       <p>The discussion order, parcel drawings and purchase assumptions used in the shared handout. Each cost is per completed charge at the stated utility allowance.</p>

@@ -1,3 +1,4 @@
+import { compactDollars, normalizeMoneyText, plainDollars } from "./displayMoney.ts";
 import { acquisitionPrice } from "./selection/acquisitionPrice.ts";
 import { financialEvidence } from "./purchaseReview.ts";
 import { basisBadge } from "./pricing.ts";
@@ -39,16 +40,17 @@ function shortRoad(value?: unknown) {
 
 export const PIPELINE_COLUMNS = [
   { id: "site", label: "Site" },
-  { id: "priority", label: "Review priority" },
-  { id: "spaces", label: "Charging spaces" },
-  { id: "chargeCost", label: "Cost per charge" },
   { id: "stage", label: "Stage" },
+  { id: "asking", label: "Asking · source" },
+  { id: "chargeCost", label: "Cost per charge" },
+  { id: "chip_waiting", label: "Waiting on" },
+  { id: "chip_next", label: "Next action" },
+  { id: "priority", label: "Review priority", optional: true },
+  { id: "spaces", label: "Charging spaces", optional: true },
   { id: "county", label: "County check", optional: true },
-  { id: "chip_waiting", label: "Waiting on", optional: true },
   { id: "chip_drop", label: "Drop reason", optional: true },
   { id: "chip_advance", label: "Advance reason", optional: true },
   { id: "chip_gap", label: "Biggest gap", optional: true },
-  { id: "chip_next", label: "Next action", optional: true },
   { id: "chip_package", label: "Package", optional: true },
   { id: "chip_business", label: "Business check", optional: true },
   { id: "chip_listing", label: "Listing", optional: true },
@@ -63,13 +65,12 @@ export const PIPELINE_COLUMNS = [
   { id: "chip_environmental", label: "Environmental check", optional: true },
   { id: "merit", label: "Charging review", optional: true },
   { id: "score", label: "Historical score", optional: true },
-  { id: "asking", label: "Asking · source" },
   { id: "acres", label: "Acres", optional: true },
   { id: "perAcre", label: "Per acre", optional: true },
   { id: "openLand", label: "Open land", optional: true },
   { id: "capacity", label: "Power", optional: true },
   { id: "traffic", label: "Traffic", optional: true },
-  { id: "cashFlow", label: "Cash flow" },
+  { id: "cashFlow", label: "Cash flow", optional: true },
   { id: "revenue", label: "Revenue", optional: true },
   { id: "askingRevenue", label: "Asking/revenue", optional: true },
   { id: "askingCash", label: "Asking/cash flow", optional: true },
@@ -356,30 +357,17 @@ export function basisLabel(basis?: string | null) {
 }
 
 export function compactMoney(value?: number | null) {
-  if (value == null || Number.isNaN(value)) return "";
-  const sign = value < 0 ? "-" : "";
-  const number = Math.abs(value);
-  if (number >= 1_000_000) {
-    const shown = number / 1_000_000;
-    let text = shown.toFixed(2);
-    if (text.endsWith("00")) text = shown.toFixed(0);
-    else if (text.endsWith("0")) text = shown.toFixed(1);
-    return `${sign}$${text}M`;
-  }
-  if (number >= 1_000) return `${sign}$${Math.round(number / 1000)}K`;
-  return `${sign}$${Math.round(number).toLocaleString()}`;
+  return compactDollars(value);
 }
 
 export function fullMoney(value?: number | null) {
-  if (value == null || Number.isNaN(value)) return "";
-  const sign = value < 0 ? "-" : "";
-  return `${sign}$${Math.abs(Math.round(value)).toLocaleString()}`;
+  return plainDollars(value);
 }
 
 /** The workbook's own dollar text, shared by the card, compare tray, and list. */
 export function sheetMoney(amount?: number | null, exact?: string | null) {
   const full = cleanFactText(exact);
-  if (full) return full;
+  if (full) return normalizeMoneyText(full);
   return fullMoney(amount) || UNKNOWN;
 }
 

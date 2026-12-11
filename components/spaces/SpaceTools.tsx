@@ -326,10 +326,11 @@ export default function SpaceTools({
       return undefined;
     }
     const place = () => {
-      setMarks(spaces.filter((space) => commentedIds.includes(space.id)).map((space) => {
+      const next = spaces.filter((space) => commentedIds.includes(space.id)).map((space) => {
         const projected = map.project([space.box.center.lng, space.box.center.lat]);
         return { id: space.id, x: projected.x, y: projected.y };
-      }));
+      });
+      setMarks((current) => current.length === next.length && current.every((mark, index) => mark.id === next[index]?.id && mark.x === next[index]?.x && mark.y === next[index]?.y) ? current : next);
     };
     place();
     map.on("move", place);

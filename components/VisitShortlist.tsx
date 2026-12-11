@@ -9,6 +9,7 @@ import type { VisitRecommendation } from "@/lib/selection/visitRecommendations";
 import { isActiveChargingVisit, visitExport, visitGate, visitReadiness } from "@/lib/selection/visitShortlist";
 import { sharedAcquisitionRows } from "@/lib/selection/sharedAcquisition";
 import { VisitDates, useVisitRegister } from "./VisitBooking";
+import AppChrome from "./AppChrome";
 
 export type VisitResult={rows:SelectionRow[];filed?:FiledReview[];visitRecommendations?:VisitRecommendation[]};
 const marketNames:Record<string,string>={PHX:"Phoenix",LAS:"Las Vegas",MIA:"Miami"};
@@ -73,7 +74,8 @@ export default function VisitShortlist({data,error,retry,back}:{data:VisitResult
     anchor.href=url;anchor.download="visit-recommendations.csv";anchor.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
   return <main ref={pane} className="space-review-page shortlist-page visit-page">
-    <a className="text-link" href={back}>← Pipeline list</a><ReviewViews visits query={new URLSearchParams(params.toString())} sharedCount={data ? sharedAcquisitionRows(data.rows,new URLSearchParams()).length : undefined}/>
+    <AppChrome current="shortlist" />
+    <a className="text-link" href={back}>{back.includes("view=list") ? "← Pipeline list" : "← Map"}</a><ReviewViews visits query={new URLSearchParams(params.toString())} sharedCount={data ? sharedAcquisitionRows(data.rows,new URLSearchParams()).length : undefined}/>
     <header className="shortlist-intro"><h1>Visit recommendations</h1>
       <p>Every active site that qualifies for fieldwork appears here, ranked within its market. A visit can resolve a question about access, layout or operations. The acquisition shortlist shows which sites meet the investment criteria.</p></header>
     <div className="space-review-filters">

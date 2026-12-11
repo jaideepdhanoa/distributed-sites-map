@@ -5,6 +5,8 @@ import { inCountedMarket, latestTouch, marketCounts, reviewBadge, shownMarketCou
 import { scoreIssue, storedScoreView } from "../lib/scoreDisplay.ts";
 import type { DealProps } from "../lib/types.ts";
 import { reviewWhen } from "../lib/queue/when.ts";
+import { compactDollars, isEmptyPhrase, normalizeMoneyText, plainDollars } from "../lib/displayMoney.ts";
+import { visitDisplayNote } from "../lib/visitDisplay.ts";
 
 test("market chips add up to All, including Other", () => {
   const counts = marketCounts([
@@ -78,6 +80,32 @@ test("a snapshot change names the refresh, and a proposal names its clock", () =
   assert.equal(reviewWhen({ type: "stage", at: "2026-11-19T18:04:00.000Z", source: "snapshot" }), "Seen in the Nov 19 refresh");
   assert.match(reviewWhen({ type: "next_proposed", at: "2026-11-19T18:04:00.000Z" }), /^Proposed at /);
   assert.match(reviewWhen({ type: "note", at: "2026-11-19T18:04:00.000Z" }), /^Commented at /);
+});
+
+test("totals use one compact or full dollar form and drop cents", () => {
+  assert.equal(compactDollars(2_100_000), "$2.1M");
+  assert.equal(compactDollars(2_950_000), "$2.95M");
+  assert.equal(compactDollars(5_400_000), "$5.4M");
+  assert.equal(compactDollars(699_000), "$699K");
+  assert.equal(compactDollars(2_100), "$2,100");
+  assert.equal(plainDollars(293_372.42), "$293,372");
+  assert.equal(plainDollars(2_100_000), "$2,100,000");
+  assert.equal(normalizeMoneyText("$293,372.42"), "$293,372");
+  assert.equal(normalizeMoneyText("$2.10M"), "$2.1M");
+  assert.equal(normalizeMoneyText("$54,127.60 EBITDA"), "$54,128 EBITDA");
+  assert.equal(normalizeMoneyText("$4.20 per charge"), "$4.20 per charge");
+  assert.equal(isEmptyPhrase("No reading on file"), true);
+  assert.equal(isEmptyPhrase("$2.1M"), false);
+});
+
+test("a visit confirmation in correspondence is the activity note", () => {
+  const note = visitDisplayNote([], [
+    { at: "2026-12-10T16:50:00-07:00", person: "Max Schumacher", summary: "Thanks for acknowledging Thursday's visit." },
+    { at: "2026-12-08T17:23:00-07:00", person: "Max Schumacher", summary: "Jaideep's own send confirmed the site visit for Thursday, December 10 at 3:10 PM and said he will see Max there." },
+  ]);
+  assert.match(note, /Max Schumacher/);
+  assert.match(note, /December 10 at 3:10 PM/);
+  assert.equal(visitDisplayNote([{ type: "note", summary: "Package received" }], []), "");
 });
 
 test("csv export leads with id, market, stage, and drop reason", () => {

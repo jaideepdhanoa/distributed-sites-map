@@ -99,7 +99,7 @@ export function defaultLayout(ids: string[], pinned: string[] = ["site"], hidden
 }
 
 export function phoneColumns(surface: LayoutSurface): string[] {
-  if (surface === "pipeline") return ["site", "priority", "spaces", "chargeCost", "stage", "asking", "cashFlow"];
+  if (surface === "pipeline") return ["site", "stage", "asking", "chargeCost", "chip_waiting", "chip_next"];
   return ["site", "stage", "county", "score"];
 }
 

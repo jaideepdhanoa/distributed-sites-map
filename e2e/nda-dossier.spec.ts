@@ -299,7 +299,7 @@ test("NDAs sits before Ask and discussion is in the first view", async ({ page }
   const order = await page.locator(".top").evaluate((bar) => [...bar.querySelectorAll("[data-testid=nda-queue-tab], [data-testid=ask-open]")].map((node) => node.getAttribute("data-testid")));
   expect(order).toEqual(["nda-queue-tab", "ask-open"]);
   const ask = await page.getByTestId("ask-open").evaluate((node) => getComputedStyle(node).backgroundColor);
-  expect(ask).toBe("rgb(138, 52, 24)");
+  expect(ask).toBe("rgb(255, 253, 248)");
   const discussion = page.getByTestId("nda-discussion");
   await expect(discussion).toBeVisible();
   if (info.project.name !== "mobile") {

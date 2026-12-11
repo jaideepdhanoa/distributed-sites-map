@@ -232,7 +232,7 @@ export default function Timeline({ recordId, relatedId, ndaId = "", onOpenNda }:
   return (
     <section className="tl" data-testid="activity">
       <h3>Activity</h3>
-      {pending ? <p className="note">Loading activity.</p> : null}
+      {pending ? <div className="skeleton-block" role="status" aria-busy="true"><span className="skeleton" /><span className="skeleton short" /><span className="sr">Loading activity</span></div> : null}
       {timelineError ? <p className="note" role="alert" data-testid="activity-timeline-error">Activity could not be loaded. Try this site again.</p> : null}
       {commsError ? <p className="note" role="alert" data-testid="activity-comms-error">Comms could not be loaded. Try this site again.</p> : null}
       {empty ? <p className="note" data-testid="activity-gap">No activity or comms are on file for this site.</p> : null}

@@ -120,7 +120,7 @@ test("an automatic photo review is readable before any aerial is filed", async (
     nextCheck:"Measure the entrance width before placing a row.", sourceUrl:"https://example.org/photo",
     date:"2026-01-02", attribution:"Illustrative field photo"
   }]});
-  const review = page.getByRole("region", {name:"ChatGPT photo review"});
+  const review = page.getByRole("region", {name:"Photo review"});
   await expect(review).toContainText("Operating constraint");
   await expect(review).toContainText("The image shows a driveway");
   await expect(review).toContainText("2026-01-02");
@@ -148,7 +148,7 @@ test("shortlist and portfolio show what the photos change and what still needs c
     await page.goto(path);
     const siteRow = page.locator("li").filter({has:page.getByRole("heading",{name:record.name})});
     await expect(siteRow.getByText("4 supported · up to 5 conditional", {exact:true})).toBeVisible();
-    const findings = siteRow.getByRole("group", {name:"ChatGPT findings on spare space"});
+    const findings = siteRow.getByRole("group", {name:"Photo findings on spare space"});
     await expect(findings.getByText("Operating constraint · Service entrance")).toBeVisible();
     await expect(findings.getByText(constraint.nextCheck, {exact:false})).toBeVisible();
     await expect(findings.getByText(constraint.landmark, {exact:false})).toBeVisible();
@@ -183,7 +183,7 @@ test("review dates, historical views and missing angles survive an unavailable a
     views:[{area:"Front gate",observation:"The gate faces the street.",nextCheck:"Recheck the gate today.",
       viewpoint:"From the public street",heading:55,captureDate:"2018-07",sourceUrl}],
   });
-  const review = page.getByRole("region",{name:"ChatGPT photo review"});
+  const review = page.getByRole("region",{name:"Photo review"});
   await expect(review).toContainText("Queued · Overdue");
   await expect(review).toContainText("Queued 2026-11-01");
   await expect(review).toContainText("Last reviewed 2026-09-12");
@@ -216,7 +216,7 @@ test("the released site card shows the intake history and evidence for its own r
   await page.goto("/?"+new URLSearchParams({city:"MIA",funnel:"pipeline",site:id,sheet:"full"}));
   const card = page.locator("aside.site-record");
   await card.getByRole("tab",{name:"Site fit",exact:true}).click();
-  const panel = card.getByRole("region",{name:"ChatGPT photo review"});
+  const panel = card.getByRole("region",{name:"Photo review"});
   await expect(panel).toBeVisible();
   if (review.tracking.record) await expect(panel).toContainText("Queued "+review.tracking.record.queuedAt.slice(0,10));
   if (review.viewerUrl) await expect(panel.getByRole("link",{name:"Explore Google Street View"})).toHaveAttribute("href",review.viewerUrl);
@@ -252,7 +252,7 @@ test("normal site card ties a Google finding to its layout or next measurement",
   const card=page.locator("aside.site-record");
   await card.getByRole("tab",{name:"Site fit",exact:true}).click();
   await expect(card.getByText("Parcel fit · Up to 4 conditional")).toBeVisible();
-  const panel=card.getByRole("group",{name:"ChatGPT findings on spare space"});
+  const panel=card.getByRole("group",{name:"Photo findings on spare space"});
   await expect(panel.getByText(check.observation)).toBeVisible();
   await expect(panel).toContainText(check.nextCheck);
   await expect(panel).toContainText(check.landmark);

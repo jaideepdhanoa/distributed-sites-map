@@ -22,8 +22,8 @@ export function useVisitRegister(siteId?:string) {
     updated:(visit:NativeVisit)=>setRegister(current=>current ? {...current,visits:{...current.visits,[visit.siteId]:visit}} : null)};
 }
 
-type Props={siteId:string;visit?:NativeVisit;register:VisitRegister;held:boolean;readOnly?:boolean;updated:(v:NativeVisit)=>void;reload:()=>void};
-export function VisitBooking({siteId,visit,register,held,readOnly=false,updated,reload}:Props) {
+type Props={siteId:string;visit?:NativeVisit;register:VisitRegister;held:boolean;readOnly?:boolean;activityConfirmed?:boolean;updated:(v:NativeVisit)=>void;reload:()=>void};
+export function VisitBooking({siteId,visit,register,held,readOnly=false,activityConfirmed=false,updated,reload}:Props) {
   const [edit,setEdit]=useState<{mode:"choice"|"booking";version:number}|null>(null);
   const [message,setMessage]=useState(""),[saving,setSaving]=useState(false),[conflict,setConflict]=useState(false);
   const [retry,setRetry]=useState<{body:string;key:string}|null>(null);
@@ -56,7 +56,7 @@ export function VisitBooking({siteId,visit,register,held,readOnly=false,updated,
   }
   const booking=visit?.booking,choice=visit?.choice;
   return <section className="visit-booking" aria-label="Visit coordination">
-    <VisitDates visit={visit}/>
+    <VisitDates visit={visit} activityConfirmed={activityConfirmed}/>
     {choice?.note && <p><b>Visitor note</b> · {choice.note}</p>}
     {booking && <p><b>Coordinator’s record</b> · {booking.status} · {booking.condition}</p>}
     {booking?.sourceRef && <p><b>Booking evidence</b> · {/^https:\/\//i.test(booking.sourceRef) ?
@@ -91,12 +91,13 @@ export function VisitBooking({siteId,visit,register,held,readOnly=false,updated,
   </section>;
 }
 
-export function VisitDates({visit}:{visit?:NativeVisit}) {
+export function VisitDates({visit, activityConfirmed=false}:{visit?:NativeVisit; activityConfirmed?:boolean}) {
+  const registered = visit?.booking?.confirmedDate || "";
   return (
     <dl className="visit-metrics">
       <div><dt>Visitor choice</dt><dd>{visit?.choice?.decision || "To decide"}</dd></div>
       <div><dt>Preferred date</dt><dd>{visit?.choice?.preferredDate || "Not requested"}</dd></div>
-      <div><dt>Broker-confirmed date</dt><dd>{visit?.booking?.confirmedDate || "Unconfirmed"}</dd></div>
+      <div><dt>{activityConfirmed && !registered ? "Fieldwork register" : "Broker-confirmed date"}</dt><dd>{registered || (activityConfirmed ? "Register not yet updated" : "Unconfirmed")}</dd></div>
     </dl>
   );
 }

@@ -22,6 +22,15 @@ import CommentThread from "@/components/comments/CommentThread";
 import OptionReview, { useOptionReviews, useSaveReview } from "./OptionReview";
 
 type Loaded = { browserFit?:{value:string;count:number|null}; row: Assessment; reviewedOn: string; alternative?: {row: Assessment; reviewedOn: string} };
+
+function stallLead(row: Assessment, recordedStalls: number | null | undefined, fallback: string): string {
+  const filed = row.recorded != null && row.recorded > 0 ? row.recorded : null;
+  const laidOut = row.parcelCases?.[0]?.rows.reduce((sum, item) => sum + (item.count || 0), 0) || null;
+  const count = filed || (laidOut && laidOut > 0 ? laidOut : null) || (recordedStalls != null && recordedStalls > 0 ? recordedStalls : null);
+  if (count) return `${count} ${count === 1 ? "stall" : "stalls"}`;
+  if (row.inventory) return "Whole-parcel assessment";
+  return fallback;
+}
 const missing: Record<Option, string> = {
   retain: "No independent pad outlined. Check the recorded layout and access before counting stalls.",
   outdoor: "No outdoor area outlined. Check for parking, vacuums or staging that could be released at the hours the fleet needs.",
@@ -155,7 +164,7 @@ function Workspace({ site, data, photos, onOverlay, refreshGround, coverage }: {
     <p className="space-date">Layout review · {reviewedOn}{row.cohort !== "active" ? " · " + (row.cohort === "dropped" ? "Dropped record" : "Off-market record") : ""}</p>
   </div>;
 }
-export default function SpaceOptions({ site, photos, compact, onOpen, onOverlay, workingMix }: { site: string; workingMix?:string; photos?: PhotoCard; compact?: boolean; onOpen?: () => void; onOverlay?: (v: MapOutline | null) => void }) {
+export default function SpaceOptions({ site, photos, compact, onOpen, onOverlay, workingMix, recordedStalls }: { site: string; workingMix?:string; recordedStalls?: number | null; photos?: PhotoCard; compact?: boolean; onOpen?: () => void; onOverlay?: (v: MapOutline | null) => void }) {
   const params = useSearchParams();
   const linked = params.get("panel") === "space-options";
   const groundLink = params.get("ground") === "1";
@@ -218,8 +227,10 @@ export default function SpaceOptions({ site, photos, compact, onOpen, onOverlay,
     {row?.zones.some(z=>z.kind!=="clear") && <a className="paper-btn" href={workingMix ? workingDrawingHref(site, workingMix) : spacesMapHref(site)}>{workingMix ? "Open shared acquisition drawing" : "Open spaces on main map"}</a>}
     {row && !open && <div className="space-top">
       {row.image && <div className="space-thumb"><OptionAerial image={row.image} zones={row.zones} thumbnail/><button type="button" className="text-link" aria-label="Open annotated layout" onClick={() => setOpen(true)} /></div>}
-      <div><strong>{row.inventory ? "Whole-parcel assessment" : first ? first.label : row.status === "hold" ? "Parcel or imagery check" : row.status === "needs-image" ? "Aerial needed" : "Layout needs measurement"}</strong>
-      <p>{row.inventory ? row.summary : summary}</p>{loaded?.browserFit ? <small>Parcel fit · {loaded.browserFit.value}</small> : first && !row.inventory && <small>{options[opt]} · {fitLabel}{compactFit && " in outline test"}</small>}</div>
+      <div><strong>{stallLead(row, recordedStalls, loaded?.browserFit?.value || fitLabel)}</strong>
+      <p className="layer-meta">{row.inventory ? "Whole-parcel assessment" : first ? first.label : row.status === "hold" ? "Parcel or imagery check" : row.status === "needs-image" ? "Aerial needed" : "Layout needs measurement"}</p>
+      <details className="disclosure"><summary className="disclosure">Read the assessment</summary><p>{row.inventory ? row.summary : summary}</p></details>
+      {loaded?.browserFit ? <small>Parcel fit · {loaded.browserFit.value}</small> : first && !row.inventory && <small>{options[opt]} · {fitLabel}{compactFit && " in outline test"}</small>}</div>
     </div>}
     {open && row && <p className="space-recorded">{summary}</p>}
     {row?.photoChecks?.some(check=>check.browserViewKey) && <PhotoFitChecks checks={row.photoChecks.filter(check=>check.browserViewKey)}/>}

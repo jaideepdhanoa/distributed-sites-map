@@ -18,7 +18,7 @@ test("old column layouts acquire the decision columns once and retain the remain
   assert.deepEqual(layout.sort,{id:"chargeCost",desc:false});
   for (const id of ["county","score","openLand"]) assert.ok(layout.hidden.includes(id));
   assert.deepEqual(sanitizeLayout(layout,ids),layout);
-  assert.deepEqual(defaultColumnIds().slice(0,4), ["site","priority","spaces","chargeCost"]);
+  assert.deepEqual(defaultColumnIds().slice(0, 6), ["site", "stage", "asking", "chargeCost", "chip_waiting", "chip_next"]);
   assert.ok(!allowedIds(ids,false).some(id=>["priority","spaces","chargeCost"].includes(id)));
 });
 

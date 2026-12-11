@@ -372,6 +372,7 @@ export default function MapView(props: Props) {
   const [readout, setReadout] = useState("");
   const [mapGeneration, setMapGeneration] = useState(0);
   const [mapFailed, setMapFailed] = useState("");
+  const [basemapReady, setBasemapReady] = useState(false);
   const points = useRef<[number, number][]>([]);
   const propsRef = useRef(props);
   propsRef.current = props;
@@ -669,7 +670,7 @@ export default function MapView(props: Props) {
             layout: {
               "text-field": ["get", "pill"],
               "text-font": ["Noto Sans Regular"],
-              "text-size": 12,
+              "text-size": 14,
               "text-offset": [0, 1.6],
               "text-anchor": "top",
               "text-allow-overlap": false,
@@ -881,10 +882,16 @@ export default function MapView(props: Props) {
       return;
     }
     setMapFailed("");
+    setBasemapReady(false);
     propsRef.current.onMapFailed?.("");
     active = map;
+    const markReady = () => {
+      if (!cancelled) setBasemapReady(true);
+    };
+    map.once("load", markReady);
+    map.once("idle", markReady);
     stopTiles = watchFirstBasemapTile(map, style,
-      () => !document.hidden && !node.current?.closest(".list-open, .table-open, .reviewing, .nda-open, .loops-open"),
+      () => !document.hidden && !node.current?.closest(".list-open, .table-open, .nda-open, .loops-open"),
       () => {
         const message = "The basemap tiles did not load.";
         setMapFailed(message);
@@ -1683,7 +1690,7 @@ export default function MapView(props: Props) {
           layout: {
             "text-field": ["get", "pill"],
             "text-font": ["Noto Sans Regular"],
-            "text-size": 13,
+            "text-size": 14,
             "text-offset": [0, 1.55],
             "text-anchor": "top",
             "text-allow-overlap": false,
@@ -2092,8 +2099,9 @@ export default function MapView(props: Props) {
     const focus = props.reviewFocus;
     if (!map || !focus) return;
     let cancel = false;
+    let jumped = false;
     const go = () => {
-      if (cancel || !mapRef.current) return;
+      if (cancel || !mapRef.current || jumped) return;
       const pad = pointPadding(map);
       const center = map.getCenter();
       const padded = Math.abs((map.getPadding().right ?? 0) - pad.right) < 1;
@@ -2101,19 +2109,19 @@ export default function MapView(props: Props) {
         && Math.abs(center.lng - focus.lng) < 0.02
         && Math.abs(center.lat - focus.lat) < 0.02;
       markCentered(map, propsRef.current.selectedId || "", focus.lng, focus.lat);
-      if (!near) map.jumpTo({ center: [focus.lng, focus.lat], zoom: focus.zoom, padding: pad });
+      if (!near) {
+        jumped = true;
+        map.jumpTo({ center: [focus.lng, focus.lat], zoom: focus.zoom, padding: pad });
+      }
     };
     go();
+    map.resize();
     map.on("idle", go);
-    const timer = window.setInterval(go, 250);
-    const stop = window.setTimeout(() => window.clearInterval(timer), 3000);
     return () => {
       cancel = true;
       map.off("idle", go);
-      window.clearInterval(timer);
-      window.clearTimeout(stop);
     };
-  }, [mapGeneration, reviewToken, props.reviewFocus]);
+  }, [mapGeneration, reviewToken]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -2285,6 +2293,11 @@ export default function MapView(props: Props) {
   return (
       <div className={`stage-map${mapFailed ? " map-unavailable" : ""}`} data-basemap={props.basemap || "positron"}>
       <div ref={node} className="map" />
+      {!mapFailed && !basemapReady ? (
+        <div className="map-skeleton" role="status" data-testid="map-skeleton">
+          <span className="sr">Loading map</span>
+        </div>
+      ) : null}
       {mapGeneration && mapRef.current ? (
         <SpaceTools
           map={mapRef.current}

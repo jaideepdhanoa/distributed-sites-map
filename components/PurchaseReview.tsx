@@ -82,17 +82,19 @@ export default function PurchaseReview({deal,pnl,power}:{deal:DealProps;pnl:Retu
   return <section className="purchase-review" aria-label="Purchase support" data-testid="purchase-review">
     {chargingSection}
     <div className="purchase-summary">
-    <header><p className="eyebrow">Site financials</p><h3>Can the business carry the purchase?</h3>
+    <header><p className="eyebrow">Site financials</p><h3 className="section-title">Can the business carry the purchase?</h3>
       <p className="purchase-basis">{evidence}{w?.checked && " · Checked "+w.checked}</p></header>
     <article className="purchase-lead">
       <span>{leadLabel}</span>{baseline && <small>Workbook baseline inspection</small>}
       <strong>{amount(annual ?? claim ?? standaloneEarnings ?? revenue ?? ask)}</strong>
       <small>{leadNote.join(" · ")}</small>
+      <p className="layer-meta">{annual!=null ? "Retained annual cash is operating cash left after upkeep and oversight, before the purchase charge." : "This is the strongest earnings figure on file."}</p>
       {source?.sourceHref && <a className="text-link" href={source.sourceHref} target="_blank" rel="noreferrer">Open earnings source ↗</a>}
     </article>
     {annual!=null && result?.charge!=null && <div className="purchase-funding" aria-label="Annual purchase coverage">
       <div><span>Annual charge at ask</span><b>{amount(result.charge)}</b></div>
-      <div><span>{result.gap==null ? "Annual balance" : result.gap<0 ? "Annual shortfall" : "Annual surplus"}</span><b>{amount(result.gap==null?null:Math.abs(result.gap))}</b></div>
+      <div><span>{result.gap==null ? "Annual balance" : result.gap<0 ? "Annual shortfall" : "Annual surplus"}</span><b>{amount(result.gap==null?null:Math.abs(result.gap))}</b>
+        <small className="layer-meta">{result.gap!=null && result.gap<0 ? "Operating cash does not cover the annual charge at this price." : "Operating cash compared with the annual charge at this price."}</small></div>
       {result.charge>0 && <p><span className="purchase-meter" aria-hidden="true"><i style={{width:Math.max(0,Math.min(100,100*annual/result.charge))+"%"}}/></span>
         {percent(annual/result.charge)} of the asking-price charge covered by operating cash</p>}
     </div>}
@@ -102,7 +104,8 @@ export default function PurchaseReview({deal,pnl,power}:{deal:DealProps;pnl:Retu
     </div>
     {deal.selectionResearch && <SelectionResearch row={deal.selectionResearch} fitReview={deal.charging?.fitReview}/>}
     {data && w && a && result && <>
-      <h4>Cash from operations</h4>
+      <h4 className="section-title">Cash from operations</h4>
+      <p className="layer-meta">Moove oversight is the annual network cost in this purchase model. Workbook input is the seller figure. Normalized recast is the adjusted earnings used for the price.</p>
       {w.normalized!=null && <div className="segmented" role="group" aria-label="Earnings basis">{(["workbook","normalized"] as const).map(b=><button type="button" key={b} aria-pressed={b===scenario.basis} className={b===scenario.basis?"segmented on":"segmented"} onClick={()=>switchCase({basis:b})}>{b==="workbook"?"Workbook input":"Normalized recast"}</button>)}</div>}
       <Ledger rows={[[basisLabel,amount(result.ebitda)],["Annual revenue"+(result.inferredRevenue?" · inferred from margin":""),amount(result.revenue)],
         ["Upkeep reserve · "+percent(a.upkeep),amount(result.upkeep==null?null:-result.upkeep)],["Moove oversight",amount(a.oversight==null?null:-a.oversight)],

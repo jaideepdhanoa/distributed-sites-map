@@ -41,7 +41,10 @@ export default function LoginPage() {
         </label>
         {error ? <p className="err">{error}</p> : null}
         <button className="primary" type="submit" disabled={pending}>{pending ? "Checking…" : "Sign in"}</button>
-        <p className="note">Ask Jaideep for access</p>
+        <details className="disclosure login-access">
+          <summary className="disclosure">Ask Jaideep for access</summary>
+          <p className="note">Need access? Ask Jaideep to add your email to the team list.</p>
+        </details>
       </form>
     </main>
   );

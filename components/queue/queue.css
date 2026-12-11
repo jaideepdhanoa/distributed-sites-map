@@ -114,7 +114,17 @@
 .shell.reviewing { grid-template-rows: auto auto minmax(0, 1fr); }
 .shell.reviewing .map-stage { display: grid; grid-template-columns: 260px minmax(0, 1fr); min-height: 0; }
 .shell.reviewing .legend { display: none; }
-.shell.reviewing .stage-map { position: relative; grid-column: 2; grid-row: 1; height: 100%; min-height: 0; }
+.shell.reviewing .map-stage { position: relative; }
+.shell.reviewing .stage-map {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 260px;
+  height: auto;
+  width: auto;
+  min-height: 0;
+}
 .review-rail {
   position: relative;
   grid-column: 1;
@@ -212,15 +222,15 @@
     align-items: center;
     min-height: 0;
     padding: 6px 8px;
+    overflow: visible;
   }
   .review-count { grid-area: count; }
-  .review-summary { grid-area: summary; }
-  .review-summary button { max-width: 100%; }
+  .review-summary { grid-area: summary; min-width: 0; }
+  .review-summary button { max-width: 100%; overflow: visible; text-overflow: clip; white-space: normal; text-align: left; }
   .review-exit { grid-area: exit; margin-left: 0; justify-self: end; }
   .review-nav { grid-area: nav; }
-  .review-since-wrap, .review-since-text { grid-area: since; max-width: none; }
-  .review-since-wrap .review-step { white-space: nowrap; text-align: left; }
-  .review-bar .primary { grid-area: reviewed; justify-self: start; }
+  .review-since-wrap, .review-since-text { grid-area: since; max-width: none; min-width: 0; }
+  .review-since-wrap .review-step { white-space: normal; text-align: left; text-overflow: clip; }
   .review-more { grid-area: more; justify-self: end; }
   .review-bar .review-nav button.review-step { min-width: 44px; width: 44px; padding: 0; font-size: 0; }
   .review-bar .review-nav button.review-step::after { font-size: var(--type-lead); line-height: 1; }

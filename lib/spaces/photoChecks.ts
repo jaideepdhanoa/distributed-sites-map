@@ -93,7 +93,7 @@ export function applyPhotoChecks(base:PipelineFit, checks:PhotoCheck[]):Pipeline
   const remaining = previousCount===null ? [] : unaffected.filter(l=>l.stalls<=previousCount);
   const safeCount = remaining.length ? Math.max(...remaining.map(l=>l.stalls)) : null;
   const limited=previousCount!==safeCount && constraints.some(c=>c.browserViewKey);
-  return {...base,photoChecks:checks,layouts,count:safeCount,...(limited ? {photoRecommendationLimited:true} : {}),value:safeCount==null?"Photo check needed":safeCount+" spaces",
+  return {...base,photoChecks:checks,layouts,count:safeCount,...(limited ? {photoRecommendationLimited:true} : {}),value:safeCount==null?"Photo check needed":safeCount===1?"1 space":safeCount+" spaces",
     basis:next[0]};
 }
 

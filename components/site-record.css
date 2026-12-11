@@ -14,6 +14,32 @@
 .site-record .record-identity h2 { margin: 0; font: 600 clamp(23px, 5.8cqi, 32px)/1.08 var(--font-serif), Georgia, serif; }
 .record-identity .record-address { margin: 4px 0 0; font-size: 14px; color: var(--record-muted); }
 .record-identity .close { position: static; flex: none; float: none; margin: 0; }
+.record-close { display: flex; align-items: center; gap: 8px; flex: none; }
+.summary-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 12px;
+  margin: 0;
+  padding: 8px var(--record-gutter) 12px;
+  border-bottom: 1px solid var(--record-rule);
+}
+.summary-strip div { min-width: 0; }
+.summary-strip dt { font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-3); }
+.summary-strip dd { margin: 2px 0 0; font-weight: 650; }
+.summary-next {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-weight: 550;
+}
+.empty-value { color: var(--ink-3); font-weight: 550; }
+.empty-value small, .summary-strip small { display: block; font-weight: 450; color: var(--ink-3); }
+@media (max-width: 767px) {
+  .summary-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px; padding-top: 4px; padding-bottom: 8px; }
+  .site-record .record-title { max-height: 6.5rem; }
+  .site-record > .panel-tabs { flex-wrap: wrap; overflow: visible; }
+}
 .record-identity .card-chips { margin: 8px 0 0; }
 .record-identity .stage-decision { font-size: 12px; }
 .site-record > .panel-tabs {
@@ -21,6 +47,13 @@
   padding: 0 var(--record-gutter); overflow-x: auto; scrollbar-width: thin;
   border-bottom: 1px solid var(--record-rule); background: var(--paper-card);
 }
+.deal-changes {
+  margin-top: 36px;
+  padding-top: 20px;
+  border-top: 1px solid var(--record-rule);
+}
+.deal-changes[open] { display: grid; gap: 8px; }
+.deal-changes > summary { margin-bottom: 4px; }
 .site-record .panel-tabs .chip {
   flex: none; min-height: 40px; padding: 5px 1px; border: 0; border-bottom: 3px solid transparent;
   border-radius: 0; background: transparent; box-shadow: none; color: var(--record-muted); font-weight: 550;
@@ -85,9 +118,20 @@
 .site-record .record-workflow .card-chips { align-items: flex-start; }
 @media (max-width: 767px) {
   .site-record .record-identity { padding-top: 2px; padding-bottom: 6px; }
-  .site-record .record-identity .close, .site-record .panel-tabs .chip { min-height: 44px; }
+  .site-record .record-identity .close, .site-record .panel-tabs .chip { min-height: 44px; min-width: 44px; }
   .site-record .record-identity .close { min-width: 44px; }
-  .site-record > .panel-tabs { gap: 15px; }
+  .site-record > .panel-tabs {
+    flex-wrap: wrap;
+    overflow: visible;
+    gap: 0 8px;
+    scrollbar-width: none;
+  }
+  .site-record .panel-tabs .chip {
+    flex: 1 1 30%;
+    justify-content: center;
+    white-space: nowrap;
+    padding: 8px 6px;
+  }
   .site-record.drawer.snap-peek .panel-sections { display: block; }
   .site-record > .sheet-handle .sheet-grab { height: 22px; }
   .site-record .record-brief > details > summary, .site-record .acquisition-brief > details > summary, .site-record .record-disclosure > summary { min-height: 44px; }
@@ -103,7 +147,7 @@
 .record-snapshot dd:has(strong) { min-height: 36px; }
 .record-snapshot .figure-hold { display: block; }
 @media (min-width: 380px) and (max-width: 767px) {
-  .site-record > .panel-tabs { gap: 12px; }
+  .site-record > .panel-tabs { column-gap: 8px; row-gap: 0; }
 }
 .site-record .record-snapshot dl > div:has(.figure-hold), .site-record .record-snapshot dl > div:has(dd > strong) {
   min-height: 72px;
@@ -115,6 +159,14 @@
   border-radius: 10px;
   overflow: hidden;
 }
+.site-record .overview-frame .hero-frame:not(:has(img)):not(:has(iframe)) {
+  aspect-ratio: auto;
+  min-height: 0;
+  height: auto;
+}
+.linked-site-programs { display: grid; gap: 4px; margin: 0 0 12px; }
+.linked-site-programs .depot-documents { margin: 0; }
+.space-summary { position: relative; z-index: 2; scroll-margin: 96px 0 140px; }
 .site-record .overview-frame .hero-frame:has([data-testid="street-view-error"]) {
   min-height: 120px;
   padding: 16px 12px 52px;

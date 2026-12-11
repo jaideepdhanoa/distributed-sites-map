@@ -195,7 +195,7 @@ assert.match(spareLandSqft(null, 1.2).value, /sq ft/);
 assert.equal(spareLandSqft(null, 1.2).note, "Census estimate");
 assert.equal(defaultColumnIds().includes("address"), false);
 assert.equal(defaultColumnIds().includes("site"), true);
-assert.deepEqual(defaultColumnIds(), ["site", "priority", "spaces", "chargeCost", "stage", "asking", "cashFlow"]);
+assert.deepEqual(defaultColumnIds(), ["site", "stage", "asking", "chargeCost", "chip_waiting", "chip_next"]);
 assert.deepEqual(parseColumns("site,capacity,traffic"), ["site", "capacity", "traffic"]);
 assert.deepEqual(parseColumns(null).includes("nda"), false);
 assert.equal(parseColumns("site,nda").includes("nda"), true);

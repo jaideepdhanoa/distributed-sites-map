@@ -1,8 +1,9 @@
 import type { AcquisitionOfferCase } from "@/lib/charging/acquisitionOffer";
 import { amounts } from "@/lib/charging/model";
 
-const currency = new Intl.NumberFormat("en-US", { style:"currency", currency:"USD", notation:"compact", maximumFractionDigits:3 });
-export const compactMoney = (value:number) => currency.format(value);
+import { compactDollars } from "@/lib/displayMoney";
+
+export const compactMoney = (value:number) => compactDollars(value);
 
 function compactOffer(value:number) {
   // A rounded-up offer would exceed the modeled limit.

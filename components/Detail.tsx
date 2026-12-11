@@ -1,4 +1,8 @@
+import { pipelineCost } from "@/lib/charging/pipelineCost";
+import { isEmptyPhrase, normalizeMoneyText, plainDollars } from "@/lib/displayMoney";
+import { contactFromComms } from "@/lib/visitDisplay";
 import { askingView } from "@/lib/selection/acquisitionPrice";
+import EmptyValue from "./EmptyValue";
 import type { PowerRecords } from "@/lib/powerLinkIndex";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { DealProps, SiteProps, UnscreenedProps } from "@/lib/types";
@@ -226,21 +230,94 @@ function SiteSnapshot({ site, deal, signedIn, tiles, pending }: {
   const cashLabel = statementLabel || deal?.cash_flow_label || "Cash flow";
   const cashNote = tiles ? tiles.cash.note.replace(cashLabel + " · ", "") : [cash?.note, basisBadge(deal?.earnings_basis) || basisBadge(cash?.basis)].filter(Boolean).join(" · ");
   const revenueNote = tiles ? tiles.revenue.note : deal?.revenue_basis;
+  const cashTitle = /normal/i.test(cashLabel) ? cashLabel : `Stated ${cashLabel}`;
+  const figure = (value: string | undefined, hint?: string) => {
+    const text = normalizeMoneyText(value || "");
+    return isEmptyPhrase(text) ? <EmptyValue hint={hint} /> : text;
+  };
   return <section className="record-snapshot" aria-label="Site at a glance" data-testid="card-numbers">
     <h3>Site at a glance</h3>
     <dl>
-      {signedIn && <div><dt>Asking price</dt><dd>{ask === "—" ? "Not on file" : ask}</dd></div>}
+      {signedIn && <div><dt>Asking price</dt><dd>{figure(ask, "Check the listing or ask the broker")}</dd></div>}
       {showIncome && <>
-        <div data-testid="overview-revenue"><dt>Revenue</dt><dd>{pending ? <PendingFigure/> : <><strong>{tiles?.revenue.text || revenue?.text || "Not on file"}</strong>
+        <div data-testid="overview-revenue"><dt>Stated revenue</dt><dd>{pending ? <PendingFigure/> : <><strong>{figure(tiles?.revenue.text || revenue?.text, "Ask for the annual statement")}</strong>
           {revenueNote && <small>{revenueNote}</small>}</>}</dd></div>
-        <div data-testid="overview-cash"><dt>{cashLabel}</dt><dd>{pending ? <PendingFigure/> : <><strong>{tiles?.cash.text || cash.value || "Not on file"}</strong>
+        <div data-testid="overview-cash"><dt>{cashTitle}</dt><dd>{pending ? <PendingFigure/> : <><strong>{figure(tiles?.cash.text || cash.value, "Ask for earnings")}</strong>
           {cashNote && <small>{cashNote}</small>}</>}</dd></div>
       </>}
-      <div><dt>Power evidence</dt><dd>{power || "No reading on file"}</dd></div>
-      <div><dt>{market.trafficBasis || "Road traffic"}</dt><dd>{market.traffic == null ? "No count on file" : market.traffic.toLocaleString("en-US") + " vehicles/day"}</dd></div>
+      <div><dt>Power evidence</dt><dd>{power || <EmptyValue hint="Add a utility reading" />}</dd></div>
+      <div><dt>{market.trafficBasis || "Road traffic"}</dt><dd>{market.traffic == null ? <EmptyValue hint="No traffic count recorded" /> : market.traffic.toLocaleString("en-US") + " vehicles/day"}</dd></div>
       {market.washes != null && <div><dt>Washes within 1 mi</dt><dd>{market.washes}</dd></div>}
     </dl>
+    {showIncome ? <p className="layer-meta">Stated figures are the seller package. Financials shows the normalized recast when one is on file.</p> : null}
   </section>;
+}
+
+const correspondenceCache = new Map<string, { name: string; email: string } | null>();
+
+function useCorrespondenceContact(siteId: string, enabled: boolean) {
+  const [contact, setContact] = useState<{ name: string; email: string } | null>(() => correspondenceCache.get(siteId) ?? null);
+  const [settled, setSettled] = useState(() => !enabled || correspondenceCache.has(siteId));
+  useEffect(() => {
+    if (!enabled || !siteId) return undefined;
+    const cached = correspondenceCache.get(siteId);
+    if (cached !== undefined) {
+      setContact(cached);
+      setSettled(true);
+      return undefined;
+    }
+    setContact(null);
+    let cancel = false;
+    const controller = new AbortController();
+    setSettled(false);
+    fetch(`/api/data/comms?id=${encodeURIComponent(siteId)}`, { signal: controller.signal, cache: "no-store" })
+      .then(async (response) => (response.ok ? response.json() as Promise<{ rows?: { person?: string; summary?: string }[]; internal?: { person?: string; summary?: string }[] }> : null))
+      .then((body) => {
+        const next = contactFromComms([...(body?.rows || []), ...(body?.internal || [])]);
+        correspondenceCache.set(siteId, next);
+        if (!cancel) {
+          setContact(next);
+          setSettled(true);
+        }
+      })
+      .catch(() => {
+        if (!cancel) setSettled(true);
+      });
+    return () => {
+      cancel = true;
+      controller.abort();
+    };
+  }, [siteId, enabled]);
+  return { contact, settled };
+}
+
+function SummaryStrip({ deal, site, signedIn, pending }: { deal: DealProps; site?: SiteProps | null; signedIn: boolean; pending: boolean }) {
+  const ask = askingView(deal);
+  const cash = cashTile(deal);
+  const cost = deal.charging ? pipelineCost(deal.charging).value : "";
+  const next = deal.opportunityReview?.primary.next || deal.next_step || "";
+  const phone = site?.phone?.trim() || "";
+  const broker = shownBroker(deal);
+  const correspondence = useCorrespondenceContact(deal.deal_id, signedIn && !phone && !broker);
+  const normalized = deal.purchase?.inputs?.normalized;
+  const statedEmpty = !signedIn || cash.hidden || isEmptyPhrase(cash.value);
+  const statedLabel = /normal/i.test(deal.cash_flow_label || "") ? (deal.cash_flow_label || "Normalized EBITDA") : "Stated EBITDA";
+  const showNormalized = normalized != null && Number.isFinite(normalized);
+  const earningsLabel = statedEmpty && showNormalized ? "Normalized EBITDA" : statedLabel;
+  const earningsValue = statedEmpty && showNormalized ? plainDollars(normalized) : normalizeMoneyText(cash.value);
+  const contactName = broker || correspondence.contact?.name || "";
+  const contactEmail = correspondence.contact?.email || "";
+  return <dl className="summary-strip" aria-label="Site summary">
+    <div><dt>Stage</dt><dd><StageChip deal={deal} /></dd></div>
+    <div><dt>Ask</dt><dd>{!signedIn || isEmptyPhrase(ask.amount) ? <EmptyValue hint="Check the listing" /> : normalizeMoneyText(ask.amount)}</dd></div>
+    <div><dt>{earningsLabel}</dt><dd>{!signedIn ? <EmptyValue /> : pending && !showNormalized ? <PendingFigure /> : isEmptyPhrase(earningsValue) ? <EmptyValue hint="Ask for earnings" /> : <>
+      {earningsValue}
+      {!statedEmpty && showNormalized ? <small>Normalized {plainDollars(normalized)}</small> : null}
+    </>}</dd></div>
+    <div><dt>Per charge</dt><dd>{!signedIn || isEmptyPhrase(cost) ? <EmptyValue hint="Needs a layout" /> : cost}</dd></div>
+    <div><dt>Next</dt><dd>{next ? <span className="summary-next" title={next}>{next}</span> : <EmptyValue hint="Choose the next check" />}</dd></div>
+    <div><dt>Contact</dt><dd>{phone ? <a className="text-link" href={`tel:${phone}`}>{contactName || phone}</a> : contactEmail ? <a className="text-link" href={`mailto:${contactEmail}`}>{contactName || contactEmail}</a> : contactName ? <a className="text-link" href={`/?site=${encodeURIComponent(deal.deal_id)}&panel=activity&sheet=full`}>{contactName}</a> : !correspondence.settled ? <span className="skeleton" aria-busy="true"><span className="sr">Loading contact</span></span> : <EmptyValue hint="Add a contact on the property record" />}</dd></div>
+  </dl>;
 }
 
 function visibleChips(deal: DealProps, signedIn: boolean): TagView[] {
@@ -418,11 +495,13 @@ function RecordDrawer({ id, name, address, context, status, banner, tools, navig
           {address && address !== name && <p className="record-address">{address}</p>}
           {status}
         </div>
-        <button className="close" type="button" aria-label="Close" onClick={onClose}>×</button>
+        <div className="record-close">
+          {sheet?.onSnap ? <button type="button" className="text-link only-mobile" onClick={() => sheet.onSnap?.("peek")}>Map</button> : null}
+          <button className="close" type="button" aria-label="Close" onClick={onClose}>×</button>
+        </div>
       </header>
-      {banner}
       {navigation && <RecordNavigation financials={signedIn} visits={visits} />}
-      <div className="drawer-scroll">{tools}{children}</div>
+      <div className="drawer-scroll">{banner}{tools}{children}</div>
     </aside>;
 }
 
@@ -841,7 +920,7 @@ export function DealDetail({
   );
   return (
     <RecordDrawer key={deal.deal_id} visits={signedIn && deal.kind==="pipeline"} id={deal.deal_id} name={deal.name} address={deal.address} context={[cityLabel(deal.city), deal.business_type || (deal.kind === "land" ? "Land" : "Pipeline site")].filter(Boolean).join(" · ")}
-      status={<DecisionChips deal={deal} waiting={waiting} extras={gap ? [gap] : []} testId="header-chips" />} banner={banner} sheet={sheet} onClose={onClose} onSwipe={onSwipe} signedIn={signedIn}
+      status={<DecisionChips deal={deal} waiting={waiting} extras={gap ? [gap] : []} testId="header-chips" />} banner={<>{deal.kind === "pipeline" ? <SummaryStrip deal={deal} site={universeSite} signedIn={signedIn} pending={figuresPending} /> : null}{banner}</>} sheet={sheet} onClose={onClose} onSwipe={onSwipe} signedIn={signedIn}
       tools={<>
         {locationFix ? <LocationFix id={deal.deal_id} mode={locationFix} address={deal.address || ""} lat={lat} lng={lng} /> : null}
         {outsideFilter ? <p className="note" data-testid="outside-filter">Outside the current filter</p> : null}
@@ -854,10 +933,11 @@ export function DealDetail({
         economics={<>{signedIn && deal.kind !== "pipeline" && deal.charging && <MeritCard deal={deal}/>}<Economics pnl={pnl} deal={deal} site={universeSite} signedIn={signedIn} /></>}
         overview={
           <>
-            <SitePhotos layout="frame" card={overviewPhotos} siteKey={deal.deal_id} />
             {acquisitionLinks}
             <RecordBrief power={power} target={{ kind: "deal", id: deal.deal_id }} pnl={pnl} deal={deal} site={universeSite} signedIn={signedIn}
               snapshot={figuresReady ? <SiteSnapshot site={universeSite} deal={deal} signedIn={signedIn} tiles={pnl.tiles} pending={figuresPending} /> : <FigureSkeleton />} />
+            {figuresReady ? <KeyStrip power={power} deal={deal} hasPin={hasPin} peers={peers || []} universeSite={universeSite} signedIn={signedIn} tiles={pnl.tiles} pending={figuresPending} /> : null}
+            <SitePhotos layout="frame" card={overviewPhotos} siteKey={deal.deal_id} />
             <details className="disclosure record-disclosure">
               <summary className="disclosure">Property, contacts and sources</summary>
               <CardLinks
@@ -916,7 +996,7 @@ export function DealDetail({
         }
         numbers={
           <>
-            {signedIn && deal.kind === "pipeline" && <SpaceOptions key={deal.deal_id} site={deal.deal_id} workingMix={deal.charging?.workingLayout?.mixId} photos={photos} onOverlay={onLayoutOverlay} />}
+            {signedIn && deal.kind === "pipeline" && <SpaceOptions key={deal.deal_id} site={deal.deal_id} workingMix={deal.charging?.workingLayout?.mixId} recordedStalls={deal.charging?.workingLayout?.stalls ?? deal.opportunityReview?.workingLayout?.stalls ?? deal.charging?.selectedStalls ?? null} photos={photos} onOverlay={onLayoutOverlay} />}
             <details className="disclosure record-disclosure record-imagery"><summary className="disclosure">View imagery</summary><SitePhotos card={photos} siteKey={deal.deal_id} aerialUrl={aerial?.url || ""} /></details>
             {signedIn && <SpaceSummary count={spaceCount} slots={spaceSlots} sqft={spaceSqft} note={spaceNote} onMark={onMarkSpace} />}
             {signedIn && savedLots}
@@ -946,9 +1026,10 @@ export function DealDetail({
         workflow={<section className="decision-block record-workflow" data-testid="decision-block">
           <h3>Deal actions</h3>
           {nextCard}
-          {diligence.length > 0 && <details className="disclosure"><summary className="disclosure">What has been verified?</summary>
-            <ChipRow chips={diligence} testId="diligence-home" titled />
-          </details>}
+          <section aria-label="What has been verified?">
+            <h3>What has been verified?</h3>
+            {diligence.length ? <ul className="verified-list">{diligence.map((chip) => <li key={chip.family + chip.code}><ChipRow chips={[chip]} testId="diligence-home" titled /></li>)}</ul> : <EmptyValue hint="Record a check on this tab" />}
+          </section>
           <div className="card-chips">
             <NdaChip deal={deal} signedIn={signedIn} showMissing onOpen={onOpenNda} />
             {onOpenNda && deal.nda_id && cardNdaLabel(deal, Boolean(signedIn)) ? (

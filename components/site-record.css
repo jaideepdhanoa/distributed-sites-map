@@ -36,7 +36,8 @@
 .empty-value { color: var(--ink-3); font-weight: 550; }
 .empty-value small, .summary-strip small { display: block; font-weight: 450; color: var(--ink-3); }
 @media (max-width: 767px) {
-  .summary-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .summary-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px; padding-top: 4px; padding-bottom: 8px; }
+  .site-record .record-title { max-height: 6.5rem; }
   .site-record > .panel-tabs { flex-wrap: wrap; overflow: visible; }
 }
 .record-identity .card-chips { margin: 8px 0 0; }
@@ -146,7 +147,7 @@
 .record-snapshot dd:has(strong) { min-height: 36px; }
 .record-snapshot .figure-hold { display: block; }
 @media (min-width: 380px) and (max-width: 767px) {
-  .site-record > .panel-tabs { gap: 12px; }
+  .site-record > .panel-tabs { column-gap: 8px; row-gap: 0; }
 }
 .site-record .record-snapshot dl > div:has(.figure-hold), .site-record .record-snapshot dl > div:has(dd > strong) {
   min-height: 72px;

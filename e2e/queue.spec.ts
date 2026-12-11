@@ -91,6 +91,32 @@ test("exit review returns to the page that opened it in one click", async ({ pag
   await expect(page.locator(".shell")).not.toHaveClass(/reviewing/);
 });
 
+test("the phone map nav opens Review", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openAs(page, "contributor", "/?city=PHX");
+  const review = page.getByRole("navigation", { name: "Acquisition workspace" }).getByRole("button", { name: /^Review/ });
+  await expect(review).toBeVisible();
+  await review.click();
+  await expect(page).toHaveURL(/review=1/);
+  await expect(page.locator(".shell")).toHaveClass(/reviewing/);
+  await expect(page.locator(".review-bar, .review-done, .review-site-empty").first()).toBeVisible();
+});
+
+test("a phone site card leaves the record body room under the wrapped tabs", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openAs(page, "contributor", "/?funnel=pipeline&city=PHX&site=PIPE-PHX-0001&sheet=full");
+  const drawer = page.locator("aside.drawer");
+  await expect(drawer).toBeVisible();
+  const tabs = drawer.locator(".panel-tabs");
+  const body = drawer.locator(".drawer-scroll");
+  const measure = await Promise.all([
+    tabs.evaluate((node) => node.getBoundingClientRect().height),
+    body.evaluate((node) => node.clientHeight),
+  ]);
+  expect(measure[0]).toBeGreaterThan(120);
+  expect(measure[1]).toBeGreaterThan(280);
+});
+
 test("empty My work opens Explore on a short phone screen", async ({page}) => {
   await page.setViewportSize({width:390,height:440});
   await page.route("**/api/actions/work",route=>route.fulfill({json:{rows:[]}}));

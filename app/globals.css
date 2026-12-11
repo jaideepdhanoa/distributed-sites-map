@@ -3433,7 +3433,8 @@ span.listing-link.muted { text-decoration: none; }
   .top .phone-step { flex: 1 1 auto; max-width: 100%; overflow: visible; text-overflow: unset; white-space: normal; }
   .top .icon-btn.only-mobile { margin-left: auto; }
   .stage-map:not(:has(.space-map-open)) .maplibregl-ctrl-top-right { top: calc(var(--bar-h, 156px) + 8px); right: 8px; }
-  .maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { bottom: calc(var(--sheet-h, 120px) + 8px); }
+  .maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { bottom: 8px; }
+  .shell.drawer-open .maplibregl-ctrl-bottom-left, .shell.drawer-open .maplibregl-ctrl-bottom-right { bottom: calc(var(--sheet-h, 45vh) + 8px); }
   .map-float { top: calc(var(--bar-h, 188px) + 8px); right: 8px; }
   .layers:not(.open) { top: calc(var(--bar-h, 188px) + 60px); right: 8px; left: auto; }
   .measure-bar .paper-btn { min-height: 44px; }
@@ -3793,7 +3794,7 @@ button.paper-btn.on,
   .rings-outside .paper-btn { min-height: 44px; }
   .map-corner {
     left: 8px;
-    bottom: 112px;
+    bottom: 8px;
     max-width: calc(100% - 16px);
     z-index: 4;
   }
@@ -4966,6 +4967,7 @@ button.mobile-search { white-space: nowrap; overflow: hidden; text-overflow: ell
     min-height: 0;
     overflow-y: auto;
   }
+  .stage-map { bottom: var(--phone-nav, calc(100px + env(safe-area-inset-bottom))); }
   .shell, .shortlist-page, .space-review-page { padding-bottom: var(--phone-nav, calc(100px + env(safe-area-inset-bottom))); }
   .shell.list-open:not(.drawer-open) .list-pane,
   .shell.table-open:not(.drawer-open) .list-pane { bottom: var(--phone-nav, 100px); }

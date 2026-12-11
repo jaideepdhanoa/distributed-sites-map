@@ -500,9 +500,8 @@ function RecordDrawer({ id, name, address, context, status, banner, tools, navig
           <button className="close" type="button" aria-label="Close" onClick={onClose}>×</button>
         </div>
       </header>
-      {banner}
       {navigation && <RecordNavigation financials={signedIn} visits={visits} />}
-      <div className="drawer-scroll">{tools}{children}</div>
+      <div className="drawer-scroll">{banner}{tools}{children}</div>
     </aside>;
 }
 

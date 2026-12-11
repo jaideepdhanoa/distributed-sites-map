@@ -61,7 +61,7 @@ import { categorySearch, dealCategory, dealInCategories, isLandParcelSite, landL
 import { CATEGORY_NOTES, FUNNEL_NOTES, LAYER_TITLES, QUICK_LUBE_LABEL, SPARE_LAND_NOTE, STATUS_NOTES, SUMMARY_NOTES, UNSCREENED_LISTINGS_LABEL, UNSCREENED_LISTINGS_NOTE, isPipelineStore, plainVerdict, stageTitle, tierLabel } from "@/lib/labels";
 import { LAND_PAUSED_NOTE, countyCheck } from "@/lib/listLook";
 import { nearbyWashPoints, type WashSite } from "@/lib/nearbyWashes";
-import { FUNNEL_STORAGE, FUNNEL_VERSION, FUNNEL_VERSION_KEY, resolveFunnelMode, type FunnelMode } from "@/lib/funnelMode";
+import { FUNNEL_STORAGE, FUNNEL_VERSION_KEY, resolveFunnelMode, type FunnelMode } from "@/lib/funnelMode";
 import { MARKET_STORAGE, MARKET_VERSION, MARKET_VERSION_KEY, marketFocus, marketSearchValue, type MarketId } from "@/lib/marketView";
 import { catalogPowerRecords } from "@/lib/powerLinkIndex";
 import { mapPower, matchesMapPower, serviceFilters, hostingFilters, type ServiceFilter, type HostingFilter } from "@/lib/mapPower";
@@ -411,8 +411,7 @@ export default function Explorer() {
   const verdict = params.get("verdict") || "any";
   const listed = params.get("listed") || "any";
   const landSites = params.get("land") === "1";
-  const [funnelPref, setFunnelPref] = useState<{ version: string | null; value: string | null }>({ version: null, value: null });
-  const funnel = resolveFunnelMode(params.get("funnel"), funnelPref);
+  const funnel = resolveFunnelMode(params.get("funnel"));
   const includeStores = funnel === "pipeline" && !["service","filed"].includes(params.get("track") ?? "");
   const categories = parseCategories({
     cats: params.get("cats"),
@@ -557,10 +556,8 @@ export default function Explorer() {
       version: window.localStorage.getItem(PIN_LABEL_VERSION_KEY),
       value: window.localStorage.getItem(PIN_LABEL_STORAGE),
     });
-    setFunnelPref({
-      version: window.localStorage.getItem(FUNNEL_VERSION_KEY),
-      value: window.localStorage.getItem(FUNNEL_STORAGE),
-    });
+    window.localStorage.removeItem(FUNNEL_STORAGE);
+    window.localStorage.removeItem(FUNNEL_VERSION_KEY);
     const base = window.localStorage.getItem("basemap");
     if (base === "satellite" || base === "positron") setBasemap(base);
     setMarketPref({
@@ -577,11 +574,6 @@ export default function Explorer() {
     if (marketPref.value !== "PHX" && marketPref.value !== "LAS" && marketPref.value !== "MIA") return;
     write({ city: marketPref.value });
   }, [marketReady, params, marketPref]);
-  useEffect(() => {
-    if (params.get("funnel")) return;
-    if (funnelPref.version !== FUNNEL_VERSION || funnelPref.value !== "universe") return;
-    write({ funnel: "universe" });
-  }, [params, funnelPref]);
   useEffect(() => {
     if (!loopsVisible) return;
     function onKey(event: KeyboardEvent) {
@@ -602,9 +594,6 @@ export default function Explorer() {
   }
 
   function chooseFunnel(next: FunnelMode, workspace = false) {
-    window.localStorage.setItem(FUNNEL_STORAGE, next);
-    window.localStorage.setItem(FUNNEL_VERSION_KEY, FUNNEL_VERSION);
-    setFunnelPref({ version: FUNNEL_VERSION, value: next });
     write({ ...(workspace ? { loops:null, nda:null, review:null, i:null, rsite:null, site:null, panel:null, note:null, compare:null, measure:null, slist:null, savedView:null, view:next === "pipeline" ? "list" : null } : {}), funnel: next, tab: next === "pipeline" ? "pipeline" : null, score: next === "pipeline" ? params.get("score") : null, nda: null, loops: null });
   }
 
@@ -1565,7 +1554,7 @@ export default function Explorer() {
       const wantCity = marketSearchValue(site.city);
       if ((search.get("city") || null) !== wantCity) patch.city = wantCity;
     }
-    if (resolveFunnelMode(search.get("funnel"), funnelPref) === "pipeline") {
+    if (resolveFunnelMode(search.get("funnel")) === "pipeline") {
       patch.funnel = "universe";
       patch.tab = null;
     }

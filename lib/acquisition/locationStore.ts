@@ -10,6 +10,8 @@ import { projectKey, projectSitePredicate, projectUrlPrefix, type ProjectReview 
 type Lookup = {address_hash:string;state:"matched"|"ambiguous";latitude:number|null;longitude:number|null;checked_at:string};
 export const automaticCensus = () => process.env.ACQUISITION_CENSUS_AUTOMATIC==="1";
 const postcodeFingerprint = (postcode: string) => createHash("sha256").update(JSON.stringify(["uk postcode",postcode.toLowerCase()])).digest("hex");
+// A lookup that assumed the city from the site's market is stored under its own key, so a reviewer's confirmed lookup never collides with it and always wins.
+const assumedFingerprint = (hash: string) => createHash("sha256").update(JSON.stringify(["city assumed from market",hash])).digest("hex");
 const fingerprint = (q: StreetQuery) => createHash("sha256").update(JSON.stringify([q.street,q.city,q.state,q.zip,q.municipalityFromMarket ? "market hint" : "source city"].map(s=>s.toLowerCase()))).digest("hex");
 
 // Verify access and fetch current observations in the same statement. A
@@ -40,7 +42,8 @@ async function currentInputs(sql: Sql, ids:string[], scope?:ProjectReview|null) 
   return result.rows.map(site=>{
     const {dossier,query,postcode}=applyOfficialParcelLocations(locationInputs(site.sources),site.reviews);
     const hash=query ? fingerprint(query) : postcode ? postcodeFingerprint(postcode) : null;
-    return {siteId:site.id,dossier,query,postcode:query ? undefined : postcode,hash,queued:site.queued,leaseId:site.lease_id,approvedHash:site.approved_hash,lookup:site.lookups.find(row=>row.address_hash===hash)};
+    const assumed=hash && query?.municipalityFromMarket ? site.lookups.find(row=>row.address_hash===assumedFingerprint(hash)) : undefined;
+    return {siteId:site.id,dossier,query,postcode:query ? undefined : postcode,hash,assumed,queued:site.queued,leaseId:site.lease_id,approvedHash:site.approved_hash,lookup:site.lookups.find(row=>row.address_hash===hash)};
   });
 }
 
@@ -60,16 +63,23 @@ export async function readLocations(sql:Sql,ids:string[],scope:ProjectReview|nul
 }
 
 function presentLocation(input:Awaited<ReturnType<typeof currentInput>>,writable:boolean):LocationDossier {
-  const {dossier,query,queued,lookup,hash,approvedHash,postcode}=input;
+  const {dossier,query,queued,lookup,hash,approvedHash,postcode,assumed}=input;
   if (!query && postcode && hash) return presentPostcode(input,postcode,hash);
   if (!query) return dossier;
+  if (!lookup && assumed?.state==="matched") {
+    // Only a street-and-city match in the market's city is stored, so the point is a real address match under an assumed city.
+    const source = {label:"U.S. Census Geocoder · current address ranges",url:censusAttribution,observedAt:stamp(assumed.checked_at)};
+    return {...dossier,status:"market-city",source,point:{latitude:assumed.latitude!,longitude:assumed.longitude!},canRequest:writable && !!hash,
+      ...(writable && hash ? {addressHash:hash} : {}),confirmMunicipality:query.city,
+      message:"The source gives a street but no municipality, so the city was assumed to be "+query.city+" from the market. U.S. Census matched the street in that city. Confirm the city, or correct the referral, and verify the parcel and entrance against property evidence."};
+  }
   if (lookup) {
     const source = {label:"U.S. Census Geocoder · current address ranges",url:censusAttribution,observedAt:stamp(lookup.checked_at)};
     if (lookup.state === "matched") return {...dossier,status:"geocoded",source,
       point:{latitude:lookup.latitude!,longitude:lookup.longitude!},message:(query.municipalityFromMarket ? "A reviewer confirmed the municipality suggested by the market. " : "")+"U.S. Census matched the street address to its address range. The approximate point can help screen the area. Verify the parcel and entrance against property evidence."};
     return {...dossier,status:"needs-review",source,message:"U.S. Census did not return a single matching street address. Check the street, municipality and postal code or add source coordinates."};
   }
-  const pending=queued && ((automaticCensus() && !query.municipalityFromMarket) || approvedHash===hash);
+  const pending=queued && (automaticCensus() || approvedHash===hash);
   return {...dossier,status:pending ? "pending" : "available",canRequest:writable && !pending,
     ...(writable && !pending && hash ? {addressHash:hash} : {}),
     message:pending ? "A U.S. Census address lookup is queued. Refresh to see its result." : dossier.message};
@@ -100,8 +110,7 @@ export async function enrollLocationLookups(sql:Sql,automatic:boolean) {
   let enrolled=0;
   for (let start=0; start<idle.rows.length; start+=200) {
     const inputs=await currentInputs(sql,idle.rows.slice(start,start+200).map(row=>row.id));
-    const due=inputs.filter(input=>input.hash && !input.lookup &&
-      (input.postcode || (input.query && !input.query.municipalityFromMarket))).map(input=>input.siteId);
+    const due=inputs.filter(input=>input.hash && !input.lookup && !input.assumed && (input.postcode || input.query)).map(input=>input.siteId);
     if (!due.length) continue;
     const added=await sql.query(`INSERT INTO acq_location_jobs(site_id) SELECT unnest($1::uuid[]) ON CONFLICT(site_id) DO NOTHING RETURNING site_id`,[due]);
     enrolled+=added.rows.length;
@@ -142,7 +151,7 @@ export async function runLocationJobs(sql:Sql,automatic:boolean,geocode:LookupFn
     const input=inputs.get(id);
     if (!input || input.leaseId!==lease) { counts.superseded++; continue; }
     if (!input.query && input.postcode && !input.lookup && (automatic || input.approvedHash===input.hash)) byPostcode.push(id);
-    else if (!input.query || input.lookup || ((!automatic || input.query.municipalityFromMarket) && input.approvedHash!==input.hash)) skip.push(id);
+    else if (!input.query || input.lookup || (input.assumed && input.approvedHash!==input.hash) || (!automatic && input.approvedHash!==input.hash)) skip.push(id);
     else eligible.push(id);
   }
   counts.inspected=ids.length;
@@ -161,16 +170,18 @@ export async function runLocationJobs(sql:Sql,automatic:boolean,geocode:LookupFn
     try {
       // Recheck the lease just before transmission. A correction received
       // while an earlier address was in flight invalidates this batch's claim.
-      const {hash,query,leaseId}=await currentInput(sql,id);
+      const {hash,query,leaseId,approvedHash}=await currentInput(sql,id);
       if (leaseId!==lease || !query || hash!==inputs.get(id)?.hash) { counts.superseded++; continue; }
       const point = await geocode(query);
+      // An assumed city is kept apart from a reviewer's confirmation, and only a match is useful.
+      const keyHash=query.municipalityFromMarket && approvedHash!==hash ? assumedFingerprint(hash!) : hash;
       // Save and acknowledge atomically. A source correction invalidates its
       // lease, so the old worker cannot complete the new address's lookup.
       const saved = await sql.query(`WITH owned AS (
         DELETE FROM acq_location_jobs WHERE site_id=$1 AND lease_id=$2 RETURNING site_id)
         INSERT INTO acq_location_lookups(site_id,address_hash,state,latitude,longitude)
         SELECT site_id,$3,$4,$5,$6 FROM owned ON CONFLICT DO NOTHING RETURNING state`,
-        [id,lease,hash,point ? "matched" : "ambiguous",point?.latitude ?? null,point?.longitude ?? null]);
+        [id,lease,keyHash,point ? "matched" : "ambiguous",point?.latitude ?? null,point?.longitude ?? null]);
       if (!saved.rows.length) counts.superseded++;
       else if (point) counts.matched++;
       else counts.needsReview++;

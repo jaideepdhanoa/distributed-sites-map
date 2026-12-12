@@ -5,7 +5,7 @@ import type { AcquisitionSource } from "./serverTypes";
 export type LocationPoint = { latitude: number; longitude: number };
 export type LocationSource = { label: string; observedAt: string; url: string };
 export type LocationDossier = {
-  status: "source-pin" | "official-pin" | "linked-pin" | "geocoded" | "postcode-area" | "pending" | "available" | "needs-review" | "no-address" | "outside-coverage";
+  status: "source-pin" | "official-pin" | "linked-pin" | "geocoded" | "market-city" | "postcode-area" | "pending" | "available" | "needs-review" | "no-address" | "outside-coverage";
   address: string | null;
   point: LocationPoint | null;
   source: LocationSource | null;

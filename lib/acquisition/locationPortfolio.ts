@@ -4,7 +4,7 @@ import type { LocationDossier, LocationPoint } from "./location";
 import { readLocations } from "./locationStore";
 import type { ProjectReview } from "./serverProjectReview";
 
-export type MapLocation = {id:string;point:LocationPoint|null;basis:"Official parcel pin"|"Source pin"|"Address match"|"Postcode area"|"Reviewed property link"|"Location disputed"|"Needs location review"|"Lookup pending"|"Unlocated"|"Summary only"};
+export type MapLocation = {id:string;point:LocationPoint|null;basis:"Official parcel pin"|"Source pin"|"Address match"|"City assumed from market"|"Postcode area"|"Reviewed property link"|"Location disputed"|"Needs location review"|"Lookup pending"|"Unlocated"|"Summary only"};
 
 export async function portfolioLocations(sql:Sql,ids:string[],fullAccess:boolean,project:ProjectReview|null):Promise<MapLocation[]> {
   const visible=new Map<string,MapLocation>();
@@ -14,7 +14,7 @@ export async function portfolioLocations(sql:Sql,ids:string[],fullAccess:boolean
   }
   if (fullAccess || project) {
     for (const {id,dossier} of await readLocations(sql,ids,project)) {
-      const basis=dossier.status==="official-pin" ? "Official parcel pin" : dossier.status==="source-pin" ? "Source pin" : dossier.status==="geocoded" ? "Address match" : dossier.status==="postcode-area" ? "Postcode area" :
+      const basis=dossier.status==="official-pin" ? "Official parcel pin" : dossier.status==="source-pin" ? "Source pin" : dossier.status==="geocoded" ? "Address match" : dossier.status==="market-city" ? "City assumed from market" : dossier.status==="postcode-area" ? "Postcode area" :
         dossier.status==="needs-review" ? (dossier.conflictingSources ? "Location disputed" : "Needs location review") : dossier.status==="pending" ? "Lookup pending" : "Unlocated";
       visible.set(id,{id,point:dossier.point,basis});
     }

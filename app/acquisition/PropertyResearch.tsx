@@ -32,7 +32,7 @@ function NearbyGrid({grid}:{grid:LocalGrid}) {
 
 const locationBasis: Record<LocationDossier["status"], string> = {
   "official-pin":"Verified official parcel location", "source-pin": "Coordinates reported by source", "linked-pin": "Pin from reviewed property match",
-  geocoded: "Approximate Census address match", "postcode-area": "Approximate UK postcode centre", pending: "Address lookup pending",
+  geocoded: "Approximate Census address match", "market-city": "Approximate address match, city assumed from market", "postcode-area": "Approximate UK postcode centre", pending: "Address lookup pending",
   available: "Address ready for lookup", "needs-review": "Location needs review",
   "no-address": "Street address unrecorded", "outside-coverage": "Outside Census coverage",
 };

@@ -7,7 +7,7 @@
 .candidate-explorer .candidate-program-bar .secondary { width:auto; font-size:13px; min-height:34px; }
 .candidate-explorer .candidate-program-bar .paper-btn { min-height:34px; padding:6px 12px; font-size:13px; }
 .candidate-explorer .candidate-program-bar .acq-tools { display:flex; align-items:center; gap:12px; }
-.candidate-explorer .acq-wrap>.acq-tabs { display:flex; align-items:stretch; gap:20px; margin:0; border:0; padding:0 18px; background:var(--pine-900,#20382f); color:var(--cream-0,#fffdf8); }
+.candidate-explorer .acq-wrap>.acq-tabs { display:flex; flex-shrink:0; align-items:stretch; gap:20px; margin:0; border:0; padding:0 18px; background:var(--pine-900,#20382f); color:var(--cream-0,#fffdf8); }
 .candidate-explorer .acq-wrap>.acq-tabs a { display:flex; align-items:center; min-height:40px; border-bottom:3px solid transparent; color:inherit; text-decoration:none; font-size:13px; opacity:.82; }
 .candidate-explorer .acq-wrap>.acq-tabs a[aria-current="page"] { border-bottom-color:#d7ad73; opacity:1; }
 .candidate-workbench { display:flex; flex:1 1 auto; flex-direction:column; min-height:0; }

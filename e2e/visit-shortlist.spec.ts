@@ -154,7 +154,7 @@ test("native visit recommendations and coordination survive filtering and reload
   await expect(page.getByRole("heading",{name:"Acquisition shortlist"})).toBeVisible();
 });
 
-test("a reviewer can clear the five visit checks only for the reviewed revision",async({page},info)=>{
+test("native visit recommendations and coordination require evidence for the reviewed revision",async({page},info)=>{
   const revision={key:String(verified.scopeKey)};
   const visits=await visitFixtures(page,true,revision);
   await page.goto("/?funnel=pipeline&site="+row.id+"&city=PHX&sheet=full&panel=visit");

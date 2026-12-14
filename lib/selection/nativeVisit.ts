@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { isExcludedSite } from "../alerts/excluded";
 import { canDecide, canWriteContent, type ActionRole } from "../actions/roles";
+import { visitEvidenceSchema, type VisitEvidence } from "./visitEvidence";
 
 export const visitChoices = ["To decide", "Visit", "Maybe", "Pass"] as const;
 export const bookingStatuses = ["Ready to arrange", "Evidence needed first", "On hold"] as const;
@@ -37,6 +38,7 @@ const scope = {
 export const nativeVisitCommand = z.union([
   z.strictObject({...scope, choice}),
   z.strictObject({...scope, booking}),
+  z.strictObject({...scope, evidence:visitEvidenceSchema}),
 ]);
 export type NativeVisitCommand = z.infer<typeof nativeVisitCommand>;
 export type VisitChoice = z.infer<typeof choice>;
@@ -45,7 +47,8 @@ type Attribution = {actor:string; updatedAt:string};
 export type NativeVisit = {
   siteId:string; version:number;
   choice:(VisitChoice & Attribution) | null;
-  booking:(VisitBooking & Attribution) | null;
+  booking:(VisitBooking & Attribution & {evidenceVersion?:number}) | null;
+  evidence?:VisitEvidence & Attribution & {version:number};
 };
 export function nativeVisitAccess(role:ActionRole) {
   return {canChoose:canWriteContent(role), canCoordinate:canDecide(role)};

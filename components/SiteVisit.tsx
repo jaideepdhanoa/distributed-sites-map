@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { visitGate } from "@/lib/selection/visitShortlist";
 import { visitDisplayNote } from "@/lib/visitDisplay";
-import { VisitAssessment, visitLabels } from "./VisitAssessment";
+import { VisitAssessment, VisitChecks, visitLabels } from "./VisitAssessment";
 import { VisitBooking, useVisitRegister } from "./VisitBooking";
 import { VisitBrokerWork } from "./VisitBrokerWork";
 
@@ -67,6 +67,7 @@ function SiteVisitRecord({siteId,recordActions=true}:Props) {
       <h3>{row.name} · Site visit</h3>
       <p><strong className={"visit-state "+current.status}>{visitLabels[current.status]}{current.rank!=null && " · #"+current.rank+" in market"}</strong></p>
       <p><b>Next check</b> · {current.nextCheck}</p>
+      <VisitChecks row={row} recommendation={current}/>
     </>}
     <h3>Visit coordination</h3>
     {activityNote}
@@ -74,11 +75,12 @@ function SiteVisitRecord({siteId,recordActions=true}:Props) {
     {gate && <p><b>Booking readiness</b> · {gate.status}</p>}
     {gate && gate.reason!==current?.nextCheck && <p>{gate.reason}</p>}
     <VisitBooking siteId={siteId} register={register} visit={visit} readOnly={!current} activityConfirmed={Boolean(activity.note)}
-      held={!current || current.status!=="recommended" || visit?.choice?.decision==="Pass"} updated={coordination.updated} reload={coordination.reload}/>
+      held={current?.status!=="recommended" || current.screen?.state!=="clear" || current.screen.scopeKey!==visit?.evidence?.scopeKey || visit?.choice?.decision==="Pass"}
+      updated={coordination.updated} reload={coordination.reload} readBack={coordination.readBack}/>
     {recordActions && <>
       <p><a className="text-link" href={"/?"+activityQuery}>Review site contacts and correspondence</a></p>
       <VisitBrokerWork kind="deal" recordId={siteId} canWrite={Boolean(current && register.canChoose)}/>
     </>}
-    {row && current && <VisitAssessment row={row} recommendation={current} origin={origin} showNextCheck={false}/>}
+    {row && current && <VisitAssessment row={row} recommendation={current} origin={origin} showNextCheck={false} showChecks={false}/>}
   </div>;
 }

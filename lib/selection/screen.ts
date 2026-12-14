@@ -22,6 +22,7 @@ export type SelectionRow = {
   charging?: import("../charging/summary").ChargingSummary;
   visitHold?: string;
   visitContact?: string;
+  visitEvidence?: import("./nativeVisit").NativeVisit["evidence"];
   visitFacts?: import("./visitRecommendations").VisitSourceFacts;
   review?: import("./opportunity").OpportunitySite;
   research?: import("./research").SelectionResearch;

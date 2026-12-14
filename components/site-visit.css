@@ -24,3 +24,36 @@
 .visit-edit textarea { min-height:4rem; }
 .visit-edit select,.visit-edit input,.visit-edit textarea { width:100%; max-width:100%; box-sizing:border-box; }
 .visit-revisions { display:grid; margin-top:.45rem; color:var(--ink-3); overflow-wrap:anywhere; }
+
+.site-record .visit-card { padding:0; }
+.visit-checks { margin:.9rem 0 1rem; padding:.75rem .9rem .25rem; background:var(--cream); border-radius:.65rem; font-size:.875rem; line-height:1.4; }
+.visit-checks .visit-results-heading { margin:0; }
+.visit-result { font-size:.8rem; font-weight:650; }
+.visit-result.clear { color:var(--green); }
+.visit-result.open { color:#715010; }
+.visit-result.blocked { color:#873f32; }
+.visit-check-list { margin:.5rem 0; border-bottom:1px solid var(--line-2); }
+.visit-check-list > div { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr)); padding:.4rem 0; border-top:1px solid var(--line-2); gap:.15rem 1rem; }
+.visit-check-list dt { display:flex; align-items:baseline; flex-wrap:wrap; justify-content:space-between; column-gap:.6rem; font-weight:600; }
+.visit-check-list dd { margin:0; color:var(--ink-2); }
+.visit-trials > summary.disclosure,.visit-saved > summary.disclosure { display:flex; align-items:center; min-height:44px; }
+.visit-trials table { width:100%; table-layout:fixed; border-collapse:collapse; font-size:.8rem; font-variant-numeric:tabular-nums; }
+.visit-trials caption { text-align:left; margin:.4rem 0; color:var(--ink-2); }
+.visit-trials th,.visit-trials td { padding:.38rem .12rem; text-align:right; border-bottom:1px solid var(--line); vertical-align:bottom; }
+.visit-trials th:first-child { text-align:left; width:15%; }
+.visit-trials thead th:nth-child(2) { width:15%; }
+.visit-trials thead th:nth-child(3) { width:19%; }
+.visit-trials tbody tr:first-child { background:var(--green-tint); color:var(--green); }
+.visit-trials p { color:var(--ink-2); font-size:.83rem; }
+.visit-edit fieldset,.visit-edit label,.visit-edit select,.visit-edit input,.visit-edit textarea { min-width:0; }
+.visit-edit fieldset { margin:.5rem 0; grid-template-columns:minmax(0,1fr); }
+.visit-findings,.visit-finding,.visit-inputs { display:grid; grid-template-columns:minmax(0,1fr); gap:.6rem; }
+.visit-finding { padding-top:.65rem; border-top:1px solid var(--line-2); }
+.visit-edit small { color:var(--ink-2); line-height:1.4; }
+.visit-inputs { grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr)); align-items:end; }
+@media (max-width:767px) {
+  .visit-card { padding:.8rem; }
+  .visit-checks { padding:.65rem .65rem .1rem; }
+  .visit-booking .paper-btn,.visit-booking .text-link,.visit-edit .field,.visit-edit .secondary { min-height:44px; }
+  .visit-edit .field,.visit-edit .secondary { font-size:1rem; }
+}

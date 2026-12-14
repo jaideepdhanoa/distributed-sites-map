@@ -1,8 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mkdir, readFile } from "node:fs/promises";
-import type { NativeVisit, NativeVisitCommand } from "../lib/selection/nativeVisit";
+import { nativeVisitCommand, type NativeVisit } from "../lib/selection/nativeVisit";
 import type { SelectionRow } from "../lib/selection/screen";
 import type { VisitAlternative, VisitRecommendation } from "../lib/selection/visitRecommendations";
+import type { VisitScreen } from "../lib/selection/visitScreen";
 
 const option:VisitAlternative={key:"yard@case",footprintId:"yard",screenIndex:0,stalls:6,supportedStalls:4,conditionalStalls:2,condition:"Keep the drive aisle open",
   support:"conditional",checks:["Check exit clearance"],areas:["Rear yard"],baseCost:17,highCost:19,benchmark:20.03,price:750000,baseUtility:100000,
@@ -20,10 +21,37 @@ const additional=Array.from({length:5},(_,i)=>({...row,id:"PIPE-PHX-"+(9940+i),n
 const data={rows:[row,...additional,other],visitRecommendations:[rec,
   ...additional.map((site,i)=>({...rec,siteId:site.id,rank:i+2})),held],hasInputs:true,mismatches:0};
 const attribution={actor:"Example coordinator",updatedAt:"2026-12-06T08:00:00Z"};
+const verified={
+  scopeKey:"rear-yard-v1",access:"verified",staffing:"verified",power:"verified",rights:"verified",condition:"verified",
+  availableKw:1150,availableOn:"2027-02-01",neededOn:"2027-04-01",utilityQuote:150000,posts:1,conversion:32000,displaced:0,
+  asOf:"2025-10-30",source:"Synthetic site survey",note:"Gate open overnight and tenant release confirmed."
+} as const;
 
-async function visitFixtures(page:Page,editable:boolean) {
+// The site and portfolio read the same revision, including after an evidence save.
+function assessed(scopeKey:string,visit?:NativeVisit):VisitRecommendation {
+  const reviewed=visit?.evidence?.scopeKey===scopeKey;
+  const state=reviewed ? "clear" : "open";
+  const screen:VisitScreen={scopeKey,reviewed,state,stale:!!visit?.evidence && !reviewed,stressAssumed:!reviewed,stalls:6,
+    checks:([["access","Access and hours"],["staffing","Staffing"],["power","Power and timing"],
+      ["rights","Control and cost"],["condition","Property constraints"]] as const).map(([id,label])=>({
+        id,label,state,detail:reviewed ? "Confirmed by the reviewer." : "Check against the proposed footprint.",
+      })),
+    trials:[
+      {stalls:6,posts:1,loadKw:1020,baseUtility:100000,highUtility:200000,base:17,high:19,stress:reviewed ? 19.1 : 20.5,extraPost:24,annualRoom:reviewed ? 5000 : -2000},
+      {stalls:5,posts:1,loadKw:850,baseUtility:100000,highUtility:200000,base:18,high:20,stress:21.37,extraPost:27,annualRoom:-10000},
+    ]};
+  return {...rec,screen,alternatives:[{...option,screen}]};
+}
+
+async function visitFixtures(page:Page,editable:boolean,revision:{key:string;seed?:boolean}={key:verified.scopeKey,seed:true}) {
   const visits:Record<string,NativeVisit>={};
-  await page.route("**/api/data/selection-review",r=>r.fulfill({json:data}));
+  if(revision.seed)visits[row.id]={siteId:row.id,version:1,booking:null,choice:null,evidence:{...verified,...attribution,version:1}};
+  const reviewedRow=()=>({...row,visitEvidence:visits[row.id]?.evidence});
+  const assessment=()=>assessed(revision.key,visits[row.id]);
+  await page.route("**/api/data/selection-review",r=>r.fulfill({json:{...data,
+    rows:data.rows.map(site=>site.id===row.id ? reviewedRow() : site),
+    visitRecommendations:data.visitRecommendations.map(item=>item.siteId===row.id ? assessment() : item),
+  }}));
   await page.route("**/api/data/deals",r=>r.fulfill({json:{type:"FeatureCollection",features:
     data.rows.filter(site=>site.hasRecord).map(site=>({type:"Feature",geometry:site.mapped ? {type:"Point",coordinates:[-112.1,33.5]} : null,
       properties:{deal_id:site.id,city:site.city,name:site.name,kind:"pipeline",stage:"1 Desk screen",stage_group:"desk",
@@ -33,17 +61,21 @@ async function visitFixtures(page:Page,editable:boolean) {
     const rid=new URL(route.request().url()).searchParams.get("site");
     if(route.request().method()==="GET"){
       const register={visits:rid ? (visits[rid] ? {[rid]:visits[rid]} : {}) : visits,canChoose:editable,canCoordinate:editable};
-      return route.fulfill({json:rid ? {...register,row:data.rows.find(site=>site.id===rid) ?? null,
-        recommendation:data.visitRecommendations.find(item=>item.siteId===rid) ?? null} : register});
+      return route.fulfill({json:rid ? {...register,row:rid===row.id ? reviewedRow() : data.rows.find(site=>site.id===rid) ?? null,
+        recommendation:rid===row.id ? assessment() : data.visitRecommendations.find(item=>item.siteId===rid) ?? null} : register});
     }
     expect(editable).toBe(true);
-    const command=route.request().postDataJSON() as NativeVisitCommand;
+    const command=nativeVisitCommand.parse(route.request().postDataJSON());
     const visit=visits[command.siteId] ?? {siteId:command.siteId,version:0,choice:null,booking:null};
     expect(command.expectedVersion).toBe(visit.version);
     expect(route.request().headers()["idempotency-key"]).toBeTruthy();
-    visits[command.siteId]={...visit,version:visit.version+1,...("choice" in command ? {choice:{...command.choice,...attribution}} : {booking:{...command.booking,...attribution}})};
+    const version=visit.version+1;
+    visits[command.siteId]={...visit,version,...("choice" in command ? {choice:{...command.choice,...attribution}} :
+      "evidence" in command ? {evidence:{...command.evidence,...attribution,version}} :
+      {booking:{...command.booking,...attribution,evidenceVersion:visit.evidence?.version}})};
     await route.fulfill({json:{visit:visits[command.siteId]}});
   });
+  return visits;
 }
 
 test("native visit recommendations and coordination survive filtering and reload",async({page},info)=>{
@@ -122,8 +154,63 @@ test("native visit recommendations and coordination survive filtering and reload
   await expect(page.getByRole("heading",{name:"Acquisition shortlist"})).toBeVisible();
 });
 
+test("a reviewer can clear the five visit checks only for the reviewed revision",async({page},info)=>{
+  const revision={key:String(verified.scopeKey)};
+  const visits=await visitFixtures(page,true,revision);
+  await page.goto("/?funnel=pipeline&site="+row.id+"&city=PHX&sheet=full&panel=visit");
+  const drawer=page.locator("aside.drawer[data-record="+row.id+"]");
+  const checks=drawer.getByRole("region",{name:"Visit checks",exact:true});
+  const booking=drawer.getByRole("region",{name:"Visit coordination",exact:true});
+  const readiness=booking.getByLabel("Booking status").locator('option[value="Ready to arrange"]');
+  const review=booking.getByRole("form",{name:"Visit evidence"});
+  await expect(checks.getByText("0 of 5 verified")).toBeVisible();
+  await checks.getByText("Compare stall counts").click();
+  await expect(checks.getByText("$21.37",{exact:true})).toBeVisible();
+  await mkdir("review-shots",{recursive:true});
+  await checks.screenshot({path:"review-shots/"+info.project.name+"-visit-checks.png",animations:"disabled"});
+  await booking.getByRole("button",{name:"Update booking"}).click();
+  await expect(readiness).toBeDisabled();
+  await booking.getByRole("button",{name:"Cancel"}).click();
+  await booking.getByRole("button",{name:"Record visit evidence"}).click();
+  await expect(review.locator('select[name="scopeKey"]')).toHaveValue(revision.key);
+  for(const key of ["access","staffing","power","rights","condition"])
+    await review.locator("select[name="+key+"]").selectOption("verified");
+  for(const key of ["posts","availableKw","availableOn","neededOn","utilityQuote","conversion","displaced","source","asOf","note"] as const)
+    await review.locator("[name="+key+"]").fill(String(verified[key]));
+  await expect(review.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).resolves.toBeTruthy();
+  await review.getByRole("button",{name:"Save evidence"}).click();
+  await expect(booking.getByText("Visit evidence saved.")).toBeVisible();
+  expect(visits[row.id]?.evidence).toMatchObject({...verified,version:1});
+  await expect(checks.getByText("5 of 5 verified")).toBeVisible();
+  await page.reload();
+  await expect(checks.getByText("5 of 5 verified")).toBeVisible();
+  await booking.getByRole("button",{name:"Update booking"}).click();
+  await expect(readiness).toBeEnabled();
+  await booking.getByLabel("Booking status").selectOption("Ready to arrange");
+  await booking.getByLabel("Evidence or booking condition").fill("Operator confirmed entry.");
+  await booking.getByLabel("Broker-confirmed visit date").fill("2027-01-14");
+  await booking.getByRole("button",{name:"Save booking"}).click();
+  await expect(booking.getByText("Booking update saved.")).toBeVisible();
+
+  revision.key="rear-yard-v2";
+  await page.reload();
+  await expect(checks.getByText(/previous review covers a different layout/)).toBeVisible();
+  await expect(checks.getByText("0 of 5 verified")).toBeVisible();
+  await expect(booking.getByText("2027-01-14",{exact:true})).toBeVisible();
+  await booking.getByRole("button",{name:"Update booking"}).click();
+  await expect(readiness).toBeDisabled();
+  await booking.getByRole("button",{name:"Cancel"}).click();
+  await booking.getByRole("button",{name:"Update visit evidence"}).click();
+  await expect(review.locator('select[name="scopeKey"]')).toHaveValue(revision.key);
+  await expect(review.locator('select[name="power"]')).toHaveValue("open");
+  await expect(review.locator('input[name="displaced"]')).toHaveValue("");
+});
+
 test("view-only and unavailable visit records preserve read access to recommendations",async({page})=>{
   await visitFixtures(page,false);
+  await page.goto("/?funnel=pipeline&site="+row.id+"&city=PHX&sheet=full&panel=visit");
+  await expect(page.getByRole("region",{name:"Visit checks"}).getByText("5 of 5 verified")).toBeVisible();
+  await expect(page.getByRole("button",{name:/visit evidence/i})).toHaveCount(0);
   const path="/selection-review?view=visits&market=PHX&cohort=all&scope="+other.id;
   await page.goto(path);
   const card=page.getByRole("article",{name:other.name});

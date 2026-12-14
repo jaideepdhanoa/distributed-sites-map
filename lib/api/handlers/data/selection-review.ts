@@ -8,6 +8,10 @@ import { recommendVisits, type VisitSourceFacts } from "@/lib/selection/visitRec
 import { NextResponse } from "next/server";
 import { isSession, privateHeaders, requireUser } from "@/lib/guard";
 import { canReadFinancials } from "@/lib/agent/access";
+import { actionsEnabled, withSql } from "@/lib/actions/db";
+import { readNativeVisits } from "@/lib/actions/nativeVisits";
+import type { NativeVisit } from "@/lib/selection/nativeVisit";
+import { isActiveChargingVisit } from "@/lib/selection/visitShortlist";
 import { isExcludedSite } from "@/lib/alerts/excluded";
 import { overlayHeldStages } from "@/lib/changes/heldStage";
 import { overlayDealStages } from "@/lib/changes/read";
@@ -48,7 +52,7 @@ export async function GET(request: Request) {
   }
   return NextResponse.json(await loadSelectionReview(session.actionRole), {headers:privateHeaders});
 }
-export async function loadSelectionReview(role:ActionRole) {
+export async function loadSelectionReview(role:ActionRole, visitSnapshot?:Record<string,NativeVisit>) {
   const raw = readGeneratedOptional("selection-inputs.json") as Record<string,Inputs> | undefined;
   const financeVisible = canReadFinancials(role);
   const mappedReviews = financeVisible ? new Map<string,SpaceAssessment>() : undefined;
@@ -140,6 +144,14 @@ export async function loadSelectionReview(role:ActionRole) {
       readiness:charging?.fitReview ? charging.fitReview.status==="insufficient" ? "Too little space" : "Stall count unverified" : investmentScreen(input,financeVisible),financeVisible,quickLube:(input?.segment || a?.row.segment || "").toLowerCase().includes("lube") });
   }
   const activeIds = new Set(rows.map(r => r.id));
+  if (financeVisible && actionsEnabled()) {
+    // A failed read leaves the checks unverified. Keep the visitor's choice and booking out of the ranking.
+    const visits = visitSnapshot ?? await withSql(sql => readNativeVisits(sql)).catch(() => undefined);
+    for (const row of rows) {
+      const evidence = visits?.[row.id]?.evidence;
+      if (evidence && isActiveChargingVisit(row)) row.visitEvidence = evidence;
+    }
+  }
   const filed = Object.entries(register?.sites ?? {}).filter(([id]) => !activeIds.has(id))
     .map(([id,review]) => {
       const stage = stages.get(id) || "Stage unavailable";

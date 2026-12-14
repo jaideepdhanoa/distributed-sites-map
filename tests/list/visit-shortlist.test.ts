@@ -11,7 +11,7 @@ const booked:NativeVisit={...choice,booking:{status:"Ready to arrange",condition
 
 test("suggested visit and preference do not grant access; changed evidence overrides clearance",()=>{
   assert.equal(visitGate(recommendation,choice).status,"Evidence needed first");
-  assert.equal(visitGate(recommendation,booked).status,"Ready to arrange");
+  assert.equal(visitGate(recommendation,booked).status,"Evidence needed first");
   assert.deepEqual(visitGate({...recommendation,status:"hold"},booked),{status:"On hold",reason:"Measure ingress"});
   assert.equal(visitGate({...recommendation,status:"evidence-needed"},booked).status,"Evidence needed first");
   assert.equal(visitGate(recommendation,{...booked,choice:{...choice.choice!,decision:"Pass"}}).status,"On hold");
@@ -30,7 +30,7 @@ test("visit CSV escapes untrusted values and includes current record dates",()=>
   assert.ok(csv.includes('"\'=example()"'));
   assert.match(csv,/[,"]https:\/\/distributedsites\.com\/\?site=PIPE-TST-9800[,"]/);
   assert.ok(!csv.includes("funnel=pipeline"));
-  assert.ok(csv.includes('"Visit","2026-12-18","Ready to arrange","2026-12-19"'));
+  assert.ok(csv.includes('"Visit","2026-12-18","Evidence needed first","2026-12-19"'));
   assert.ok(visitExport([{row,recommendation}],undefined,"https://example.test").includes("Visit records unavailable"));
 });
 

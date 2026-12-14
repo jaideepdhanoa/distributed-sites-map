@@ -104,6 +104,35 @@ test("readback validates persisted coordinator dates independently of untouched 
   assert.equal(matches({...record,version:0}),false);
 });
 
+test("release readback replays scoped findings, preserves prior booking dates and rejects invalid evidence", () => {
+  const row = {id:"PIPE-LAS-9001",city:"LAS",pipelineTrack:"charging",stage:"Desk",financeVisible:true,
+    visitFacts:{currentOffer:false},chargingSpace:{revision:"initial",layouts:[
+      {mixId:"rear",stalls:5,condition:"Rear parking"},
+    ]}} as SelectionRow;
+  const before = recommendVisits([row]);
+  const attr = {actor:"Reviewer",updatedAt:"2025-03-01T15:00:00Z"};
+  const evidence = {...attr,version:1,scopeKey:before[0].alternatives[0].screen!.scopeKey,source:"Sample inspection",
+    note:"Gate locked overnight.",asOf:"2025-02-27",access:"blocked",power:"open",staffing:"open",condition:"open",rights:"open"} as const;
+  row.visitEvidence = evidence;
+  const record = {siteId:row.id,version:1,choice:null,booking:null,evidence};
+  const replay = recommendVisits([row]);
+  const matches = (item:object, projection=replay) => nativeVisitsMatch(
+    {rows:[row],filed:[],visitRecommendations:JSON.parse(JSON.stringify(projection))},new Map(),
+    {canChoose:true,canCoordinate:true,visits:{[row.id]:item}});
+  assert.equal(replay[0].alternatives[0].screen?.state,"blocked");
+  assert.ok(matches(record));
+  assert.equal(matches(record,before),false);
+  for (const changes of [{actor:""},{version:0},{version:2},{asOf:"2025-02-30"},{power:"verified"},{source:""}]) {
+    assert.equal(matches({...record,evidence:{...evidence,...changes}}),false);
+  }
+  const booking = {...attr,status:"Ready to arrange",confirmedDate:"2025-03-03",condition:"Earlier booking.",evidenceVersion:1};
+  const updated = {...evidence,version:3};
+  row.visitEvidence = updated;
+  const retained = {...record,version:3,evidence:updated,booking};
+  assert.ok(matches(retained,recommendVisits([row])));
+  assert.equal(matches({...retained,booking:{...booking,evidenceVersion:4}},recommendVisits([row])),false);
+});
+
 test("live geography verifies the current operating polygon independently of the acquisition label", () => {
   const areas={features:[{properties:{id:"mia-current",city:"MIA"},geometry:{type:"Polygon",
     coordinates:[[[-80.3,25.5],[-80.1,25.5],[-80.1,25.7],[-80.3,25.7],[-80.3,25.5]]]}}]};

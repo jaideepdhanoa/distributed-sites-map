@@ -1,3 +1,4 @@
+import { visitScreen, type VisitScreen } from "./visitScreen";
 import { createHash } from "node:crypto";
 import type { DealProps } from "../types";
 import type { ChargingFootprint } from "../spaces/pipelineFit";
@@ -20,6 +21,7 @@ export type VisitSourceFacts = {
 };
 
 export type VisitAlternative = {
+  screen?:VisitScreen;
   key: string; footprintId: string; stalls: number; supportedStalls: number | null; conditionalStalls: number | null;
   condition: string; support: "supported" | "conditional" | "drawn"; checks: string[]; areas: string[];
   baseCost: number | null; highCost: number | null; benchmark: number | null; price: number | null;
@@ -31,6 +33,7 @@ export type VisitAlternative = {
 };
 
 export type VisitRecommendation = {
+  screen?:VisitScreen;
   siteId: string; city: string; rank: number | null; status: "recommended" | "evidence-needed" | "hold";
   reasons: string[]; nextCheck: string; alternatives: VisitAlternative[];
   sourceRevision: string | null; layoutRevision: string | null;
@@ -169,10 +172,17 @@ type Priority = {decision: VisitRecommendation; order: number[]};
 /** A modeled transaction with different rights or price cannot qualify a visit on economics. */
 function economics(row: SelectionRow, option: VisitAlternative, ask?: number | null) {
   if (option.stalls < 4 || ask == null || option.price !== ask || option.terms !== "purchase") return 3;
-  const {baseCost, highCost, benchmark} = option;
+  // Only signed inputs can replace the native acquisition calculation for a visit.
+  const reviewed = option.screen?.reviewed && option.screen.checks.some(c=>c.state==="clear" && ["staffing","rights","power"].includes(c.id))
+    ? option.screen.trials[0] : undefined;
+  const {benchmark} = option;
+  const baseCost = reviewed ? reviewed.base : option.baseCost;
+  const highCost = reviewed ? reviewed.high : option.highCost;
+  if (option.baseCost==null || option.highCost==null) return 3;
   if (benchmark == null || baseCost == null || highCost == null) return 3;
   if (baseCost <= benchmark && highCost <= benchmark) return 0;
   if (baseCost <= benchmark) return 1;
+  if (reviewed) return 4;
   const offer = row.charging?.offerCase;
   if (offer && offer.ask === ask && offer.stalls === option.stalls && String(option.screenIndex) === offer.key) return 2;
   return 4;
@@ -193,11 +203,39 @@ function fieldCheck(option: VisitAlternative, wash: boolean) {
   return "Measure " + area + " and trace the entrance, turns and exit at peak use. Confirm whether " + option.stalls + " stalls can operate while preserving " + operation + ".";
 }
 
+// Compare the stressed drawn case and its one-stall downside. Alternatives never confer rights.
+function risk(a:VisitAlternative) {
+  const [drawn,oneLess]=a.screen?.trials ?? [];
+  if (drawn?.annualRoom==null) return 3;
+  if (drawn.annualRoom<0) return 2;
+  return oneLess?.annualRoom!=null && oneLess.annualRoom>=0 ? 0 : 1;
+}
+
 function evaluate(row: SelectionRow): Priority {
   const facts = row.visitFacts ?? {};
   const alternatives = visitAlternatives(row);
+  const selected = row.charging?.decisionFootprint;
+  const compatible = (a:VisitAlternative) => !selected ||
+    a.footprintId===selected.mixId && a.stalls===selected.stalls && a.terms===selected.terms;
+  // Leave archived and service records in their original read-only flow.
+  const screenable=isOperatingMarket(row.city) && !facts.land && (!row.pipelineTrack || row.pipelineTrack==="charging");
+  if (screenable) for (const a of alternatives) a.screen=visitScreen(row,a);
+  const assessed=alternatives.find(a=>a.screen?.reviewed);
+  const stale=!!row.visitEvidence && (!assessed || !compatible(assessed));
+  if (stale) for (const a of alternatives) if (a.screen) a.screen.stale=true;
+  const candidates=alternatives.filter(a=>compatible(a) && a.stalls>=4 && a.terms!=="lease");
+  // Never silently switch a reviewer away from a scoped finding, even to a cheaper mix.
+  const eligible=assessed && compatible(assessed) ? candidates.filter(a=>a===assessed) : candidates;
+  const ordered=eligible.map(option=>({option,tier:economics(row,option,facts.comparableAsk)}))
+    .sort((a,b)=>Number(a.option.screen?.state!=="clear")-Number(b.option.screen?.state!=="clear") ||
+      a.tier-b.tier || risk(a.option)-risk(b.option) ||
+      Number(a.option.support!=="supported")-Number(b.option.support!=="supported") ||
+      (a.option.baseCost??Infinity)-(b.option.baseCost??Infinity) || a.option.key.localeCompare(b.option.key));
+  const best=ordered.find(a=>a.tier<3);
+  const reference=assessed ?? best?.option ?? ordered.find(a=>a.tier===4)?.option ?? ordered[0]?.option ??
+    alternatives.find(compatible) ?? alternatives[0];
   const decision: VisitRecommendation = {siteId:row.id, city:row.city, rank:null, status:"evidence-needed", reasons:[],
-    nextCheck:"", alternatives, sourceRevision:row.charging?.sourceRevision ?? null, layoutRevision:row.chargingSpace?.revision ?? null};
+    nextCheck:"", alternatives, ...(reference?.screen && {screen:reference.screen}), sourceRevision:row.charging?.sourceRevision ?? null, layoutRevision:row.chargingSpace?.revision ?? null};
   const deferred = (reason: string, hold=false): Priority => {
     decision.status = hold ? "hold" : "evidence-needed";
     const comparison = acquisitionAreaComparison(facts);
@@ -206,6 +244,9 @@ function evaluate(row: SelectionRow): Priority {
   };
   const hardHold = holdReason(row, facts);
   if (hardHold) return deferred(hardHold, true);
+  if (stale) return deferred("The reviewed layout or cost inputs changed. Reconcile the dated findings with the current drawing.");
+  const blocker=assessed?.screen?.checks.find(c=>c.state==="blocked");
+  if (blocker) return deferred(blocker.label+" · "+blocker.detail,true);
   if (facts.currentOffer !== true && !(facts.currentOffer === undefined && facts.listed)) return deferred("Confirm a current property offering and the seller’s or broker’s authority to grant access.");
   if (facts.priceConflict || ["historical","withdrawn","package","restricted"].includes(facts.priceKind ?? "")) {
     return deferred("Reconcile the current price, the property covered and the right to operate before scheduling.");
@@ -213,15 +254,8 @@ function evaluate(row: SelectionRow): Priority {
   const area = geography(facts);
   if (!area) return deferred("Locate the offered parcel against the current fleet operating polygon and record its distance.");
   const wash = /\b(?:car\s*wash|self[- ]serve wash|self[- ]service wash)\b/i.test(facts.businessType ?? "");
-  const selected = row.charging?.decisionFootprint;
-  const eligible = alternatives.filter(a => a.stalls >= 4 && a.terms !== "lease" &&
-    (!selected || a.footprintId === selected.mixId && a.stalls === selected.stalls && a.terms === selected.terms));
-  const ordered = eligible.map(option => ({option, tier:economics(row,option,facts.comparableAsk)}))
-    .sort((a,b) => a.tier - b.tier || Number(a.option.support !== "conditional") - Number(b.option.support !== "conditional")
-      || (a.option.baseCost ?? Infinity) - (b.option.baseCost ?? Infinity) || a.option.key.localeCompare(b.option.key));
-  const best = ordered.find(({tier,option}) => tier < 3 || (tier === 3 && (option.checks.length > 0 || option.areas.length > 0)
-    && (option.support !== "supported" || option.checks.length > 0)
-    && (option.terms === null || facts.comparableAsk == null || option.price === facts.comparableAsk)));
+  if (!best && ordered.some(c=>c.tier===3))
+    return deferred("The acquisition economics remain unresolved. Confirm a comparable price, utility allowance and cost for the drawn layout.");
   if (!best) {
     if (ordered.length && ordered.every(candidate => candidate.tier === 4)) return deferred("The tested layouts exceed depot cost at current terms. Reprice the property or obtain a scoped utility quote before visiting.");
     return deferred(row.chargingSpace?.groundFit?.checks[0] || row.chargingSpace?.photoChecks?.find(check=>!check.referenceOnly)?.nextCheck || row.charging?.fitReview?.next ||
@@ -233,12 +267,21 @@ function evaluate(row: SelectionRow): Priority {
   const comparison = acquisitionAreaComparison(facts);
   if (row.charging?.fitReview?.status==="unmeasured" && row.chargingSpace?.photoRecommendationLimited)
     decision.reasons.push("This visit tests the "+option.stalls+"-stall alternative. The site's recommended footprint still needs verification.");
+  if (option.screen?.reviewed && tier<2) decision.reasons[2]=tier===0
+    ? "With the recorded inputs the layout meets the benchmark at both utility budgets."
+    : "With the recorded inputs only the base utility budget meets the benchmark.";
   if (comparison) decision.reasons.push(comparison);
-  decision.nextCheck = fieldCheck(option, wash);
+  const open=option.screen!.checks.filter(c=>c.state==="open");
+  if (open.length) decision.reasons.push(open.length+" of 5 visit checks remain open. Review these before arranging access.");
+  const trial=option.screen!.trials[0];
+  if (trial?.annualRoom!=null && trial.annualRoom<0) decision.reasons.push("The higher utility and conversion case exceeds depot cost. Recheck the price and scope of work.");
+  decision.nextCheck = open.length ? (open[0].id==="access" ? fieldCheck(option,wash) : open[0].detail)
+    : "Review the broker’s permission and confirm a visit date.";
   decision.alternatives = [option, ...alternatives.filter(a => a !== option)];
-  return {decision, order:[Number(tier === 3), area.order === 0 && wash ? 0 : wash ? 1 : 2, area.order,
-    Number(facts.operating !== true), tier, option.support === "conditional" ? 0 : 1,
-    tier < 3 ? option.baseCost ?? Infinity : Infinity, tier < 3 ? option.highCost ?? Infinity : Infinity,
+  return {decision, order:[Number(option.screen!.state!=="clear"), open.length, tier, risk(option), Number(option.support!=="supported"), area.order === 0 && wash ? 0 : wash ? 1 : 2, area.order,
+    Number(facts.operating !== true),
+    option.screen!.reviewed ? trial?.base ?? Infinity : option.baseCost ?? Infinity,
+    option.screen!.reviewed ? trial?.high ?? Infinity : option.highCost ?? Infinity,
     -(option.supportedStalls ?? 0), -option.stalls]};
 }
 

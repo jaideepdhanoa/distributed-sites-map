@@ -77,10 +77,10 @@ export default function VisitShortlist({data,error,retry,back}:{data:VisitResult
     <AppChrome current="shortlist" />
     <a className="text-link" href={back}>{back.includes("view=list") ? "← Pipeline list" : "← Map"}</a><ReviewViews visits query={new URLSearchParams(params.toString())} sharedCount={data ? sharedAcquisitionRows(data.rows,new URLSearchParams()).length : undefined}/>
     <header className="shortlist-intro"><h1>Visit recommendations</h1>
-      <p>Every active site that qualifies for fieldwork appears here, ranked within its market. A visit can resolve a question about access, layout or operations. The acquisition shortlist shows which sites meet the investment criteria.</p></header>
+      <p>The ranking shows which sites to review first. A visit needs five checks and separate booking clearance. Open the active charging pipeline to see every site, including holds and missing evidence.</p></header>
     <div className="space-review-filters">
       <label>Visit list<select className="secondary" value={cohort} onChange={e=>setReviewFilter("cohort",e.target.value)}>
-        <option value="recommended">Recommended</option><option value="charging">Active charging Pipeline</option>
+        <option value="recommended">Recommended for review</option><option value="charging">Active charging Pipeline</option>
         <option value="all">All reviewed Pipeline tracks</option>
         <option value="evidence-needed">Evidence needed</option><option value="hold">On hold</option></select></label>
       <label>Market<select className="secondary" value={market} onChange={e=>setReviewFilter("market",e.target.value)}><option value="">All markets</option>{markets.map(city=><option key={city} value={city}>{marketNames[city] || city}</option>)}</select></label>

@@ -26,6 +26,11 @@ export function visitGate(rec:VisitRecommendation, visit?:NativeVisit): {status:
   if (visit?.choice?.decision === "Pass") return {status:"On hold",reason:"The visitor passed on this stop."};
   if (visit?.booking?.status === "On hold") return {status:"On hold",reason:visit.booking.condition};
   if (rec.status === "evidence-needed") return {status:"Evidence needed first",reason:rec.nextCheck};
+  if (rec.screen?.state==="blocked") return {status:"On hold",reason:rec.nextCheck};
+  if (rec.screen?.state!=="clear" || rec.screen.stale || !visit?.evidence || rec.screen.scopeKey!==visit.evidence.scopeKey)
+    return {status:"Evidence needed first",reason:rec.nextCheck};
+  if (visit.booking?.status==="Ready to arrange" && visit.booking.evidenceVersion!==visit.evidence.version)
+    return {status:"Evidence needed first",reason:"Review booking clearance against the updated evidence."};
   if (visit?.booking) return {status:visit.booking.status,reason:visit.booking.condition};
   return {status:"Evidence needed first",reason:rec.nextCheck};
 }
@@ -94,7 +99,11 @@ export function visitExport(items:readonly VisitListItem[], visits:Record<string
     "Largest layout areas","Largest layout checks","Largest layout terms","Largest layout modeled price","Largest layout price basis","Largest layout price date",
     "Largest layout base utility allowance","Largest layout higher utility allowance","Largest layout base cost per charge","Largest layout higher-utility cost per charge",
     "Largest layout cash basis","Largest layout conversion works","Largest layout annual displaced income","Largest layout price evidence","Largest layout footprint ID","Largest layout scenario key",
-    "Shared acquisition order","Shared footprint ID","Shared drawing URL","Shared modeled price","Shared filed stalls","Shared base cost per charge","Shared higher cost per charge","Shared higher cost basis","Shared case status"];
+    "Shared acquisition order","Shared footprint ID","Shared drawing URL","Shared modeled price","Shared filed stalls","Shared base cost per charge","Shared higher cost per charge","Shared higher cost basis","Shared case status",
+    "Visit checks","Reviewed layout key","Screen stalls","Access and hours","Staffing","Power and timing","Control and cost","Property constraints",
+    "Evidence as of","EV load kW","Staffed posts","Screen base","Screen higher","Conversion basis","Higher with conversion",
+    "One more post","Annual room","Smaller trials (stalls / posts / kW / higher with conversion)",
+    "Screen scope","Drawn cases (JSON)"];
   const basisColumn=headers.indexOf("Shared higher cost basis");
   const lines=items.map(({row,recommendation:r})=>{
     const {lead:layout,maximum,checks}=visitLayoutSummary({row,recommendation:r});
@@ -102,6 +111,11 @@ export function visitExport(items:readonly VisitListItem[], visits:Record<string
     const link=siteDeepLink(row.id);
     const unavailable="Visit records unavailable";
     const shared=row.financeVisible ? row.charging?.workingLayout : undefined;
+    const screen=r.screen, trial=screen?.trials[0];
+    const reference=r.alternatives.find(a=>a.screen && a.screen.scopeKey===screen?.scopeKey);
+    const cases=r.alternatives.filter(a=>a.screen).map(a=>[a.key,a.stalls,a.price,a.terms,a.support,
+      a.screen!.state,a.benchmark,a.screen!.trials[0]?.base,a.screen!.trials[0]?.high,a.screen!.trials[0]?.stress]);
+    const findings=screen?.checks.map(c=>c.state+" · "+c.detail) ?? Array(5).fill(null);
     return [row.city,row.id,row.name,link,r.status,r.rank,r.reasons.join(" · "),r.nextCheck,row.asking,layout?.condition,layout?.price,
       layout?.stalls,layout?.supportedStalls,layout?.conditionalStalls,layout?.support,layout?.baseUtility,layout?.highUtility,layout?.baseCost,
       layout?.highCost,layout?.benchmark,layout?.basePriceCeiling,layout?.highPriceCeiling,layout?.offerPrice,layout && (layout.netCashCredit ?? "Unmodeled"),layout && (layout.retainedCash ?? "Unmodeled"),layout?.cashBasis,
@@ -114,7 +128,12 @@ export function visitExport(items:readonly VisitListItem[], visits:Record<string
       maximum?.terms,maximum?.price,maximum?.priceBasis,maximum?.priceDate,maximum?.baseUtility,maximum?.highUtility,maximum?.baseCost,maximum?.highCost,
       maximum?.cashBasis,maximum?.conversionCost,maximum?.displacedIncome,maximum?.sourceUrl,maximum?.footprintId,maximum?.key,
       shared?.order,shared?.mixId,shared?.drawingAvailable ? new URL(workingDrawingHref(row.id,shared.mixId),origin).href : null,
-      shared?.price,shared?.stalls,shared?.baseCost?.toFixed(2),shared?.higherCost?.toFixed(2),higherCostBasis(shared),shared?.status];
+      shared?.price,shared?.stalls,shared?.baseCost?.toFixed(2),shared?.higherCost?.toFixed(2),higherCostBasis(shared),shared?.status,
+      screen?.stale?"stale":screen?.state ?? "No layout",reference?.key,screen?.stalls,...findings,
+      row.visitEvidence?.asOf,trial?.loadKw,trial?.posts,trial?.base,trial?.high,
+      trial ? (screen?.stressAssumed?"Illustrative $250k":"Recorded") : null,trial?.stress,trial?.extraPost,trial?.annualRoom,
+      screen?.trials.slice(1).map(t=>[t.stalls,t.posts,t.loadKw,t.stress?.toFixed(2)??"Unpriced"].join(" / ")).join(" · "),
+      screen?.scopeKey,cases.length ? JSON.stringify(cases):null];
   });
   return "\uFEFF"+[headers,...lines].map(line=>line.map((cell,i)=>i === basisColumn ? higherCostBasisCell(cell ?? null, csvCell) : csvCell(cell ?? null)).join(",")).join("\r\n")+"\r\n";
 }

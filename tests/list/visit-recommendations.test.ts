@@ -131,7 +131,8 @@ test("only intact real footprints carry CPC; conditional subsets, blocked areas 
     ["mix-court",6,2,4,13,14],["mix-side",4,2,2,17,25],["mix-yard",5,2,3,null,null]]);
   assert.equal(alternatives.some(a=>a.stalls===2),false);
   const unpricedOnly={...r,charging:undefined};
-  assert.equal(recommendation(unpricedOnly).status,"recommended");
+  assert.equal(recommendation(unpricedOnly).status,"evidence-needed");
+  assert.equal(recommendation(unpricedOnly).rank,null);
   assert.match(recommendation(unpricedOnly).reasons.join(" "),/unresolved/);
   assert.deepEqual(visitAlternatives({...r,chargingSpace:{...r.chargingSpace!,groundFit:{status:"hold",low:0,high:0,checks:["Survey access"]}}}),[]);
   assert.deepEqual(visitAlternatives({...r,chargingSpace:{...r.chargingSpace!,layouts:[{...side,mixId:undefined}]}}),[]);
@@ -292,4 +293,64 @@ test("the georeferenced frame can rank only within one proven operating-distance
     {serviceAreaDistanceRangeMi:[0,0.1] as [number,number]}, {serviceAreaDistanceRangeMi:undefined},
     {serviceAreaFrame:undefined},{serviceAreaDistanceMi:0.25}]) assert.equal(rec(overrides).status,"evidence-needed");
   assert.equal(rec({serviceArea:"outside",serviceAreaDistanceRangeMi:[11,12]}).status,"hold");
+});
+
+function signed(r:SelectionRow): NonNullable<SelectionRow["visitEvidence"]> {
+  return {scopeKey:recommendation(r).screen!.scopeKey, actor:"reviewer",updatedAt:"2026-01-01T00:00:00+00:00",
+    version:1,source:"Test survey and power letter",note:"Reviewed against operating plan",asOf:"2026-01-01",
+    access:"verified",rights:"verified",condition:"verified",power:"verified",staffing:"verified",
+    posts:2, conversion:0, displaced:0, utilityQuote:0, availableKw:1020, availableOn:"2027-01-01",neededOn:"2027-01-01"};
+}
+
+test("review scope, access, timing and operating costs control ranking without changing physical support",()=>{
+  const r=row("Screen");
+  price(r,12,15,20);
+  const initial=recommendation(r);
+  assert.equal(initial.screen?.state,"open");
+  assert.equal(initial.screen?.checks.length,5);
+  assert.equal(initial.screen?.trials[0].loadKw,1020);
+  const evidence=signed(r);
+  const check=(delta:Partial<typeof evidence>={})=>recommendation({...r,visitEvidence:{...evidence,...delta}});
+  const reviewed=check();
+  assert.equal(reviewed.screen?.state,"clear");
+  assert.equal(reviewed.alternatives[0].support,"conditional");
+  assert.equal(reviewed.alternatives[0].supportedStalls,2);
+  for (const delta of [{availableKw:1019},{availableOn:"2027-01-02"},{posts:1},
+    ...(["condition","rights","access","power","staffing"] as const).map(key=>({[key]:"blocked"}))]) {
+    const blocked=check(delta);
+    assert.equal(blocked.screen?.state,"blocked");
+    assert.equal(blocked.status,"hold");
+    assert.equal(blocked.rank,null);
+  }
+  assert.equal(check({power:"open"}).screen?.state,"open");
+  assert.equal(check({displaced:1e8}).status,"evidence-needed");
+  assert.equal(check({conversion:1e8}).status,"evidence-needed");
+  assert.equal(check({utilityQuote:1e8}).status,"evidence-needed");
+  const changed={...r,visitEvidence:evidence,chargingSpace:{...r.chargingSpace!,revision:"redrawn"}};
+  const stale=recommendation(changed);
+  assert.equal(stale.status,"evidence-needed");
+  assert.equal(stale.screen?.stale,true);
+  assert.equal(stale.screen?.reviewed,false);
+  assert.deepEqual(recommendation(JSON.parse(JSON.stringify(changed))),stale);
+  assert.equal(recommendation({...r,pendingDrop:true,visitEvidence:evidence}).status,"hold");
+  const competitor=row("A");
+  price(competitor,10,11);
+  assert.equal(recommendVisits([competitor,{...r,visitEvidence:evidence}])[0].siteId,r.id);
+});
+
+test("a supported mix wins an economic tie, and reviewer constraints cannot silently switch layouts",()=>{
+  const r=row("Two layouts");
+  const model=ledgers(r),first=model.layouts[0];
+  const supported=area("verified-court",first.stalls);
+  supported.groundFit={status:"verified",low:first.stalls,high:first.stalls,checks:[]};
+  r.chargingSpace!.layouts!.push(supported);
+  model.layouts.push({...first,...supported});
+  price(r,12,14);
+  const decision=recommendation(r);
+  assert.equal(decision.alternatives[0].footprintId,"verified-court");
+  const e={...signed(r),access:"blocked" as const};
+  const held=recommendation({...r,visitEvidence:e});
+  assert.equal(held.status,"hold");
+  assert.equal(held.screen?.scopeKey,e.scopeKey);
+  assert.equal(held.alternatives.filter(a=>a.screen?.reviewed).length,1);
 });

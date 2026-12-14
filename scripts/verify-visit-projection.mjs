@@ -113,14 +113,24 @@ function decisionsMatch(preferences) {
     || (preferences.canCoordinate && !preferences.canChoose)) return false;
   return Object.entries(preferences.visits).every(([siteId, record]) => {
     if (record?.siteId !== siteId || !Number.isSafeInteger(record.version) || record.version < 1 ||
-        (!record.choice && !record.booking)) return false;
+        (!record.choice && !record.booking && !record.evidence)) return false;
     // A missing register entry is the untouched, version-zero default. Saved choices
     // and broker dates must retain their own actor and valid native command shape.
-    return ["choice", "booking"].every(section => {
+    return ["choice", "booking", "evidence"].every(section => {
       const part = record[section];
-      if (part === null) return true;
+      if (section==="evidence" && part===undefined) return true;
+      if (part === null) return section!=="evidence";
       if (typeof part !== "object" || !part) return false;
       const {actor, updatedAt, ...fields} = part;
+      if (section==="evidence") {
+        if (!Number.isSafeInteger(fields.version) || fields.version < 1 || fields.version > record.version) return false;
+        delete fields.version;
+      }
+      if (section==="booking" && fields.evidenceVersion!==undefined) {
+        if (!Number.isSafeInteger(fields.evidenceVersion) || fields.evidenceVersion<1 ||
+          !record.evidence || fields.evidenceVersion>record.evidence.version) return false;
+        delete fields.evidenceVersion;
+      }
       return typeof actor === "string" && !!actor.trim() && Number.isFinite(Date.parse(updatedAt)) &&
         decisions.nativeVisitCommand.safeParse({siteId, expectedVersion:record.version-1, [section]:fields}).success;
     });
@@ -134,6 +144,10 @@ export function nativeVisitsMatch(selection, mapDeals, preferences) {
   if (rows.some(row => retired(row) || retired(row.review)) || filed?.some(row => retired(row.review))
     || [...mapDeals.values()].some(deal => retired(deal) || retired(deal.opportunityReview))) return false;
   if (!decisionsMatch(preferences) || !visitRanksMatch(visits)) return false;
+  for (const row of rows) {
+    const active=row.financeVisible && row.pipelineTrack==="charging" && ["PHX","MIA","LAS"].includes(row.city) && !row.visitFacts?.land;
+    if (!isDeepStrictEqual(row.visitEvidence, active ? preferences.visits[row.id]?.evidence : undefined)) return false;
+  }
   if (!isDeepStrictEqual(visits, asJson(recommendations.recommendVisits(rows)))) return false;
   const byId = new Map(rows.filter(row => row.financeVisible).map(row => [row.id, row]));
   const seen = new Set();

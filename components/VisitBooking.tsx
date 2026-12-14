@@ -116,7 +116,7 @@ export function VisitBooking({siteId,visit,register,held,readOnly=false,activity
       </> : <>
         <p>Review the broker thread and current permission before recording clearance.</p>
         <label>Booking status<select className="secondary" name="status" defaultValue={held && booking?.status==="Ready to arrange" ? "On hold" : booking?.status || "Evidence needed first"}>
-          {visitReadiness.map(s=><option key={s} disabled={held && s==="Ready to arrange"}>{s}</option>)}</select></label>
+          {visitReadiness.map(s=><option key={s} value={s} disabled={held && s==="Ready to arrange"}>{s}</option>)}</select></label>
         <label>Evidence or booking condition<textarea className="field" name="condition" maxLength={1000} required defaultValue={booking?.condition ?? ""}/></label>
         <label>Broker-confirmed visit date<input className="field" type="date" name="confirmedDate" defaultValue={booking?.confirmedDate ?? ""}/></label>
         <label>Evidence URL or internal reference<input className="field" name="sourceRef" maxLength={1200} placeholder="HTTPS link or Run Log reference" defaultValue={booking?.sourceRef ?? ""}/></label>

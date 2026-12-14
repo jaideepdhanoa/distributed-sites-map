@@ -50,14 +50,14 @@ export function visitScreen(row:SelectionRow, a:VisitAlternative):VisitScreen {
   }
   const load=a.stalls*profiles[defaultUtilityTrial.profile];
   const powerIssue=e?.power==="verified" && e.availableKw!=null && e.availableOn && e.neededOn
-    ? e.availableKw<load ? "Committed capacity falls short by "+(load-e.availableKw)+" kW after retained loads."
+    ? e.availableKw<load ? "Committed power falls short by "+(load-e.availableKw)+" kW after retained loads."
       : e.availableOn>e.neededOn ? "Delivery on "+e.availableOn+" misses the required date "+e.neededOn+"." : undefined
     : undefined;
   const smaller=trials.slice(1).filter(t=>t.stress!=null && current?.stress!=null && t.stress<current.stress)
     .sort((u,v)=>u.stress!-v.stress!)[0];
   const posts=ledger ? Math.ceil(a.stalls/ledger.inputs.perPost) : 0;
   const existing=grid?.power?.differing ? "Service records disagree. " :
-    grid?.spare!=null ? "Recorded spare capacity "+grid.spare+" kW. " : "";
+    grid?.spare!=null ? "Spare power on file · "+grid.spare+" kW. " : "";
   check("access","Access and hours",
     "Check rights to the aisle and gate, turns, peak queues and overnight entry.",
     "Reviewer confirmed the vehicle route and overnight operation.");

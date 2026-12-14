@@ -17,7 +17,7 @@ export const visitEvidenceSchema = z.strictObject({
   availableKw: amount.optional(), utilityQuote: amount.optional(),
   availableOn: date.optional(), neededOn: date.optional(),
 }).refine(r => r.power !== "verified" || (r.availableKw != null && r.availableOn && r.neededOn && r.utilityQuote != null),
-  "Record net capacity, delivery date, required date and total utility cost.")
+  "Record net charging power, delivery date, required date and total utility cost.")
   .refine(r => r.rights !== "verified" || (r.conversion != null && r.displaced != null),
     "Record conversion cost and annual displacement, including verified zeros.")
   .refine(r => r.staffing !== "verified" || r.posts != null, "Confirm the number of staffed posts.");

@@ -42,7 +42,7 @@ export function SavedVisitEvidence({evidence,recommendation}:{evidence:Evidence;
     <dl className="visit-metrics">
       {criteria.map(key=><div key={key}><dt>{prompts[key][0]}</dt><dd>{labels[evidence[key]]}</dd></div>)}
       {evidence.posts!=null && <div><dt>Staffed posts</dt><dd>{evidence.posts}</dd></div>}
-      {evidence.availableKw!=null && <div><dt>Net charging capacity</dt><dd>{evidence.availableKw.toLocaleString("en-US")} kW</dd></div>}
+      {evidence.availableKw!=null && <div><dt>Power available for charging</dt><dd>{evidence.availableKw.toLocaleString("en-US")} kW</dd></div>}
       {evidence.availableOn && <div><dt>Utility delivery</dt><dd>{evidence.availableOn}</dd></div>}
       {evidence.neededOn && <div><dt>Required by</dt><dd>{evidence.neededOn}</dd></div>}
       {evidence.utilityQuote!=null && <div><dt>Utility quote</dt><dd>{amounts(evidence.utilityQuote)}</dd></div>}
@@ -67,7 +67,7 @@ function Finding({criterion,previous}:{criterion:keyof typeof prompts; previous?
     {criterion==="staffing" && <label>Staffed posts<input className="field" type="number" name="posts"
       min="1" max="200" step="1" required={verified} defaultValue={previous?.posts}/></label>}
     {criterion==="power" && <div className="visit-inputs">
-      <label>Net capacity (kW)<input className="field" type="number" name="availableKw" min="0" step="any" required={verified} defaultValue={previous?.availableKw}/></label>
+      <label>Available charging power (kW)<input className="field" type="number" name="availableKw" min="0" step="any" required={verified} defaultValue={previous?.availableKw}/></label>
       <label>Utility quote ($)<input className="field" type="number" name="utilityQuote" min="0" step="any" required={verified} defaultValue={previous?.utilityQuote}/></label>
       <label>Delivery date<input className="field" type="date" name="availableOn" required={verified} defaultValue={previous?.availableOn}/></label>
       <label>Required by<input className="field" type="date" name="neededOn" required={verified} defaultValue={previous?.neededOn}/></label>

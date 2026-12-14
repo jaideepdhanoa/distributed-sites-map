@@ -169,7 +169,7 @@ test("native visit recommendations and coordination require evidence for the rev
   await mkdir("review-shots",{recursive:true});
   await checks.screenshot({path:"review-shots/"+info.project.name+"-visit-checks.png",animations:"disabled"});
   await booking.getByRole("button",{name:"Update booking"}).click();
-  await expect(readiness).toBeDisabled();
+  await expect(readiness).toHaveJSProperty("disabled",true);
   await booking.getByRole("button",{name:"Cancel"}).click();
   await booking.getByRole("button",{name:"Record visit evidence"}).click();
   await expect(review.locator('select[name="scopeKey"]')).toHaveValue(revision.key);
@@ -185,7 +185,7 @@ test("native visit recommendations and coordination require evidence for the rev
   await page.reload();
   await expect(checks.getByText("5 of 5 verified")).toBeVisible();
   await booking.getByRole("button",{name:"Update booking"}).click();
-  await expect(readiness).toBeEnabled();
+  await expect(readiness).toHaveJSProperty("disabled",false);
   await booking.getByLabel("Booking status").selectOption("Ready to arrange");
   await booking.getByLabel("Evidence or booking condition").fill("Operator confirmed entry.");
   await booking.getByLabel("Broker-confirmed visit date").fill("2027-01-14");
@@ -198,7 +198,7 @@ test("native visit recommendations and coordination require evidence for the rev
   await expect(checks.getByText("0 of 5 verified")).toBeVisible();
   await expect(booking.getByText("2027-01-14",{exact:true})).toBeVisible();
   await booking.getByRole("button",{name:"Update booking"}).click();
-  await expect(readiness).toBeDisabled();
+  await expect(readiness).toHaveJSProperty("disabled",true);
   await booking.getByRole("button",{name:"Cancel"}).click();
   await booking.getByRole("button",{name:"Update visit evidence"}).click();
   await expect(review.locator('select[name="scopeKey"]')).toHaveValue(revision.key);

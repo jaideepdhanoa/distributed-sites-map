@@ -52,7 +52,8 @@ function costCase(d: DealProps, a?: PurchaseAssumptions, selected?: ScreenTenure
   const prices = acquisitionPrice(d);
   const offer = prices.primary;
   const explicitTerms = prices.facts.some(f => f.origin === "planning");
-  const wholeProperty = research ? research.basis === "Public whole-property ask" ||
+  const wholeProperty = d.asking_price_scope && d.asking_price_as_of ? d.asking_price_scope === "property"
+    : research ? research.basis === "Public whole-property ask" ||
     (research.basis === "Workbook asking price" && /real estate included/i.test(research.scope)) : /^yes$/i.test(w?.ownership ?? "");
   // A filed sensitivity can have explicit test terms while the actual offer still needs confirmation.
   const filedDrawings = (d.chargingSpace?.layouts ?? []).filter(l=>l.parcel && !l.system && !l.retainedAreas?.length);

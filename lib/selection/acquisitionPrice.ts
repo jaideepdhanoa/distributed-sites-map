@@ -74,6 +74,7 @@ export function acquisitionPrice(d: PriceSite) {
   const recordedSource = shownPriceSource(d as DealProps);
   const recordedKind: PriceKind = recordedScope === "package" ? "package"
     : recordedScope && recordedScope !== "property" ? "restricted"
+    : recordedScope === "property" && quoteDate && research?.quote == null && kind !== "withdrawn" ? "property"
     : research && research.quote == null ? "scenario" : kind;
   add(d.asking_price, recordedKind, recordedSource || "Pipeline asking price", "record", d.listing_url, quoteDate);
   if (!superseded(d.purchase?.inputs?.ask, d.purchase?.inputs?.checked)) {

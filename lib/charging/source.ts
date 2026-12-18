@@ -9,6 +9,7 @@ export function sourceRevision(d:DealProps, assumptions=d.purchase?.assumptions 
   const prices = acquisitionPrice(d);
   const ask = prices.primary;
   const extra = [
+    ...(d.asking_price_scope || d.asking_price_as_of ? ["dated-offer", d.asking_price_scope, d.asking_price_as_of] : []),
     ...(prices.conflict && prices.facts.some(f => f.origin === "planning") ? ["reviewed-purchase-scope"] : []),
     ...(ask?.origin === "record" && (ask.source || d.asking_price_source) ? [ask.source, d.asking_price_source] : []),
     ...(["Off-market prospect","Archive listing","Watch availability","Dropped"].includes(d.opportunityReview?.primary.disposition ?? "") ? [d.opportunityReview!.primary.disposition] : []),

@@ -157,7 +157,9 @@ function checklistFromStatus(status: string, askedOn: string): ChecklistRow[] {
   let state = "Not asked yet";
   let since = "";
   let why = "";
-  if (lower.includes("refus") || lower.includes("unavailable")) {
+  if (lower === "gated by seller") {
+    state = "Gated by seller";
+  } else if (lower.includes("refus") || lower.includes("unavailable")) {
     state = "Not available";
     why = "Refused or unavailable";
   } else if (lower.includes("partial")) {
@@ -185,8 +187,9 @@ export function panelFromDeal(deal: DealProps): FinancialPanel {
   const claim = claimWord(deal);
   const status = deal.package_status || "";
   const earnings = (deal.stated_cash_flow_display || "").trim();
-  const earningsState = earnings && earnings !== "$0" ? "On file" : stateLine(status.toLowerCase().includes("request") ? "Asked for" : "Not asked yet");
-  const figureState = earnings && earnings !== "$0" ? "On file" : (status.toLowerCase().includes("request") ? "Asked for" : "Not asked yet");
+  const waiting = status === "Gated by seller" ? status : status.toLowerCase().includes("request") ? "Asked for" : "Not asked yet";
+  const figureState = earnings && earnings !== "$0" ? "On file" : waiting;
+  const earningsState = stateLine(figureState);
   const figures: FigureRow[] = [{
     figure: deal.cash_flow_label || "Earnings",
     period: "Latest",
@@ -321,6 +324,25 @@ export function panelFromStored(raw: Record<string, unknown> | null | undefined,
   };
 }
 
+/** Keep individual document evidence independent from the package receipt. */
+export function withFiledPackage(panel: FinancialPanel, status?: string): FinancialPanel {
+  if (!panel.open || !status) return panel;
+  const line = packageLine({ package_status: status });
+  const gated = status === "Gated by seller";
+  const pending = (state: string) => state === "Asked for" || state === "Not asked yet";
+  return {
+    ...panel,
+    packageStatus: status,
+    packageLine: line,
+    headline: { ...panel.headline, packageLine: line },
+    claims: panel.claims.map(row => row.topic === "Package contents" ? { ...row, documents: line || status } : row),
+    figures: panel.figures.map(row => gated && !row.text && pending(row.state)
+      ? { ...row, state: status, since: "" } : row),
+    checklist: panel.checklist.map(row => gated && !row.receivedOn && !row.href && pending(row.state)
+      ? { ...row, state: status, since: "" } : row),
+  };
+}
+
 export function applyDecisions(panel: FinancialPanel, decisions: DocumentDecision[]): FinancialPanel {
   if (!panel.open) return panel;
   const accepted = decisions.filter((item) => item.status === "accepted" || item.status === "applied");
@@ -339,6 +361,8 @@ export function applyDecisions(panel: FinancialPanel, decisions: DocumentDecisio
       checklist = checklist.map((item) => decision.items.includes(item.id) ? { ...item, state: "Not available", why: decision.reason || "Not available" } : item);
       continue;
     }
+    // A request alone cannot remove the seller's release condition.
+    if (packageStatus === "Gated by seller") continue;
     const hadFile = packageStatus === "Received" || packageStatus.toLowerCase().includes("partial") || checklist.some((item) => item.state === "On file" || item.state.startsWith("Some on file"));
     checklist = checklist.map((item) => {
       if (!decision.items.includes(item.id) || item.state === "On file") return item;

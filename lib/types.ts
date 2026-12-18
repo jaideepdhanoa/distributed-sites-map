@@ -228,6 +228,9 @@ export type DealProps = {
   asking_price: number | null;
   asking_price_display: string | null;
   asking_price_source: string;
+  asking_price_scope?: "property" | "leasehold" | "business_only" | "restricted" | "package";
+  asking_price_as_of?: string;
+  asking_price_previous?: string;
   next_step: string;
   universe_id: string;
   coord_status: string;

@@ -355,6 +355,8 @@ def package_status_label(value) -> str:
     text = str(value or "").strip().lower()
     if not text:
         return ""
+    if text == "gated by seller":
+        return "Gated by seller"
     if "refus" in text or "unavailable" in text:
         return "Refused or unavailable"
     if "partial" in text and "request" in text:
@@ -386,6 +388,8 @@ def package_line(status: str, asked_on: str = "") -> str:
         return "Partial package"
     if text == "received":
         return "Package on file"
+    if text == "gated by seller":
+        return "Package gated by seller"
     if "requested" in text:
         day = (asked_on or "").strip()
         return f"Package asked for ({day})" if day else "Package asked for"

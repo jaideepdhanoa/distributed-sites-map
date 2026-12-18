@@ -343,6 +343,8 @@ def _state(present: bool, package_status: str, asked_on: str, why: str) -> dict:
         return {"state": "Some on file, more asked for", "since": "", "why": ""}
     if present:
         return {"state": "On file", "since": "", "why": ""}
+    if status == "gated by seller":
+        return {"state": "Gated by seller", "since": "", "why": why}
     if "request" in status:
         return {"state": "Asked for", "since": asked_on, "why": ""}
     if why:
@@ -576,7 +578,9 @@ def _checklist_row(key: str, current: dict | None) -> dict:
 def _default_checklist(package_status: str, asked_on: str, why: str) -> list[dict]:
     """No item row means the item is not known. Package Received is not proof each item is on file."""
     lowered = (package_status or "").lower()
-    if "partial" in lowered:
+    if lowered == "gated by seller":
+        state = {"state": "Gated by seller", "since": "", "why": why}
+    elif "partial" in lowered:
         state = {"state": "Some on file, more asked for", "since": "", "why": ""}
     elif "refus" in lowered or "unavailable" in lowered:
         state = {"state": "Not available", "since": "", "why": why or "Refused or unavailable"}

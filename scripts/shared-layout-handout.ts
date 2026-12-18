@@ -41,17 +41,24 @@ export function handoutLayoutTable(rows: readonly SelectionRow[]) {
 
 export async function mirrorSharedLayoutHandout(token: string, destination: string, rows: readonly SelectionRow[], dryRun: boolean) {
   if (!/^[\w-]+$/.test(destination) || destination === SPREADSHEET_ID) throw Error("Invalid shared handout destination.");
-  const table = handoutLayoutTable(rows);
-  const expected = [table.header, ...table.rows];
   const {grids, roster} = await readHandoutStructure(token, destination);
   const existing = grids.find(grid => grid.title === tab);
   const [previous, visible] = await Promise.all([
     existing ? readHandout(token,destination,existing.gridProperties.columnCount) : Promise.resolve([]),
     roster ? readRosterRows(token,destination,roster.range) : Promise.resolve([]),
   ]);
+  // Existing review formulas address columns by letter. Keep the original layout
+  // when it matches exactly, removing the new field only after source redaction.
+  const current = handoutLayoutTable(rows);
+  const basis = current.header.indexOf("Higher cost basis");
+  const legacy = current.header.filter((_, i) => i !== basis);
+  const table = existing && basis >= 0 && sameHandoutRows(previous.slice(0, 1), [legacy])
+    ? { header: legacy, rows: current.rows.map(row => row.filter((_, i) => i !== basis)) }
+    : current;
   if (existing && (!existing.hidden || !sameHandoutRows(previous.slice(0,1), [table.header]))) {
     throw Error("The shared layout data tab must be hidden with its expected header. The existing data was preserved.");
   }
+  const expected = [table.header, ...table.rows];
   const ids = table.rows.map(row => String(row[table.header.indexOf("Site ID")]));
   const change = roster ? rosterChanges(roster,visible,ids) : undefined;
   const updateData = !sameHandoutRows(previous,expected);

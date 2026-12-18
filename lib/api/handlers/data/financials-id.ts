@@ -4,6 +4,8 @@ import { actionsEnabled, withSql, type Sql } from "@/lib/actions/db";
 import { canSeeGmailLinks } from "@/lib/comms";
 import { isSession, privateHeaders, requireUser } from "@/lib/guard";
 import { loadFinancialPanel } from "@/lib/financialsLoad";
+import { withFiledPackage } from "@/lib/financials";
+import { readPackageTags } from "@/lib/tags/package";
 import { attachPnlSourceLinks } from "@/lib/pnl/attachSources";
 import { demoStatement } from "@/lib/pnl/demo";
 import type { OpenPnlComment } from "@/lib/comments/anchor";
@@ -70,10 +72,18 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   const ids = linkedPnlIds(id, links);
   const deal = (await fileLookup())("deal", ids.find((item) => item.startsWith("PIPE-") || item.startsWith("LAND-")) || id) as DealProps | null;
   if (!deal) return NextResponse.json({ error: "Not found" }, { status: 404, headers: financialsHeaders() });
-  const panel = loadFinancialPanel(deal, true);
+  let panel = loadFinancialPanel(deal, true);
   const workbookStep = loadWorkbookStep(deal.deal_id);
   const loaded = actionsEnabled()
-    ? await withSql((sql) => loadFinancialsPayload(sql, id, links)).catch((error: unknown) => {
+    ? await withSql(async (sql) => {
+      // fileLookup is snapshot-cached. Read the latest explicit filing with the statement.
+      const status = await readPackageTags(sql, deal.deal_id).then(tags => tags.get(deal.deal_id)?.status).catch(() => {
+        console.error(JSON.stringify({ event: "package_read_fallback" }));
+        return undefined;
+      });
+      panel = withFiledPackage(panel, status);
+      return loadFinancialsPayload(sql, id, links);
+    }).catch((error: unknown) => {
       console.error(JSON.stringify({ event: "pnl_read_error", name: error instanceof Error ? error.name : "error" }));
       return { pnl: unavailableStatement(), conflicts: [] as DataConflict[], comments: [] as OpenPnlComment[], pnlDemo: false };
     })

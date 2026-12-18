@@ -365,7 +365,9 @@ const sitePayload = z
     broker: z.string().trim().max(120).optional(),
     firm: z.string().trim().max(160).optional(),
     listing_url: z.string().trim().max(400).optional(),
-    asking_price: z.number().finite().nullable().optional(),
+    asking_price: z.number().finite().nonnegative().nullable().optional(),
+    asking_price_scope: z.enum(["property", "leasehold", "business_only", "restricted", "package"]).optional(),
+    asking_price_as_of: z.string().trim().optional(),
     acreage: z.number().finite().nullable().optional(),
     ...Object.fromEntries(TOP_LEVEL_FACT_FIELDS.map((key) => [key, z.union([z.string().trim().max(500), z.number().finite(), z.null()]).optional()])),
     apn: z.string().trim().max(80).optional(),
@@ -1673,6 +1675,16 @@ function parseSite(actor: Actor, index: number, expectedVersion: number, payload
     cleanText(source);
     sources[field] = source;
   }
+  // Scope and date belong to this exact quote. Never accept them as arbitrary facts.
+  if (data.asking_price_scope !== undefined || data.asking_price_as_of !== undefined) {
+    if (!data.asking_price_scope || !data.asking_price_as_of || !realDate(data.asking_price_as_of) ||
+        data.asking_price == null || data.asking_price <= 0) {
+      throw new InputError(`Change ${index + 1}: A dated quote needs a positive asking price, scope and calendar date.`);
+    }
+    facts.asking_price_scope = data.asking_price_scope;
+    facts.asking_price_as_of = data.asking_price_as_of;
+  }
+  cleanText(facts.asking_price_source);
   const road = facts.trade_aadt_road?.trim() || "";
   if (road) {
     const source = data.sources?.trade_aadt_road?.trim() || "";

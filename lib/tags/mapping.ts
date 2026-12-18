@@ -170,6 +170,7 @@ function waitingCode(value: string): string {
 function packageCode(value: string): string {
   const text = blank(value).toLowerCase();
   if (!text || text === "none") return "none";
+  if (text === "gated by seller") return "seller_gated";
   if (text === "received" || text.includes("on file")) return "received";
   if (text.includes("refus") || text.includes("unavailable")) return "refused";
   return "";

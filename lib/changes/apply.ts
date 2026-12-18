@@ -1,6 +1,7 @@
 import { canDecide, resolveActionRole } from "@/lib/actions/roles";
 import { loadNdaSnapshot } from "@/lib/ndaLoad";
 import { getUsers } from "@/lib/users";
+import { FINANCIAL_PACKAGE, readPackageTags } from "@/lib/tags/package";
 import { canMaintainSites, isWriteAgent } from "@/lib/agent/identity";
 import { createHash, randomUUID } from "node:crypto";
 import type { Sql } from "@/lib/actions/db";
@@ -588,7 +589,7 @@ async function writeSite(
   const priorSheet =
     mode === "workbook" ? {} : typeof previous?.sheet === "string" ? parseSheet(previous.sheet) : parseSheet(JSON.stringify(previous?.sheet ?? {}));
   const sheet = { ...priorSheet, ...(payload.sheet || {}) };
-  const priorFacts = mode === "workbook" ? {} : asObject(previous?.facts);
+  const priorFacts: Record<string, unknown> = mode === "workbook" ? {} : asObject(previous?.facts);
   const facts: Record<string, string> = {};
   for (const [key, value] of Object.entries(priorFacts)) facts[key] = textOf(value);
   for (const [key, value] of Object.entries(payload.facts || {})) facts[key] = value || "";
@@ -628,7 +629,21 @@ async function writeSite(
     for (const field of SITE_NUMERIC_FIELDS) {
       if (incoming[field] === "") delete sources[field];
     }
-    if (incoming.asking_price === "") delete facts.asking_price_source;
+    if (incoming.asking_price === "") {
+      delete facts.asking_price_source;
+      delete facts.asking_price_scope;
+      delete facts.asking_price_as_of;
+      delete facts.asking_price_previous;
+    } else if (incoming.asking_price !== undefined) {
+      const asOf = payload.facts?.asking_price_as_of;
+      if (priorFacts.asking_price_as_of && (!asOf || asOf < textOf(priorFacts.asking_price_as_of))) {
+        throw new InputError("Supply the scope and date of the current quote. Reconcile older evidence separately.");
+      }
+      if (!payload.facts?.asking_price_source) facts.asking_price_source = sources.asking_price || "";
+      if (asOf && priorFields.asking_price !== incoming.asking_price) {
+        facts.asking_price_previous = priorFields.asking_price;
+      }
+    }
     if (incoming.acreage === "") delete facts.land_acres_basis;
     if (canMaintainSites(actorId) && previous) {
       const nextSegment = incoming.category;
@@ -783,6 +798,14 @@ function conflict(change: ParsedChange, entityId: string, actual: number): Versi
 
 async function writeTag(sql: Sql, change: ParsedChange, actorId: string, version: number): Promise<Record<string, unknown>> {
   const payload = change.payload as TagPayload;
+  if (payload.family === "package") {
+    if (payload.source_ref === FINANCIAL_PACKAGE) {
+      const target = await sql.query("SELECT site_id FROM sites WHERE site_id = $1", [change.site_id]);
+      if (!target.rows.length) throw new InputError("File a financial package on an existing Pipeline site.");
+    } else if (version > 1 && (await readPackageTags(sql, change.site_id)).get(change.site_id)?.status) {
+      throw new InputError("Update the filed package with source_ref financial_package and a dated since field.");
+    }
+  }
   const stored = {
     family: payload.family,
     code: payload.code,

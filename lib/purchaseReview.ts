@@ -12,7 +12,9 @@ export const amount = (n: number | null | undefined) => n == null || !Number.isF
 export function financialEvidence(d: DealProps) {
   const w = d.purchase?.inputs;
   if (d.kind === "land" || d.figures_status === "vacant" || d.financials_open === false) return "Not applicable";
-  const pkg = w?.package || d.package_status || "";
+  const filed = d.chips?.find(chip => chip.family === "package" && chip.source === "financial_package");
+  const pkg = filed?.label || w?.package || d.package_status || "";
+  if (pkg === "Gated by seller") return pkg;
   if (/refus|unavailable/i.test(pkg) || d.figures_status === "withheld") return "Withheld";
   if (d.statementCoverage === "present") return "P&L captured";
   if (w?.normalized != null) return "Recast on file";

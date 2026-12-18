@@ -48,6 +48,11 @@ export const amounts = (n:number|null, digits = 0) => n == null ? "Unknown" : n.
 export function initialCase(d: Partial<DealProps>, preferred?:import("./preliminary").LayoutCost):Inputs {
   const w=d.purchase?.inputs, a=d.purchase?.assumptions, ref=a?.charging;
   const prices = acquisitionPrice(d);
+  // Legacy restricted property offers can prefill a draft. Explicitly scoped
+  // non-property quotes never supply a purchase price. Reviewed layouts below
+  // keep their own filed terms.
+  const legacyOffer = !d.asking_price_scope && !prices.conflict && prices.primary?.kind === "restricted" &&
+    !/business only|leasehold/i.test(d.selectionResearch?.scope ?? "") ? prices.primary.value : null;
   const values = Object.fromEntries(keys.map(k=>[k,null])) as Inputs["values"];
   const assessed=d.chargingSpace;
   const source=preferred ?? headlineLayout(d.charging?.preliminary,d.charging?.utility?.key,d.charging?.decisionFootprint);
@@ -56,7 +61,7 @@ export function initialCase(d: Partial<DealProps>, preferred?:import("./prelimin
   Object.assign(values,{stalls, days:365, hostWeek:0,hostEnd:0,ownWeek:24,ownEnd:24,weekdayHours:24,weekendHours:24,
     hostFee:0, posts:stalls!=null && ref?.perPost ? Math.ceil(stalls/ref.perPost) : null,
     wage:ref?.attendant!=null ? ref.attendant/(365*24) : null, charger:ref?.kw ?? null,
-    conversion:mix?.conversionCost??0,interruption:0,loss:mix?.lostAnnualCash??0, ask:prices.comparable ?? (!prices.conflict && prices.primary?.kind === "restricted" && !/business only|leasehold/i.test(d.selectionResearch?.scope ?? "") ? prices.primary.value : null),
+    conversion:mix?.conversionCost??0,interruption:0,loss:mix?.lostAnnualCash??0, ask:prices.comparable ?? legacyOffer,
     cash:w?.cash ?? null,assetCap:w?.landCap ?? null,build:ref?.unitBuild!=null && stalls!=null ? stalls*ref.unitBuild : null,
     tax:ref?.tax!=null ? ref.tax*100:null,rate:a?.capital!=null ? a.capital*100:null,closing:a?.closing!=null ? a.closing*100:null,
     years:a?.horizon ?? null, depot:a?.hub!=null && ref?.charges ? costPerCompletedCharge(a.hub, ref.charges) : null});

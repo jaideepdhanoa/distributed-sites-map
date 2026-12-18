@@ -12,7 +12,7 @@ on:
         type: string
 
       defer_photo_storage:
-        description: Leave the independent 039 photo storage migration pending while applying explicitly named acquisition migrations
+        description: Leave 039 photo storage pending for named acquisition migrations or 057_seller_gated_package.sql alone
         type: boolean
         required: false
         default: false

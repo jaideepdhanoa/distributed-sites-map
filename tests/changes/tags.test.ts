@@ -85,7 +85,7 @@ test("Dropped still needs a human actor and a reason in the database", async () 
 
 test("015 still adds tag after 016 through 020 are already recorded", async () => {
   const sql = await memorySql();
-  const pending = ["015_tags.sql", "035_chatgpt_stage_guard.sql", "037_human_drop_decision.sql"];
+  const pending = ["015_tags.sql", "035_chatgpt_stage_guard.sql", "037_human_drop_decision.sql", "057_seller_gated_package.sql"];
   const files = readdirSync(migrationDir()).filter((name) => name.endsWith(".sql") && !pending.includes(name)).sort();
   await sql.exec(`
     CREATE TABLE IF NOT EXISTS schema_migrations (

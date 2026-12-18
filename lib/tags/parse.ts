@@ -7,6 +7,7 @@ import { assertClean } from "@/lib/policy/banned";
 import type { Actor } from "@/lib/changes/schema";
 import { SITE_ID } from "@/lib/changes/vocab";
 import { tagCode, tagFamily } from "./vocab";
+import { FINANCIAL_PACKAGE } from "./package";
 
 export type TagPayload = {
   family: string;
@@ -71,6 +72,14 @@ export function parseTag(actor: Actor, index: number, siteId: string, payload: u
   const due = typeof raw.due_on === "string" ? raw.due_on.trim() : "";
   if (due && !/^\d{4}-\d{2}-\d{2}$/.test(due)) {
     throw new InputError(`Change ${index + 1}: The due date must be a calendar day.`);
+  }
+  if (family === "package" && actor.id !== "backfill" && (code === "seller_gated" || source === FINANCIAL_PACKAGE)) {
+    if (!siteId.startsWith("PIPE-") || source !== FINANCIAL_PACKAGE || !since) {
+      throw new InputError(`Change ${index + 1}: File a financial package on a Pipeline site with source_ref financial_package and a dated since field.`);
+    }
+    if (due && (code === "seller_gated" || code === "received")) {
+      throw new InputError(`Change ${index + 1}: A received or seller-gated package has no pending release date.`);
+    }
   }
   clean(note);
   clean(owner);

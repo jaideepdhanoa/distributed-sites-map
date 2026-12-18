@@ -21,6 +21,7 @@ export function planningPriceCases(d:DealProps, selected?:ScreenTenure):Planning
   const gates = wait ? ["Only if the property becomes available on these terms."] : [];
   const prices = acquisitionPrice(d);
   const explicit = prices.facts.filter(f => f.origin === "planning");
+  if (!explicit.length && d.asking_price_scope && d.asking_price_scope !== "property") return [];
   if (!explicit.length && /bundle|business.only|no real estate|leasehold|archived offering/i.test(d.selectionResearch?.scope ?? "")) return [];
   // The review identifies which assets a purchase case can fund. A cheaper amount in another
   // record can refer to the business alone and cannot add a property-purchase case.

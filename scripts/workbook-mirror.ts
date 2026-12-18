@@ -3,7 +3,7 @@ import { withConnectionString } from "../lib/actions/db";
 import { assertProductionDiff } from "../lib/changes/guard";
 import { raiseIdFloor } from "../lib/changes/apply";
 import { sheetsAccessToken } from "../lib/changes/sheetsAuth";
-import { MIRROR_FIELD_HEADERS } from "../lib/changes/site";
+import { NDA_HEADERS, NDA_REGISTER, loadNdaMirrorRows, planNdaMirror } from "../lib/changes/ndaMirror";
 import {
   ACTIVITY_HEADER_ROW,
   ACTIVITY_SHEET,
@@ -32,6 +32,8 @@ import {
   sheetsFailureMessage,
   planActivityMirror,
   planCommsMirror,
+  planPendingComms,
+  siteMirrorHeaders,
   planCreatedSiteMirror,
   planMirrorTabs,
   planSiteMirror,
@@ -58,6 +60,7 @@ import { mirrorCharging } from "./charging-mirror";
 import { mirrorSharedLayoutHandout } from "./shared-layout-handout";
 import { checkSelectionFormulas, formulaRequests, planSelectionFormulas, reviewFields } from "../lib/selection/formulas";
 import { writeFormulaBatch, readGrids } from "./power-sheet-read";
+import { isSellerGate, sellerGateRequest } from "../lib/changes/packageValidation";
 
 function summary(text: string): void {
   const file = process.env.GITHUB_STEP_SUMMARY;
@@ -78,7 +81,7 @@ function failedTabsError(failed: FailedMirrorTab[], suffix = ""): Error {
   return new Error(`Workbook mirror failed on ${failed.map((failure) => failure.tab).join(", ")}.${suffix}\n${detail}`);
 }
 
-const GROWN_SHEETS = new Set([UNIVERSE_SHEET, "Pipeline", "Land Sites"]);
+const GROWN_SHEETS = new Set([UNIVERSE_SHEET, "Pipeline", "Land Sites", COMMS_SHEET, ACTIVITY_SHEET, NDA_REGISTER]);
 
 /** Grow a sheet grid, then write those cells. Returns false when the cells already fit. */
 async function writeGrownGrid(token: string, title: string, changes: CellChange[]): Promise<boolean> {
@@ -101,6 +104,24 @@ function sheetsToken(raw: string): Promise<string> {
 async function loadTable(token: string, title: string, headerRow: number, fieldHeaders: string[][], siteCells = false): Promise<SheetTable> {
   const read = (ranges: string[], kind: SheetRender) => readSheetRanges(token, SPREADSHEET_ID, ranges, kind);
   return loadSheetTable(read, title, headerRow, fieldHeaders, siteCells);
+}
+
+/** Called only on an actual write, after quarantine checks and the dry-run exit. */
+async function writeSellerGates(token: string, changes: CellChange[]): Promise<void> {
+  const requests = [];
+  for (const change of changes) {
+    const params = new URLSearchParams({
+      ranges: a1(change.sheet, change.row, change.column),
+      fields: "sheets(properties(title,sheetId),data(startRow,startColumn,rowData(values(formattedValue,userEnteredValue,dataValidation))))",
+    });
+    const response = await sheetsFetch(`https://sheets.googleapis.com/v4/spreadsheets/${SPREADSHEET_ID}?${params}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!response.ok) throw new Error("Could not check the package dropdown.");
+    const body = await response.json();
+    requests.push(sellerGateRequest(change, body.sheets?.[0] || {}, process.env.EXTEND_PACKAGE_VALIDATION === "true"));
+  }
+  await writeFormulaBatch(token, requests);
 }
 
 async function writeCells(token: string, changes: CellChange[]): Promise<void> {
@@ -138,8 +159,12 @@ function readBack(token: string, changes: CellChange[]): Promise<{ sheet: string
 
 async function main(): Promise<void> {
   assertWorkbookMirrorAllowed();
-  const selected = entitiesToMirror();
-  if (!selected.length) {
+  const dryRun = mirrorDryRun();
+  const priorityOnly = process.argv.includes("--priority");
+  const enabled = entitiesToMirror();
+  const selected = enabled.filter(entity => !priorityOnly || entity === "comms");
+  const nda = enabled.includes("site") && (dryRun || process.env.WORKBOOK_MIRROR_NDA === "1");
+  if (!selected.length && !nda) {
     const message = "No cut-over read flags are on, so the mirror has nothing to copy.";
     console.log(message);
     summary(`## Workbook mirror\n\n${message}\n`);
@@ -147,8 +172,7 @@ async function main(): Promise<void> {
   }
   const url = process.env.NEON_DATABASE_URL?.trim() || process.env.DATABASE_URL?.trim() || "";
   assertProductionDiff(url);
-  const dryRun = mirrorDryRun();
-  const rows = await withConnectionString(url, (sql) => loadMirrorRows(sql));
+  const rows = await withConnectionString(url, (sql) => loadMirrorRows(sql, priorityOnly));
   const raw = process.env.GOOGLE_SERVICE_ACCOUNT_JSON?.trim() || "";
   if (!raw) throw new Error("GOOGLE_SERVICE_ACCOUNT_JSON is not set.");
   const token = await sheetsToken(raw);
@@ -201,15 +225,14 @@ async function main(): Promise<void> {
       tab: "Sites",
       run: async () => {
         const tables = [];
-        const names = [...new Set(MIRROR_FIELD_HEADERS.flatMap((row) => row.headers))];
-        const headers = [["site id"], ...names.map((name) => [name])];
+        const headers = siteMirrorHeaders();
         for (const tab of stageTabs()) {
           tables.push(await loadTable(token, tab.title, tab.headerRow, headers, true));
         }
         const plan = planSiteMirror(tables, rows.sites);
         const created = planCreatedSiteMirror(tables, rows.createdSites);
         const floors = tables.flatMap((table) => labeledFloorsFromTable(table, ["site id"]));
-        await withConnectionString(url, async (sql) => {
+        if (!dryRun) await withConnectionString(url, async (sql) => {
           for (const floor of floors) await raiseIdFloor(sql, floor.name, floor.value);
         });
         return {
@@ -247,7 +270,7 @@ async function main(): Promise<void> {
         }
         const plan = planUniverseMirror(universe, rows.universeRows);
         const floors = labeledFloorsFromTable(universe, ["universe id", "site id", "lead id"]);
-        await withConnectionString(url, async (sql) => {
+        if (!dryRun) await withConnectionString(url, async (sql) => {
           for (const floor of floors) await raiseIdFloor(sql, floor.name, floor.value);
         });
         return plan;
@@ -294,7 +317,17 @@ async function main(): Promise<void> {
           ["message id"],
           ["subject"],
         ]);
-        return planCommsMirror(table, rows.comms);
+        return priorityOnly ? planPendingComms(table, rows.comms) : planCommsMirror(table, rows.comms);
+      },
+    });
+  }
+  if (nda) {
+    tasks.push({
+      tab: NDA_REGISTER,
+      run: async () => {
+        const table = await loadTable(token, NDA_REGISTER, 1, NDA_HEADERS.map(name => [name]), true);
+        const states = await withConnectionString(url, loadNdaMirrorRows);
+        return planNdaMirror(table, states);
       },
     });
   }
@@ -312,9 +345,11 @@ async function main(): Promise<void> {
   }
   const bySheet = new Map<string, CellChange[]>();
   for (const change of changes) {
-    const list = bySheet.get(change.sheet) || [];
+    // A gate awaiting validation approval must not delay unrelated Pipeline cells.
+    const key = isSellerGate(change) ? "Package validation" : change.sheet;
+    const list = bySheet.get(key) || [];
     list.push(change);
-    bySheet.set(change.sheet, list);
+    bySheet.set(key, list);
   }
   const sheetPlans = [...bySheet.entries()].map(([tab, sheetChanges]) => ({
     tab,
@@ -330,6 +365,8 @@ async function main(): Promise<void> {
     site_cells: byEntity.site,
     activity_cells: byEntity.activity,
     comms_cells: byEntity.comms,
+    nda_cells: changes.filter(change => change.sheet === NDA_REGISTER).length,
+    priority_only: Number(priorityOnly),
     drift_cells: drift.cells,
     fills: drift.fills,
     appended,
@@ -339,6 +376,16 @@ async function main(): Promise<void> {
     held_truncations: held.length,
     activity_sheet_floor: activitySheetFloor,
   };
+  // The privacy wrapper suppresses stdout. Publish only bounded counts for
+  // the manual preview, never cell data, row identifiers or error bodies.
+  if (dryRun && process.env.GITHUB_OUTPUT) {
+    const checked = (sheet: string) => plannedTabs.planned.some(tab => tab.tab === sheet);
+    appendFileSync(process.env.GITHUB_OUTPUT, [
+      "comms_cells=" + (checked(COMMS_SHEET) ? counts.comms_cells : "unavailable"),
+      "nda_cells=" + (checked(NDA_REGISTER) ? counts.nda_cells : "unavailable"),
+      "",
+    ].join("\n"));
+  }
   const preview = formatPlan(changes);
   const counted = formatPlanSummary(changes);
   const tabCounts = formatTabCounts(changes);
@@ -362,6 +409,7 @@ async function main(): Promise<void> {
     if (failed.length) throw failedTabsError(failed);
     return;
   }
+  if (priorityOnly && !changes.length && !failed.length) return;
   const runId = newMirrorRunId();
   let phase: MirrorWritePhase = "idle";
   let settled = false;
@@ -384,6 +432,7 @@ async function main(): Promise<void> {
     phase = "writing";
     const writtenTabs = await writeMirrorTabs(sheetPlans, async (tab, sheetChanges) => {
       if (!sheetChanges.length) return;
+      if (tab === "Package validation") return writeSellerGates(token, sheetChanges);
       const bySheet = new Map<string, CellChange[]>();
       for (const change of sheetChanges) {
         const list = bySheet.get(change.sheet) || [];
@@ -408,6 +457,10 @@ async function main(): Promise<void> {
   try {
     if (written.length) assertReadBack(written, await readBack(token, written));
   } catch (error) {
+    if (priorityOnly || written.some(change => change.sheet === COMMS_SHEET || change.sheet === NDA_REGISTER)) {
+      await finish("failed", "register or comms readback unverified");
+      throw error;
+    }
     const outcome = readBackOutcome(error);
     await finish(failed.length || outcome.rethrow ? "failed" : outcome.status, failed.length ? "tab failed" : outcome.note);
     if (outcome.rethrow) throw error;

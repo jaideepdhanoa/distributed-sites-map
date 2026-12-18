@@ -206,3 +206,53 @@ test("a trailing zip on only one address still folds, and two zips do not", asyn
   await sql.query(`UPDATE universe_rows SET address = '900 Placeholder Lane, Phoenix, AZ 85002' WHERE universe_id = 'WB-PHX-0270'`);
   assert.equal(formatUniverseFolds(await planUniverseFolds(sql)), "No duplicate Universe rows.");
 });
+
+test("a staged statement attaches once to the promoted Pipeline ID after an APN match", async (t) => {
+  const sql = await memorySql(t);
+  await migrate(sql);
+  // An existing car wash may have a shorter address than the new listing.
+  await sql.query(
+    `INSERT INTO universe_rows (universe_id, market, site_id, name, address, category, apn, address_key, created_by)
+     VALUES ('WB-MIA-9100', 'MIA', '', 'Sample Wash', '90 Sample Rd', 'Car wash', '001-23-456', '90 sample rd', 'muse')`,
+  );
+  const line = (site_id: string) => ({
+    entity_type: "pnl_line",
+    site_id,
+    expected_version: 0,
+    source: "Sample statement",
+    payload: {
+      grain: "annual", year: 2024, business_type: "car_wash", line: "labor", amount: "10.00", status: "stated",
+      source_document: "Sample statement", source_page: "1", captured_at: "2026-03-01T12:00:00-07:00",
+    },
+  });
+  assert.throws(() => validateBatch(muse, "before-create", { changes: [line("L-9901")] }), /site id is not valid/);
+
+  const created = await applyBatch(sql, muse, "create-listing", {
+    changes: [{
+      entity_type: "site", expected_version: 0, source: "Sample listing",
+      payload: {
+        kind: "pipeline", listing_id: "L-9901", market: "MIA", name: "Sample Wash", category: "Car wash",
+        address: "90 Sample Rd, Example City, FL", apn: "00123456",
+        sources: {
+          market: "Sample listing", name: "Sample listing", category: "Sample listing",
+          address: "Sample listing", apn: "Sample parcel",
+        },
+      },
+    }],
+  });
+  const site = created.results.find((row) => row.entity_type === "site");
+  assert.ok(site);
+  assert.equal(site.universe_id, "WB-MIA-9100");
+  assert.equal(site.listing_id, "L-9901");
+  assert.match(site.site_id, /^PIPE-MIA-\d{4}$/);
+
+  const body = { changes: [line(site.site_id)] };
+  const captured = await applyBatch(sql, muse, "statement-part-1", body);
+  const replay = await applyBatch(sql, muse, "statement-part-1", body);
+  assert.equal(replay.replayed, true);
+  assert.deepEqual(replay.results, captured.results);
+  const stored = await sql.query<{ site_id: string; amount_text: string; status: string }>(
+    "SELECT site_id, amount_text, status FROM pnl_lines",
+  );
+  assert.deepEqual(stored.rows, [{ site_id: site.site_id, amount_text: "10.00", status: "reported" }]);
+});

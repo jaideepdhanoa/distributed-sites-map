@@ -432,6 +432,7 @@ export const MIRROR_FIELD_HEADERS: { field: string; headers: string[] }[] = [
   { field: "notes", headers: ["Next step"] },
   { field: "listing_url", headers: ["Listing link"] },
   { field: "listing_status", headers: ["Listing status"] },
+  { field: "package_status", headers: ["Package status"] },
   { field: "asking_price", headers: ["Asking price ($)"] },
   { field: "acreage", headers: ["Land (acres)"] },
   { field: "land_value", headers: ["Land value ($)"] },

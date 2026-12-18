@@ -84,6 +84,25 @@ jobs:
           cache: npm
       - run: pip install -r requirements.txt cryptography
       - run: npm ci
+      # Use the same serialized mirror before long-running exports. An unrelated
+      # baseline or build failure must not stall incoming messages. The full
+      # mirror below retries and picks up changes that arrived during the build.
+      - name: Mirror new communications and enabled NDA updates before export
+        id: priority-mirror
+        if: github.ref == 'refs/heads/main' && vars.WORKBOOK_MIRROR_ENABLED == '1'
+        continue-on-error: true
+        env:
+          WORKBOOK_MIRROR_ENABLED: "1"
+          WORKBOOK_MIRROR_NDA: ${{ vars.WORKBOOK_MIRROR_NDA }}
+          NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+          NEON_PRODUCTION_HOST: ${{ vars.NEON_PRODUCTION_HOST }}
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          READ_STAGES_FROM_DB: ${{ vars.READ_STAGES_FROM_DB }}
+          READ_ACTIVITY_FROM_DB: ${{ vars.READ_ACTIVITY_FROM_DB }}
+          READ_COMMS_FROM_DB: ${{ vars.READ_COMMS_FROM_DB }}
+          READ_SITES_FROM_DB: ${{ vars.READ_SITES_FROM_DB }}
+          CHANGES_API_ENABLED: ${{ vars.CHANGES_API_ENABLED || '0' }}
+        run: bash scripts/private_sync_step.sh npx tsx scripts/workbook-mirror.ts --priority
       - name: Load the previous private build baseline
         env:
           NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
@@ -294,9 +313,11 @@ jobs:
           SNAPSHOT_REVALIDATE_URL: ${{ vars.SNAPSHOT_REVALIDATE_URL }}
         run: bash scripts/private_sync_step.sh npx tsx scripts/revalidate-snapshot.ts
       - name: Mirror database rows into the workbook
+        id: full-mirror
         if: github.ref == 'refs/heads/main' && vars.WORKBOOK_MIRROR_ENABLED == '1'
         env:
           WORKBOOK_MIRROR_ENABLED: "1"
+          WORKBOOK_MIRROR_NDA: ${{ vars.WORKBOOK_MIRROR_NDA }}
           DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
           NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
           NEON_PRODUCTION_HOST: ${{ vars.NEON_PRODUCTION_HOST }}
@@ -419,6 +440,9 @@ jobs:
       - name: Record verified browser queue totals
         if: always() && !cancelled() && steps.browser-queue-totals.outcome == 'success'
         run: tee -a "$GITHUB_STEP_SUMMARY" < .browser-queue-totals.md
+      - name: Check that a failed early mirror recovered
+        if: always() && !cancelled() && steps.priority-mirror.outcome == 'failure' && steps.full-mirror.outcome != 'success'
+        run: exit 1
       - name: Fail when the data checks failed
         if: steps.checks.outcome == 'failure' || steps.gap.outcome == 'failure'
         run: exit 1

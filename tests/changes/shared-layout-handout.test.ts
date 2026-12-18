@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { sharedAcquisitionTable } from "../../lib/selection/sharedAcquisition";
+import type { SelectionRow } from "../../lib/selection/screen";
 import { mirrorSharedLayoutHandout, sameHandoutRows } from "../../scripts/shared-layout-handout";
 
 const header = sharedAcquisitionTable([], new URL("https://example.org")).header;
@@ -38,12 +39,47 @@ test("the handout mirror only creates its own hidden tab and reads its header ba
   assert.deepEqual(calls, ["metadata","created","verified"]);
 });
 
+const legacyHeader = header.filter(name => name !== "Higher cost basis");
+
+test("existing handouts keep formula columns, omit the private source and converge in one write", async t => {
+  const source = "https://example.test/fixture";
+  const row = {id:"PIPE-PHX-9501",city:"PHX",financeVisible:true,pipelineTrack:"charging",name:"Fixture",
+    review:{workingLayout:{order:1,source,condition:"Check aisle",retainedCash:0}},visitHold:"Pending visit"} as unknown as SelectionRow;
+  let values: unknown[][] = [legacyHeader];
+  let writes = 0;
+  t.mock.method(globalThis, "fetch", async (url: string, init?: RequestInit) => {
+    if (url.includes(":batchUpdate")) {
+      writes++;
+      const {requests} = JSON.parse(String(init?.body));
+      assert.equal(requests.length, 1);
+      const update = requests[0].updateCells;
+      assert.equal(update.range.endColumnIndex, 28);
+      assert.ok(!String(init?.body).includes(source));
+      values = update.rows.map((record: {values: {userEnteredValue?: {stringValue?:string; numberValue?:number}}[]}) =>
+        record.values.map(cell => cell.userEnteredValue?.stringValue ?? cell.userEnteredValue?.numberValue ?? null));
+      return Response.json({});
+    }
+    if (url.includes("values:batchGet")) return Response.json({valueRanges:[{values}]});
+    return Response.json({sheets:[{properties:{sheetId:4,title:"App layout data",hidden:true,gridProperties:{rowCount:50,columnCount:28}}}]});
+  });
+  await mirrorSharedLayoutHandout("fixture","fixture-handout",[row],true);
+  assert.equal(writes,0);
+  await mirrorSharedLayoutHandout("fixture","fixture-handout",[row],false);
+  assert.deepEqual(values[0],legacyHeader);
+  assert.equal(values[1][17],0);
+  assert.equal(values[1][20],"Check aisle");
+  assert.equal(values[1][25],null);
+  assert.equal(values[1][26],"Pending visit");
+  await mirrorSharedLayoutHandout("fixture","fixture-handout",[row],false);
+  assert.equal(writes,1);
+});
+
 test("the handout mirror preserves an existing visible tab or mismatched header", async t => {
-  for (const hidden of [true,false]) {
+  for (const [hidden, columns] of [[true,["Owner notes"]],[false,header],[false,legacyHeader],[true,legacyHeader.slice().reverse()]] as const) {
     const fetch = t.mock.method(globalThis, "fetch", async (url: string) => {
       assert.ok(!url.includes(":batchUpdate"));
       return url.includes("values:batchGet")
-        ? Response.json({valueRanges:[{values:[hidden ? ["Owner notes"] : header]}]})
+        ? Response.json({valueRanges:[{values:[columns]}]})
         : Response.json({sheets:[{properties:{sheetId:4,title:"App layout data",hidden,gridProperties:{rowCount:50,columnCount:30}}}]});
     });
     await assert.rejects(mirrorSharedLayoutHandout("fixture","fixture-handout",[],false), /expected header/);

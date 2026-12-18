@@ -13,10 +13,23 @@ on:
         description: Print the planned cell changes and do not write the Sheet
         type: boolean
         default: true
+      priority_only:
+        description: Check incoming communications and the NDA Register only
+        type: boolean
+        default: false
       simulate_site_flag:
         description: Dry run only. Set READ_SITES_FROM_DB to 1 for this run
         type: boolean
         default: false
+      extend_package_validation:
+        description: Allow Gated by seller in the dropdown of each pending seller-gated package cell
+        type: boolean
+        default: false
+
+# Scheduled and manual writes must never race for the next empty row.
+concurrency:
+  group: workbook-sync
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -38,10 +51,14 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Mirror or dry-run
+        id: mirror
         env:
+          PRIORITY_ONLY: ${{ inputs.priority_only }}
           WORKBOOK_MIRROR_ENABLED: ${{ vars.WORKBOOK_MIRROR_ENABLED }}
+          WORKBOOK_MIRROR_NDA: ${{ vars.WORKBOOK_MIRROR_NDA }}
           WORKBOOK_MIRROR_DRY_RUN: ${{ (inputs.dry_run == true || inputs.dry_run == 'true') && '1' || '0' }}
           SIMULATE_SITE_FLAG: ${{ (inputs.simulate_site_flag == true || inputs.simulate_site_flag == 'true') && '1' || '0' }}
+          EXTEND_PACKAGE_VALIDATION: ${{ inputs.extend_package_validation }}
           DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
           NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
           NEON_PRODUCTION_HOST: ${{ vars.NEON_PRODUCTION_HOST }}
@@ -51,4 +68,13 @@ jobs:
           READ_COMMS_FROM_DB: ${{ vars.READ_COMMS_FROM_DB }}
           READ_SITES_FROM_DB: ${{ (inputs.simulate_site_flag == true || inputs.simulate_site_flag == 'true') && (inputs.dry_run == true || inputs.dry_run == 'true') && '1' || vars.READ_SITES_FROM_DB }}
           CHANGES_API_ENABLED: ${{ vars.CHANGES_API_ENABLED || '0' }}
-        run: bash scripts/private_sync_step.sh npx tsx scripts/workbook-mirror.ts
+        run: |
+          args=()
+          if [ "$PRIORITY_ONLY" = "true" ]; then args+=(--priority); fi
+          bash scripts/private_sync_step.sh npx tsx scripts/workbook-mirror.ts "${args[@]}"
+      - name: Report manual preview counts
+        if: always() && steps.mirror.outputs.comms_cells != ''
+        env:
+          COMMS: ${{ steps.mirror.outputs.comms_cells }}
+          NDA: ${{ steps.mirror.outputs.nda_cells }}
+        run: echo "Dry run planned cells. Comms Log $COMMS. NDA Register $NDA." >> "$GITHUB_STEP_SUMMARY"

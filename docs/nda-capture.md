@@ -121,3 +121,11 @@ Leave a field out of the payload to keep the value already stored. To blank a do
 A comment on that agreement is a separate change with `entity_type` `comment`, `site_id` `NDA-901`, and `anchor.type` `nda`.
 
 Read the queue back with `GET /api/data/nda` and the same bearer token. The register text stays visible beside the suggested stage. When the register's last action is older than the saved record, the dossier shows a conflict note and does not hide either date.
+
+## Workbook mirror
+
+The tracker is the current record. The scheduled Workbook sync first copies missing communications and enabled NDA changes before export. Its full pass after publication picks up later changes and reconciles older communications. Both passes use the same guarded writer and check the written cells. A failed publication can leave a successful early pass in place.
+
+To check the register before enabling writes, run **Workbook mirror** on main with both **dry_run** and **priority_only** selected. The summary gives the number of changed cells per tab. An unavailable result means the tab was disabled or planning failed. Review the private tracker and the workbook side by side. After approval, the GitHub repository variable `WORKBOOK_MIRROR_NDA=1` enables register writes with the existing workbook, changes API and sites flags. Remove the variable to pause register writes independently. Repeat the dry run after publication to verify convergence.
+
+The mirror matches NDA IDs, including closed agreements. It uses saved stage and court, last action and waiting dates. It takes a signature date only from an explicit execution event. It appends agreements with tracker creation evidence, fills missing covered references and preserves existing site links, notes, formulas, sources and human ownership. It never edits the tracker. Keep contact details and signed documents in the private dossier.

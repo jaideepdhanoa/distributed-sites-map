@@ -615,12 +615,13 @@ export function claimWord(deal: Pick<DealProps, "claim_word" | "figures_basis" |
 }
 
 export function packageLine(deal: Pick<DealProps, "package_line" | "package_status">, askedOn = ""): string {
+  const status = asText(deal.package_status).trim().toLowerCase();
+  if (status === "gated by seller") return "Package gated by seller";
+  if (status === "received") return "Package on file";
   const typed = asText(deal.package_line).trim();
   if (typed) return typed;
-  const status = asText(deal.package_status).trim().toLowerCase();
   if (!status || status === "none" || status.includes("refus")) return "";
   if (status.includes("partial")) return "Partial package";
-  if (status === "received") return "Package on file";
   if (status.includes("requested")) return askedOn ? `Package asked for (${askedOn})` : "Package asked for";
   return "";
 }

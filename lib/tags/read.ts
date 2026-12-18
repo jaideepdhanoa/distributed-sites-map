@@ -1,4 +1,6 @@
 import { actionsEnabled, withSql } from "@/lib/actions/db";
+import { packageLine } from "@/lib/keyNumbers";
+import { filedPackageStatus } from "./package";
 import { isExcludedSite } from "@/lib/alerts/excluded";
 import { sinceLabel, type TagView } from "./map";
 import { chipsFromDeal, presentChips } from "./show";
@@ -50,6 +52,7 @@ export function mergeChips(derived: TagView[], stored: TagView[]): TagView[] {
 export async function overlayDealChips<T extends { features?: DealFeature[] }>(file: T, signedIn: boolean): Promise<T> {
   const features = file.features || [];
   let stored = new Map<string, TagView[]>();
+  const packages = new Map<string, string>();
   if (actionsEnabled()) {
     try {
       const rows = await withSql((sql) =>
@@ -62,6 +65,7 @@ export async function overlayDealChips<T extends { features?: DealFeature[] }>(f
         const chip = storedView(row);
         if (!chip) continue;
         const id = text(row.site_id).toUpperCase();
+        if (row.family === "package") packages.set(id, filedPackageStatus(row));
         const list = stored.get(id) || [];
         list.push(chip);
         stored.set(id, list);
@@ -78,7 +82,9 @@ export async function overlayDealChips<T extends { features?: DealFeature[] }>(f
       if (isExcludedSite(id)) return feature;
       const derived = chipsFromDeal(props, signedIn);
       const chips = presentChips(mergeChips(derived, stored.get(id) || []), signedIn);
-      return { ...feature, properties: { ...props, chips } };
+      const status = packages.get(id);
+      const filed = signedIn && status ? { package_status: status, package_line: packageLine({ package_status: status }) } : {};
+      return { ...feature, properties: { ...props, ...filed, chips } };
     }),
   };
 }

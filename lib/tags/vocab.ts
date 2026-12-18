@@ -127,6 +127,7 @@ export const TAG_FAMILIES: TagFamily[] = [
     column: "chip_package",
     codes: [
       { code: "none", label: "None", tone: "sky", help: "No package is on file." },
+      { code: "seller_gated", label: "Gated by seller", tone: "brass", help: "The seller requires a condition to be met before releasing financials." },
       { code: "received", label: "Received", tone: "pine", help: "The package was received." },
       { code: "refused", label: "Refused or unavailable", tone: "sand", help: "The package was refused or is unavailable." },
     ],

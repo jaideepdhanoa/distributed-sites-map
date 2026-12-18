@@ -50,7 +50,7 @@ export async function migrate(
     return [];
   }
   const deferPhotos = options?.deferPhotoStorage === true;
-  if (deferPhotos && !options?.onlyPending) throw new Error("Deferring photo storage requires exact acquisition filenames.");
+  if (deferPhotos && !options?.onlyPending) throw new Error("Deferring photo storage requires exact acquisition filenames or the single package vocabulary filename.");
   if (!options?.onlyPending) await sql.exec(`
     CREATE TABLE IF NOT EXISTS schema_migrations (
       id text PRIMARY KEY,
@@ -67,8 +67,12 @@ export async function migrate(
     // A retry may have recorded part of the original authorization. Every
     // remaining file must be in it, and every authorized name must exist.
     const authorized = options.onlyPending.split(",").map((name) => name.trim());
-    if (deferPhotos && (!files.includes(photoFile) || authorized.some(name => !/^\d{3}_acquisition_[a-z0-9_]+\.sql$/.test(name)))) {
-      throw new Error("Only named acquisition migrations can proceed while photo storage is deferred.");
+    // This vocabulary insert has no photo dependency. Approve it separately
+    // from acquisition releases and keep the complete pending-set check below.
+    const packageOnly = authorized.length === 1 && authorized[0] === "057_seller_gated_package.sql";
+    const acquisitionOnly = authorized.every(name => /^\d{3}_acquisition_[a-z0-9_]+\.sql$/.test(name));
+    if (deferPhotos && (!files.includes(photoFile) || !(acquisitionOnly || packageOnly))) {
+      throw new Error("Only named acquisition migrations or the single package vocabulary migration can proceed while photo storage is deferred.");
     }
     if (authorized.some((name) => !files.includes(name)) || pending.some((name) => !authorized.includes(name))) {
       throw new Error("Pending migrations differ from the authorized filenames. No migration was applied.");

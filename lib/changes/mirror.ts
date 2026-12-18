@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { readPackageTags } from "@/lib/tags/package";
 import type { QueryResultRow } from "pg";
 import type { Sql } from "@/lib/actions/db";
 import { readEntityFromDb, type ShadowEntity } from "./flags";
@@ -421,7 +422,9 @@ export function planSiteMirror(
         }
         if (!after) continue;
         if (sameWorkbookCell(before, after)) continue;
-        if (isTruncatedCell(before, after)) {
+        // A smaller, fully numeric quote may be a prefix of the old price.
+        const quotedPrice = normHeader(header) === "asking price ($)" && [before, after].every(value => /^\d+(?:\.\d+)?$/.test(value));
+        if (!quotedPrice && isTruncatedCell(before, after)) {
           combined.held.push({ id: record.site_id, header });
           continue;
         }
@@ -458,6 +461,12 @@ export type UniverseMirrorRow = {
   values: Record<string, string>;
 };
 
+/** Read every column we may compare, including formulas in minted identity cells. */
+export function siteMirrorHeaders(): string[][] {
+  return [...new Set([...MIRROR_FIELD_HEADERS, ...CREATED_SITE_FIELDS].flatMap(row => row.headers.map(normHeader)))]
+    .map(header => [header]);
+}
+
 /** Append a server-minted site onto Pipeline or Land Sites. Existing rows stay on the update path. */
 export function planCreatedSiteMirror(tables: SheetTable[], rows: CreatedSiteMirror[]): MirrorPlan {
   const combined = emptyPlan();
@@ -465,11 +474,17 @@ export function planCreatedSiteMirror(tables: SheetTable[], rows: CreatedSiteMir
     const kind = table.title === "Land Sites" ? "land" : table.title === "Pipeline" ? "pipeline" : "";
     if (!kind) continue;
     const records = rows.filter((row) => row.kind === kind && row.site_id !== PROTECTED_SITE_ID);
+    const existing = new Set(tableIds(table, ["site id"]));
     const plan = planTable({
       table,
       idHeaders: ["site id"],
       fields: CREATED_SITE_FIELDS,
-      records: records.map((row) => ({ id: row.site_id, values: { ...row.values, id: row.site_id } })),
+      records: records.map(({ site_id: id, values }): RecordRow => {
+        // Existing rows have independent stage and site plans, including the
+        // composed Broker cell. Only identity columns unique to this plan remain.
+        const { name, address, market, lat, lng } = values;
+        return { id, values: existing.has(id) ? { id, name, address, market, lat, lng } : { ...values, id } };
+      }),
       append: true,
       protectRow: true,
       idPattern: /^(PIPE|LAND)-[A-Z]{2,4}-\d{4,}$/,
@@ -685,6 +700,12 @@ export function planActivityMirror(
   });
   plan.skippedProtected += skippedProtected;
   return plan;
+}
+
+/** The pre-export pass appends new messages independently of historical corrections. */
+export function planPendingComms(table: SheetTable, rows: { entity_id: string; values: Record<string, string> }[]): MirrorPlan {
+  const present = new Set(tableIds(table, ["comms id"]));
+  return planCommsMirror(table, rows.filter(row => !present.has(row.entity_id)));
 }
 
 export function planCommsMirror(
@@ -1043,7 +1064,7 @@ async function loadSiteMirrorSources(sql: Sql): Promise<{ rows: SiteMirrorDb[] }
   return sql.query<SiteMirrorDb>(`SELECT site_id, market, category, sheet_writes, facts FROM sites ORDER BY site_id`);
 }
 
-export async function loadMirrorRows(sql: Sql): Promise<{
+export async function loadMirrorRows(sql: Sql, priorityOnly = false): Promise<{
   stages: { site_id: string; stage: string }[];
   activities: { entity_id: string; site_id: string; date: string; type: string; summary: string; source_link: string; imported?: boolean; date_iso?: string; at_approximate?: boolean }[];
   comms: { entity_id: string; values: Record<string, string> }[];
@@ -1051,6 +1072,23 @@ export async function loadMirrorRows(sql: Sql): Promise<{
   createdSites: CreatedSiteMirror[];
   universeRows: UniverseMirrorRow[];
 }> {
+  const comms = await sql.query<CommsDb>(
+    `SELECT entity_id, payload, message_id, thread_id, link FROM comms_entries ORDER BY entity_id`,
+  );
+  const commsRows = comms.rows.map((row) => {
+    const payload = asObject(row.payload);
+    const values: Record<string, string> = {};
+    for (const field of COMMS_FIELDS) values[field] = text(payload[field]);
+    if (text(row.message_id)) values.message_id = text(row.message_id);
+    if (text(row.thread_id)) values.thread_id = text(row.thread_id);
+    if (text(row.link)) values.link = text(row.link);
+    const clock = values.at || "";
+    values.at_iso = /T\d{2}:\d{2}/.test(clock) ? clock : "";
+    values.at_approximate = payload.at_approximate === true || payload.at_approximate === "1" ? "1" : "";
+    if (!values.at_text && values.at_approximate === "1" && values.at_iso) values.at = `${values.at_iso} (approx.)`;
+    return { entity_id: text(row.entity_id), values };
+  });
+  if (priorityOnly) return { comms: commsRows, stages: [], activities: [], sites: [], createdSites: [], universeRows: [] };
   const stages = await sql.query<StageDb>(`SELECT site_id, stage FROM site_stages ORDER BY site_id`);
   const activities = await sql.query<ActivityDb>(`SELECT entity_id, site_id, payload, at_approximate FROM activities ORDER BY entity_id`);
   const origins = await sql.query<{ entity_id: string; source: string }>(
@@ -1060,10 +1098,8 @@ export async function loadMirrorRows(sql: Sql): Promise<{
      ORDER BY entity_id, created_at ASC, id ASC`,
   );
   const originOf = new Map(origins.rows.map((row) => [text(row.entity_id), text(row.source)]));
-  const comms = await sql.query<CommsDb>(
-    `SELECT entity_id, payload, message_id, thread_id, link FROM comms_entries ORDER BY entity_id`,
-  );
   const sites = await loadSiteMirrorSources(sql);
+  const packages = await readPackageTags(sql);
   const created = await optionalMirrorQuery<{
     site_id: string;
     universe_id: string;
@@ -1121,19 +1157,7 @@ export async function loadMirrorRows(sql: Sql): Promise<{
         imported: origin == null ? undefined : importedFromWorkbook(origin),
       };
     }),
-    comms: comms.rows.map((row) => {
-      const payload = asObject(row.payload);
-      const values: Record<string, string> = {};
-      for (const field of COMMS_FIELDS) values[field] = text(payload[field]);
-      if (text(row.message_id)) values.message_id = text(row.message_id);
-      if (text(row.thread_id)) values.thread_id = text(row.thread_id);
-      if (text(row.link)) values.link = text(row.link);
-      const clock = values.at || "";
-      values.at_iso = /T\d{2}:\d{2}/.test(clock) ? clock : "";
-      values.at_approximate = payload.at_approximate === true || payload.at_approximate === "1" ? "1" : "";
-      if (!values.at_text && values.at_approximate === "1" && values.at_iso) values.at = `${values.at_iso} (approx.)`;
-      return { entity_id: text(row.entity_id), values };
-    }),
+    comms: commsRows,
     sites: sites.rows.map((row) => {
       const writes = typeof row.sheet_writes === "string" ? parseSheet(row.sheet_writes) : parseSheet(JSON.stringify(row.sheet_writes ?? {}));
       const facts = asObject(row.facts);
@@ -1152,6 +1176,8 @@ export async function loadMirrorRows(sql: Sql): Promise<{
       if (segment) writes.Segment = segment;
       const checked = tradeAreaChecked(facts);
       if (checked) writes["Trade-area checked"] = checked;
+      const packageStatus = packages.get(row.site_id)?.status;
+      if (packageStatus) writes["Package status"] = packageStatus;
       return { site_id: text(row.site_id), writes };
     }),
     createdSites: created.map((row) => ({

@@ -8,6 +8,7 @@ export type PriceFact = {
   validation: string; origin: "record" | "workbook" | "research" | "planning";
 };
 type PriceSite = Partial<Pick<DealProps, "selectionResearch" | "opportunityReview" | "purchase" | "charging" |
+  "asking_price_scope" | "asking_price_as_of" | "asking_price_previous" |
   "listing_removed" | "asking_price" | "asking_price_display" | "asking_price_source" | "listing_url" | "source_line" | "broker" | "firm">>
   & {stage?:string | null; stage_group?:string | null};
 
@@ -34,6 +35,15 @@ export function acquisitionPrice(d: PriceSite) {
   const unavailable = d.listing_removed || d.stage_group === "dropped" || /^dropped\b/i.test(d.stage || "") ||
     ["Watch availability","Archive listing","Off-market prospect","Dropped"].includes(option?.disposition ?? "");
   const facts: PriceFact[] = [];
+  const recordedScope = d.asking_price_scope;
+  const quoteDate = d.asking_price_as_of;
+  const prior = Number(String(d.asking_price_previous ?? "").replace(/[$,]/g, ""));
+  // Only the two derived copies of the prior Pipeline value can be stale.
+  // Other research, reviewed inputs and saved cases retain independent meaning.
+  function superseded(value?: number | null, date?: string | null) {
+    return !!quoteDate && !!recordedScope && d.asking_price != null && prior > 0 &&
+      value === prior && value !== d.asking_price && (!date || (/^\d{4}-\d{2}-\d{2}$/.test(date) && date < quoteDate));
+  }
   function add(value: number | null | undefined, kind: PriceKind, label: string, origin: PriceFact["origin"],
     url?: string | null, date?: string | null, validation = "") {
     if (value == null || !Number.isFinite(value) || value < 0) return;
@@ -55,20 +65,28 @@ export function acquisitionPrice(d: PriceSite) {
         input.asOf ?? (datedMatch ? research.reviewedOn : null), input.validation);
     }
   }
-  if (research?.quote != null) {
+  if (research?.quote != null && !(research.basis === "Workbook asking price" && superseded(research.quote, research.reviewedOn))) {
     const type = research.basis === "Public quote; scope restricted or unresolved" && kind === "property" ? "restricted" : kind;
     const label = research.basis === "Public whole-property ask" ? "Property asking price" :
       research.basis === "Workbook asking price" ? "Workbook asking price" : scope || research.basis;
     add(research.quote, type, label, "research", research.source, research.reviewedOn, research.check);
   }
   const recordedSource = shownPriceSource(d as DealProps);
-  const recordedKind = research && research.quote == null ? "scenario" : kind;
-  add(d.asking_price, recordedKind, recordedSource || "Pipeline asking price", "record", d.listing_url);
-  add(d.purchase?.inputs?.ask, recordedKind, "Workbook asking price", "workbook", option?.evidence, d.purchase?.inputs?.checked);
+  const recordedKind: PriceKind = recordedScope === "package" ? "package"
+    : recordedScope && recordedScope !== "property" ? "restricted"
+    : recordedScope === "property" && quoteDate && research?.quote == null && kind !== "withdrawn" ? "property"
+    : research && research.quote == null ? "scenario" : kind;
+  add(d.asking_price, recordedKind, recordedSource || "Pipeline asking price", "record", d.listing_url, quoteDate);
+  if (!superseded(d.purchase?.inputs?.ask, d.purchase?.inputs?.checked)) {
+    add(d.purchase?.inputs?.ask, recordedKind, "Workbook asking price", "workbook", option?.evidence, d.purchase?.inputs?.checked);
+  }
   const quotes = facts.filter(f => f.kind === "property" || f.kind === "restricted" || f.kind === "package");
   const unique = quotes.filter((f,i) => quotes.findIndex(other => other.value === f.value) === i);
   const conflict = unique.length > 1;
-  const selected = unique[0];
+  // A matching amount alone cannot turn a leasehold into a property purchase.
+  const restricted = recordedScope && recordedScope !== "property"
+    ? quotes.find(f => f.origin === "record" && f.value === d.asking_price) : undefined;
+  const selected = restricted && !conflict ? { ...restricted, kind: recordedKind } : unique[0];
   const primary = (selected?.label === "Workbook asking price" && recordedSource && selected.value === d.asking_price
     ? {...selected,label:recordedSource,source:selected.source || listingHref(d.listing_url) || null} : selected) ?? facts.find(f => f.kind === "withdrawn") ?? facts.find(f => f.kind === "historical");
   const comparable = primary?.kind === "property" && !conflict ? primary.value : null;

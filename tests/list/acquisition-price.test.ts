@@ -4,6 +4,8 @@ import { distributedOffer } from "../../lib/acquisition/propertyOffers";
 import { acquisitionPrice, askingView } from "../../lib/selection/acquisitionPrice";
 import { preliminaryCost } from "../../lib/charging/preliminary";
 import { initialCase } from "../../lib/charging/model";
+import { sourceRevision } from "../../lib/charging/source";
+import { sampleTerms } from "../fixtures/sample-terms.mjs";
 import { inRange, summaryOf } from "../../lib/keyNumbers";
 import type { DealProps } from "../../lib/types";
 import type { PurchaseAssumptions } from "../../lib/purchaseReview";
@@ -18,6 +20,24 @@ const site = (planningInputs:ReturnType<typeof input>[] = []) => ({
   opportunityReview:{primary:{route:"Site lead",disposition:"Investigate"},planningInputs},
   chargingSpace:{count:4,layouts:[{stalls:4,condition:"Parking",mixId:"parking"}]},
 }) as unknown as DealProps;
+
+test("dated terms control draft inputs and invalidate a saved purchase when rights change at the same amount", () => {
+  const quote = { ...site(), asking_price: sampleTerms(true).asking_price!, asking_price_as_of: "2026-03-03",
+    asking_price_scope: "property" as const, asking_price_source: "Reviewed offer",
+    selectionResearch: { quote: null, scope: "Unknown", reviewedOn: "2026-02-01" } as DealProps["selectionResearch"] };
+  assert.equal(askingView(quote).comparable, quote.asking_price);
+  assert.equal(initialCase(quote).values.ask, quote.asking_price);
+  assert.ok("layouts" in preliminaryCost(quote, assumptions));
+  assert.notEqual(sourceRevision(quote), sourceRevision({ ...quote, asking_price_as_of: "2026-03-04" }));
+  for (const asking_price_scope of ["leasehold", "business_only", "restricted", "package"] as const) {
+    const limited = { ...quote, asking_price_scope };
+    assert.equal(askingView(limited).comparable, null);
+    assert.equal(initialCase(limited).values.ask, null);
+    assert.ok("reason" in preliminaryCost(limited, assumptions));
+    assert.notEqual(sourceRevision(quote), sourceRevision(limited));
+  }
+  assert.equal(askingView({ ...quote, listing_removed: true }).comparable, null);
+});
 
 test("a broker quote supplies the list, comparable ask, model, and editable ledger", () => {
   const d = site([input("Broker flyer for example shop",400000)]);

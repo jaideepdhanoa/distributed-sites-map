@@ -495,7 +495,7 @@ After reviewing the package, Muse or ChatGPT can file a `tag` change against an 
 
 Send `family` set to `package`, `source_ref` set to `financial_package`, and `since` with the actual timestamp and numeric offset. Set `code` to `received` for a reviewed financial package or `seller_gated` while the seller requires a condition before release. Do not set a release due date for either. An offering memo by itself does not establish receipt. A package filing does not assert that every checklist document arrived. It changes neither stage nor NDA routing. Verify `site.package_status`, `site.package_since` and `site.package_version` after saving. Check statement capture separately.
 
-Migration 057 must be applied before using the seller gate. On the first filing for a cell with the original strict dropdown, the approved manual Workbook mirror run must include `extend_package_validation` with dry run and priority-only mode off. The mirror preserves the other options and changes just the affected cell. A mismatched rule or changed value requires review. Leave the register and Pipeline cells to the mirror.
+Migration 057 must be applied before using the seller gate. After approval, specify only `057_seller_gated_package.sql` in the manual migration workflow. Select `defer_photo_storage` to keep 039 pending. The run refuses any other pending file. On the first filing for a cell with the original strict dropdown, the approved manual Workbook mirror run must include `extend_package_validation` with dry run and priority-only mode off. The mirror preserves the other options and changes just the affected cell. A mismatched rule or changed value requires review. Leave the register and Pipeline cells to the mirror.
 
 ## Trade area
 

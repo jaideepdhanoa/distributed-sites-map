@@ -73,8 +73,9 @@ jobs:
           if [ "$PRIORITY_ONLY" = "true" ]; then args+=(--priority); fi
           bash scripts/private_sync_step.sh npx tsx scripts/workbook-mirror.ts "${args[@]}"
       - name: Report manual preview counts
-        if: always() && steps.mirror.outputs.comms_cells != ''
+        if: always() && inputs.dry_run && steps.mirror.outputs.comms_cells != ''
         env:
           COMMS: ${{ steps.mirror.outputs.comms_cells }}
           NDA: ${{ steps.mirror.outputs.nda_cells }}
-        run: echo "Dry run planned cells. Comms Log $COMMS. NDA Register $NDA." >> "$GITHUB_STEP_SUMMARY"
+          HELD: ${{ steps.mirror.outputs.nda_held }}
+        run: echo "Dry run planned cells. Comms Log $COMMS. NDA Register $NDA. Agreements held $HELD." >> "$GITHUB_STEP_SUMMARY"

@@ -87,13 +87,13 @@ jobs:
       # Use the same serialized mirror before long-running exports. An unrelated
       # baseline or build failure must not stall incoming messages. The full
       # mirror below retries and picks up changes that arrived during the build.
-      - name: Mirror new communications and enabled NDA updates before export
-        id: priority-mirror
-        if: github.ref == 'refs/heads/main' && vars.WORKBOOK_MIRROR_ENABLED == '1'
+      - name: Preview the NDA Register before enabling this sync
+        id: nda-preview
+        if: github.ref == 'refs/heads/main' && vars.WORKBOOK_MIRROR_ENABLED == '1' && (vars.WORKBOOK_MIRROR_NDA == '' || vars.WORKBOOK_MIRROR_NDA == '1')
         continue-on-error: true
         env:
           WORKBOOK_MIRROR_ENABLED: "1"
-          WORKBOOK_MIRROR_NDA: ${{ vars.WORKBOOK_MIRROR_NDA }}
+          WORKBOOK_MIRROR_DRY_RUN: "1"
           NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
           NEON_PRODUCTION_HOST: ${{ vars.NEON_PRODUCTION_HOST }}
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
@@ -103,6 +103,34 @@ jobs:
           READ_SITES_FROM_DB: ${{ vars.READ_SITES_FROM_DB }}
           CHANGES_API_ENABLED: ${{ vars.CHANGES_API_ENABLED || '0' }}
         run: bash scripts/private_sync_step.sh npx tsx scripts/workbook-mirror.ts --priority
+      - name: Mirror new communications and enabled NDA updates before export
+        id: priority-mirror
+        if: github.ref == 'refs/heads/main' && vars.WORKBOOK_MIRROR_ENABLED == '1'
+        continue-on-error: true
+        env:
+          WORKBOOK_MIRROR_ENABLED: "1"
+          WORKBOOK_MIRROR_NDA: ${{ steps.nda-preview.outcome == 'success' && steps.nda-preview.outputs.nda_cells != '' && steps.nda-preview.outputs.nda_cells != 'unavailable' && '1' || '0' }}
+          NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+          NEON_PRODUCTION_HOST: ${{ vars.NEON_PRODUCTION_HOST }}
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          READ_STAGES_FROM_DB: ${{ vars.READ_STAGES_FROM_DB }}
+          READ_ACTIVITY_FROM_DB: ${{ vars.READ_ACTIVITY_FROM_DB }}
+          READ_COMMS_FROM_DB: ${{ vars.READ_COMMS_FROM_DB }}
+          READ_SITES_FROM_DB: ${{ vars.READ_SITES_FROM_DB }}
+          CHANGES_API_ENABLED: ${{ vars.CHANGES_API_ENABLED || '0' }}
+        run: bash scripts/private_sync_step.sh npx tsx scripts/workbook-mirror.ts --priority
+      - name: Report NDA preview and early pass counts
+        if: steps.nda-preview.outcome != 'skipped'
+        env:
+          PREVIEW: ${{ steps.nda-preview.outputs.nda_cells }}
+          PLANNED: ${{ steps.priority-mirror.outputs.nda_cells }}
+          HELD: ${{ steps.priority-mirror.outputs.nda_held }}
+          RESULT: ${{ steps.priority-mirror.outcome }}
+        run: |
+          echo "Register cells in preview ${PREVIEW:-unavailable}, planned ${PLANNED:-unavailable}, agreements held ${HELD:-unavailable}, early pass $RESULT."
+          if [[ "${PLANNED:-unavailable}" == unavailable ]]; then
+            echo "::warning::No verified NDA plan available. Check cutover flags and preview."
+          fi
       - name: Load the previous private build baseline
         env:
           NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
@@ -317,7 +345,7 @@ jobs:
         if: github.ref == 'refs/heads/main' && vars.WORKBOOK_MIRROR_ENABLED == '1'
         env:
           WORKBOOK_MIRROR_ENABLED: "1"
-          WORKBOOK_MIRROR_NDA: ${{ vars.WORKBOOK_MIRROR_NDA }}
+          WORKBOOK_MIRROR_NDA: ${{ steps.nda-preview.outcome == 'success' && steps.nda-preview.outputs.nda_cells != '' && steps.nda-preview.outputs.nda_cells != 'unavailable' && '1' || '0' }}
           DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
           NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
           NEON_PRODUCTION_HOST: ${{ vars.NEON_PRODUCTION_HOST }}

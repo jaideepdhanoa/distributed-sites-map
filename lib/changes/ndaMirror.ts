@@ -23,7 +23,7 @@ export type NdaMirrorRow = {
   waiting_on: string;
   court: string;
   since_day: string | null;
-  last_action_date: string;
+  last_action_date: string | null;
   covered_refs: string[];
   firm: string | null;
   scope: string | null;
@@ -55,6 +55,21 @@ export async function loadNdaMirrorRows(sql: Sql): Promise<NdaMirrorRow[]> {
 }
 
 const waitingLabels: Record<string, string> = { us: "Moove", them: "Counterparty", seller: "Seller", none: NO_VALUE };
+
+/** Sheets returns calendar dates as unformatted serials or literal ISO dates.
+ * Keep the tracker's source day. A later ingestion or court change is not an action date. */
+function actionDay(raw: string | null): string | null {
+  const value = raw?.trim() || "";
+  if (/^\d{5}(?:\.\d+)?$/.test(value)) {
+    const day = Math.floor(Number(value));
+    if (day > 20000 && day < 80000) {
+      return new Date(Date.UTC(1899, 11, 30) + day * 86400000).toISOString().slice(0, 10);
+    }
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const time = Date.parse(value + "T00:00:00Z");
+  return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value ? value : null;
+}
 
 export function planNdaMirror(table: SheetTable, records: NdaMirrorRow[]): MirrorPlan {
   if (table.title !== NDA_REGISTER) throw new Error("Wrong NDA mirror destination.");
@@ -90,6 +105,15 @@ export function planNdaMirror(table: SheetTable, records: NdaMirrorRow[]): Mirro
     }
     // A dossier edit with no corresponding baseline is not evidence of a mint.
     if (!prior && !(state.firm && state.scope)) throw new Error("Tracker entry has no register row or create event.");
+    // Hold the whole agreement before planning any fields. A stale overlay
+    // could otherwise clear a newer waiting party while preserving its date.
+    const trackerDay = actionDay(state.last_action_date);
+    const current = cell("NDA last action date");
+    const registerDay = actionDay(current);
+    if (!trackerDay || (current && (!registerDay || registerDay > trackerDay))) {
+      plan.held.push({ id, header: "NDA last action date" });
+      continue;
+    }
     const row = prior?.row ?? ++lastRow;
     const put = (header: Header, after: string, clear = false) => {
       const index = column(header);
@@ -116,7 +140,7 @@ export function planNdaMirror(table: SheetTable, records: NdaMirrorRow[]): Mirro
     if (state.court === "none") put("NDA waiting on", NO_VALUE);
     else if (state.court && (!waiting || courtFromWaiting(waiting) !== state.court)) put("NDA waiting on", waitingLabels[state.court]);
     else put("NDA waiting on", state.waiting_on);
-    put("NDA last action date", state.last_action_date);
+    put("NDA last action date", trackerDay);
     put("NDA waiting-on since date", state.court === "none" ? "" : state.since_day || "", state.court === "none");
     if (!cell("NDA executed date")) put("NDA executed date", state.executed_day || "");
   }

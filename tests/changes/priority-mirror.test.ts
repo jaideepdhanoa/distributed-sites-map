@@ -23,6 +23,60 @@ function row(table: SheetTable, values: Record<string, string>) {
   return placed;
 }
 
+function serial(day: string): string {
+  return String((Date.parse(day + "T00:00:00Z") - Date.UTC(1899, 11, 30)) / 86400000);
+}
+
+test("a newer register action holds the entire row, not other tracker updates", () => {
+  for (const newer of ["2026-04-09", serial("2026-04-09") + ".25"]) {
+    const table = register();
+    const prior = row(table, { "NDA ID": "NDA-9801", "NDA last action date": newer,
+      "NDA waiting-on since date": "2026-04-01", "NDA waiting on": "Seller", "NDA status": "Requested" });
+    const before = structuredClone(prior);
+    row(table, { "NDA ID": "NDA-9802", "NDA last action date": "2026-04-07" });
+    const plan = planNdaMirror(table, [
+      state({ stage: "executed", executed_day: "2026-04-08", covered_refs: ["Sample scope"] }),
+      state({ nda_id: "NDA-9802" }),
+    ]);
+    assert.deepEqual(plan.held, [{ id: "NDA-9801", header: "NDA last action date" }]);
+    assert.deepEqual(prior, before);
+    assert.deepEqual([...new Set(plan.changes.map(c => c.id))], ["NDA-9802"]);
+    assert.equal(plan.appended, 0);
+  }
+});
+
+test("a missing or malformed action date never permits a destructive update", () => {
+  for (const [date, current] of [
+    [null, "2026-04-07"], ["", ""], ["2026-02-30", "2026-02-01"], ["2026-04-08", "unknown"],
+  ] as const) {
+    const table = register();
+    row(table, { "NDA ID": "NDA-9801", "NDA last action date": current, "NDA waiting on": "Seller" });
+    const plan = planNdaMirror(table, [state({ last_action_date: date })]);
+    assert.deepEqual(plan.changes, []);
+    assert.equal(plan.held.length, 1);
+  }
+});
+
+test("tracker action day controls the register independently of the earlier court date", () => {
+  const table = register();
+  const prior = row(table, { "NDA ID": "NDA-9801", "NDA last action date": serial("2026-04-07"),
+    "NDA status": "Requested", "NDA waiting on": "Seller" });
+  const records = [state({ court: "us", stage: "routing_for_signature", since_day: "2026-04-02" })];
+  const plan = planNdaMirror(table, records);
+  assert.equal(plan.held.length, 0);
+  assert.equal(plan.changes.find(c => c.header === "NDA last action date")?.after, "2026-04-08");
+  assert.equal(plan.changes.find(c => c.header === "NDA waiting-on since date")?.after, "2026-04-02");
+  for (const change of plan.changes) prior.cells[change.column - 1] = change.after;
+  prior.cells[table.headers.indexOf("NDA last action date")] = serial("2026-04-08");
+  const repeat = planNdaMirror(table, records);
+  assert.deepEqual(repeat.changes, []);
+  assert.deepEqual(repeat.held, []);
+  const correction = planNdaMirror(table, [state()]);
+  assert.equal(correction.held.length, 0);
+  assert.equal(correction.changes.some(c => c.header === "NDA status"), true);
+  assert.equal(correction.changes.some(c => c.header === "NDA last action date"), false);
+});
+
 test("tracker stage and court replace stale labels without touching the register baseline or clocks", () => {
   const table = register();
   const placed = row(table, { "NDA ID": "NDA-9801", "NDA status": "Requested", "NDA waiting on": "Seller",

@@ -202,6 +202,7 @@ async function main(): Promise<void> {
       sections:edits.filter(edit=>edit.column===81).length,dryRun}));
   }
   const refused: string[] = [];
+  let ndaHeld = 0;
   const held: { id: string; header: string }[] = [];
   let skippedProtected = 0;
   let appended = 0;
@@ -341,7 +342,8 @@ async function main(): Promise<void> {
     appended += tab.plan.appended;
     unmatched += tab.plan.unmatched.length;
     refused.push(...tab.plan.refused);
-    held.push(...tab.plan.held);
+    if (tab.tab === NDA_REGISTER) ndaHeld += tab.plan.held.length;
+    else held.push(...tab.plan.held);
   }
   const bySheet = new Map<string, CellChange[]>();
   for (const change of changes) {
@@ -374,15 +376,17 @@ async function main(): Promise<void> {
     skipped_protected: skippedProtected,
     refused: refused.length,
     held_truncations: held.length,
+    nda_held: ndaHeld,
     activity_sheet_floor: activitySheetFloor,
   };
   // The privacy wrapper suppresses stdout. Publish only bounded counts for
-  // the manual preview, never cell data, row identifiers or error bodies.
-  if (dryRun && process.env.GITHUB_OUTPUT) {
+  // the sync and manual preview, never cell data, row identifiers or error bodies.
+  if (process.env.GITHUB_OUTPUT) {
     const checked = (sheet: string) => plannedTabs.planned.some(tab => tab.tab === sheet);
     appendFileSync(process.env.GITHUB_OUTPUT, [
       "comms_cells=" + (checked(COMMS_SHEET) ? counts.comms_cells : "unavailable"),
       "nda_cells=" + (checked(NDA_REGISTER) ? counts.nda_cells : "unavailable"),
+      "nda_held=" + (checked(NDA_REGISTER) ? counts.nda_held : "unavailable"),
       "",
     ].join("\n"));
   }
@@ -393,6 +397,7 @@ async function main(): Promise<void> {
   const notes = [
     driftText,
     formatHeld(held),
+    `agreements held for date review ${ndaHeld}`,
     counted,
     tabCounts,
     `activity_sheet_floor ${activitySheetFloor}`,

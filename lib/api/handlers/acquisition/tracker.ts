@@ -5,7 +5,7 @@ import { cookieWriteAllowed } from "@/lib/changes/csrf";
 import { assertEventsWritable, ProductionWriteRefused } from "@/lib/changes/guard";
 import { requireUser, isSession } from "@/lib/guard";
 import { previewDatabaseWriteResponse } from "@/lib/preview/block";
-import { trackerUser, saveTracker, trackerHistory, trackerSnapshot } from "@/lib/tracker/store";
+import { trackerUser, saveTracker, trackerHistory, trackerSnapshot, trackerConnections } from "@/lib/tracker/store";
 
 function failure(error: unknown) {
   if (error instanceof InputError) return jsonError(error.message,error.status);
@@ -47,6 +47,10 @@ export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const history = params.get("history"), since = params.get("since");
   try {
+    if (params.has("connections")) {
+      if (params.get("connections") !== "1" || params.size !== 1) throw new InputError("Invalid tracker comparison request.");
+      return jsonOk(await withSql(sql => trackerConnections(sql,user)));
+    }
     if (history !== null) {
       if (!history || history.length > 160) throw new InputError("Invalid history key.");
       return jsonOk(await withSql(sql => trackerHistory(sql,user,history)));

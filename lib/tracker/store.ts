@@ -1,9 +1,14 @@
 import type { SessionUser } from "../session";
+import { verifiedLinkedTargets } from "../acquisition/propertyLink";
+import { loadPropertyLinkCatalog } from "../acquisition/propertyLinkCatalog";
+import { acquisitionConnectionHeaders } from "../acquisition/serverRead";
 import { canReviewAcquisition } from "../acquisition/serverMembership";
 import type { Sql } from "../actions/db";
 import { InputError } from "../actions/text";
 import { withAcquisitionReceipt } from "../acquisition/serverStore";
 import { privateSiteFields } from "./model";
+import { connectionHint } from "./connectionHint";
+import type { ConnectionOption, ConnectionReview } from "./connectionTypes";
 import type { Fields, HistoryEntry, Kind, Role, Row, Snapshot } from "./types";
 import { validateRow, validateSave } from "./validate";
 
@@ -66,6 +71,40 @@ export function trackerSnapshot(sql: Sql, user: TrackerUser, since?: number) {
     const rows = (await readRows(sql)).filter(row => auth.role !== "viewer" || !row.fields.archived)
       .map(row => ({...row,fields:project(row.kind,row.fields,auth),versions:project(row.kind,row.versions,auth)}));
     return {...auth,rows};
+  });
+}
+
+// Source and property reviews change independently of the tracker revision.
+// Resolve from saved sites on each request, never from client-supplied addresses or ids.
+export function trackerConnections(sql: Sql, user: TrackerUser, loadCatalog=loadPropertyLinkCatalog) {
+  return consistentRead(sql, async (): Promise<ConnectionReview> => {
+    const auth = await access(sql,user,false);
+    if (!auth.canLink) throw denied();
+    const {rows:sites} = await sql.query<{id:string; address:string; market:string; referralId:string|null}>(`
+      SELECT id,fields->>'address' AS address,fields->>'market' AS market,fields->>'referralId' AS "referralId"
+      FROM acq_tracker_rows WHERE kind='site' AND fields->>'archived' IS DISTINCT FROM 'true' ORDER BY id`);
+    const referrals = sites.length ? await acquisitionConnectionHeaders(sql) : [];
+    const matched = new Set<string>();
+    const rows = sites.map(site=>{
+      const options:ConnectionOption[] = [];
+      for (const referral of referrals) {
+        const linked = site.referralId===referral.id;
+        const hint = referral.eligible ? connectionHint(site,referral) : null;
+        if (!linked && !hint) continue;
+        const {id,name,market,address,sourceStatus,sourceUpdatedAt,decision} = referral;
+        if (hint) matched.add(id);
+        options.push({id,name,market,address,sourceStatus,sourceUpdatedAt,decision,linked,hint,distributed:null});
+      }
+      options.sort((a,b)=>Number(b.linked)-Number(a.linked) || a.name.localeCompare(b.name));
+      return {id:site.id,options};
+    });
+    // A stale saved link remains visible for review. It cannot supply a map handoff.
+    const targets = await verifiedLinkedTargets(sql,[...matched],()=>loadCatalog().catch(()=>null));
+    for (const row of rows) for (const option of row.options) {
+      const target = option.hint && targets.get(option.id);
+      if (target) option.distributed = {siteId:target.siteId,market:target.market,name:target.name};
+    }
+    return {revision:auth.revision,rows};
   });
 }
 

@@ -1,0 +1,9 @@
+export type Kind = "site"|"group"|"demand";
+export type Value = string | number | boolean | null;
+export type Fields = Record<string,Value>;
+export type Role = "viewer"|"editor"|"admin";
+export type Row = {id:string;kind:Kind;fields:Fields;versions:Record<string,number>;updatedAt:string};
+export type Snapshot = {revision:number;role:Role;rows:Row[];readOnly:boolean;canLink?:boolean};
+export type Patch = {id:string;kind:Kind;changes:Fields;expected:Record<string,number>};
+export type Save = {patches:Patch[];reason?:string;importHash?:string};
+export type HistoryEntry = {revision:number;actor:string;at:string;before:Fields;after:Fields;reason?:string};

@@ -42,6 +42,8 @@ const expected = [
   "POST /api/acquisition/import",
   "POST /api/acquisition/evidence",
   "POST /api/acquisition/decision",
+  "GET /api/acquisition/tracker",
+  "POST /api/acquisition/tracker",
   "GET /api/acquisition/capacity",
   "POST /api/acquisition/capacity",
   "GET /api/acquisition/cases",

@@ -1,0 +1,30 @@
+.ts-grid { min-width: 0; }
+.ts-jump,.ts-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ts-jump { margin-bottom: 10px; font-size: 13px; color: var(--trk-subtle); }
+.ts-jump span { margin-right: 4px; }
+.tv .ts-jump .paper-btn,.tv .ts-actions .primary { min-height: 34px; font-size: 13px; padding: 5px 11px; }
+.ts-grid .tv-scroll { scroll-padding-inline-start: 245px; scroll-padding-top: 60px; }
+.ts-grid .tv-table :is(td,th) { padding: 8px 10px; }
+.ts-grid .tv-table th.tv-first { width: 230px; min-width: 230px; max-width: 230px; }
+.ts-grid .tv-table th.tv-first .ts-row { display: block; font-size: 12px; color: var(--tv-operating); font-weight: 520; margin-top: 3px; }
+.ts-grid .tv-list .tv-table td { min-width: 86px; }
+.ts-grid .tv-list td:is([data-field=stage],[data-field=siteType],[data-field=provider],[data-field=waymoReview],[data-field=powerStatus],[data-field=closeReason]) { min-width: 154px; }
+.ts-grid .tv-list td:has(.ts-long),.ts-grid .tv-list td:has(textarea) { min-width: 285px; }
+.ts-grid .ts-long { white-space: pre-wrap; max-height: 6em; overflow: auto; padding-right: 4px; }
+.ts-grid .ts-edit :is(th,td) { background: #f2f8f6; }
+.ts-grid .ts-edit .tv-label { min-width: 120px; }
+.ts-grid .ts-edit .tv-label:has(select) { min-width: 170px; }
+.ts-grid .ts-edit :is(input,select,textarea) { font-size: 13px; min-height: 38px; padding: 6px 8px; }
+.ts-grid .ts-edit .tv-label :is(select,input) { width: 100%; max-width: 184px; }
+.ts-grid .ts-edit .tv-changed :is(input,select,textarea) { border-color: var(--tv-operating); }
+.ts-grid .ts-actions { margin-top: 6px; }
+.ts-grid .ts-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-width:700px) {
+  .ts-grid .tv-table th.tv-first { min-width: 136px; max-width: 136px; width: 136px; }
+  .ts-grid .tv-scroll { scroll-padding-inline-start: 144px; }
+  .ts-grid .ts-edit th .tv-label { min-width: 0; }
+  .tv .ts-jump .paper-btn,.tv .ts-actions .primary { min-height: 44px; }
+  .ts-grid .ts-jump { flex-wrap: nowrap; overflow-x: auto; }
+  .ts-grid .ts-jump > * { flex-shrink: 0; }
+  .ts-grid .tv-list td:has(.ts-long),.ts-grid .tv-list td:has(textarea) { min-width: clamp(150px,50vw,240px); }
+}

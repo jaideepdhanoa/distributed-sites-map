@@ -53,11 +53,16 @@ function toSite(row: SiteRow, scope: ReturnType<typeof parseReferralScope>): Acq
   };
 }
 
-async function siteRows(sql: Sql, window?: SiteWindow, headersOnly=false, project?:ProjectReview|null) {
+async function siteRows(sql: Sql, window?: SiteWindow, mode:"full"|"headers"|"connections"="full", project?:ProjectReview|null) {
+  const headersOnly=mode!=="full";
+  const connectionFields=mode==="connections"
+    ? "'address',o.payload->>'address','sourceUpdatedAt',o.payload->>'sourceUpdatedAt'," : "";
   const projection=headersOnly ? `jsonb_build_object('sourceSystem',s.source_system,'sourceKey',s.source_key,
     'siteName',o.payload->>'siteName','market',o.payload->>'market','recordKind',o.payload->>'recordKind',
+    ${connectionFields}
     'facts',jsonb_build_object('Status',COALESCE(${depotSourceStageSql("o.payload")},'')),'isCurrent',s.current_revision=o.revision)` : sourceProjection;
-  const decisionFields=headersOnly ? `jsonb_build_object('decision',d.decision,'owner',d.owner,'nextStep',d.next_step,'dueDate',d.due_date)` : decisionProjection;
+  const decisionFields=mode==="connections" ? "jsonb_build_object('decision',d.decision)"
+    : headersOnly ? `jsonb_build_object('decision',d.decision,'owner',d.owner,'nextStep',d.next_step,'dueDate',d.due_date)` : decisionProjection;
   const projectJoin=project ? "CROSS JOIN (SELECT $6::text AS prefix,$7::text AS scope_key) grant_scope" : "";
   const scopedFilter=project ? " AND "+projectSitePredicate : "";
   // The application and empty additive migration may deploy independently.
@@ -114,11 +119,26 @@ async function siteRows(sql: Sql, window?: SiteWindow, headersOnly=false, projec
 
 /** Read the same primary source, reviewed survey and decision as the map, without retrieving the private source texts. */
 export async function acquisitionOfferHeaders(sql:Sql,project?:ProjectReview|null) {
-  return (await siteRows(sql,undefined,true,project)).map(row=>{
+  return (await siteRows(sql,undefined,"headers",project)).map(row=>{
     const {primary,latest,sourceStatus}=offerIdentity(row);
     return {id:row.id,latestSurveyId:row.survey_needs_review ? null : row.survey_member,
       name:primary.siteName,market:primary.market,recordKind:primary.recordKind,sourceStatus,sourceLifecycle:sourceLifecycle(sourceStatus),
       decision:latest?.decision ?? null,owner:latest?.owner ?? null,nextStep:latest?.nextStep ?? null,dueDate:latest?.dueDate ?? null};
+  });
+}
+
+/** Private comparison only. Follow the same current sources and survey grouping as the worklist. */
+export async function acquisitionConnectionHeaders(sql:Sql) {
+  return (await siteRows(sql,undefined,"connections")).map(row=>{
+    const {primary,current,latest,sourceStatus}=offerIdentity(row);
+    // The reported status can come from a different source than the display name.
+    const statusSource=sourceStatus ? current.find(source=>reportedStatus([source])===sourceStatus) : primary;
+    return {
+      id:row.id, name:primary.siteName, market:primary.market,
+      address:primary.address ?? current.find(source=>source.address)?.address ?? null,
+      sourceStatus, sourceUpdatedAt:statusSource?.sourceUpdatedAt ?? null, decision:latest?.decision ?? null,
+      eligible:primary.recordKind==="lead" && !row.survey_needs_review,
+    };
   });
 }
 

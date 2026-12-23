@@ -129,17 +129,29 @@ export async function readLinkedProperty(sql: Sql, siteId: string, catalog: Prop
   return (await readConfirmedLink(sql,siteId,catalog))?.target ?? null;
 }
 
-/** For a caller with both source grants. Only the page's already-authorized referrals are read. */
-export async function verifiedLinkedPins(sql:Sql, ids:string[], catalog:PropertyLinkCatalog) {
-  const pins = new Map<string,{latitude:number;longitude:number}>();
-  if (!ids.length) return pins;
+/** For a caller with both source grants. Only the page's already-authorized referrals are read.
+ * Defer the catalog read until there is a current link to check. */
+export async function verifiedLinkedTargets(sql:Sql, ids:string[], load:()=>Promise<PropertyLinkCatalog|null>) {
+  const targets = new Map<string,PropertyLinkTarget>();
+  if (!ids.length) return targets;
   const {rows} = await sql.query<Referral & Event>(`SELECT ${referralColumns},current_review.* FROM acq_sites p
     JOIN LATERAL (SELECT ${eventColumns} FROM acq_property_links WHERE acquisition_site_id=p.id
       ORDER BY revision DESC LIMIT 1) current_review ON current_review.action='link'
     ${await sourceIdentity(sql)} WHERE p.id=ANY($1::uuid[])`,[ids]);
+  if (!rows.length) return targets;
+  const catalog = await load();
+  if (!catalog) return targets;
   for (const row of rows) {
     const hit = confirmedTarget(row,catalog,row);
-    if (hit && hit.latitude !== null && hit.longitude !== null) pins.set(row.id,{latitude:hit.latitude,longitude:hit.longitude});
+    if (hit) targets.set(row.id,hit);
+  }
+  return targets;
+}
+
+export async function verifiedLinkedPins(sql:Sql, ids:string[], catalog:PropertyLinkCatalog) {
+  const pins = new Map<string,{latitude:number;longitude:number}>();
+  for (const [id,hit] of await verifiedLinkedTargets(sql,ids,async()=>catalog)) {
+    if (hit.latitude !== null && hit.longitude !== null) pins.set(id,{latitude:hit.latitude,longitude:hit.longitude});
   }
   return pins;
 }

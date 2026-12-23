@@ -1,7 +1,7 @@
 import { actionsEnabled, withSql } from "@/lib/actions/db";
 import { jsonError, jsonOk } from "@/lib/actions/http";
 import { InputError } from "@/lib/actions/text";
-import { requireAcquisitionUser, canReviewAcquisition } from "@/lib/acquisition/serverAccess";
+import { requireAcquisitionUser, canManageAcquisitionSources } from "@/lib/acquisition/serverAccess";
 import { currentPublication, reviewPublication } from "@/lib/acquisition/serverPublication";
 import { cookieWriteAllowed } from "@/lib/changes/csrf";
 import { assertEventsWritable, ProductionWriteRefused } from "@/lib/changes/guard";
@@ -11,7 +11,7 @@ import { previewDatabaseWriteResponse } from "@/lib/preview/block";
 async function reviewer() {
   const user = await requireAcquisitionUser();
   if (!isSession(user)) return user;
-  if (!canReviewAcquisition(user)) return jsonError("A source custodian is required.",403);
+  if (!canManageAcquisitionSources(user)) return jsonError("A source custodian is required.",403);
   if (!actionsEnabled()) return jsonError("The workspace database is unavailable.",503);
   return user;
 }

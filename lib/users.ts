@@ -1,8 +1,10 @@
+import { platformReviewers, type ReviewScope } from "./platformReviewers";
 import { trackerAccounts } from "./tracker/accounts";
 import alertDefaults from "../config/alerts.json";
 
 export type AuthUser = {
   trackerEditor?: true;
+  platformReview?: ReviewScope;
   u: string;
   h: string;
   role: "admin" | "user";
@@ -59,8 +61,9 @@ function primaryUsers(): AuthUser[] {
 
 export function getUsers(): AuthUser[] {
   const primary = primaryUsers();
-  if (!process.env.TRACKER_EDITOR_ACCOUNTS || !primary.length) return primary;
-  return [...primary, ...trackerAccounts(primary).editors];
+  const users = primary.length && process.env.TRACKER_EDITOR_ACCOUNTS
+    ? [...primary, ...trackerAccounts(primary).editors] : primary;
+  return process.env.PLATFORM_REVIEWERS ? platformReviewers(users).users : users;
 }
 
 /** Every signed-in account can open Distributed Sites records. */

@@ -11,7 +11,7 @@ export async function GET() {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: { "Cache-Control": "private, no-store" } });
   }
   return NextResponse.json(
-    { ...session, canViewAcquisition: true,
+    { u:session.u, role:session.role, actionRole:session.actionRole, canViewAcquisition: true,
       canReadLinkedProperties: canReadPrivateAcquisitionSources(session), actionsEnabled: actionsEnabled() },
     { headers: { "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex, nofollow" } },
   );

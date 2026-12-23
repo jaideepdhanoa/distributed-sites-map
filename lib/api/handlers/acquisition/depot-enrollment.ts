@@ -3,7 +3,7 @@ import { jsonError, jsonOk } from "@/lib/actions/http";
 import { InputError } from "@/lib/actions/text";
 import { enrollmentStatus, runEnrollment } from "@/lib/acquisition/depotEnrollment";
 import { enrollmentPlan } from "@/lib/acquisition/depotEnrollmentManifest";
-import { canReviewAcquisition, requireAcquisitionUser } from "@/lib/acquisition/serverAccess";
+import { canManageAcquisitionSources, requireAcquisitionUser } from "@/lib/acquisition/serverAccess";
 import { cookieWriteAllowed } from "@/lib/changes/csrf";
 import { assertEventsWritable, ProductionWriteRefused } from "@/lib/changes/guard";
 import { isSession } from "@/lib/guard";
@@ -13,7 +13,7 @@ import { readBody } from "./workspace";
 async function enrollment(request: Request, write: boolean) {
   const user = await requireAcquisitionUser();
   if (!isSession(user)) return user;
-  if (!canReviewAcquisition(user)) return jsonError("A source custodian is required.", 403);
+  if (!canManageAcquisitionSources(user)) return jsonError("A source custodian is required.", 403);
   const release = process.env.VERCEL_GIT_COMMIT_SHA ?? "";
   if (process.env.VERCEL_ENV !== "production" || !/^[a-f0-9]{40}$/.test(release))
     return jsonError("Worksheet enrollment is available on the production release.", 403);

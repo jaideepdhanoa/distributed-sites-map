@@ -6,7 +6,7 @@ import { isSession } from "@/lib/guard";
 import { cookieWriteAllowed } from "@/lib/changes/csrf";
 import { assertEventsWritable, ProductionWriteRefused } from "@/lib/changes/guard";
 import { previewDatabaseWriteResponse } from "@/lib/preview/block";
-import { requireAcquisitionUser, canAddAcquisitionEvidence, canReadPrivateAcquisitionSources, canReviewAcquisition } from "@/lib/acquisition/serverAccess";
+import { requireAcquisitionUser, canAddAcquisitionEvidence, canReadPrivateAcquisitionSources, canManageAcquisitionSources, canReviewAcquisition } from "@/lib/acquisition/serverAccess";
 import { listAcquisitionSites, decideAcquisition, addAcquisitionEvidence, importAcquisitionRecords } from "@/lib/acquisition/serverStore";
 import { listAcquisitionSummaries } from "@/lib/acquisition/serverSummary";
 import { acquisitionProjectReview, qualifyProjectSummaries } from "@/lib/acquisition/serverProjectReview";
@@ -82,7 +82,7 @@ export async function GET(request: Request) {
     const scope = !canReadPrivateSources ? acquisitionProjectReview(session) : null;
     const { items, hasMore } = boundedPage(scope ? await qualifyProjectSummaries(sql,sites,scope) : sites,limit);
     return {
-      canReadPrivateSources, canDecide:canReviewAcquisition(session), canAddEvidence:canAddAcquisitionEvidence(session),
+      canReadPrivateSources, canManageSources:canManageAcquisitionSources(session), canDecide:canReviewAcquisition(session), canAddEvidence:canAddAcquisitionEvidence(session),
       sites:items, nextCursor:hasMore ? items[items.length-1].id : null,
     };
   });

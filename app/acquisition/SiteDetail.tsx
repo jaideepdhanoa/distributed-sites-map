@@ -26,9 +26,9 @@ function SourceLink({url}:{url:string}) {
   return href ? <a className="text-link" href={href} target="_blank" rel="noreferrer">Open source ↗</a> : null;
 }
 
-export default function SiteDetail({notice,setNotice,propertyPage=false,site,nativeSources,canDecide,canReadSources,canReadPrivateSources,canAddEvidence,mutate,back,backLabel="Intake results",sites,reload}:{
+export default function SiteDetail({canManageSources,notice,setNotice,propertyPage=false,site,nativeSources,canDecide,canReadSources,canReadPrivateSources,canAddEvidence,mutate,back,backLabel="Intake results",sites,reload}:{
   notice:string;setNotice:(message:string)=>void;
-  propertyPage?:boolean;site:AcquisitionSite; nativeSources:AcquisitionSite["sources"]; canDecide:boolean;canReadSources:boolean;canReadPrivateSources:boolean;canAddEvidence:boolean;mutate:Mutate;back:string;backLabel?:string;sites:AcquisitionSite[];reload:()=>void;
+  propertyPage?:boolean;site:AcquisitionSite; nativeSources:AcquisitionSite["sources"]; canManageSources:boolean;canDecide:boolean;canReadSources:boolean;canReadPrivateSources:boolean;canAddEvidence:boolean;mutate:Mutate;back:string;backLabel?:string;sites:AcquisitionSite[];reload:()=>void;
 }) {
   const router=useRouter();
   const pathname=usePathname();
@@ -79,7 +79,7 @@ export default function SiteDetail({notice,setNotice,propertyPage=false,site,nat
       {canReadPrivateSources && site.sources.some(source => source.sourceSystem === "gmail" && source.isCurrent) &&
         <SurveyRevisions key={site.id} site={site} sites={sites} canReview={canDecide} onChange={reload} />}
       {canReadPrivateSources && canDecide && <IdentityReview siteId={site.id} sites={sites} onChange={reload} />}
-      {canReadPrivateSources && canDecide && <SummaryPublication siteId={site.id} sources={nativeSources} onChange={reload}/>}
+      {canManageSources && canReadPrivateSources && canDecide && <SummaryPublication siteId={site.id} sources={nativeSources} onChange={reload}/>}
       {canReadPrivateSources && <ArchiveHistory siteId={site.id} />}
       <p className="acq-meta">{currentSources} current source records · {site.sources.length} revisions</p>
       {site.sources.map(source=><section className="acq-source" key={source.sourceSystem+"|"+source.sourceKey+"|"+source.revision}>

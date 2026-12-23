@@ -14,7 +14,7 @@ import { validateRow, validateSave } from "./validate";
 
 export type TrackerUser = { username: string; reviewer: boolean; defaultRole: Role; trackerEditor?: true };
 export function trackerUser(session: SessionUser): TrackerUser {
-  if (session.trackerEditor) return {username:session.u,reviewer:false,defaultRole:"editor",trackerEditor:true};
+  if (session.trackerEditor || session.platformReview) return {username:session.u,reviewer:false,defaultRole:"editor",trackerEditor:true};
   return {username:session.u,reviewer:canReviewAcquisition(session),
     defaultRole: session.role === "admin" ? "admin" : session.actionRole === "viewer" ? "viewer" : "editor"};
 }

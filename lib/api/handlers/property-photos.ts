@@ -2,7 +2,7 @@ import { z } from "zod";
 import { withSql } from "@/lib/actions/db";
 import { jsonError, jsonOk } from "@/lib/actions/http";
 import { InputError } from "@/lib/actions/text";
-import { canAccessPropertyLinks, requirePropertyLinkAccess } from "@/lib/acquisition/propertyLinkAccess";
+import { canManageAcquisitionSources } from "@/lib/acquisition/serverMembership";
 import { isDistributedTargetId, loadPropertyLinkCatalog } from "@/lib/acquisition/propertyLinkCatalog";
 import { listReusedPhotos, readPhotoReuseState, readReusedPhoto, savePhotoReuse } from "@/lib/acquisition/photoReuseStore";
 import { photoReuseCommand } from "@/lib/acquisition/photoReuseTypes";
@@ -31,7 +31,7 @@ export async function GET(request: Request) {
   const params = Object.fromEntries(new URL(request.url).searchParams);
   try {
     if ("siteId" in params) {
-      if (!canAccessPropertyLinks(user, true)) return jsonError("Photo sharing access is required.", 403);
+      if (!canManageAcquisitionSources(user)) return jsonError("Photo sharing access is required.", 403);
       const parsed = sourceQuery.safeParse(params);
       if (!parsed.success) return jsonError("Choose a referral and photo.", 400);
       const { siteId, photoId } = parsed.data;
@@ -57,8 +57,9 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const user = await requirePropertyLinkAccess(true);
+  const user = await requireUser();
   if (!isSession(user)) return user;
+  if (!canManageAcquisitionSources(user)) return jsonError("Photo sharing access is required.", 403);
   if (!cookieWriteAllowed(request)) return jsonError("A same-origin request is required.", 403);
   const blocked = previewDatabaseWriteResponse();
   if (blocked) return blocked;

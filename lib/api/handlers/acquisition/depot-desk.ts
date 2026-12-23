@@ -1,3 +1,4 @@
+import {sessionUser} from "@/lib/session";
 import {getUsers} from "@/lib/users";
 import {canReadPrivateAcquisitionSources} from "@/lib/acquisition/serverAccess";
 import {withSql} from "@/lib/actions/db";
@@ -28,7 +29,7 @@ export async function POST(request:Request) {
       ? cmd.changes.flatMap(c=>c.patch.kind==="work-order"?[c.patch.reader]:[]) : [];
     for(const reader of new Set(readers)) {
       const principal=getUsers().find(u=>u.u===reader);
-      if(!principal || !canReadPrivateAcquisitionSources({u:principal.u,role:principal.role,actionRole:principal.actionRole??"viewer"}))
+      if(!principal || !canReadPrivateAcquisitionSources(sessionUser(principal)))
         return jsonError("An existing private source reader is required.",403);
     }
     if(workerAction || cmd.action==="patchDesk" || cmd.action==="saveDesk" || cmd.action==="deskReader") assertEventsWritable();

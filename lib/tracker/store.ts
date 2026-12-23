@@ -12,8 +12,9 @@ import type { ConnectionOption, ConnectionReview } from "./connectionTypes";
 import type { Fields, HistoryEntry, Kind, Role, Row, Snapshot } from "./types";
 import { validateRow, validateSave } from "./validate";
 
-export type TrackerUser = { username: string; reviewer: boolean; defaultRole: Role };
+export type TrackerUser = { username: string; reviewer: boolean; defaultRole: Role; trackerEditor?: true };
 export function trackerUser(session: SessionUser): TrackerUser {
+  if (session.trackerEditor) return {username:session.u,reviewer:false,defaultRole:"editor",trackerEditor:true};
   return {username:session.u,reviewer:canReviewAcquisition(session),
     defaultRole: session.role === "admin" ? "admin" : session.actionRole === "viewer" ? "viewer" : "editor"};
 }
@@ -35,7 +36,8 @@ async function access(sql: Sql, user: TrackerUser, write: boolean): Promise<Acce
   const grant = rows[0];
   if (!grant || grant.role === "denied" || (write && grant.role === "viewer")) throw denied();
   if (write && grant.readOnly) throw new InputError("The tracker is temporarily read-only.", 403);
-  return {...grant, role:grant.role, canLink: grant.role === "admin" && user.reviewer};
+  const role = user.trackerEditor && grant.role === "admin" ? "editor" : grant.role;
+  return {...grant, role, canLink: role === "admin" && user.reviewer};
 }
 
 function visible(kind: Kind, field: string, auth: Access): boolean {

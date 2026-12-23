@@ -23,7 +23,7 @@ export default function LoginPage() {
       setError(payload.error || "Wrong username or password.");
       return;
     }
-    window.location.href = "/";
+    window.location.href = new URLSearchParams(window.location.search).get("return") === "tracker" ? "/tracker" : "/";
   }
 
   return (

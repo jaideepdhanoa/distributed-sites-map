@@ -177,3 +177,10 @@ test("the desk import bearer reaches its own source-custodian and release checks
   assert.equal((await deskResearch(new Request("http://local"+path, {method:"POST",headers}))).status, 409);
   assert.equal((await call(path+"/other", headers)).status, 401);
 });
+
+test("tracker sign-in returns only to the fixed workspace",async()=>{
+  const login=await proxy(new NextRequest("http://local/tracker?return=https://invalid.test/"));
+  assert.equal(login.headers.get("location"),"http://local/login?return=tracker");
+  const denied=await proxy(new NextRequest("http://local/api/acquisition/tracker"));
+  assert.equal(denied.status,401);
+});

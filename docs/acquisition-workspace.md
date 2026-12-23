@@ -66,3 +66,18 @@ Once a custodian confirms that a referral and a Distributed Sites record identif
 In **Market overview**, choose a market and period to compare source statuses, human decisions, capacity and the original dated planning references. Use the same reporting date, market, units and definition of supply as the issued management report. Record discrepancies with the owner of the source. An empty field, unknown amount and measured zero have distinct meanings.
 
 Use the reviewed handoff adapter for a decision that has a corresponding native project field. Keep unsupported outcomes and next actions in the platform. For contractual work, record the source clause, obligation, due date or trigger, responsible owner and evidence of fulfilment. Delivery receives a revision-specific package. Rehearse receipt and rollback with the receiving system before changing which system owns a field.
+
+## Shared tracker
+
+Open **Site tracker** from the program selector or sign in at `/tracker`. Planning is a separate workflow from acquisition review. All signed-in accounts can open it after migration 058. App administrators manage imports and recovery. Existing viewers see a limited read-only projection. Contributors and reviewers edit the tracker. Private acquisition access remains independent. Only a tracker administrator who also has acquisition review permission may manage referral and pursuit references.
+
+Use **Sites** for property information. Use **Outlook** to add one schedule per capacity group. Each group has its own delivery stage, optional site link and monthly quantities. Only enabled schedules contribute to the charging forecast. Existing capacity marked Operating and Contracted counts at full weight in the plan. Pipeline groups use their own confidence or their linked site's default. Unweighted pipeline appears in gross supply. No date or site total fabricates a scheduled quantity. A blank demand cell is unknown. Zero is a recorded value.
+
+Use **Save changes** to commit the edited monthly cells together. Active pages check for updates every three seconds. Review a collision against the shared value before saving again. **History** shows the latest 200 changes on a record. Use **Archive** to remove records from current planning. An administrator can restore archived rows or reverse a correction. History remains in the database.
+
+### Operations
+
+- Run the existing [production migrations workflow](../.github/workflows/production-migrate.yml) with the approved exact pending filename `058_acquisition_tracker.sql`. Leave deferred photo storage alone. Before migration the tracker API returns no records. The migration activates the tracker for existing accounts without provisioning new logins.
+- Follow [offline capture and review](../scripts/tracker/README.md) in private storage. Import a reviewed JSON batch through **Import** as an administrator. The preview shows its counts before confirmation. Keep the manifest, approved row choices, readback and original files private. Never commit these files.
+- **Backup** exports the current records and version metadata visible to the administrator. Restore a full backup to an empty tracker. History and access settings are database records and require database backup for full disaster recovery. A backup made by an administrator without acquisition review excludes restricted link IDs.
+- For recovery, set the singleton `acq_tracker_settings.read_only` to true to stop edits, or `enabled` to false to suspend tracker access. A named `acq_tracker_grants` row overrides the account default, including an explicit denied role. Removing an override restores the default. Use the approved database procedure for production changes. Preserve the rows, history and receipts when reverting code.

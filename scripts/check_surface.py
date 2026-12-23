@@ -28,6 +28,11 @@ GENERATED = (
     "build_report.json",
 )
 PANEL_FILES = {
+    # Signed-in planning tables show monthly supply and demand. Map pins remain unchanged.
+    "lib/tracker/model.ts",
+    "app/tracker/Views.tsx",
+    "app/tracker/TrackerRecords.tsx",
+    "app/tracker/Tracker.tsx",
     # The acquisition workspace records capacity requests and evidence. The
     # operating review records the promised kW for a specific date and layout.
     "app/acquisition/AcquisitionCaseReview.tsx",

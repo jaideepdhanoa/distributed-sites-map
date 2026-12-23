@@ -1,0 +1,34 @@
+.trk-shell {
+  --trk-orange:#ba470c; --trk-text:#192b32; --trk-subtle:#53676e; --trk-rule:#dce3e6; --trk-paper:white;
+  min-height:100dvh;background:#f4f6f7;color:var(--trk-text);font-size:15px;
+}
+.trk-shell .trk-wrap {width:min(1500px,100% - 48px);margin:auto;padding-bottom:40px}
+.trk-bar,.trk-dialog header,.trk-dialog section,.trk-tools,.trk-tabs {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.trk-bar,.trk-dialog header,.trk-dialog section {justify-content:space-between;padding:14px 0;border-bottom:1px solid var(--trk-rule)}
+.trk-shell h1 {font-size:clamp(26px,3vw,36px);letter-spacing:-.035em;font-weight:700;margin:24px 0 14px;line-height:1.2}
+.trk-status {display:inline-flex;align-items:center;gap:7px;color:var(--trk-subtle);font-size:14px}
+.trk-status:before {content:"";width:8px;height:8px;border-radius:50%;background:#b45212}
+.trk-status[data-online=true]:before {background:#238557}
+.trk-shell .trk-tabs {border-bottom:1px solid #c9d2d6;gap:clamp(14px,2.4vw,36px);margin:0 0 20px}
+.trk-shell .trk-tabs button {text-decoration:none;color:var(--trk-subtle);font-size:15px;font-weight:600;padding:10px 0 9px;min-height:44px;border-bottom:3px solid transparent}
+.trk-shell .trk-tabs button[aria-current],.trk-shell .trk-tabs button:hover {border-color:#d95410;color:var(--trk-orange)}
+.trk-shell :is(button,input,select,textarea,a):focus-visible {outline:3px solid #237387;outline-offset:2px}
+.trk-shell :disabled {cursor:not-allowed;opacity:.65}
+.trk-warning {margin:12px 0;background:#fff5e7;color:#833a0d;border-left:3px solid var(--trk-orange);padding:12px 16px}
+.trk-shell footer {color:var(--trk-subtle);font-size:13px;margin-top:25px}
+.trk-dialog {margin:auto;max-height:80dvh;width:min(600px,94vw);border-radius:16px;border:1px solid var(--trk-rule);padding:0 24px 24px;background:white;color:var(--trk-text);overflow:auto;overflow-wrap:anywhere}
+.trk-dialog::backdrop {background:#13252e70}
+.trk-dialog header {position:sticky;top:0;background:white;z-index:1;flex-wrap:nowrap}
+.trk-dialog h2 {margin:0;font-size:20px}
+.trk-dialog article {border-top:1px solid var(--trk-rule);padding:12px 0;font-size:14px}
+.trk-dialog p {margin:12px 0}
+.trk-dialog details {margin-bottom:14px}
+.trk-dialog .close {flex-shrink:0}
+@media(max-width:740px){
+  .trk-shell .trk-wrap {width:calc(100% - 24px)}
+  .trk-shell .trk-tabs {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 6px}
+  .trk-shell .trk-tabs button {font-size:14px;justify-content:center}
+  .trk-shell .trk-bar {gap:14px}
+  .trk-shell .trk-tools {gap:8px}
+  .trk-shell .trk-tools button,.trk-dialog button {min-height:44px}
+}

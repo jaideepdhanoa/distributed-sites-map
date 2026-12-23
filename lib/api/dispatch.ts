@@ -12,6 +12,7 @@ import * as propertyEvidence from "./handlers/acquisition/property-evidence";
 import * as acquisitionLocation from "./handlers/acquisition/location";
 import * as acquisitionPhotos from "./handlers/acquisition/photos";
 import * as propertyPhotos from "./handlers/property-photos";
+import * as tracker from "./handlers/acquisition/tracker";
 import * as acquisitionCapacity from "./handlers/acquisition/capacity";
 import * as acquisitionCases from "./handlers/acquisition/cases";
 import * as acquisitionSurvey from "./handlers/acquisition/survey-revisions";
@@ -141,6 +142,7 @@ export const apiRoutes: ApiRoute[] = [
   route("/api/acquisition/import", { GET: acquisition.importStatus, POST: acquisition.importRecords }),
   route("/api/acquisition/evidence", { POST: acquisition.evidence }),
   route("/api/acquisition/decision", { POST: acquisition.review }),
+  route("/api/acquisition/tracker", { GET: tracker.GET, POST: tracker.POST }),
   route("/api/acquisition/capacity", { GET: acquisitionCapacity.GET, POST: acquisitionCapacity.POST }),
   route("/api/acquisition/cases", { GET: acquisitionCases.GET, POST: acquisitionCases.POST }),
   route("/api/acquisition/survey-revisions", { GET: acquisitionSurvey.GET, POST: acquisitionSurvey.POST }),

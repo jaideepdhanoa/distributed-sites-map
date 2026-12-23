@@ -22,7 +22,7 @@ import SiteDetail from "./SiteDetail";
 import EvidenceForm from "./EvidenceForm";
 import { decisions, isFirstPass, type Mutate } from "./presentation";
 
-interface WorkspaceData { sites: AcquisitionSite[]; canDecide: boolean; canAddEvidence: boolean; canReadPrivateSources: boolean; }
+interface WorkspaceData { sites: AcquisitionSite[]; canDecide: boolean; canManageSources: boolean; canAddEvidence: boolean; canReadPrivateSources: boolean; }
 
 function reviewedSources(site: AcquisitionSite, native: AcquisitionSite["sources"]) {
   const group = site.surveyPrimary;
@@ -67,7 +67,7 @@ export default function AcquisitionWorkspace({ property }: { property?:PropertyC
       do {
         const page = await loadAcquisitionPage(cursor,control.signal,singleSite);
         if (!first) first = page;
-        if (first.canReadPrivateSources !== page.canReadPrivateSources || first.canDecide !== page.canDecide || first.canAddEvidence !== page.canAddEvidence) {
+        if (first.canReadPrivateSources !== page.canReadPrivateSources || first.canDecide !== page.canDecide || first.canManageSources !== page.canManageSources || first.canAddEvidence !== page.canAddEvidence) {
           setData(null);
           throw Error("Your acquisition access changed. Reload to see the current records.");
         }
@@ -157,7 +157,7 @@ export default function AcquisitionWorkspace({ property }: { property?:PropertyC
     const control=new AbortController();
     loadAcquisitionPage(null,control.signal,siteId).then(result=>{
       if (control.signal.aborted) return;
-      if (result.canReadPrivateSources !== data.canReadPrivateSources || result.canDecide !== data.canDecide || result.canAddEvidence !== data.canAddEvidence) {reload();return;}
+      if (result.canReadPrivateSources !== data.canReadPrivateSources || result.canDecide !== data.canDecide || result.canManageSources !== data.canManageSources || result.canAddEvidence !== data.canAddEvidence) {reload();return;}
       setDirect({scope:data,id:siteId,site:result.sites.find(site=>site.id===siteId)});
     }).catch((err:Error)=>{
       if (!control.signal.aborted) setDirect({scope:data,id:siteId,problem:err.message});
@@ -240,7 +240,7 @@ export default function AcquisitionWorkspace({ property }: { property?:PropertyC
   const record = siteId && data ? <RecordFeedback key={siteId}>
     {(recordNotice, setRecordNotice) => detail ? privateDetail && historyIssue ? <div role="alert" className="acq-alert">{historyIssue} <button type="button" className="text-link" onClick={()=>setHistoryEpoch(n=>n+1)}>Retry history</button> · <Link className="text-link" href={href({site:null})}>Return to intake</Link></div>
       : privateDetail && !readyHistory ? <p role="status">Loading this property's evidence…</p>
-      : <SiteDetail notice={recordNotice} setNotice={setRecordNotice} propertyPage={!!property} key={detail.id} site={detail} nativeSources={readyHistory && loadedHistory ? loadedHistory.sources : []} sites={all} reload={reload} canDecide={Boolean((data.canDecide || detail.projectReview) && readyHistory)}
+      : <SiteDetail canManageSources={data.canManageSources} notice={recordNotice} setNotice={setRecordNotice} propertyPage={!!property} key={detail.id} site={detail} nativeSources={readyHistory && loadedHistory ? loadedHistory.sources : []} sites={all} reload={reload} canDecide={Boolean((data.canDecide || detail.projectReview) && readyHistory)}
       canReadSources={Boolean(data.canReadPrivateSources || detail.projectReview)} canReadPrivateSources={data.canReadPrivateSources} canAddEvidence={data.canAddEvidence && Boolean(readyHistory)} mutate={mutate} back={href({site:null,section:null})} backLabel={view==="map"?"Property map":"Intake results"} /> :
       needsDirect && !native ? <p role="status">Loading candidate record…</p> :
       <p>{native?.problem || "Record unavailable."} <Link className="text-link" href={href({site:null,section:null})}>Return to intake</Link></p>
@@ -279,7 +279,7 @@ export default function AcquisitionWorkspace({ property }: { property?:PropertyC
       <Link className="text-link" aria-current={view === "reports" || view === "rag-history" ? "page" : undefined} href={href({view: "reports",site: null,section:null})}>Market overview</Link>
       {canPlanCapacity && <Link className="text-link" aria-current={view === "capacity" ? "page" : undefined} href={href({ view:"capacity", site:null, pursuit:null, section:null })}>Capacity plan</Link>}
       {(data?.canReadPrivateSources || projectReviewer) && <Link className="text-link" href={href({view:"source-review",site:null,section:null,page:null})}>Flyer review</Link>}
-      {data?.canDecide && data.canReadPrivateSources && <Link className="text-link" href="/acquisition/document-enrollment">Document enrollment</Link>}
+      {data?.canManageSources && <Link className="text-link" href="/acquisition/document-enrollment">Document enrollment</Link>}
     </nav>
     {property && property.referrals.length>1 && <nav className="acq-tabs" aria-label="Referrals at this property">{property.referrals.map(item=>
       <Link key={item.siteId} className="text-link" aria-current={item.siteId===siteId ? "page":undefined}

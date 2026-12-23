@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { requireUser, isSession } from "@/lib/guard";
-import { canReadPrivateAcquisitionSources, canReviewAcquisition } from "@/lib/acquisition/serverMembership";
+import { canReadPrivateAcquisitionSources, canManageAcquisitionSources } from "@/lib/acquisition/serverMembership";
 import { acquisitionProjectReview } from "@/lib/acquisition/serverProjectReview";
 import DepotSourceQueue from "./DepotSourceQueue";
 import AcquisitionWorkspace from "./AcquisitionWorkspace";
@@ -19,7 +19,7 @@ export default async function AcquisitionPage({searchParams}:{searchParams:Promi
     const scope = full ? null : acquisitionProjectReview(user);
     if (!full && !scope) notFound();
     const enrolled = query.cohort === "enrolled";
-    if (enrolled && !canReviewAcquisition(user)) notFound();
+    if (enrolled && !canManageAcquisitionSources(user)) notFound();
     return <DepotSourceQueue scope={scope} query={query} enrolled={enrolled}/>;
   }
   return <Suspense fallback={<main className="acq-page">Loading site acquisition…</main>}>

@@ -296,6 +296,12 @@ For an approved addition when the primary directory is write-only, use a product
 
 The build reports only counts and completion. Resolve any incomplete enrollment before inviting users. A missing primary directory disables supplemental sign-in. Conflicting identities and invalid records are ignored. Supplemental accounts have viewer permissions for general actions and editor access in the tracker. Explicit viewer or denied grants and read-only mode still apply. Remove a supplemental entry and redeploy to revoke that sign-in.
 
+### Named non-admin reviewers
+
+`PLATFORM_REVIEWERS` is a separate, server-only sensitive setting. Set it only for approved individuals in the intended environment. Each JSON array entry needs a unique `email` and explicit `scope`. Include the exact `u` for a primary account, even if it has no saved mailbox. Omit `u` only to match an existing supplemental tracker account by email. The entire overlay stays off for a malformed, ambiguous, missing or administrator identity. Check the aggregate enrollment counts after redeploying.
+
+The `shared` scope enables reviewer actions in Distributed Sites and keeps existing source restrictions. With explicit authorization for the full private acquisition corpus, `acquisition` also enables acquisition evidence and decisions. Neither scope grants administrator controls, source publication or enrollment, mailbox access, owner-only approvals or external file permissions. Named reviewers remain subject to tracker restrictions. Remove the entry and redeploy to restore the account's original permissions.
+
 ```bash
 npm run hash-password -- 'the-password'
 ```

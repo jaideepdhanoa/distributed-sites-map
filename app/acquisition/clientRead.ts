@@ -3,6 +3,7 @@ import type { AcquisitionSite } from "@/lib/acquisition/serverTypes";
 interface QueuePage {
   canReadPrivateSources: boolean;
   canDecide: boolean;
+  canManageSources: boolean;
   canAddEvidence: boolean;
   sites: AcquisitionSite[];
   nextCursor: string | null;

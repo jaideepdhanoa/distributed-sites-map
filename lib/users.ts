@@ -1,6 +1,8 @@
+import { trackerAccounts } from "./tracker/accounts";
 import alertDefaults from "../config/alerts.json";
 
 export type AuthUser = {
+  trackerEditor?: true;
   u: string;
   h: string;
   role: "admin" | "user";
@@ -23,7 +25,7 @@ function previewAdmin(username: string): boolean {
   return names.some((name) => String(name).trim().toLowerCase() === username);
 }
 
-export function getUsers(): AuthUser[] {
+function primaryUsers(): AuthUser[] {
   const raw = process.env.AUTH_USERS;
   if (!raw) return [];
   let parsed: unknown;
@@ -53,6 +55,12 @@ export function getUsers(): AuthUser[] {
     if (u && h.startsWith("$2")) users.push({ u, h, role: accountRole, roleLabel, actionRole: accountAction, displayName, email });
   }
   return users;
+}
+
+export function getUsers(): AuthUser[] {
+  const primary = primaryUsers();
+  if (!process.env.TRACKER_EDITOR_ACCOUNTS || !primary.length) return primary;
+  return [...primary, ...trackerAccounts(primary).editors];
 }
 
 /** Every signed-in account can open Distributed Sites records. */

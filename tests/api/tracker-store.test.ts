@@ -78,6 +78,34 @@ test("tracker saves disjoint cells, detects stale edits, rolls back the full req
   assert.equal(history.entries[1].actor,editor.username);
 });
 
+test("tracker-only editors can save but cannot inherit admin rights or bypass restrictions",async t=>{
+  const sql = await setup(t);
+  const user = trackerUser({u:"tracker-abcdef0123456789",role:"user",actionRole:"viewer",trackerEditor:true});
+  assert.equal(user.defaultRole,"editor");
+  assert.equal(user.reviewer,false);
+  const initial = await saveTracker(sql,user,"create",{patches:[entry]});
+  const edit = {patches:[patch(site,{chargingQty:4},{chargingQty:initial.revision})]};
+  assert.equal((await saveTracker(sql,user,"edit",edit)).changed,1);
+  assert.equal((await trackerHistory(sql,user,site)).entries[0].actor,user.username);
+
+  await sql.query("INSERT INTO acq_tracker_grants(username,role) VALUES ($1,'admin')",[user.username]);
+  const snap = await trackerSnapshot(sql,user);
+  assert.equal(snap.role,"editor");
+  assert.equal(snap.canLink,false);
+  await assert.rejects(saveTracker(sql,user,"import",batch([groupEntry])),{status:403});
+  await assert.rejects(saveTracker(sql,user,"link",{patches:[patch(site,{referralId:randomUUID()})]}),{status:403});
+  await sql.exec("UPDATE acq_tracker_settings SET read_only=true");
+  await assert.rejects(saveTracker(sql,user,"locked",{patches:[groupEntry]}),{status:403});
+  await sql.exec("UPDATE acq_tracker_settings SET read_only=false");
+  await sql.query("UPDATE acq_tracker_grants SET role='viewer' WHERE username=$1",[user.username]);
+  const restricted = await trackerSnapshot(sql,user);
+  assert.equal(restricted.role,"viewer");
+  assert("rows" in restricted && !("notes" in restricted.rows[0].fields));
+  await assert.rejects(saveTracker(sql,user,"edit",edit),{status:403});
+  await sql.query("UPDATE acq_tracker_grants SET role='denied' WHERE username=$1",[user.username]);
+  await assert.rejects(trackerSnapshot(sql,user),{status:403});
+});
+
 test("tracker guards private fields, source links, archive, mode changes and receipts after revocation",async t=>{
   const sql = await setup(t);
   const imported = batch([groupEntry,entry]);

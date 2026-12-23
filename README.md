@@ -290,6 +290,12 @@ npm run add-user -- cindel
 
 The script prints a password once and a JSON object. Paste that object into `AUTH_USERS` and redeploy. Give the person the password by a separate channel.
 
+### Supplemental tracker editors
+
+For an approved addition when the primary directory is write-only, use a production-only sensitive `TRACKER_EDITOR_ACCOUNTS` value. Keep the roster in an approved secret store and redeploy after updates. The JSON object has an `editors` array. Each entry requires a fresh internal `u` (the prefix `tracker-` and 16 random lowercase hex digits), `name`, unique sign-in `email`, and `h` (bcrypt cost 12). Never reuse an internal ID. An optional `existing` array of username (`u`) and `email` pairs checks prior enrollment without provisioning or resetting those logins.
+
+The build reports only counts and completion. Resolve any incomplete enrollment before inviting users. A missing primary directory disables supplemental sign-in. Conflicting identities and invalid records are ignored. Supplemental accounts have viewer permissions for general actions and editor access in the tracker. Explicit viewer or denied grants and read-only mode still apply. Remove a supplemental entry and redeploy to revoke that sign-in.
+
 ```bash
 npm run hash-password -- 'the-password'
 ```

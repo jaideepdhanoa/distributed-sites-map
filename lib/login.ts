@@ -1,5 +1,5 @@
 import bcrypt from "bcryptjs";
-import { accountEmail } from "@/lib/alerts/recipients";
+import { effectiveEmail } from "@/lib/alerts/mailboxes";
 import { getUsers, type AuthUser } from "@/lib/users";
 
 const DUMMY_HASH = bcrypt.hashSync("timing-pad-not-a-password", 12);
@@ -10,7 +10,7 @@ export function findUserByLogin(input: string): AuthUser | undefined {
   if (!submitted) return undefined;
   const users = getUsers();
   if (!submitted.includes("@")) return users.find((user) => user.u === submitted);
-  const matches = users.filter((user) => accountEmail(user.u) === submitted);
+  const matches = users.filter((user) => effectiveEmail(user) === submitted);
   return matches.length === 1 ? matches[0] : undefined;
 }
 

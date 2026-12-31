@@ -66,7 +66,7 @@ function Cost({ledger,high}:{ledger:LedgerBasis;high?:number}) {
   </div>;
 }
 
-function Inspect({data,item,image}:{data:Analysis;item:Layout;image?:Aerial}) {
+function Inspect({data,item,image,mapMode}:{data:Analysis;item:Layout;image?:Aerial;mapMode?:GuideMode}) {
   const zones=item.zones ?? data.native;
   const [mode,setMode]=useState<GuideMode>("clean");
   const [focus,setFocus]=useState(item.drawing.rows[0]?.area ?? "");
@@ -81,8 +81,8 @@ function Inspect({data,item,image}:{data:Analysis;item:Layout;image?:Aerial}) {
     <p><strong>{total} drawn</strong> · {item.supported==null?"Support unverified":item.supported+" supported"}
       {total>(item.supported??0) && <> · {total-(item.supported??0)} conditional</>} · {item.rights} with documented rights</p>
     {item.zones && <p className="layer-meta">Filed alternative · Excluded from the shared stall count pending measurements and use rights.</p>}
-    {frame && sketch && <GuideModes mode={mode} onMode={setMode}/>}
-    {frame && sketch && <OptionAerial mode={mode} image={frame} zones={zones} sketch={sketch} guide inspectClear active={zone?.label} onSelect={setFocus}/>}
+    {frame && sketch && !mapMode && <GuideModes mode={mode} onMode={setMode}/>}
+    {frame && sketch && <OptionAerial mode={mapMode ?? mode} image={frame} zones={zones} sketch={sketch} guide inspectClear active={zone?.label} onSelect={setFocus}/>}
     <p><strong>Field test</strong> · {item.test}</p>
     {item.zones && item.drawing.condition!==item.test && <p>{item.drawing.condition}</p>}
     {item.ledger?.hypothetical && <p>{item.ledger.cashBasis}</p>}
@@ -105,19 +105,32 @@ function Inspect({data,item,image}:{data:Analysis;item:Layout;image?:Aerial}) {
   </>;
 }
 
-export default function VisitAnalysis({data,image}:{data:Analysis;image?:Aerial}) {
+type MapSelection={id:string; stalls:number; revision?:string; mode:GuideMode; ledger?:LedgerBasis; high?:number|null};
+
+export default function VisitAnalysis({data,image,map}:{data:Analysis;image?:Aerial;map?:MapSelection}) {
   const [id,select]=useState("");
-  const item=data.cases.find(c=>c.id===id) ?? data.cases[0];
+  // The main map already owns the native selector. Never pair its drawing
+  // with the first (often smaller) case or a separate field study by default.
+  const selected=map && data.cases.find(c=>!c.zones && c.id===map.id &&
+    count(c)===map.stalls && data.revision===map.revision);
+  const cases=map ? data.cases.filter(c=>c.zones || c===selected) : data.cases;
+  const inspected=cases.find(c=>c.id===id) ?? (map ? selected : cases[0]);
+  const item=map && selected && inspected===selected ? {...selected,
+    ledger:selected.ledger && map.ledger?.mixId===map.id && map.ledger.inputs.stalls===map.stalls ?
+      map.ledger : undefined, high:map.high ?? undefined} : inspected;
   return <div data-testid="area-review" style={{minWidth:0,overflowWrap:"anywhere"}}>
     {data.warnings.map(w=><p key={w}>{w}</p>)}
-    {item ? <>
-      <p><strong>Compare {data.cases.length} {data.cases.length===1?"layout":"layouts"}</strong>
-        {data.asOf && <> · Filed {data.asOf}</>} · Choose one at a time</p>
-      <select className="secondary" aria-label="Inspect layout" style={{width:"100%",minWidth:0}} value={item.id} onChange={e=>select(e.target.value)}>
-        {data.cases.map(c=><option key={c.id} value={c.id}>{c.title} · {count(c)} stalls{c.ledger?" · "+price(screenLedger(c.ledger).perCharge):""}</option>)}
+    {cases.length>0 && (!map || cases.some(c=>c.zones)) && <>
+      <p><strong>{map ? "Separate field studies" : "Compare layouts"}</strong>
+        {data.asOf && <> · Filed {data.asOf}</>} · {map ? "Previews leave the map unchanged" : "Choose one at a time"}</p>
+      <select className="secondary" aria-label="Inspect layout" style={{width:"100%",minWidth:0}} value={item?.id ?? ""} onChange={e=>select(e.target.value)}>
+        {map && !selected && <option value="">Choose a field study</option>}
+        {cases.map(c=><option key={c.id} value={c.id}>{map && c===selected?"On map":c.title} · {count(c)} {count(c)===1?"stall":"stalls"}{c.ledger && c!==selected?" · "+price(screenLedger(c.ledger).perCharge):""}</option>)}
       </select>
-      <Inspect data={data} item={item} image={image} key={item.id}/>
-    </> : <p>No validated drawing yet. Trace parking, unused land and convertible rows, then mark access and keep-clear areas.</p>}
+    </>}
+    {item ? <Inspect data={data} item={item} image={image} mapMode={map?.mode} key={item.id}/>
+      : map ? <p>No matching area review for this map selection.</p>
+      : <p>No validated drawing yet. Trace parking, unused land and convertible rows, then mark access and keep-clear areas.</p>}
     <p className="layer-meta">{data.views.length} camera observations · {data.unlinked.length} without an area link</p>
     {data.unlinked.length>0 && <details className="disclosure"><summary className="disclosure">Check unlinked views for additional space</summary>
       <Views views={data.views.filter(v=>data.unlinked.includes(v.key))}/>

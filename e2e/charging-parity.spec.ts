@@ -398,6 +398,30 @@ test("released small-layout outliers reconcile to their annual costs and complet
   console.info("Small-layout cost reconciliation",JSON.stringify({checked:candidates.length}));
 });
 
+type Combination = { mixId?: string; stalls: number; condition: string; accessConflict?: boolean };
+function combinationPricesMatch(drawn: Combination[], prices: (Combination & {base:{sessions:number}})[]) {
+  const eligible=drawn.filter(m=>!m.accessConflict);
+  const matches=(a:Combination,b:Combination)=>a.mixId===b.mixId && a.stalls===b.stalls && a.condition===b.condition;
+  const rate=prices[0]?.base.sessions/prices[0]?.stalls;
+  return eligible.every(m=>prices.some(l=>matches(l,m))) &&
+    prices.every(l=>!l.accessConflict && !drawn.some(m=>m.accessConflict && m.mixId===l.mixId) &&
+      eligible.some(m=>matches(l,m)) && Math.abs(l.base.sessions/l.stalls-rate)<1e-6);
+}
+
+test("a blocked combination must remain visible and unpriced beside its independent alternative",()=>{
+  const open={mixId:"one",stalls:4,condition:"west"};
+  const closed={...open,mixId:"two",condition:"east",accessConflict:true};
+  const other={...open,mixId:"three",stalls:5};
+  const price={...open,base:{sessions:400}};
+  const rows=[open,closed,other];
+  const second={...other,base:{sessions:500}};
+  expect(combinationPricesMatch(rows,[price,second])).toBe(true);
+  expect(combinationPricesMatch(rows,[price])).toBe(false);
+  expect(combinationPricesMatch(rows,[price,second,{...price,mixId:"two",condition:"east"}])).toBe(false);
+  expect(combinationPricesMatch(rows,[price,{...second,base:{sessions:400}}])).toBe(false);
+  expect(combinationPricesMatch([closed],[])).toBe(true);
+});
+
 test("open released charging combinations at equal utilization",async({page})=>{
   test.skip(process.env.MAP_PRODUCTION_CHECK!=="1","Reads the released private assessment catalog.");
   const [mapReply,dealsReply,portfolioReply]=await Promise.all([
@@ -420,10 +444,7 @@ test("open released charging combinations at equal utilization",async({page})=>{
     const estimate=deal.charging?.preliminary;
     if (estimate && "layouts" in estimate) {
       const prices=estimate.layouts.filter(l=>l.system);
-      const rate=prices[0]?.base.sessions/prices[0]?.stalls;
-      expect(mixes.every(m=>prices.some(l=>l.mixId===m.mixId)) && prices.every(l=>
-        mixes.some(m=>l.mixId===m.mixId && l.stalls===m.stalls && l.condition===m.condition) &&
-        Math.abs(l.base.sessions/l.stalls-rate)<1e-6)).toBe(true);
+      expect(combinationPricesMatch(mixes,prices)).toBe(true);
       priced+=prices.length;
     }
   }

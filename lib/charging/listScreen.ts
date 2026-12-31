@@ -6,7 +6,7 @@ import type { PipelineFit } from "../spaces/pipelineFit";
 import { amounts } from "./model";
 import { counted, displayedFit, pipelineCost, costRange, displayedPriceDelta, workingLayoutCost } from "./pipelineCost";
 import { defaultListAssumptions, preliminaryCost, type ListAssumptions, type PreliminaryCost } from "./preliminary";
-import { screenLedger } from "./screenLedger";
+import { utilityPair, siteWorkAssumption } from "./screenLedger";
 import type { WorkingLayout } from "./workingLayout";
 
 export function listSpace(physical?: PipelineFit, charging?:DealProps["charging"], estimate?:PreliminaryCost) {
@@ -61,12 +61,11 @@ function workingListTrial(working: WorkingLayout, assumptions: ListAssumptions):
   const {inputs} = working.ledger;
   const baseUtility = assumptions.upgrade ?? working.baseUtility;
   const higherUtility = assumptions.upgrade != null && working.higherUtility != null ? baseUtility * 1.5 : working.higherUtility;
-  const higherUpgrade = higherUtility ?? baseUtility * 1.5;
   const ledger = {...working.ledger, creditCash:assumptions.creditCash, inputs:{...inputs,
     upgrade:baseUtility, unitBuild:assumptions.unitBuild ?? inputs.unitBuild, postCost:assumptions.attendant ?? inputs.postCost}};
-  const base = screenLedger(ledger);
+  const {base,high} = utilityPair(ledger,higherUtility);
   return {...working, ledger, baseUtility, higherUtility, baseCost:base.perCharge, retainedCash:-base.costs.cash,
-    higherCost:screenLedger(ledger,{upgrade:higherUpgrade}).perCharge, higherEstimated:higherUtility == null};
+    higherCost:high.perCharge, higherEstimated:higherUtility == null};
 }
 
 /** Label each price in compact list rows and mobile cards. */
@@ -83,10 +82,11 @@ export function listCostFigures(screen:ReturnType<typeof listScreen>) {
 export function listCostLabel(screen: ReturnType<typeof listScreen>, charging?: DealProps["charging"]) {
   if (screen.workingLayout) return screen.cost.basis;
   const layout = screen.estimate && "layouts" in screen.estimate ? screen.estimate.layouts[0] : undefined;
-  if(screen.utility)return (screen.utility.groundBasis === "conditional" ? "Conditional fit · " : screen.utility.assumed ? "Assumed footprint · " : "")+(screen.utility.groundBasis === "conditional" || screen.utility.qualifying || !screen.utility.drawn || screen.utility.target==null?"":"Above depot cost · ")+"Utility estimated";
+  if(screen.utility)return (screen.utility.groundBasis === "conditional" ? "Conditional fit · " : screen.utility.assumed ? "Assumed footprint · " : "")+(screen.utility.groundBasis === "conditional" || screen.utility.qualifying || !screen.utility.drawn || screen.utility.target==null?"":"Above depot cost · ")+"Utility estimated"+(screen.utility.basis?.includes(siteWorkAssumption)?" · "+siteWorkAssumption:"");
   if (layout?.ledger.hypothetical) return counted(layout.stalls, "assumed stall", "assumed stalls");
   if (layout) {
     const labels = [];
+    if (layout.ledger.validation?.includes(siteWorkAssumption)) labels.push(siteWorkAssumption);
     if (layoutGroundBasis(layout) === "conditional") labels.push("Conditional fit");
     else if (layout.ledger.validation) labels.push("Conditional");
     if (layout.stalls > 20) labels.push("Validate build cost");

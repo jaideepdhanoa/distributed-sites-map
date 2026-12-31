@@ -1,4 +1,5 @@
 import { csvCell } from "../acquisition/periodReport";
+import { publishedCost } from "../charging/costPerCharge";
 import { workingDrawingHref } from "../spaces/reviewLink";
 import type { SelectionRow } from "./screen";
 import { siteDeepLink } from "./visitRecordLink";
@@ -26,7 +27,7 @@ export function sharedAcquisitionRows(rows: readonly SelectionRow[], params: URL
   }).sort((a,b) => a.filed.order - b.filed.order || a.row.id.localeCompare(b.row.id));
 }
 
-const cents = (value: number | null | undefined) => value == null ? null : Number(value.toFixed(2));
+const cents = (value: number | null | undefined) => value == null || !Number.isFinite(value) ? null : Number(publishedCost(value));
 export function sharedAcquisitionTable(rows: readonly SelectionRow[], url: URL) {
   const header = ["Review order","Site ID","Market","Site","Site URL","Drawing URL","Footprint ID","Filed stalls","Drawn stalls","Fit status","Status",
     "Modeled purchase price","Base utility allowance","Higher utility allowance","Base cost per charge","Higher cost per charge","Higher cost basis","Depot benchmark",

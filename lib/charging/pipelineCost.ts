@@ -7,9 +7,9 @@ import type { LayoutCost, PreliminaryCost } from "./preliminary";
 import type { ChargingSummary } from "./summary";
 import type { WorkingLayout } from "./workingLayout";
 
-const priceFormat=new Intl.NumberFormat("en-US",{useGrouping:false,minimumFractionDigits:2,maximumFractionDigits:2});
+import { publishedCost } from "./costPerCharge";
 function printedCents(price:number){
-  return Number(priceFormat.format(price).replace(".",""));
+  return Number(publishedCost(price)?.replace(".",""));
 }
 
 /** Compare the two prices shown to a reviewer. The model keeps its full precision. */

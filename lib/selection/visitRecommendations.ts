@@ -5,6 +5,8 @@ import type { ChargingFootprint } from "../spaces/pipelineFit";
 import { layoutGroundBasis } from "../spaces/groundFitDisplay";
 import { offerPointAtUtility, workbookOfferRows, type OfferTier } from "../charging/acquisitionOffer";
 import { screenLedger, type LedgerBasis } from "../charging/screenLedger";
+import { higherCostBasis } from "./higherCostBasis";
+import { verifyWorkingPair } from "../charging/workingLayout";
 import { compareUtility, utilityLayouts } from "../charging/utility";
 import type { PriceKind } from "./acquisitionPrice";
 import type { VisitFrameProof } from "./visitFrameEvidence";
@@ -21,6 +23,7 @@ export type VisitSourceFacts = {
 };
 
 export type VisitAlternative = {
+  working?:boolean;
   screen?:VisitScreen;
   key: string; footprintId: string; stalls: number; supportedStalls: number | null; conditionalStalls: number | null;
   condition: string; support: "supported" | "conditional" | "drawn"; checks: string[]; areas: string[];
@@ -43,7 +46,7 @@ const acquisitionRoutes = new Set(["Operating acquisition", "Offered acquisition
 
 function footprint(layout: ChargingFootprint): VisitAlternative | undefined {
   const support = layoutGroundBasis(layout);
-  if (!layout.mixId || layout.stalls <= 0 || support === "hold") return;
+  if (!layout.mixId || layout.accessConflict || layout.stalls <= 0 || support === "hold") return;
   const supported = layout.groundFit ? Math.min(layout.stalls, layout.groundFit.low) : null;
   return {
     key: layout.mixId, footprintId: layout.mixId, stalls: layout.stalls,
@@ -80,6 +83,27 @@ export function visitAlternatives(row: SelectionRow): VisitAlternative[] {
   }
   const result = new Map<string, VisitAlternative>();
   const pricedIds = new Set<string>();
+  const working = charging?.workingLayout;
+  const filed = working ?? row.review?.workingLayout;
+  if (filed) {
+    // Never borrow a preliminary price, grid budget or offer from a similar drawing.
+    const drawing = layouts.get(filed.mixId);
+    if (!working?.ledger || working.status!=="priced" || !verifyWorkingPair(working) ||
+        working.layoutRevision!==(chargingSpace?.revision ?? null) ||
+        !drawing || drawing.stalls!==working.stalls || working.baseCost==null || working.higherCost==null) return [];
+    const {ledger} = working;
+    const scope = JSON.stringify(["working",working.mixId,working.layoutRevision,working.asOf,
+      working.source,ledger.inputs,working.higherUtility,working.benchmark,working.condition]);
+    const key = working.mixId + "/" + createHash("sha256").update(scope).digest("hex").slice(0,24);
+    result.set(key,{...drawing,key,working:true,terms:"purchase",condition:working.condition,
+      price:working.price,priceBasis:ledger.priceBasis,priceDate:working.asOf,sourceUrl:working.source,
+      baseCost:working.baseCost,highCost:working.higherCost,benchmark:working.benchmark,
+      baseUtility:working.baseUtility,highUtility:working.higherUtility ?? working.baseUtility*1.5,
+      utilityBasis:"Shared working layout · "+higherCostBasis(working),cashBasis:ledger.cashBasis,
+      retainedCash:working.retainedCash,netCashCredit:working.retainedCash-working.annualDisplaced,
+      conversionCost:working.conversionCost,displacedIncome:working.annualDisplaced,validation:working.condition});
+    pricedIds.add(working.mixId);
+  }
   const estimate = charging?.preliminary;
   if (estimate && "layouts" in estimate) {
     const utility = charging?.grid ? compareUtility(utilityLayouts(estimate), charging.grid).rows : undefined;
@@ -87,7 +111,8 @@ export function visitAlternatives(row: SelectionRow): VisitAlternative[] {
     estimate.layouts.forEach((layout, index) => {
       const candidate = layout.mixId && layouts.get(layout.mixId);
       const {ledger} = layout;
-      if (!candidate || candidate.stalls !== layout.stalls || ledger.hypothetical || layoutGroundBasis(layout) === "hold") return;
+      if (!candidate || candidate.footprintId===filed?.mixId || candidate.stalls !== layout.stalls ||
+          ledger.hypothetical || layoutGroundBasis(layout) === "hold") return;
       const point = utility?.[index];
       const priceRow = priceRows[index];
       const unallocated = Boolean(ledger.allocationNeeded?.length);
@@ -119,7 +144,7 @@ export function visitAlternatives(row: SelectionRow): VisitAlternative[] {
   for (const layout of layouts.values()) {
     if (!pricedIds.has(layout.footprintId)) result.set(layout.key, layout);
   }
-  return [...result.values()].sort((a,b) => a.key.localeCompare(b.key));
+  return [...result.values()].sort((a,b) => Number(!!b.working)-Number(!!a.working) || a.key.localeCompare(b.key));
 }
 
 function holdReason(row: SelectionRow, facts: VisitSourceFacts) {
@@ -215,7 +240,8 @@ function evaluate(row: SelectionRow): Priority {
   const facts = row.visitFacts ?? {};
   const alternatives = visitAlternatives(row);
   const selected = row.charging?.decisionFootprint;
-  const compatible = (a:VisitAlternative) => !selected ||
+  const filed = row.charging?.workingLayout ?? row.review?.workingLayout;
+  const compatible = (a:VisitAlternative) => filed ? !!a.working : !selected ||
     a.footprintId===selected.mixId && a.stalls===selected.stalls && a.terms===selected.terms;
   // Leave archived and service records in their original read-only flow.
   const screenable=isOperatingMarket(row.city) && !facts.land && (!row.pipelineTrack || row.pipelineTrack==="charging");
@@ -244,6 +270,9 @@ function evaluate(row: SelectionRow): Priority {
   };
   const hardHold = holdReason(row, facts);
   if (hardHold) return deferred(hardHold, true);
+  if (filed && !alternatives.some(a=>a.working))
+    return deferred(row.charging?.workingLayout?.status==="needs-review" ? row.charging.workingLayout.reason :
+      "Reconcile the saved working layout and its current drawing before using a cost.");
   if (stale) return deferred("The reviewed layout or cost inputs changed. Reconcile the dated findings with the current drawing.");
   const blocker=assessed?.screen?.checks.find(c=>c.state==="blocked");
   if (blocker) return deferred(blocker.label+" · "+blocker.detail,true);

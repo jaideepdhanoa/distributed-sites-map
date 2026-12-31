@@ -4,6 +4,7 @@ import { mapPower } from "../mapPower";
 import { annualCostWithUpgrade, annualRecovery, costPerCompletedCharge } from "./costPerCharge";
 import type { DealProps, SiteProps } from "../types";
 import type { PreliminaryCost } from "./preliminary";
+import { siteWorkAssumption } from "./screenLedger";
 
 // Earlier saved trials used these exact rates without storing them in their snapshots.
 export const legacyUtilityRates = originalPlanningRates;
@@ -116,7 +117,7 @@ export function utilityHeadline(estimate:PreliminaryCost,evidence:UtilityEvidenc
     key:r.layout.key,...(r.layout.mix ? {mix:r.layout.mix} : {}),terms:r.layout.terms,assumed:r.layout.assumed,drawn:r.layout.drawn,
     ...(r.layout.groundBasis ? {groundBasis:r.layout.groundBasis} : {}), conditional:!!r.layout.validation || r.layout.groundBasis === "conditional",
     target:r.layout.target,price:r.priceCentral,highPrice:r.priceHigh,central:r.central,high:r.high,peak:r.peak,
-    basis:r.basis,condition:r.layout.name};
+    basis:r.basis+(r.layout.validation?.includes(siteWorkAssumption) ? " · "+siteWorkAssumption : ""),condition:r.layout.name};
 }
 export type UtilityHeadline=NonNullable<ReturnType<typeof utilityHeadline>>;
 export function parcelGap(site:DealProps,estimate:PreliminaryCost) {

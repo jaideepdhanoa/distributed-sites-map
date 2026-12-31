@@ -22,12 +22,12 @@ test("smaller trials recompute load, staffing, ports and utilization without cha
   assert.deepEqual(trials.map(t=>t.stalls),[23,22,21,20,19,11,10,9]);
   assert.deepEqual(trials.map(t=>t.posts),[3,3,3,2,2,2,1,1]);
   for (const t of trials) {
-    const base = screenLedger(ledger,{stalls:t.stalls,upgrade:50000});
-    const high = screenLedger(ledger,{stalls:t.stalls,upgrade:80000});
+    const base = screenLedger(ledger,{stalls:t.stalls,upgrade:50000,conversion:250000});
+    const high = screenLedger(ledger,{stalls:t.stalls,upgrade:80000,conversion:250000});
     assert.equal(t.loadKw,t.stalls*170);
     assert.equal(t.base,base.perCharge);
     assert.equal(t.high,high.perCharge);
-    const annual = high.annualCost+250000*(0.1+0.02);
+    const annual = high.annualCost;
     close(t.stress,annual/high.sessions);
     close(t.extraPost,(annual+90000)/high.sessions);
     close(t.annualRoom,25*high.sessions-annual);
@@ -57,7 +57,7 @@ test("a scoped quote and reviewed staffing apply only to the exact layout",()=>{
   assert.equal(drawn.highUtility,0);
   assert.equal(drawn.baseUtility,0);
   assert.equal(drawn.posts,4);
-  const base = screenLedger(ledger,{upgrade:0});
+  const base = screenLedger(ledger,{upgrade:0,conversion:250000});
   close(drawn.base,(base.annualCost+90000)/base.sessions);
   assert.equal(reduced.highUtility,80000);
   assert.equal(reduced.posts,3);

@@ -37,7 +37,8 @@ export function summarize(deal:DealProps,sourceRevision:string,active?:SavedCase
   const headline = decisionFootprint && comparison ? utilityWinners(comparison.rows.filter(matchesDecision)) : comparison;
   const utility=grid && headline && !needsFootprintSelection ? utilityHeadline(preliminary,grid,headline) : undefined;
   const ask=acquisitionPrice(deal).comparable;
-  const offerCase=fitReview ? undefined : acquisitionOffer(headline?.rows ?? workbookOfferRows(preliminary).filter(matchesDecision),ask);
+  const offerCase=fitReview || deal.opportunityReview?.workingLayout ? undefined :
+    acquisitionOffer(headline?.rows ?? workbookOfferRows(preliminary).filter(matchesDecision),ask);
   const inputs=active?.inputs ?? initialCase(deal,headlineLayout(preliminary,utility?.key));
   const a=deal.purchase?.assumptions;
   const screenDepot = a?.hub && a.charging?.charges ? costPerCompletedCharge(a.hub, a.charging.charges) : null;

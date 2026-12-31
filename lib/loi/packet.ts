@@ -1,4 +1,5 @@
 import { evaluate, startingPrice, type Economics, type Evaluation, type Structure } from "./economics.ts";
+import { publishedCost } from "../charging/costPerCharge.ts";
 
 export type PacketReport = {
   site: string; // site ID
@@ -41,7 +42,7 @@ const note = (s?:string) => esc(s?.trim() || "To verify");
 const numeric = (n:number|null|undefined): n is number => n!=null && Number.isFinite(n);
 const count = (n?:number|null,digits=0) => numeric(n)? n.toLocaleString("en-US",{maximumFractionDigits:digits}):"—";
 const money = (n?:number|null) => numeric(n)? (n<0?"−":"")+"$"+count(Math.abs(n)):"—";
-const cost = (n?:number|null) => numeric(n)? "$"+n.toFixed(2):"—";
+const cost = (n?:number|null) => numeric(n)? "$"+publishedCost(n):"—";
 const pct = (n?:number|null) => numeric(n)? count(n,2)+"%":"—";
 const limit = (n?:number|null) => numeric(n) && n<0?"Fails at $0":money(n);
 const value = (e:Evaluation) => e.ok? e.result:null;

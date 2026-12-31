@@ -32,7 +32,8 @@ const chargingSteps = new Map([
 ]);
 const historySteps = new Map([
   ["Load card evidence", "card-evidence"],
-  ["Verify intake and view coverage", "intake-coverage"],
+  ["Verify intake storage", "intake-storage"],
+  ["Verify view coverage", "view-coverage"],
   ["Open site fit on the requested record", "site-fit"],
   ["Match card history and viewer", "history-viewer"],
   ["Match card view rows", "view-rows"],

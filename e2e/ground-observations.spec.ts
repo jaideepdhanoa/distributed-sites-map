@@ -224,8 +224,10 @@ async function checkCardEvidence(page:Page,id:string,city:string) {
     expect(response.ok()).toBe(true);
     return response.json();
   });
-  await test.step("Verify intake and view coverage",async()=>{
+  await test.step("Verify intake storage",async()=>{
     expect(review.tracking.available).toBe(true);
+  });
+  await test.step("Verify view coverage",async()=>{
     expect(review.angles.views.length).toBeGreaterThan(0);
   });
   const card = page.locator("aside.site-record");

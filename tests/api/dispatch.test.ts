@@ -92,6 +92,7 @@ const expected = [
   "POST /api/alerts/flush",
   "GET /api/cron/alert-flush",
   "GET /api/cron/workbook-sync",
+  "POST /api/cron/workbook-sync",
   "GET /api/alerts/preferences",
   "PUT /api/alerts/preferences",
   "POST /api/alerts/test",
@@ -264,4 +265,23 @@ test("snapshot revalidate is on the catch-all and rejects a missing secret", asy
 test("an unknown path is the app not-found", async () => {
   await assert.rejects(() => call("GET", "/api/no-such-route"));
   await assert.rejects(() => call("GET", "/api/data/timeline/summary/extra"));
+});
+
+test("the one-off verification rejects unauthenticated and unapproved requests", async () => {
+  const prior = { env: process.env.VERCEL_ENV, secret: process.env.CRON_SECRET };
+  try {
+    process.env.VERCEL_ENV = "production";
+    process.env.CRON_SECRET = "synthetic-test-job";
+    const endpoint = "https://example.test/api/cron/workbook-sync";
+    for (const authorization of ["", "Bearer synthetic-test-job"]) {
+      const request = new NextRequest(endpoint, { method: "POST", headers: { authorization }, body: "{}" });
+      const response = await dispatch("POST", request, ["cron", "workbook-sync"]);
+      assert.equal(response.status, 403);
+    }
+  } finally {
+    if (prior.env == null) delete process.env.VERCEL_ENV;
+    else process.env.VERCEL_ENV = prior.env;
+    if (prior.secret == null) delete process.env.CRON_SECRET;
+    else process.env.CRON_SECRET = prior.secret;
+  }
 });

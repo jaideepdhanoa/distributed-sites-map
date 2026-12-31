@@ -36,6 +36,41 @@ function Views({views}:{views:Analysis["views"]}) {
   </details>)}</>;
 }
 
+function AreaRegister({data}:{data:Analysis}) {
+  const {areas,withoutDrawing,referenceOnly,unassigned}=data.inspection ?? {areas:[],withoutDrawing:data.unlinked,referenceOnly:[],unassigned:data.unlinked};
+  const [filter,search]=useState("");
+  const query=filter.trim().toLowerCase();
+  if (!data.views.length) return <p className="layer-meta">No camera observations yet.</p>;
+  return <>
+    <p className="layer-meta">{data.views.length} camera observations · {areas.length} inspection areas
+      {" "}· {withoutDrawing.length} without a drawing · {unassigned.length} unassigned</p>
+    {areas.length>0 && <details className="disclosure" data-testid="inspection-areas">
+      <summary className="disclosure">Inspect areas and approaches</summary>
+      <p className="layer-meta">Views grouped by landmark. Only measured outlines enter a layout.
+        Historical views and reference links provide context only.</p>
+      <input className="field" aria-label="Filter inspection areas" placeholder="Filter by landmark or use"
+        style={{width:"100%",minWidth:0}} value={filter} onChange={e=>search(e.target.value)}/>
+      {areas.map(a=>{
+        const views=data.views.filter(v=>a.keys.includes(v.key));
+        if (query && ![a.label,a.kind,...views.map(v=>v.area+" "+v.observation)].join(" ").toLowerCase().includes(query)) return null;
+        const pending=views.filter(v=>withoutDrawing.includes(v.key)).length;
+        const refs=views.filter(v=>referenceOnly.includes(v.key)).length;
+        const labels=data.native.filter(z=>data.inspection.references[z.id || z.label]?.some(k=>a.keys.includes(k))).map(z=>z.label);
+        return <details className="disclosure" key={a.id}>
+          <summary className="disclosure">{a.label} · {views.length} {views.length===1?"view":"views"}</summary>
+          <p className="layer-meta">{a.kind} · {views.length-pending} linked to drawings
+            {refs>0 && <> · {refs} reference only</>}{pending>0 && <> · {pending} without an outline</>}</p>
+          {labels.length>0 && <p>Drawing references · {labels.join(" · ")}</p>}
+          <Views views={views}/>
+        </details>;
+      })}
+    </details>}
+    {unassigned.length>0 && <details className="disclosure"><summary className="disclosure">Review unassigned views</summary>
+      <Views views={data.views.filter(v=>unassigned.includes(v.key))}/>
+    </details>}
+  </>;
+}
+
 function Cost({ledger,high}:{ledger:LedgerBasis;high?:number}) {
   const [changes,change]=useState<Changes>({});
   const v={...ledger.inputs,...changes};
@@ -73,7 +108,8 @@ function Inspect({data,item,image,mapMode}:{data:Analysis;item:Layout;image?:Aer
   const zone=zones.find(z=>z.label===focus);
   const frame=item.zones ? data.studyImage : image;
   const sketch=frame && sketchCase(item.drawing,zones,frame);
-  const keys=item.links[zone?.id || zone?.label || "route"] ?? [];
+  const key=zone?.id || zone?.label || "route";
+  const keys=[...(item.links[key] ?? []),...(item.zones ? [] : data.inspection?.references[key] ?? [])];
   const views=data.views.filter(v=>keys.includes(v.key));
   const dimensions=frame && outlineDimensions(zone,frame.bounds,frame);
   const total=count(item);
@@ -131,9 +167,6 @@ export default function VisitAnalysis({data,image,map}:{data:Analysis;image?:Aer
     {item ? <Inspect data={data} item={item} image={image} mapMode={map?.mode} key={item.id}/>
       : map ? <p>No matching area review for this map selection.</p>
       : <p>No validated drawing yet. Trace parking, unused land and convertible rows, then mark access and keep-clear areas.</p>}
-    <p className="layer-meta">{data.views.length} camera observations · {data.unlinked.length} without an area link</p>
-    {data.unlinked.length>0 && <details className="disclosure"><summary className="disclosure">Check unlinked views for additional space</summary>
-      <Views views={data.views.filter(v=>data.unlinked.includes(v.key))}/>
-    </details>}
+    <AreaRegister data={data}/>
   </div>;
 }

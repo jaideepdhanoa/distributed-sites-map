@@ -1,3 +1,4 @@
+import areaModule from "../lib/spaces/inspectionAreas.ts";
 import { readFile, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { setTimeout as pause } from "node:timers/promises";
@@ -23,7 +24,7 @@ export function decisionProjectionMatches(review, portfolioRow) {
 }
 
 /** Compare the exact detail bytes for every site, including any change of parcel since inspection. */
-export async function compareBrowserGround(read,records) {
+export async function compareBrowserGround(read,records,areas) {
   const [coverage,portfolio]=await Promise.all([
     read("/api/data/space-options?view=browser-ground-coverage"),
     read("/api/data/space-options?view=portfolio&verifyReviewCoverage=1"),
@@ -39,6 +40,11 @@ export async function compareBrowserGround(read,records) {
     const location=byId.get(site);
     if (!location) return false;
     const expected=browserGround.browserGroundForLocation(source,location);
+    if (areas) {
+      const resolved=areaModule.inspectionAreas(areas[site],expected);
+      const digest=createHash("sha256").update(JSON.stringify(resolved)).digest("hex");
+      if (location.areaSha256!==digest || (areas[site]?.length && expected.status==="inspected" && !resolved.length)) return false;
+    }
     const sha=createHash("sha256").update(JSON.stringify(expected)).digest("hex");
     const sourceSha=createHash("sha256").update(JSON.stringify(source)).digest("hex");
     const row=portfolioById.get(site);
@@ -112,10 +118,11 @@ if (file!==undefined) {
   if (process.argv.includes("--live")) {
     const read=await signedInReleaseReader("https://distributedsites.com",
       {username:process.env.E2E_USERNAME,password:process.env.E2E_PASSWORD});
+    const layouts=JSON.parse(await readFile("data/generated/space-layouts.json","utf8"));
     let verified=false;
     for (let attempt=0;attempt<4 && !verified;attempt++) {
       if (attempt) await pause(15000*attempt);
-      verified=await compareBrowserGround(read,rows);
+      verified=await compareBrowserGround(read,rows,layouts.inspectionAreas);
     }
     if (!verified) throw Error("Signed-in Street View review readback is incomplete.");
     await writeFile(".browser-ground-readback","verified\n");

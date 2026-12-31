@@ -27,7 +27,7 @@ import { readReviewTracking } from "@/lib/spaces/reviewTracking";
 import { summarizeAngleCoverage } from "@/lib/spaces/angleCoverage";
 import { siteFrontageOrientation } from "@/lib/spaces/frontage";
 import { browserAngleChecks, browserAngleFindings, browserGroundSummary } from "@/lib/spaces/browserGround";
-import { browserGroundReadback, readBrowserQueueAttempt, readBrowserGroundReview } from "@/lib/spaces/browserGroundLoad";
+import { readInspectionAreas, browserGroundReadback, readBrowserQueueAttempt, readBrowserGroundReview } from "@/lib/spaces/browserGroundLoad";
 import { browserQueueOptions, browserQueuePage, browserWorkRow, browserQueueState } from "@/lib/spaces/browserQueue";
 import { browserLayoutDelta, logReviewCoverage } from "@/lib/spaces/reviewCoverageLog";
 import type { Assessment } from "@/lib/spaces/options";
@@ -146,7 +146,7 @@ export async function GET(request: Request) {
   const finance=book && raw && site ? {site:{...raw,chargingSpace:fit,
     opportunityReview:reviewAtStage(opportunityRegister()?.sites[id],site.stage),
     ...(inputs ? {purchase:{inputs,assumptions:book.assumptions}} : {})},assumptions:book.assumptions} : undefined;
-  const analysis=site ? visitAnalysis({row:detail?.row,edited,current:outlinesCurrent,
+  const analysis=site ? visitAnalysis({areas:readInspectionAreas(id,browserReview),row:detail?.row,edited,current:outlinesCurrent,
     study:filedStudy(id),fit,browser:browserReview,checks:photoChecks,finance}) : undefined;
   return json({visitAnalysis:analysis,assessment:detail ? {...detail,row:{...detail.row,photoChecks:photoChecks.map(c=>{
     const binding=detail.row.photoChecks?.find(b=>b.sourceUrl===c.sourceUrl && b.date===c.date && b.observation===c.observation && b.nextCheck===c.nextCheck &&

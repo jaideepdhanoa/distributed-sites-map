@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
-import { GuideToggle } from "./LayoutGuide";
+import type { GuideMode } from "@/lib/spaces/layoutAnnotations";
+import { GuideModes, GuideToggle } from "./LayoutGuide";
 import { ChevronDown } from "lucide-react";
 import { spaceMapColors } from "@/lib/spaces/mapColors";
 
@@ -43,7 +44,8 @@ export function SpaceMapSwatch({ symbol, source = false }: { symbol: Symbol; sou
   );
 }
 
-export default function SpaceMapKey({ site, source, overlays, guide, onGuide }: {
+export default function SpaceMapKey({ site, source, overlays, guide, onGuide, mode, onMode }: {
+  mode: GuideMode; onMode: (mode:GuideMode)=>void;
   site: boolean; source: boolean; overlays: boolean; guide?: boolean; onGuide?: (shown:boolean)=>void;
 }) {
   const [open, setOpen] = useState(false);
@@ -65,7 +67,7 @@ export default function SpaceMapKey({ site, source, overlays, guide, onGuide }: 
     <div className="space-map-key">
       <button type="button" className="paper-btn" aria-label="Spaces map key" aria-expanded={open} aria-controls={panel} aria-describedby={panel + "-preview"}
         onClick={() => setOpen(value => !value)}>
-        <strong>Map key</strong>
+        <strong>Map key{onGuide && guide && <> · {mode.charAt(0).toUpperCase()+mode.slice(1)}</>}</strong>
         <span className="space-key-preview" id={panel + "-preview"}>
           {preview.map(symbol => (
             <span key={symbol}><SpaceMapSwatch symbol={symbol} />{symbol === "stalls" ? "Modeled stall" : labels[symbol]}</span>
@@ -75,7 +77,13 @@ export default function SpaceMapKey({ site, source, overlays, guide, onGuide }: 
         <ChevronDown size={13} aria-hidden="true" />
       </button>
       <section id={panel} aria-label="Map symbols" className="space-key-panel" tabIndex={0} hidden={!open}>
-        {onGuide && <GuideToggle shown={Boolean(guide)} onChange={onGuide} />}
+        {onGuide && <>
+          <GuideModes mode={mode} onMode={value=>{onMode(value);onGuide(true);}} />
+          <p>{!guide ? "Choose a view to restore labels." : mode==="clean" ? "Grouped stall totals and the selected area."
+            : mode==="annotated" ? "Adds keep-clear areas, arrows and turn checks where a route is drawn."
+            : "Shows individual positions, bank names and modeled aisle widths where space allows."}</p>
+          <GuideToggle shown={Boolean(guide)} onChange={onGuide} />
+        </>}
         <dl>{entries.map(([symbol, description]) => (
           <div key={symbol}>
             <dt><SpaceMapSwatch symbol={symbol} source={source} />{labels[symbol]}</dt>

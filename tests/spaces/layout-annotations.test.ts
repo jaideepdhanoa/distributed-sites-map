@@ -71,3 +71,38 @@ test("Named bank, stall count and modeled shared aisle follow only a matching dr
   assert.ok(labels.includes("A · 24 ft shared aisle"));
   assert.equal(namedSketch(sketch,[{...rows[0],count:3}])?.guideRows,undefined);
 });
+
+test("Clean groups adjacent openings, protects geometry and never borrows another row's count",()=>{
+  const ring=(x:number,y:number,w=18,h=34):Point[]=>[[x,y],[x+w,y],[x+w,y+h],[x,y+h]];
+  const bays:Zone[]=["East","West","Central"].map((side,i)=>({
+    kind:"bay",label:side+" opening of covered wash bank",points:ring([136,110,365][i],130)
+  }));
+  const rows=bays.map(z=>({area:z.label,angle:90 as const,count:1,sharedAisle:true}));
+  const plan={stalls:bays.map(z=>z.points),aisles:bays.map(z=>ring(z.points[0][0],164)),approach:[[50,50],[235,50],[235,280]] as Point[]};
+  const args={project:(p:Point)=>p,viewport,zones:[...bays,zones[0]],sketch:namedSketch(plan,rows)};
+  const clean=layoutAnnotations({...args,mode:"clean"});
+  assert.deepEqual(clean.labels.map(l=>l.text),["Covered bays · 2","Covered bays · 1"]);
+  assert.equal(clean.arrows.length,0);
+  for (const l of clean.labels) for (const box of [...plan.stalls,...plan.aisles])
+    assert.ok(l.x>=box[1][0] || l.x+l.width<=box[0][0] || l.y>=box[2][1] || l.y+l.height<=box[0][1]);
+  const marked=layoutAnnotations({...args,mode:"annotated"});
+  assert.equal(marked.arrows.length,2);
+  assert.equal(marked.turns.length,1);
+  assert.ok(marked.labels.some(l=>l.kind==="clear"));
+  assert.ok(!marked.labels.some(l=>l.kind==="stall" || l.text.includes(" ft ")));
+  const detail=layoutAnnotations({...args,mode:"engineering"});
+  assert.equal(detail.labels.filter(l=>l.kind==="aisle").length,2);
+  assert.ok(detail.labels.some(l=>l.text==="A/B · 24 ft shared aisle"));
+  assert.equal(detail.labels.filter(l=>l.kind==="stall").length,3);
+  assert.deepEqual(layoutAnnotations({...args,mode:"clean",sketch:null}).labels,[]);
+  assert.equal(layoutAnnotations({...args,mode:"clean",sketch:null,active:bays[0].label}).labels.length,1);
+});
+
+test("Untraced approaches stay untraced in each display mode",()=>{
+  for (const mode of ["clean","annotated","engineering"] as const) {
+    const guide=layoutAnnotations({...input,mode});
+    assert.deepEqual(guide.arrows,[]);
+    assert.deepEqual(guide.turns,[]);
+    assert.ok(!guide.labels.some(l=>l.kind==="approach"));
+  }
+});

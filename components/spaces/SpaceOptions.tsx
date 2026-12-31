@@ -6,7 +6,8 @@ import { Layers3 } from "lucide-react";
 import { checkSpaceFit, fitChecks } from "@/lib/spaces/fitCheck";
 import { firstOption, kinds, options, outlineDimensions, usableOutline, fitRange, threshold, optionZones, recordedFit, type Assessment, type Option, type Point } from "@/lib/spaces/options";
 import ParcelInventory from "./ParcelInventory";
-import { DrawingLabels, GuideToggle } from "./LayoutGuide";
+import type { GuideMode } from "@/lib/spaces/layoutAnnotations";
+import { DrawingLabels, GuideModes, GuideToggle } from "./LayoutGuide";
 import PhotoFitChecks from "./PhotoFitChecks";
 import OutlineTools from "./OutlineTools";
 import OptionAerial from "./OptionAerial";
@@ -45,6 +46,7 @@ function Workspace({ site, data, photos, onOverlay, refreshGround, coverage }: {
   const linked = findOutline(row, params.get("outline") || "");
   const initialOption = (linked && kinds[linked.kind].option) || firstOption(row);
   const [allAreas,setAllAreas]=useState(!linked);
+  const [mode,setMode]=useState<GuideMode>("clean");
   const [guide,setGuide]=useState(true);
   const [option, setOption] = useState<Option>(initialOption);
   const [which, setWhich] = useState(linked ? optionZones(row, initialOption).indexOf(linked) : 0);
@@ -122,10 +124,12 @@ function Workspace({ site, data, photos, onOverlay, refreshGround, coverage }: {
     <div className="space-tabs" role="group" aria-label="Operating layout"><button type="button" className={allAreas ? "segmented on":"segmented"} aria-pressed={allAreas} disabled={saving} onClick={()=>{setAllAreas(true);selectArea(0);}}>All areas</button>{(Object.keys(options) as Option[]).map(key =>
       <button type="button" className={!allAreas && key === option ? "segmented on" : "segmented"} aria-pressed={!allAreas && key === option} disabled={saving} key={key}
         onClick={() => { setAllAreas(false); setOption(key); selectArea(0); }}>{options[key]}</button>)}</div>
-    {row.image && painted.length>0 && !editing && <GuideToggle shown={guide} onChange={setGuide} />}
+    {row.image && painted.length>0 && !editing && <>
+      <GuideModes mode={mode} onMode={value=>{setMode(value);setGuide(true);}}/>
+      <GuideToggle shown={guide} onChange={setGuide} /></>}
     <GroundReviewPanel site={site} row={row} coverage={coverage} alternative={alternative} zone={shown} onSaved={refreshGround}
       displayedZones={row.zones.map(original => visible.find(item => item.label === original.label) ?? original)}
-      aerial={row.image ? orientationEdge => <OptionAerial image={row.image!} guide={guide && !editing} zones={painted} active={zone?.label} reviewed={reviewed} orientationEdge={orientationEdge} onSelect={!editing ? label=>{
+      aerial={row.image ? orientationEdge => <OptionAerial mode={mode} image={row.image!} guide={guide && !editing} zones={painted} active={zone?.label} reviewed={reviewed} orientationEdge={orientationEdge} onSelect={!editing ? label=>{
       const target=painted.find(z=>z.label===label);
       const tab=target && kinds[target.kind].option;
       if(tab){setOption(tab);setAllAreas(false);selectArea(optionZones(row,tab).findIndex(z=>z.label===label));}

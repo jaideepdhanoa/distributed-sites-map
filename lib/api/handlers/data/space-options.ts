@@ -51,10 +51,12 @@ export async function GET(request: Request) {
     const now=new Date();
     const sites=await readSpaceInventory();
     const attempts=new Map(sites.map(site=>[site.id,readBrowserQueueAttempt(site)]));
-    const legacyIds=sites.filter(site=>{const r=attempts.get(site.id)?.review;return r && !r.queueFingerprint;}).map(site=>site.id);
-    const history=await readReviewTracking(legacyIds).catch(()=>null);
+    const reviewedIds=sites.filter(site=>attempts.get(site.id)?.review).map(site=>site.id);
+    const history=await readReviewTracking(reviewedIds,true).catch(()=>null);
     const {page,...summary}=browserQueuePage(sites,site=>({...attempts.get(site.id)!,
-      staleBrowserAttemptAt:history?.get(site.id)?.staleBrowserAttemptAt}),options,now);
+      staleBrowserAttemptAt:history?.get(site.id)?.staleBrowserAttemptAt,
+      browserEvidenceChangedAt:history?.get(site.id)?.browserEvidenceChangedAt,
+      browserPanoramaId:history?.get(site.id)?.browserPanoramaId}),options,now);
     const receipts=await readGroundScreenReceipts(page.filter(c=>c.work.state!=="held").map(c=>c.site));
     return json({...summary,legacyInputHistoryAvailable:history!==null,rows:page.map(c=>browserWorkRow(c,receipts.get(c.site.id)?.findings ?? [],receipts.available,now))});
   }
@@ -83,7 +85,9 @@ export async function GET(request: Request) {
       const finding = triage(assessment && current ? {...assessment,zones:current.zones} : assessment);
       const browser = readBrowserGroundReview(id,site);
       const angles = summarizeAngleCoverage(site,[...(groundReceipts.get(id)?.findings ?? []),...browserAngleFindings(browser)]);
-      return {id,mapped,kind,name,city,stage,cohort,linkedSiteIds,browserQueueState:browserQueueState(site,{...readBrowserQueueAttempt(site),staleBrowserAttemptAt:tracking?.get(id)?.staleBrowserAttemptAt}).state,physicalSiteId:site.physicalSiteId,linkCheck:site.linkCheck,
+      return {id,mapped,kind,name,city,stage,cohort,linkedSiteIds,browserQueueState:browserQueueState(site,{...readBrowserQueueAttempt(site),
+        staleBrowserAttemptAt:tracking?.get(id)?.staleBrowserAttemptAt,browserEvidenceChangedAt:tracking?.get(id)?.browserEvidenceChangedAt}).state,
+        physicalSiteId:site.physicalSiteId,linkCheck:site.linkCheck,
         reviewTracking:tracking?.get(id) ?? null,
         browserGroundReview:browserGroundSummary(browser),viewCoverage:groundReceipts.available || browser?.views.length ? {
           partial:!groundReceipts.available,

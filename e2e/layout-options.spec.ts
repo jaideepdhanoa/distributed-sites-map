@@ -22,6 +22,9 @@ test("compare operating layouts and model a four-stall boundary", async ({ page 
   await expect(panel).toContainText("0 stalls in the earlier screen");
   const markings = panel.getByTestId("layout-guide");
   await expect(markings.first()).toBeVisible();
+  await expect(markings.first()).toHaveAttribute("data-mode","clean");
+  await expect(markings.first().locator('[data-guide="clear"]')).toHaveCount(0);
+  await panel.getByRole("button",{name:"Engineering",exact:true}).click();
   await expect(markings.first()).toContainText("Exit lane · keep clear");
   await expect(markings.first()).toContainText("Canopy row");
   await expect(panel.getByTestId("drawing-labels")).toContainText("Exit lane · keep clear");
@@ -255,6 +258,31 @@ test("review a whole parcel, switch parking geometry and inspect its aisles", as
   await expect(workspace.getByRole("button",{name:"All areas",exact:true})).toHaveAttribute("aria-pressed","true");
   await expect(workspace.getByText("6 stalls sketched")).toBeVisible();
   await expect(workspace.getByText("6 pending use-rights validation")).toBeVisible();
+  const guide=workspace.getByTestId("layout-guide").first();
+  await expect(guide).toHaveAttribute("data-mode","clean");
+  await expect(guide).toContainText("North court · 6");
+  await expect(guide.locator('[data-guide="aisle"]')).toHaveCount(0);
+  const key=workspace.getByRole("button",{name:"Spaces map key"});
+  await key.click();
+  const detail=workspace.getByRole("group",{name:"Drawing detail"});
+  for (const mode of ["Annotated","Engineering","Clean"]) {
+    const control=detail.getByRole("button",{name:mode});
+    await control.click();
+    await expect(control).toHaveAttribute("aria-pressed","true");
+    await expect(guide).toHaveAttribute("data-mode",mode.toLowerCase());
+    if (mode==="Engineering") await expect(guide).toContainText("24 ft");
+  }
+  await key.click();
+  const compare=workspace.getByTestId("layout-comparison");
+  await compare.locator("summary").click();
+  const alternative=compare.getByRole("combobox",{name:"Preview alternative"});
+  await alternative.selectOption({index:0});
+  await expect(compare).toContainText("Selected layout");
+  await alternative.selectOption({index:1});
+  await expect(compare).toContainText("Geometry only");
+  await expect(workspace.getByText("6 stalls sketched")).toBeVisible();
+  expect(new URL(page.url()).searchParams.has("mix")).toBe(false);
+  await compare.locator("summary").click();
   const ledgerLink = new URL((await workspace.getByRole("link", { name:"See cost per charge" }).getAttribute("href"))!, page.url());
   expect(ledgerLink.searchParams.get("basis")).toBe("screen");
   const mix=ledgerLink.searchParams.get("layout");

@@ -3,10 +3,10 @@ import { geodesicInverse } from "@/lib/spaces/measure";
 import { layoutAnnotations, type LayoutGuideInput } from "@/lib/spaces/layoutAnnotations";
 import type { Aerial, Point } from "@/lib/spaces/options";
 
-type Props=Pick<LayoutGuideInput,"zones"|"active"|"sketch"> & {image:Aerial; box:number[]};
+type Props=Pick<LayoutGuideInput,"zones"|"active"|"sketch"|"mode"> & {image:Aerial; box:number[]};
 
 /** Work in the cropped SVG frame. Plans may have a calibrated scale without a known orientation. */
-export function aerialReference({image,box,zones,active,sketch}:Props) {
+export function aerialReference({image,box,zones,active,sketch,mode}:Props) {
   const [x,y,width,height]=box;
   if (image.kind==="site-photo" || ![x,y,width,height,image.width,image.height].every(Number.isFinite)
     || Math.min(width,height,image.width,image.height)<=0) return null;
@@ -29,7 +29,7 @@ export function aerialReference({image,box,zones,active,sketch}:Props) {
   const offset=bounds ? 28 : 8;
   const w=offset+Math.max(48,length)+8, h=34;
   const project=([px,py]:Point):Point=>[px*image.width/100,py*image.height/100];
-  const {labels,route}=layoutAnnotations({zones,active,sketch,project,unit,viewport:{x,y,width,height}});
+  const {labels,route}=layoutAnnotations({zones,active,sketch,mode,project,unit,viewport:{x,y,width,height}});
   const occupied=labels.map(l=>({left:l.x,top:l.y,right:l.x+l.width,bottom:l.y+l.height}));
   function avoid(points:Point[]) {
     const xs=points.map(p=>p[0]), ys=points.map(p=>p[1]);

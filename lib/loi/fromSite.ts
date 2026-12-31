@@ -21,7 +21,7 @@ export function fromSite(deal: DealProps, date:string) {
     months:v.years*12,rate:v.rate,closing:v.closing,tax:v.tax,stalls:ledger.hypothetical?null:v.stalls,
     posts:v.perPost>0?Math.ceil(v.stalls/v.perPost):null,postCost:v.postCost,fixed:v.fixed+v.insurance,
     ports:v.ports,perCharger:v.perCharger,unitBuild:v.unitBuild,
-    conversion:ledger.allocationNeeded?.includes("conversion") || (!working && !ledger.conversionRecorded && v.conversion===0) ? null : v.conversion,
+    conversion:ledger.allocationNeeded?.includes("conversion") || (!working && ledger.conversionRecorded!==true) ? null : v.conversion,
     upgrade:head.upgrade,benchmark:working ? working.benchmark : grid ? grid.target : ledger.proxy??summary?.screenDepot??null,
     volume:v.volume,sessionsPerStall:v.referenceYears*v.referenceStalls>0?v.benchmark/v.referenceYears/v.referenceStalls:null,
     cash:ledger.allocationNeeded?.includes("displaced")?null:ledger.creditCash===false?Math.min(0,v.cash-v.displaced):v.cash-v.displaced

@@ -148,6 +148,9 @@ export function pricedCaseContext(c?: ChargingSummary, purpose: "headline"|"offe
   }
   if (purpose==="offer") {
     const offer=c.offerCase!;
+    if (c.workingLayout && offer.key==="working/"+c.workingLayout.mixId)
+      return {model:"offer",label:"Working layout offer",stalls:offer.stalls,
+        parts:c.workingLayout.parts,workingLayout:c.workingLayout};
     const row=/^(0|[1-9]\d*)$/.test(offer.key) ? priced[Number(offer.key)] : undefined;
     const exact=row?.stalls===offer.stalls && row.condition===offer.condition && row.ledger.inputs.price===offer.modeledPrice;
     return context("offer","Acquisition offer",offer.stalls,exact ? row : undefined);

@@ -92,10 +92,13 @@ export function visitAlternatives(row: SelectionRow): VisitAlternative[] {
         working.layoutRevision!==(chargingSpace?.revision ?? null) ||
         !drawing || drawing.stalls!==working.stalls || working.baseCost==null || working.higherCost==null) return [];
     const {ledger} = working;
+    const offer = charging?.offerCase?.key==="working/"+working.mixId ? charging.offerCase : undefined;
     const scope = JSON.stringify(["working",working.mixId,working.layoutRevision,working.asOf,
       working.source,ledger.inputs,working.higherUtility,working.benchmark,working.condition]);
     const key = working.mixId + "/" + createHash("sha256").update(scope).digest("hex").slice(0,24);
     result.set(key,{...drawing,key,working:true,terms:"purchase",condition:working.condition,
+      ...(offer ? {offerPrice:offer.offer,offerTier:offer.tier,basePriceCeiling:offer.central.ceiling,
+        highPriceCeiling:offer.high.ceiling} : {}),
       price:working.price,priceBasis:ledger.priceBasis,priceDate:working.asOf,sourceUrl:working.source,
       baseCost:working.baseCost,highCost:working.higherCost,benchmark:working.benchmark,
       baseUtility:working.baseUtility,highUtility:working.higherUtility ?? working.baseUtility*1.5,
@@ -209,7 +212,8 @@ function economics(row: SelectionRow, option: VisitAlternative, ask?: number | n
   if (baseCost <= benchmark) return 1;
   if (reviewed) return 4;
   const offer = row.charging?.offerCase;
-  if (offer && offer.ask === ask && offer.stalls === option.stalls && String(option.screenIndex) === offer.key) return 2;
+  const offerKey=option.working ? "working/"+option.footprintId : String(option.screenIndex);
+  if (offer && offer.ask === ask && offer.stalls === option.stalls && offerKey===offer.key) return 2;
   return 4;
 }
 const viability = [

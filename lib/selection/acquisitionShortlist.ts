@@ -47,8 +47,9 @@ export function acquisitionReview(review: OpportunitySite | undefined, site: Sit
   // An approved drawing cannot qualify on another layout's estimate or offer.
   const shared = working && working.status==="priced" && working.stalls>=4 &&
     working.support!=="conditional" && working.baseCost!=null && working.higherCost!=null &&
-    working.benchmark!=null && working.baseCost<=working.benchmark &&
-    (prices.comparable==null || working.price===prices.comparable);
+    working.benchmark!=null && working.price===prices.comparable &&
+    (working.baseCost<=working.benchmark ||
+      (offer?.key==="working/"+working.mixId && offer.ask===prices.comparable));
   const qualifies = available && purchaseRoutes.has(review.primary.route) &&
     (working || review.workingLayout ? shared : (offer && offer.ask === prices.comparable) || priorScreen);
   if (!qualifies && review.primary.disposition !== "Shortlist") return review;

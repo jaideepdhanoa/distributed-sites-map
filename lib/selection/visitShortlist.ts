@@ -5,6 +5,7 @@ import { hasAreaEvidence } from "./visitAreaEvidence";
 import { csvCell } from "../acquisition/periodReport";
 import { amounts } from "../charging/model";
 import { publishedCost } from "../charging/costPerCharge";
+import { workingForExport } from "../charging/workingLayout";
 import type { ChargingSummary } from "../charging/summary";
 import type { NativeVisit } from "./nativeVisit";
 import type { OpportunitySite } from "./opportunity";
@@ -111,7 +112,12 @@ export function visitExport(items:readonly VisitListItem[], visits:Record<string
     const visit=visits?.[row.id],area=visitAreaEvidence(row.visitFacts);
     const link=siteDeepLink(row.id);
     const unavailable="Visit records unavailable";
-    const shared=row.financeVisible ? row.charging?.workingLayout : undefined;
+    const shared=row.financeVisible ? workingForExport(row) : undefined;
+    if (layout && shared && (!layout.working || shared.status!=="priced" || layout.footprintId!==shared.mixId ||
+        layout.stalls!==shared.stalls || layout.price!==shared.price ||
+        publishedCost(layout.baseCost)!==publishedCost(shared.baseCost) ||
+        publishedCost(layout.highCost)!==publishedCost(shared.higherCost)))
+      throw Error("Refresh the visit shortlist against the current working layout before export.");
     const screen=r.screen, trial=screen?.trials[0];
     const reference=r.alternatives.find(a=>a.screen && a.screen.scopeKey===screen?.scopeKey);
     const cases=r.alternatives.filter(a=>a.screen).map(a=>[a.key,a.stalls,a.price,a.terms,a.support,

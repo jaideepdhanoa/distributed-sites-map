@@ -62,10 +62,11 @@ test("a blocked shared drawing never seeds a proposal from another screen",()=>{
 
 test("a utility screen keeps its own budgets and distinguishes unrecorded works from a filed zero",()=>{
   const {working}=draft(input.higherUtility,0);
-  const screen=(recorded:boolean,picked=input.mixId)=>{
+  const screen=(recorded:boolean,picked=input.mixId,conversion=0)=>{
     const charging={selectedMix:picked,selectedStalls:4,term:"purchase",
       utility:{mix:input.mixId,stalls:4,key:"0",terms:"purchase",central:35,high:74,target:25,peak:85,price:9,drawn:true},
-      preliminary:{layouts:[{mixId:input.mixId,stalls:4,condition:"Apron",ledger:{...working.ledger,conversionRecorded:recorded}}]}};
+      preliminary:{layouts:[{mixId:input.mixId,stalls:4,condition:"Apron",ledger:{...working.ledger,
+        conversionRecorded:recorded,inputs:{...working.ledger!.inputs,conversion}}}]}};
     return fromSite({charging} as unknown as DealProps,input.asOf).options[0];
   };
   const priced=screen(true);
@@ -74,5 +75,6 @@ test("a utility screen keeps its own budgets and distinguishes unrecorded works 
   assert.equal(priced.stress.upgrade,74);
   assert.equal(priced.loadKw,85);
   assert.equal(screen(false).base.conversion,null);
+  assert.equal(screen(false,input.mixId,250000).base.conversion,null);
   assert.equal(screen(true,"other-apron").base.stalls,null);
 });

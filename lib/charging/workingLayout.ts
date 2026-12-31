@@ -43,6 +43,16 @@ export function verifyWorkingPair(w:WorkingLayout) {
   return same(base.perCharge,w.baseCost) && same(high.perCharge,w.higherCost);
 }
 
+/** Validate the full signed-in source before projecting its costs to a flat
+ * table. An already flattened read-only row has no model to re-evaluate. */
+export function workingForExport(site:Pick<DealProps,"charging"|"chargingSpace">) {
+  const w=site.charging?.workingLayout;
+  if (!w || (!site.charging?.sourceRevision && !w.ledger)) return w;
+  if (verifyWorkingPair(w) && w.layoutRevision===(site.chargingSpace?.revision ?? null)) return w;
+  return {...w,status:"needs-review" as const,ledger:undefined,baseCost:null,higherCost:null,benchmark:null,
+    reason:"Reconcile the saved costs and drawing revision before publication."};
+}
+
 export function resolveWorkingLayout(
   site: DealProps, assumptions: PurchaseAssumptions | undefined, fitReview?: FitReview,
   selectedRights?: "unknown" | "controlled" | "unavailable",

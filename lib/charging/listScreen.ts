@@ -60,7 +60,7 @@ function workingListTrial(working: WorkingLayout, assumptions: ListAssumptions):
   if (!working.ledger || !hasListChanges(assumptions)) return working;
   const {inputs} = working.ledger;
   const baseUtility = assumptions.upgrade ?? working.baseUtility;
-  const higherUtility = assumptions.upgrade != null && working.higherUtility != null ? baseUtility * 1.5 : working.higherUtility;
+  const higherUtility = assumptions.upgrade != null ? null : working.higherUtility;
   const ledger = {...working.ledger, creditCash:assumptions.creditCash, inputs:{...inputs,
     upgrade:baseUtility, unitBuild:assumptions.unitBuild ?? inputs.unitBuild, postCost:assumptions.attendant ?? inputs.postCost}};
   const {base,high} = utilityPair(ledger,higherUtility);

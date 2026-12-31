@@ -35,16 +35,22 @@ export function visitScreen(row:SelectionRow, a:VisitAlternative):VisitScreen {
   const ledger=a.working ? row.charging?.workingLayout?.ledger
     : model && "layouts" in model && a.screenIndex!=null ? model.layouts[a.screenIndex]?.ledger : undefined;
   const grid=row.charging?.grid;
-  const signedCosts=e?.rights==="verified";
+  // Signed findings are evidence for revising the working record. Until it is
+  // reconciled, retain its exact pair and prevent booking on a different scope.
+  const signedCosts=!a.working && e?.rights==="verified";
   const conversion=signedCosts ? e.conversion ?? null : a.conversionCost;
   const displaced=signedCosts ? e.displaced ?? null : a.displacedIncome;
   const trials=ledger && ledger.inputs.stalls===a.stalls && a.baseUtility!=null && a.highUtility!=null
     ? visitSensitivities({ledger,grid:a.working ? undefined : grid,baseUtility:a.baseUtility,highUtility:a.highUtility,
-      conversion,displaced,utilityQuote:e?.power==="verified"?e.utilityQuote:undefined,
-      posts:e?.staffing==="verified"?e.posts:undefined}) : [];
+      conversion,displaced,utilityQuote:!a.working && e?.power==="verified"?e.utilityQuote:undefined,
+      posts:!a.working && e?.staffing==="verified"?e.posts:undefined}) : [];
   const current=trials[0];
   const checks:VisitCheck[]=[];
   function check(id:VisitCheck["id"],label:string,missing:string,verified:string,problem?:string) {
+    if (a.working && e?.[id]==="verified" &&
+        ((id==="rights" && (e.conversion!==a.conversionCost || e.displaced!==a.displacedIncome)) ||
+         (id==="staffing" && e.posts!==current?.posts) || (id==="power" && e.utilityQuote!==a.baseUtility)))
+      problem ??= "Reconcile the verified "+label.toLowerCase()+" with the saved working case before booking.";
     const blocked=e?.[id]==="blocked";
     const state=blocked || problem ? "blocked" : e?.[id]==="verified" ? "clear" : "open";
     checks.push({id,label,state,detail:problem || (blocked ? "Reviewer recorded a constraint. See the dated finding." :

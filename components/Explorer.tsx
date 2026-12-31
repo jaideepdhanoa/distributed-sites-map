@@ -884,7 +884,7 @@ export default function Explorer() {
         setSheetSnap(named === "peek" || named === "half" || named === "full" ? named : "full");
         return;
       }
-      const linked = panel === "visit" || panel === "purchase" || panel === "market-context" || panel === "finding" || panel === "economics" || panel === "open-land" || panel === "discussion" || panel === "numbers" || panel === "activity" || panel === "proposal" || panel === "financials" || panel === "intel" || panel === "space-options";
+      const linked = panel === "loi" || panel === "visit" || panel === "purchase" || panel === "market-context" || panel === "finding" || panel === "economics" || panel === "open-land" || panel === "discussion" || panel === "numbers" || panel === "activity" || panel === "proposal" || panel === "financials" || panel === "intel" || panel === "space-options";
       if (linked && phone) {
         setSheetSnap("full");
         return;
@@ -3248,6 +3248,7 @@ export default function Explorer() {
           />
         ) : selectedDeal ? (
           <DealDetail
+            offerAccess={me?.actionRole === "reviewer"}
             acquisitionLinks={!isProtectedId(selectedDeal.deal_id) && (selectedDeal.kind==="pipeline" || (selectedDeal.address && selectedDeal.apn)) ? <LinkedAcquisitions key={selectedDeal.deal_id} distributedSiteId={selectedDeal.deal_id} shared={Boolean(me?.canReadLinkedProperties)}/> : null}
             power={{deal:pinPowerDeal,site:pinPowerSite}}
             deal={selectedDeal}
@@ -3293,6 +3294,7 @@ export default function Explorer() {
           />
         ) : selectedSite ? (
           <Detail
+            offerAccess={me?.actionRole === "reviewer"}
             acquisitionLinks={!selectedSite.quarantine && !selectedSite.duplicate_of && !isProtectedId(selectedSite.site_id) ? <LinkedAcquisitions key={selectedSite.site_id} distributedSiteId={selectedSite.site_id} shared={Boolean(me?.canReadLinkedProperties)}/> : null}
             power={{deal:pinPowerDeal,site:pinPowerSite}}
             site={selectedSite}

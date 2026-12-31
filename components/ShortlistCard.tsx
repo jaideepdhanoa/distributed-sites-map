@@ -36,7 +36,7 @@ function OfferComparison({offer,href}:{offer:AcquisitionOfferCase;href:string}) 
     <h3>What we can offer</h3>
     <p>{offer.stalls} stalls · {offer.condition} · Depot cost {amounts(offer.target,2)} per charge</p>
     <table><thead><tr><th scope="col">Utility upgrade</th><th scope="col">{offer.ask == null ? "At modeled price" : "At ask"} / charge</th>
-      <th scope="col">{offer.ask == null ? "Break-even price" : "Max offer"}</th></tr></thead>
+      <th scope="col">{offer.ask == null ? "Break-even price" : "Screening price"}</th></tr></thead>
       <tbody>{points.map(({label,point})=><tr key={label}>
         <th scope="row">{label} · {compact(point.upgrade)}</th><td>{amounts(point.atAsk,2)}</td>
         <td>{point.ceiling <= 0 ? "No positive price" : amounts(Math.floor(Math.min(point.ceiling, offer.ask ?? Infinity)))}</td>

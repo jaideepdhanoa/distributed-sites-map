@@ -22,7 +22,7 @@ test("compare operating layouts and model a four-stall boundary", async ({ page 
   await expect(panel).toContainText("0 stalls in the earlier screen");
   const markings = panel.getByTestId("layout-guide");
   await expect(markings.first()).toBeVisible();
-  await expect(markings.first()).toContainText("Keep clear");
+  await expect(markings.first()).toContainText("Exit · keep clear");
   await expect(markings.locator("path")).toHaveCount(0);
   await panel.getByRole("button",{name:"Hide guide",exact:true}).click();
   await expect(markings).toHaveCount(0);

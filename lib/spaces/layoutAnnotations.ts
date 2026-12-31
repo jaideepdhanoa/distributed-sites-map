@@ -1,5 +1,27 @@
 import type { Point, Zone } from "./options";
-import type { Sketch } from "./parcelLayout";
+import type { RowSpec, Sketch } from "./parcelLayout";
+import { AISLE_FT } from "./slots";
+
+type GuideRow = Pick<RowSpec, "area"|"angle"|"count"|"sharedAisle">;
+type GuideSketch = Sketch & { guideRows?: GuideRow[] };
+
+/** Render-only row names. Never borrow a count from a different option. */
+export function namedSketch(sketch: Sketch | null | undefined, rows?: GuideRow[]): GuideSketch | null {
+  if (!sketch || !rows?.length || rows.length!==sketch.aisles.length ||
+    rows.reduce((sum,r)=>sum+r.count,0)!==sketch.stalls.length) return sketch ?? null;
+  return {...sketch,guideRows:rows};
+}
+const bank=(i:number)=>i<26?String.fromCharCode(65+i):String(i+1);
+export function aisleLabel(row:GuideRow,index:number) {
+  const feet=AISLE_FT[row.angle===90?"stalls_90":row.angle===60?"stalls_60":"stalls_45"];
+  return bank(index)+" · "+feet+" ft "+(row.sharedAisle?"shared ":"")+"aisle";
+}
+export function zoneLabel(zone:Zone,sketch?:GuideSketch|null) {
+  const label=zone.label.trim();
+  if (zone.kind==="clear") return /keep[ -]clear/i.test(label) ? label : label+" · keep clear";
+  const rows=(sketch?.guideRows ?? []).flatMap((r,i)=>r.area===zone.label?[bank(i)+" · "+r.count]:[]);
+  return rows.length ? rows.join(" / ")+" · "+label : label;
+}
 
 type GuideKind = "approach" | "turn" | "clear" | "area" | "aisle" | "stall";
 type GuideLabel = { kind: GuideKind; anchor: Point; title: string; text: string };
@@ -8,7 +30,7 @@ type Box = { x: number; y: number; width: number; height: number };
 export type LayoutGuideInput = {
   zones: Zone[];
   active?: string;
-  sketch?: Sketch | null;
+  sketch?: GuideSketch | null;
   project: (point: Point) => Point;
   viewport: Box;
   unit?: number;
@@ -19,14 +41,6 @@ const center = (points: Point[]): Point => points.reduce<Point>(
   ([x,y],[u,v]) => [x+u/points.length,y+v/points.length], [0,0],
 );
 const finite = ([x,y]:Point) => Number.isFinite(x) && Number.isFinite(y);
-
-function protectedArea(label:string) {
-  if (/\b(queue|stacking)\b/i.test(label)) return "Queue · keep clear";
-  if (/\bexit\b/i.test(label)) return "Exit · keep clear";
-  if (/\b(entrance|entry)\b/i.test(label)) return "Entry · keep clear";
-  if (/\bbypass\b/i.test(label)) return "Bypass · keep clear";
-  return "Keep clear";
-}
 
 export function filedApproach(sketch?: Sketch | null) {
   const route=sketch?.approach;
@@ -43,6 +57,7 @@ export function layoutAnnotations({ zones, active, sketch, project, viewport, un
   const labels:GuideLabel[]=[];
   if (route.length) {
     labels.push({kind:"approach",anchor:route[0],title:"Start of proposed approach",text:"Proposed entry"});
+    labels.push({kind:"approach",anchor:route[route.length-1],title:"Last traced point. Verify the return and exit.",text:"Check return"});
     for (let i=1; i<route.length; i++) {
       const a=route[i-1], b=route[i], c=route[i+1];
       const bearing=Math.atan2(b[1]-a[1],b[0]-a[0]);
@@ -60,14 +75,15 @@ export function layoutAnnotations({ zones, active, sketch, project, viewport, un
   for (const zone of zones) {
     if (zone.points.length<3) continue;
     const clear=zone.kind==="clear";
-    const short=zone.label.length>23 ? zone.label.slice(0,22).trimEnd()+"…" : zone.label;
-    const text=clear ? protectedArea(zone.label) : short;
-    const label:GuideLabel={kind:clear ? "clear" : "area",anchor:center(zone.points.map(project)),title:zone.label,text};
-    if (clear || zone.label===active) labels.push(label);
+    const full=zoneLabel(zone,sketch);
+    const text=full.length<=34 ? full : clear ? zone.label.slice(0,18)+"… · keep clear" : full.slice(0,32)+"…";
+    const label:GuideLabel={kind:clear ? "clear" : "area",anchor:center(zone.points.map(project)),title:full,text};
+    if (clear || zone.label===active || sketch?.guideRows?.some(row=>row.area===zone.label)) labels.push(label);
     else areaLabels.push(label);
   }
-  for (const aisle of sketch?.aisles ?? []) {
-    if (aisle.length>=3) labels.push({kind:"aisle",anchor:center(aisle.map(project)),title:"Maneuvering space",text:"Drive aisle"});
+  for (const [i,aisle] of (sketch?.aisles ?? []).entries()) {
+    const row=sketch?.guideRows?.[i];
+    if (aisle.length>=3) labels.push({kind:"aisle",anchor:center(aisle.map(project)),title:row ? row.area+" · "+row.angle+"° · modeled width" : "Maneuvering space",text:row?aisleLabel(row,i):"Drive aisle"});
   }
   labels.push(...areaLabels);
   for (const [i,ring] of (sketch?.stalls ?? []).entries()) {
@@ -89,7 +105,7 @@ export function layoutAnnotations({ zones, active, sketch, project, viewport, un
     const width=(stall ? Math.max(12,label.text.length*6+3) : label.text.length*6.65+14)*unit;
     const height=(stall ? 12 : 19)*unit;
     if (width>vw) continue;
-    for (const offset of stall ? [0] : [0,-1,1,-2,2]) {
+    for (const offset of stall ? [0] : [0,-1,1,-2,2,-3,3,-4,4]) {
       const bx=Math.max(left,Math.min(left+vw-width,x-width/2));
       const by=y-height/2+offset*(height+3*unit);
       if (by<top || by+height>top+vh) continue;

@@ -1,4 +1,5 @@
-import { layoutAnnotations, type LayoutGuideInput } from "@/lib/spaces/layoutAnnotations";
+import { kinds } from "@/lib/spaces/options";
+import { layoutAnnotations, zoneLabel, aisleLabel, filedApproach, type LayoutGuideInput } from "@/lib/spaces/layoutAnnotations";
 
 const ink="#112b30";
 const fills={
@@ -41,4 +42,25 @@ export function GuideToggle({shown, onChange}: {shown:boolean; onChange:(next:bo
   return <button type="button" className="paper-btn" aria-pressed={shown}
     title="Show or hide area labels, stall numbers and proposed directions"
     onClick={()=>onChange(!shown)}>{shown ? "Hide guide" : "Show guide"}</button>;
+}
+
+/** Keep the complete wording available even when leaders collide at a small zoom. */
+export function DrawingLabels({zones,sketch}: Pick<LayoutGuideInput,"zones"|"sketch">) {
+  if (!zones.length && !sketch) return null;
+  return <details data-testid="drawing-labels" style={{margin:"8px 0",fontSize:13,lineHeight:1.45,overflowWrap:"anywhere"}}>
+    <summary style={{cursor:"pointer",fontWeight:700}}>All drawing labels</summary>
+    {sketch && <p>{filedApproach(sketch).length
+      ? "Proposed entry → check turns → check return. Confirm the exit separately."
+      : "Entry, turns and exit need a traced path."}</p>}
+    <ul style={{paddingLeft:18,marginBlock:6}}>
+      {zones.map((z,i)=><li key={"z"+i}>
+        <strong>{zoneLabel(z,sketch)}</strong>{z.kind!=="clear" && <> · {kinds[z.kind].label}</>}
+        {z.check && <div>{z.check}</div>}
+      </li>)}
+      {sketch?.guideRows?.map((row,i)=><li key={"r"+i}>
+        <strong>{aisleLabel(row,i)}</strong> · {row.area} · {row.count} at {row.angle}° · modeled width
+      </li>)}
+    </ul>
+    {sketch && <small>Letters identify banks. Numbers inside individual stalls show position. Confirm clear width and use rights on site.</small>}
+  </details>;
 }

@@ -6,7 +6,7 @@ import { Layers3 } from "lucide-react";
 import { checkSpaceFit, fitChecks } from "@/lib/spaces/fitCheck";
 import { firstOption, kinds, options, outlineDimensions, usableOutline, fitRange, threshold, optionZones, recordedFit, type Assessment, type Option, type Point } from "@/lib/spaces/options";
 import ParcelInventory from "./ParcelInventory";
-import { GuideToggle } from "./LayoutGuide";
+import { DrawingLabels, GuideToggle } from "./LayoutGuide";
 import PhotoFitChecks from "./PhotoFitChecks";
 import OutlineTools from "./OutlineTools";
 import OptionAerial from "./OptionAerial";
@@ -130,6 +130,7 @@ function Workspace({ site, data, photos, onOverlay, refreshGround, coverage }: {
       const tab=target && kinds[target.kind].option;
       if(tab){setOption(tab);setAllAreas(false);selectArea(optionZones(row,tab).findIndex(z=>z.label===label));}
     } : undefined} onPoint={editing && !saving ? changePoint : undefined} corner={editing ? corner : undefined} onCorner={setCorner} /> : undefined}/>
+    {row.image && guide && !editing && <DrawingLabels zones={painted}/>}
     {painted.length > 0 && <div className="space-legend">
       {painted.some(z => z.kind !== "clear" && !reviewed.includes(z.label)) && <span><i className="draft-key" />Original study outline</span>}
       {reviewed.length > 0 && <span><i className="review-key" />Team-edited outline</span>}

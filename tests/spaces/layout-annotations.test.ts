@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { filedApproach, layoutAnnotations } from "../../lib/spaces/layoutAnnotations";
+import { filedApproach, layoutAnnotations, namedSketch } from "../../lib/spaces/layoutAnnotations";
 import type { Point, Zone } from "../../lib/spaces/options";
 import type { Sketch } from "../../lib/spaces/parcelLayout";
 
@@ -21,7 +21,7 @@ test("Aisles and keep-clear areas do not imply a route or a legal exit",()=>{
   assert.deepEqual(result.arrows,[]);
   assert.deepEqual(result.turns,[]);
   const text=result.labels.map(l=>l.text);
-  for (const item of ["Queue · keep clear","Outer row","Drive aisle","1","2"]) assert.ok(text.includes(item));
+  for (const item of ["Wash queue · keep clear","Outer row","Drive aisle","1","2"]) assert.ok(text.includes(item));
   assert.ok(!text.some(t=>/entry|exit/i.test(t)));
   assert.equal(layoutAnnotations({...input,sketch:null}).labels.length,2);
 });
@@ -59,7 +59,15 @@ test("Dense labels stay inside the viewport, avoid one another and respect zoom"
 
 test("Protected entry and exit labels reflect recorded uses only",()=>{
   const labels=(label:string)=>layoutAnnotations({...input,sketch:null,zones:[{...zones[0],label}]}).labels.map(l=>l.text);
-  assert.deepEqual(labels("Existing bay exit"),["Exit · keep clear"]);
+  assert.deepEqual(labels("Existing bay exit"),["Existing bay exit · keep clear"]);
   assert.deepEqual(labels("Entry"),["Entry · keep clear"]);
-  assert.deepEqual(labels("Fire lane"),["Keep clear"]);
+  assert.deepEqual(labels("Fire lane"),["Fire lane · keep clear"]);
+});
+
+test("Named bank, stall count and modeled shared aisle follow only a matching drawing",()=>{
+  const rows=[{area:"Outer row",count:2,angle:90 as const,sharedAisle:true}];
+  const labels=layoutAnnotations({...input,sketch:namedSketch(sketch,rows)}).labels.map(l=>l.text);
+  assert.ok(labels.includes("A · 2 · Outer row"));
+  assert.ok(labels.includes("A · 24 ft shared aisle"));
+  assert.equal(namedSketch(sketch,[{...rows[0],count:3}])?.guideRows,undefined);
 });

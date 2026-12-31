@@ -34,6 +34,8 @@ import type { MapSpaceSite, SpaceCatalog } from "@/lib/spaces/mapCatalog";
 import OptionReview, { useOptionReviews, useSaveReview } from "./OptionReview";
 import { checkSpaceFit, fitChecks, type FitCheck } from "@/lib/spaces/fitCheck";
 import MapSpaceFit from "./MapSpaceFit";
+import { DrawingLabels } from "./LayoutGuide";
+import { namedSketch } from "@/lib/spaces/layoutAnnotations";
 import OptionAerial from "./OptionAerial";
 import { bestRow, sketchCase, sketchRow, type Angle } from "@/lib/spaces/parcelLayout";
 import { areaCounts, assessedParcel, layoutRights, rightsSummary } from "@/lib/spaces/assessedMix";
@@ -190,9 +192,12 @@ export default function MainMapSpaces({
   const rowTrial = !combining && study === "row" && canTestRow;
   const sketch = useMemo(() => {
     if (draft || !site) return null;
-    if (combining) return personal?.valid ? personal.sketch ?? null : null;
-    if (filtered) return sketchCase(filtered,site.zones,site.frame);
-    if (rowTrial && active) return sketchRow(active,site.frame,edge,angle,100,site.zones.filter(z=>z.kind==="clear").map(z=>z.points));
+    if (combining) return personal?.valid ? namedSketch(personal.sketch,personal.layout?.rows) : null;
+    if (filtered) return namedSketch(sketchCase(filtered,site.zones,site.frame),filtered.rows);
+    if (rowTrial && active) {
+      const row=sketchRow(active,site.frame,edge,angle,100,site.zones.filter(z=>z.kind==="clear").map(z=>z.points));
+      return namedSketch(row,[{area:active.label,angle,count:row?.stalls.length ?? 0}]);
+    }
     return null;
   },[active,angle,draft,edge,rowTrial,filtered,site,combining,personal]);
   const siteCost = pipelineCost(charging);
@@ -692,6 +697,7 @@ export default function MainMapSpaces({
             {site && !combining && !area && !draft && <PhotoFitChecks checks={site.photoChecks}/>}
             {site && !combining && !area && !draft && <BrowserReviewLink site={site.id} review={site.browserReview}/>}
             {site && !combining && filter==="all" && !area && !draft && <ParcelInventory inventory={assessment?.inventory} zones={site.zones}/>}
+            {site && guide && overlays && !draft && <DrawingLabels zones={plotted} sketch={sketch}/>}
             {site && !combining && !draft && (filter==="all" && !area && cases?.length || rowTrial || canTestRow) ? <div className="parcel-sketch">
               {charging?.selected && <p><b>Saved operating case</b> · {charging.name} · {charging.selectedStalls??"Unknown"} stalls · {charging.stale?"Needs recalculation":amounts(charging.result.siteCost,2)+"/charge"} <a className="text-link" href={"/charging?"+new URLSearchParams({site:site.id,case:charging.selected,view:"explain",basis:"detail"})}>Open saved case</a></p>}
               <label>Charging layout<select aria-label="Charging layout" className="secondary" value={contextCase ? String(caseIndex) : rowTrial ? "row" : "none"} onChange={event=>{

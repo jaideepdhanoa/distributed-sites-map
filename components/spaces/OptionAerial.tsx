@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import type { Aerial, Zone, Point } from "@/lib/spaces/options";
 import { spaceMapColors } from "@/lib/spaces/mapColors";
+import { AerialReference } from "./AerialReference";
 import { LayoutGuide } from "./LayoutGuide";
 import { filedApproach } from "@/lib/spaces/layoutAnnotations";
 import { kinds } from "@/lib/spaces/options";
@@ -72,6 +73,8 @@ export default function OptionAerial({ image, zones, sketch, focus, active, labe
       {guide && !onPoint && !thumbnail && <LayoutGuide zones={zones} active={active} sketch={sketch}
         project={([x,y])=>[x*image.width/100,y*image.height/100]}
         viewport={{x:box[0],y:box[1],width:box[2],height:box[3]}} unit={drawingSize/360} />}
+      {guide && !onPoint && !thumbnail && !imageUnavailable && orientationEdge == null &&
+        <AerialReference image={image} box={box} zones={zones} active={active} sketch={sketch} />}
       {onPoint && zones.find(z => z.label === active)?.points.map(([x,y], index) => (
         <g key={index} transform={`translate(${x * image.width / 100},${y * image.height / 100})`}
           style={{touchAction:"none",cursor:"grab"}} onClick={event => event.stopPropagation()}

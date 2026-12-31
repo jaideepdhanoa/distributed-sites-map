@@ -161,7 +161,7 @@ test("explain a preliminary range with a conditional aisle on desktop and phone"
   const a={horizon:10,demand:10,hub:1000000,capital:0,closing:.1,charging:{charges:100000,perPost:3,ports:2,
     unitBuild:10000,upgrade:20000,attendant:12000,fixed:2000,insurance:1000,perCharger:500,tax:.01}} as PurchaseAssumptions;
   const site={deal_id:"PIPE-PHX-9997",name:"Example car wash",business_type:"Car wash",kind:"pipeline",asking_price:100000,
-    purchase:{inputs:{cash:5000,ownership:"Yes"},assumptions:a},chargingSpace:{count:0,value:"0 spaces",layouts:[{stalls:4,condition:"Parking with shared aisle access",parts:[{area:"Rear parking",stalls:3},{area:"Side parking",stalls:1}]},{stalls:6,condition:"Convert two wash bays",operatingConversion:true,conversionCost:25000,lostAnnualCash:2000,parts:[{area:"Existing parking",stalls:4},{area:"Wash bays",stalls:2}]},{stalls:7,condition:"Unpriced wash conversion",operatingConversion:true},{stalls:4,condition:"Alternate parking entrance"}]}} as DealProps;
+    purchase:{inputs:{cash:5000,ownership:"Yes"},assumptions:a},chargingSpace:{count:0,value:"0 spaces",layouts:[{stalls:4,condition:"Parking with shared aisle access",conversionCost:0,lostAnnualCash:0,parts:[{area:"Rear parking",stalls:3},{area:"Side parking",stalls:1}]},{stalls:6,condition:"Convert two wash bays",operatingConversion:true,conversionCost:25000,lostAnnualCash:2000,parts:[{area:"Existing parking",stalls:4},{area:"Wash bays",stalls:2}]},{stalls:7,condition:"Unpriced wash conversion",operatingConversion:true},{stalls:4,condition:"Alternate parking entrance"}]}} as DealProps;
   site.charging={preliminary:preliminaryCost(site,a),result:{siteCost:null},stale:false} as NonNullable<DealProps["charging"]>;
   let saved:unknown;
   await page.route("**/api/actions/charging?site=*",route=>{
@@ -178,7 +178,9 @@ test("explain a preliminary range with a conditional aisle on desktop and phone"
   await expect(choices).toHaveCount(4);
   const shared = layout.getByRole("button",{name:/Parking with shared aisle/});
   await expect(choices.first()).toHaveAttribute("aria-pressed","true");
+  // Identical size and terms. Only the shared aisle has a recorded zero for site work.
   await expect(shared).toContainText("$10.15 → $10.43");
+  await expect(layout.getByRole("button",{name:/Alternate parking entrance/})).toContainText("$17.03 → $17.30");
   await expect(layout).toContainText("Base utility upgrade $20,000 · Higher utility $30,000 (+50%)");
   const rows=await choices.evaluateAll(nodes=>new Set(nodes.map(el=>el.getBoundingClientRect().top)).size);
   expect(rows).toBe(info.project.name==="mobile"?2:1);

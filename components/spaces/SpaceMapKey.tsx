@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { GuideToggle } from "./LayoutGuide";
 import { ChevronDown } from "lucide-react";
 import { spaceMapColors } from "@/lib/spaces/mapColors";
 
@@ -26,8 +27,9 @@ export function SpaceMapSwatch({ symbol, source = false }: { symbol: Symbol; sou
         <circle cx="11.5" cy="8.5" r="7" fill={color} stroke="white" />
         <text x="11.5" y="11.5" fill="white" fontSize="9" textAnchor="middle">3</text>
       </> : line ? (
-        <path d="M2 12 L10 5 L21 5" fill="none" stroke={color}
+        <><path d="M2 12 L10 5 L21 5" fill="none" stroke={color}
           strokeWidth={symbol === "parcel" ? 1.2 : 2} strokeDasharray={symbol === "approach" ? "4 2" : undefined} />
+        {symbol==="approach" && <path d="M16 1 L22 5 L16 9 Z" fill="#57e4e1" />}</>
       ) : symbol === "clear" && source ? (
         <path d="M3 3H20V14H3ZM3 10L10 3M6 14L17 3M13 14L20 7" fill="none" stroke={color} strokeWidth="1.3" />
       ) : symbol === "stalls" ? (
@@ -41,7 +43,9 @@ export function SpaceMapSwatch({ symbol, source = false }: { symbol: Symbol; sou
   );
 }
 
-export default function SpaceMapKey({ site, source, overlays }: { site: boolean; source: boolean; overlays: boolean }) {
+export default function SpaceMapKey({ site, source, overlays, guide, onGuide }: {
+  site: boolean; source: boolean; overlays: boolean; guide?: boolean; onGuide?: (shown:boolean)=>void;
+}) {
   const [open, setOpen] = useState(false);
   const panel = useId();
   const preview: Symbol[] = overlays ? (site ? ["outdoor", "stalls"] : ["count"]) : [];
@@ -52,7 +56,7 @@ export default function SpaceMapKey({ site, source, overlays }: { site: boolean;
     ["aisles", "Room reserved for vehicles to maneuver."],
     ["clear", source ? "Hatched space reserved for access or operations." : "Space reserved for access or operations."],
     ["focused", "Outlined area selected for inspection."],
-    ["approach", "Filed vehicle path into the layout."],
+    ["approach", "Dashed line and arrows follow the proposed entry path. Amber dots flag turns to check. Verify clearance and the exit on site."],
   ];
   if (!source) {
     entries.push(["parcel", "Thin outline of a mapped property parcel."], ["count", "Number of study areas at this site when zoomed out."]);
@@ -71,6 +75,7 @@ export default function SpaceMapKey({ site, source, overlays }: { site: boolean;
         <ChevronDown size={13} aria-hidden="true" />
       </button>
       <section id={panel} aria-label="Map symbols" className="space-key-panel" tabIndex={0} hidden={!open}>
+        {onGuide && <GuideToggle shown={Boolean(guide)} onChange={onGuide} />}
         <dl>{entries.map(([symbol, description]) => (
           <div key={symbol}>
             <dt><SpaceMapSwatch symbol={symbol} source={source} />{labels[symbol]}</dt>

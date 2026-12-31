@@ -1,6 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useReducer, useRef } from "react";
+import { createPortal } from "react-dom";
+import { LayoutGuide } from "./LayoutGuide";
+import { filedApproach } from "@/lib/spaces/layoutAnnotations";
 import {
   LngLatBounds,
   Marker,
@@ -47,6 +50,7 @@ type Props = {
   edit: boolean;
   layout: Option|"all"; sketch?: import("@/lib/spaces/parcelLayout").Sketch|null; whole?:boolean;
   overlays: boolean;
+  guide?: boolean;
   onPick: (site: string, area?: string) => void;
   onPoint: (point: Point, index: number) => void;
 };
@@ -101,8 +105,9 @@ export default function SpaceGeography(props: Props) {
           properties:{kind,site:site.id,area:"",focused:false,solid:true}});
       }
     }
-    if (sketch?.approach && site?.frame.bounds && overlays) features.push({
-      type:"Feature",geometry:{type:"LineString",coordinates:sketch.approach.map(p=>worldPoint(p,site.frame.bounds!))},properties:{kind:"approach"}
+    const approach=filedApproach(sketch);
+    if (approach.length && site?.frame.bounds && overlays) features.push({
+      type:"Feature",geometry:{type:"LineString",coordinates:approach.map(p=>worldPoint(p,site.frame.bounds!))},properties:{kind:"approach"}
     });
     return { type: "FeatureCollection" as const, features };
   }, [sites, site, active, draft, workspace, layout, overlays, sketch]);
@@ -227,7 +232,10 @@ export default function SpaceGeography(props: Props) {
         }, null)
       : null;
   const selectedBounds = useMemo(() => {
-    const points = whole && site ? site.zones.flatMap(z => z.points) : active?.points;
+    const points = whole && site ? [
+      ...site.zones.flatMap(z => z.points), ...filedApproach(sketch),
+      ...(sketch?.aisles.flat() ?? []), ...(sketch?.stalls.flat() ?? []),
+    ] : active?.points;
     if (!bounds || !points?.length) return bounds;
     const footprint = new LngLatBounds();
     for (const point of points) footprint.extend(worldPoint(point, bounds));
@@ -235,7 +243,7 @@ export default function SpaceGeography(props: Props) {
     const context = LngLatBounds.fromLngLat(footprint.getSouthWest(), 15);
     context.extend(LngLatBounds.fromLngLat(footprint.getNorthEast(), 15));
     return [context.getWest(), context.getNorth(), context.getEast(), context.getSouth()];
-  }, [bounds, active,whole,site]);
+  }, [bounds, active, whole, site, sketch]);
   const cameraBounds = (selectedBounds || extent)?.join(",");
   useEffect(() => {
     if (!map || !cameraBounds || !workspace || muted) return;
@@ -302,8 +310,7 @@ export default function SpaceGeography(props: Props) {
         // The filed frame fills missing satellite tiles. Its printed markings belong in source inspection.
         map.getLayer("imagery") ? "imagery" : map.getLayer(layers[0]) ? layers[0] : undefined,
       );
-      map.addLayer({id:layers[5],type:"line",source:sourceId,minzoom:15,filter:["==",["geometry-type"],"LineString"],
-        paint:{"line-color":spaceMapColors.approach,"line-width":3,"line-dasharray":[2,1]}});
+
     }
     if (map.isStyleLoaded() || map.getSource("sites") || map.getSource(sourceId)) install();
     else map.once("style.load", install);
@@ -314,26 +321,6 @@ export default function SpaceGeography(props: Props) {
       if (map.getSource("space-evidence-image")) map.removeSource("space-evidence-image");
     };
   }, [map, image, workspace, muted]);
-  useEffect(() => {
-    if (!map || !site || !bounds || muted || !overlays || edit || sketch) return;
-    const names = site.zones
-      .filter((z) => z.kind === "clear" || z === active)
-      .map((z) => {
-        const where = z.points.reduce(
-          ([x, y], p) => [x + p[0] / z.points.length, y + p[1] / z.points.length] as Point,
-          [0, 0] as Point,
-        );
-        const element = document.createElement("span");
-        element.className = "space-feature-label" + (z.kind === "clear" ? " keep-clear" : "");
-        element.textContent = z.kind === "clear" ? "Keep clear" : z.label;
-        return new Marker({ element, anchor: "top", offset: [0, 5] })
-          .setLngLat(worldPoint(where, bounds))
-          .addTo(map);
-      });
-    return () => {
-      for (const name of names) name.remove();
-    };
-  }, [map, site, active, bounds, muted, overlays, edit,sketch]);
   const markers = useRef<Marker[]>([]);
   const count = draft?.length || active?.points.length || 0;
   useEffect(() => {
@@ -361,5 +348,33 @@ export default function SpaceGeography(props: Props) {
   useEffect(() => {
     if (bounds && draft) draft.forEach((p, i) => markers.current[i]?.setLngLat(worldPoint(p, bounds)));
   }, [draft, bounds]);
-  return null;
+  if (!map || !site || !bounds || muted || !overlays || !props.guide || edit || draft) return null;
+  return <MapGuide map={map} bounds={bounds} active={active?.label} sketch={sketch}
+    zones={site.zones.filter(z=>layout==="all" || z.kind==="clear" || kinds[z.kind].option===layout)} />;
+}
+
+function MapGuide({map, bounds, zones, active, sketch}: {
+  map:Map; bounds:NonNullable<Aerial["bounds"]>; zones:MapZone[]; active?:string; sketch:Props["sketch"];
+}) {
+  const [,refresh]=useReducer((revision:number)=>revision+1,0);
+  useEffect(()=>{
+    map.on("move",refresh);
+    map.on("resize",refresh);
+    return ()=>{
+      map.off("move",refresh);
+      map.off("resize",refresh);
+    };
+  },[map]);
+  if (map.getZoom()<15) return null;
+  const container=map.getCanvasContainer();
+  const {clientWidth:width,clientHeight:height}=map.getContainer();
+  if (!width || !height) return null;
+  return createPortal(<svg aria-hidden="true" width={width} height={height}
+    style={{position:"absolute",inset:0,pointerEvents:"none"}}>
+    <LayoutGuide zones={zones} active={active} sketch={sketch} viewport={{x:0,y:0,width,height}}
+      project={point=>{
+        const {x,y}=map.project(worldPoint(point,bounds));
+        return [x,y];
+      }} />
+  </svg>,container);
 }

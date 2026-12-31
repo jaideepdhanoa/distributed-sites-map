@@ -1,13 +1,18 @@
 import { useId, useState } from "react";
 import type { Aerial, Zone, Point } from "@/lib/spaces/options";
 import { spaceMapColors } from "@/lib/spaces/mapColors";
+import { AerialReference } from "./AerialReference";
+import { LayoutGuide } from "./LayoutGuide";
+import { filedApproach } from "@/lib/spaces/layoutAnnotations";
 import { kinds } from "@/lib/spaces/options";
 
-export default function OptionAerial({ image, zones, sketch, focus, active, labels=false, thumbnail=false, orientationEdge, reviewed = [], onSelect, onPoint, corner, onCorner, inspectClear=false }: {
-  inspectClear?: boolean; focus?: Zone[]; sketch?: import("@/lib/spaces/parcelLayout").Sketch | null; image: Aerial; zones: Zone[]; active?: string; labels?:boolean; thumbnail?:boolean; orientationEdge?:number | null; reviewed?: string[]; onSelect?: (area: string, zone: Zone) => void; onPoint?: (point: Point, corner?: number) => void; corner?: number; onCorner?: (corner: number) => void;
+export default function OptionAerial({ image, zones, sketch, focus, active, labels=false, guide=labels || Boolean(sketch), thumbnail=false, orientationEdge, reviewed = [], onSelect, onPoint, corner, onCorner, inspectClear=false }: {
+  guide?: boolean; inspectClear?: boolean; focus?: Zone[]; sketch?: import("@/lib/spaces/parcelLayout").Sketch | null; image: Aerial; zones: Zone[]; active?: string; labels?:boolean; thumbnail?:boolean; orientationEdge?:number | null; reviewed?: string[]; onSelect?: (area: string, zone: Zone) => void; onPoint?: (point: Point, corner?: number) => void; corner?: number; onCorner?: (corner: number) => void;
 }) {
   const frameLabel = image.kind === "site-plan" ? "Site plan" : image.kind === "site-photo" ? "Site photo" : "Site aerial";
+  const approach=filedApproach(sketch);
   const points=focus?.flatMap(z=>z.points);
+  if (points?.length && sketch) points.push(...approach,...sketch.aisles.flat(),...sketch.stalls.flat());
   let box=[0,0,image.width,image.height];
   if(points?.length) {
     const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
@@ -47,7 +52,7 @@ export default function OptionAerial({ image, zones, sketch, focus, active, labe
         const points = z.points.map(([x,y]) => [x * image.width / 100, y * image.height / 100].join(",")).join(" ");
         const amber = labels && active === z.label && !clear;
         const fill = clear ? "url(#" + pattern + ")" : amber ? spaceMapColors.focused : z.kind === "bay" ? spaceMapColors.bay : spaceMapColors.outdoor;
-        return <g key={z.label + i} opacity={clear || selected ? 1 : .65} onClick={(!clear || inspectClear) && onSelect ? () => onSelect(z.label, z) : undefined} style={(!clear || inspectClear) && onSelect ? { cursor: "pointer" } : undefined}><title>{z.label} · {kinds[z.kind].label}</title>
+        return <g key={z.label + i} opacity={clear || selected ? 1 : .65} onClick={(!clear || inspectClear) && onSelect ? () => onSelect(z.label, z) : undefined} style={(!clear || inspectClear) && onSelect ? { cursor: "pointer" } : undefined}><title>{z.label+" · "+kinds[z.kind].label}</title>
           <polygon points={points} fill={fill} fillOpacity={clear ? .7 : .35} stroke="#152b27" strokeWidth="4" vectorEffect="non-scaling-stroke" />
           <polygon points={points} fill="none" stroke={clear ? "#fff" : amber ? "#ffe08b" : z.kind === "bay" ? "#ffe49a" : "#abffe0"} strokeWidth="2"
             strokeDasharray={clear || reviewed.includes(z.label) ? undefined : "6 4"} vectorEffect="non-scaling-stroke" />
@@ -58,16 +63,18 @@ export default function OptionAerial({ image, zones, sketch, focus, active, labe
               <text x={(a[0]+b[0])*image.width/200} y={(a[1]+b[1])*image.height/200} textAnchor="middle" fill="white" stroke="#17261e"
                 strokeWidth={drawingSize*.009} paintOrder="stroke" fontWeight="700" fontSize={drawingSize*.035}>Edge {orientationEdge+1}</text></g>;
           })()}
-          {labels && !sketch && (clear || selected) && !onPoint && <text x={Math.max(image.width*.18,Math.min(image.width*.82,z.points.reduce((v,p)=>v+p[0],0)/z.points.length*image.width/100))}
-            y={z.points.reduce((v,p)=>v+p[1],0)/z.points.length*image.height/100} textAnchor="middle" dominantBaseline="middle"
-            fill="white" stroke="#17261e" strokeWidth={drawingSize*.012} paintOrder="stroke" fontSize={drawingSize*.032} fontWeight="700">{clear?"Keep clear":z.label}</text>}
         </g>;
       })}
       {sketch && (["aisles","stalls"] as const).map(key=>sketch[key].map((ring,i)=>
         <polygon key={key+i} pointerEvents="none" points={ring.map(([x,y])=>[x*image.width/100,y*image.height/100].join(",")).join(" ")}
           fill={key==="stalls"?spaceMapColors.stalls:spaceMapColors.aisles} fillOpacity={.66} stroke="white" strokeWidth={1.4} vectorEffect="non-scaling-stroke" />))}
-      {sketch?.approach && <polyline pointerEvents="none" points={sketch.approach.map(([x,y])=>[x*image.width/100,y*image.height/100].join(",")).join(" ")}
+      {approach.length>0 && <polyline pointerEvents="none" points={approach.map(([x,y])=>[x*image.width/100,y*image.height/100].join(",")).join(" ")}
         fill="none" stroke={spaceMapColors.approach} strokeWidth="3" strokeDasharray="6 3" vectorEffect="non-scaling-stroke"/>}
+      {guide && !onPoint && !thumbnail && <LayoutGuide zones={zones} active={active} sketch={sketch}
+        project={([x,y])=>[x*image.width/100,y*image.height/100]}
+        viewport={{x:box[0],y:box[1],width:box[2],height:box[3]}} unit={drawingSize/360} />}
+      {guide && !onPoint && !thumbnail && !imageUnavailable && orientationEdge == null &&
+        <AerialReference image={image} box={box} zones={zones} active={active} sketch={sketch} />}
       {onPoint && zones.find(z => z.label === active)?.points.map(([x,y], index) => (
         <g key={index} transform={`translate(${x * image.width / 100},${y * image.height / 100})`}
           style={{touchAction:"none",cursor:"grab"}} onClick={event => event.stopPropagation()}

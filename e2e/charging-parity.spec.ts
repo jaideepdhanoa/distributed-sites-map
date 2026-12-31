@@ -188,6 +188,8 @@ test("explain a preliminary range with a conditional aisle on desktop and phone"
   await expect(choices.last()).toHaveAttribute("aria-pressed","true");
   await shared.click();
   await expect(shared).toHaveAttribute("aria-pressed","true");
+  const worksRow=panel.getByRole("region",{name:"Additional conversion works",exact:true});
+  await expect(worksRow).toContainText("Filed layout assumption");
   await expect(page.getByText("Parity comparison pending")).toHaveCount(0);
   await expect(panel).toContainText("4,000 annual charges");
   const utility=panel.getByRole("group",{name:"Utility upgrade ($) scenarios"});
@@ -202,6 +204,9 @@ test("explain a preliminary range with a conditional aisle on desktop and phone"
   await expect(choices.first()).not.toContainText("→");
   await utility.getByRole("button",{name:/^Base/}).click();
   await layout.getByRole("button",{name:/Unpriced wash conversion/}).click();
+  await expect(worksRow).toContainText("Illustrative site work");
+  await expect(worksRow).not.toContainText("Filed layout assumption");
+  await expect(layout).toContainText("Illustrative site work · $250k");
   const lostCash=panel.getByRole("region",{name:"Car wash cash lost to conversion"});
   await expect(lostCash).toContainText("Credit 75% of source cash after conversion");
   await expect(lostCash).toContainText("The starting estimate credits $0 of the $5,000");

@@ -5,7 +5,7 @@ import { checkSpaceFit } from "./fitCheck";
 import type { MapSpaceSite } from "./mapCatalog";
 import { kinds, type Assessment } from "./options";
 
-export type ChargingFootprint = { retainedAreas?:string[]; approachesByArea?:Record<string,string[]>; groundFit?:GroundFit; mixId?:string; componentIds?:Record<string,string>; operatingScope?:string; areaKinds?:Record<string,string>; stalls: number; condition: string; rights?:ReturnType<typeof layoutRights>; rightsByArea?:Record<string,boolean>; parcel?:boolean; conversionCost?:number; lostAnnualCash?:number; system?:boolean; operatingConversion?:boolean; parts?:{area:string;stalls:number}[] };
+export type ChargingFootprint = { accessConflict?:true; retainedAreas?:string[]; approachesByArea?:Record<string,string[]>; groundFit?:GroundFit; mixId?:string; componentIds?:Record<string,string>; operatingScope?:string; areaKinds?:Record<string,string>; stalls: number; condition: string; rights?:ReturnType<typeof layoutRights>; rightsByArea?:Record<string,boolean>; parcel?:boolean; conversionCost?:number; lostAnnualCash?:number; system?:boolean; operatingConversion?:boolean; parts?:{area:string;stalls:number}[] };
 export type PipelineFit = { photoRecommendationLimited?:true; browserReview?:import("./browserGround").BrowserGroundSummary; photoChecks?:PhotoCheck[]; groundFit?:GroundFit; revision?:string; value: string; basis: string; count: number | null; layouts?: ChargingFootprint[] };
 
 function rangeText([low, high]: readonly number[]) {
@@ -45,7 +45,7 @@ function physicalFit(site: MapSpaceSite | undefined, assessment: Assessment | un
         })) : undefined;
         if (onApproaches && approachesByArea && c.mixId) onApproaches(c.mixId, [...new Set(Object.values(approachesByArea).flat())]);
         const groundFit = ground?.cases[index] ?? independentAreaFit(c);
-        return {...(c.retainedAreas ? {retainedAreas:c.retainedAreas} : {}),...(needsPhotoRoutes && approachesByArea ? {approachesByArea} : {}),...(groundFit ? {groundFit} : {}),areaKinds:Object.fromEntries(parts.map(p=>[p.area,site.zones.find(z=>z.label===p.area)!.kind])),mixId:c.mixId,componentIds:c.componentIds,operatingScope:c.operatingScope,stalls:parts.reduce((total,p)=>total+p.stalls,0),condition:c.name+". "+c.condition,
+        return {...(c.mixId && assessment?.blockedMixes?.includes(c.mixId) ? {accessConflict:true as const} : {}),...(c.retainedAreas ? {retainedAreas:c.retainedAreas} : {}),...(needsPhotoRoutes && approachesByArea ? {approachesByArea} : {}),...(groundFit ? {groundFit} : {}),areaKinds:Object.fromEntries(parts.map(p=>[p.area,site.zones.find(z=>z.label===p.area)!.kind])),mixId:c.mixId,componentIds:c.componentIds,operatingScope:c.operatingScope,stalls:parts.reduce((total,p)=>total+p.stalls,0),condition:c.name+". "+c.condition,
           rights:layoutRights(c.rows,site.zones),rightsByArea:Object.fromEntries(parts.map(p=>[p.area,site.zones.find(z=>z.label===p.area)?.useRight?.status==="documented"])),system:!!c.system,parcel:true,parts,operatingConversion:parts.some(p=>site.zones.some(z=>z.label===p.area && ["bay","vacuum","apron","storage"].includes(z.kind))),conversionCost:c.conversionCost,lostAnnualCash:c.lostAnnualCash};
       });
       if (ground) {

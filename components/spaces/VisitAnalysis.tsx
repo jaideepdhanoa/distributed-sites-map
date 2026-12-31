@@ -157,6 +157,17 @@ export default function VisitAnalysis({data,image,map}:{data:Analysis;image?:Aer
       map.ledger : undefined, high:map.high ?? undefined} : inspected;
   return <div data-testid="area-review" style={{minWidth:0,overflowWrap:"anywhere"}}>
     {data.warnings.map(w=><p key={w}>{w}</p>)}
+    {data.fieldTest && <section aria-label="Conditional layout comparisons">
+      <strong>Field tests · operating count unconfirmed</strong>
+      {[data.fieldTest.first,data.fieldTest.smaller].map((test,index)=>test && cases.some(c=>c.id===test.id) ?
+        <div key={test.id} style={{display:"flex",flexWrap:"wrap",alignItems:"center",gap:8,marginTop:6}}>
+          <button type="button" className="paper-btn" aria-pressed={item?.id===test.id} onClick={()=>select(test.id)}>
+            {index ? "Fallback" : "Test first"} · {test.stalls} stalls
+          </button>
+          <span>{price(test.base)} / {price(test.high)} per charge</span>
+        </div> : null)}
+      <p className="layer-meta">Base and higher power budgets. Verify the approach, operating release and terms before relying on either cost.</p>
+    </section>}
     {cases.length>0 && (!map || cases.some(c=>c.zones)) && <>
       <p><strong>{map ? "Separate field studies" : "Compare layouts"}</strong>
         {data.asOf && <> · Filed {data.asOf}</>} · {map ? "Previews leave the map unchanged" : "Choose one at a time"}</p>

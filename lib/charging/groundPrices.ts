@@ -17,7 +17,7 @@ export function priceableLayouts(site: DealProps) {
         layout.retainedAreas?.length && layoutGroundBasis(layout) === "conditional");
       return [...measuredLayouts(site), ...independent];
     }
-    return (site.chargingSpace.layouts ?? []).filter(l=>l.stalls>0 && (!l.groundFit || layoutGroundBasis(l)!=="hold"));
+    return (site.chargingSpace.layouts ?? []).filter(l=>!l.accessConflict && l.stalls>0 && (!l.groundFit || layoutGroundBasis(l)!=="hold"));
   }
   return (site.chargingSpace.layouts ?? []).filter(layout=>Number.isInteger(layout.stalls) && layout.stalls > 0 &&
     !!layout.groundFit && layoutGroundBasis(layout) !== "hold");

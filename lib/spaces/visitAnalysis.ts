@@ -8,7 +8,7 @@ import type { Assessment, Zone } from "./options";
 import type { PhotoCheck } from "./photoChecks";
 import type { PipelineFit } from "./pipelineFit";
 import { filedPurchaseLedger, preliminaryCost } from "../charging/preliminary";
-import type { LedgerBasis } from "../charging/screenLedger";
+import { screenLedger, type LedgerBasis } from "../charging/screenLedger";
 import { resolveWorkingLayout } from "../charging/workingLayout";
 import type { DealProps } from "../types";
 import type { PurchaseAssumptions } from "../purchaseReview";
@@ -93,7 +93,8 @@ export function visitAnalysis({areas=[],row,edited,current,study,routes,fit,brow
       const id="study:"+item.id;
       // Separate field studies can have a different image than the base map.
       const route=routes?.find(r=>r.mixId===id && r.frameId===study.image.id && r.revision===trial.revision);
-      const price=route?.status==="conflict" ? {reason:"Access conflict. Redraw before pricing."} : missing ? {reason:"Dated camera references changed. Recheck before pricing."} :
+      const invalid=routes===null || (!route && routes?.some(r=>r.mixId===id));
+      const price=invalid ? {reason:"The approach belongs to an earlier drawing. Check the path again."} : route?.status==="conflict" ? {reason:"Access conflict. Redraw before pricing."} : missing ? {reason:"Dated camera references changed. Recheck before pricing."} :
         purchaseTest(finance,study,sketch.stalls.length,item.test,id);
       cases.push({id,route,title:item.title,test:item.test,links,zones:trial.zones,
         drawing:{name:drawing.name,condition:drawing.condition,rows:drawing.rows,approach:drawing.approach},
@@ -111,7 +112,7 @@ export function visitAnalysis({areas=[],row,edited,current,study,routes,fit,brow
       const active=working?.mixId===id ? working : undefined;
       const priced=prices && "layouts" in prices ? prices.layouts.find(l=>l.mixId===id) : undefined;
       const route=matching?.find(t=>t.mixId===id);
-      const blocked=route?.status==="conflict";
+      const blocked=route?.status==="conflict" || !!layout?.accessConflict;
       const allowed=!blocked && ground?.status!=="hold" && layout && (!ground || layout.stalls<=ground.high);
       if (active && allowed && active.status==="priced") shared=id;
       const basis=allowed ? (active ? active.ledger : priced?.ledger) : undefined;
@@ -127,9 +128,19 @@ export function visitAnalysis({areas=[],row,edited,current,study,routes,fit,brow
     }
   }
   if (routes?.some(t=>!cases.some(c=>c.route===t))) warnings.push("An access test no longer matches the layout. Recheck the path.");
-  const initial=shared ?? cases.find(c=>c.route?.status!=="conflict" && c.ledger)?.id ??
+  // The reviewer files mutually exclusive studies in test order. Compare only
+  // linked drawings with a current path and both budgets. Never change a user's
+  // map choice or turn a sensitivity into an operating decision.
+  const tests=cases.flatMap(c=>{
+    if (!c.zones || !c.route || c.route.status==="conflict" || !c.ledger || c.high==null) return [];
+    const base=screenLedger(c.ledger).perCharge, high=screenLedger(c.ledger,{upgrade:c.high}).perCharge;
+    if (base==null || high==null || !Number.isFinite(base) || !Number.isFinite(high)) return [];
+    return [{id:c.id,stalls:c.ledger.inputs.stalls,base,high}];
+  });
+  const first=tests[0], smaller=first && tests.find(t=>t.stalls<first.stalls);
+  const initial=first?.id ?? shared ?? cases.find(c=>c.route?.status!=="conflict" && c.ledger)?.id ??
     cases.find(c=>c.route?.status!=="conflict")?.id;
-  return {cases,initial,views,frameId:row?.image?.id,studyOutline:study && !stale && current ? study.outline : undefined,unlinked:views.filter(v=>!linked.has(v.key)).map(v=>v.key),warnings,
+  return {cases,initial,...(first ? {fieldTest:{first,smaller}} : {}),views,frameId:row?.image?.id,studyOutline:study && !stale && current ? study.outline : undefined,unlinked:views.filter(v=>!linked.has(v.key)).map(v=>v.key),warnings,
     inspection:inspectionIndex(areas,browser,row,native,current,linked),
     native,studyImage:study && !stale && current ? study.image : undefined,
     revision:row?.revision,asOf:study?.asOf,canPrice:Boolean(finance)};

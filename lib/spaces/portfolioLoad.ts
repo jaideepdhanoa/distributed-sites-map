@@ -13,7 +13,7 @@ import { readGeneratedOptional } from "@/lib/snapshot/read";
 import type { Inputs } from "@/lib/selection/screen";
 import { opportunityRegister } from "@/lib/selection/opportunityLoad";
 import { redisCommand } from "@/lib/redisCommand";
-import { assessedLayouts, layoutAssessment } from "./assessmentLoad";
+import { assessedLayouts, filedRoutes, layoutAssessment } from "./assessmentLoad";
 import { generationSource, draftEvidenceRevision, validatedDraft } from "./generateOptions";
 import { mapCatalog } from "./mapCatalogLoad";
 import type { Assessment } from "./options";
@@ -114,13 +114,19 @@ export async function resolveSpaceAssessments(features?: DealFeature[], only?: s
     const summary=browserGroundSummary(review);
     if (summary) browserReviews.set(site.id,summary);
     const checks=[...(photos.checks.get(site.id) ?? []),...browserDecisionChecks(review)];
-    if (!checks.length) return site;
+    // Only the current image and drawing can identify a vehicle path. A separate
+    // study owns its own frame and is checked independently by visitAnalysis.
+    const row=site.assessment?.row;
+    const blockedMixes=row?.image ? filedRoutes(site.id)?.filter(r=>
+      r.status==="conflict" && r.revision===row.revision && r.frameId===row.image?.id && !r.mixId.startsWith("study:")
+    ).map(r=>r.mixId) : undefined;
+    if (!checks.length && !blockedMixes?.length) return site;
     const source=site.assessment ?? {reviewedOn:"",row:{
       ...(!photos.checks.get(site.id)?.length ? {browserFindingsOnly:true as const} : {}),
       revision:createHash("sha256").update("unregistered:"+site.id).digest("hex").slice(0,12),
       status:"needs-image" as const, summary:"Locate the photo finding on a parcel-matched, scaled image.",
       segment:site.businessType ?? "",cohort:site.cohort,baseline:"unconfirmed" as const,recorded:null,zones:[]}};
-    return {...site,assessment:{...source,row:{...source.row,zones:[...source.row.zones,...(photos.added.get(site.id) ?? [])],photoChecks:checks}}};
+    return {...site,assessment:{...source,row:{...source.row,...(blockedMixes?.length ? {blockedMixes} : {}),zones:[...source.row.zones,...(photos.added.get(site.id) ?? [])],photoChecks:checks}}};
   });
   return {entries:enriched,browserReviews,groundReceipts:receipts,
     photoWork:photos,observationsAvailable:observations !== null,draftsAvailable:drafts.available};

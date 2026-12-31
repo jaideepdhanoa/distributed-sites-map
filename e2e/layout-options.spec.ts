@@ -535,7 +535,8 @@ test("switch field layouts on the map and restore the parcel without borrowing i
   // Read the actual geographic layer. Equal counts must still move both the stalls and the approach.
   const drawing=(bounds:number[])=>page.evaluate(async ([west,north,east,south])=>{
     const map=(window as Window & {__sitesMap?:import("maplibre-gl").Map}).__sitesMap;
-    const data=await map?.getSource<import("maplibre-gl").GeoJSONSource>("analyzed-spaces")?.getData();
+    type Shape={properties?:{kind?:string};geometry:{type:"Polygon";coordinates:number[][][]}|{type:"LineString";coordinates:number[][]}|{type:"Point";coordinates:number[]}};
+    const data=await map?.getSource<import("maplibre-gl").GeoJSONSource>("analyzed-spaces")?.getData() as {type:string;features:Shape[]}|undefined;
     if (data?.type!=="FeatureCollection") return null;
     const pct=([x,y]:number[])=>[Math.round(100*(x-west)/(east-west)),Math.round(100*(y-north)/(south-north))];
     const stalls=data.features.flatMap(f=>f.properties?.kind==="stalls" && f.geometry.type==="Polygon" ? [pct(f.geometry.coordinates[0][0])] : []);

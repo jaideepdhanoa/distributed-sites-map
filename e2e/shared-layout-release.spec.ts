@@ -125,10 +125,14 @@ test("released shared acquisition review reconciles each published drawing and i
     });
     await test.step("Return from parcel to its filed ledger", async () => {
       const returnLink = map.getByRole("link", {name:"See shared cost assumptions", exact:true});
-      const url = new URL((await returnLink.getAttribute("href"))!, page.url());
+      const href = (await returnLink.getAttribute("href"))!;
+      const url = new URL(href, page.url());
       expect(url.searchParams.get("site")).toBe(item.row.id);
+      expect(url.searchParams.get("basis")).toBe("working");
       expect(url.searchParams.get("layout")).toBe(filed.mixId);
       expect(url.hash).toBe("#cost");
+      expect(new URL(url.searchParams.get("returnTo")!, page.url()).searchParams.get("mix")).toBe(filed.mixId);
+      if (working.status === "priced") await expect(map.locator(".mix-price a")).toHaveAttribute("href", href);
       await returnLink.click();
       await expect(ledger).toBeVisible({timeout: loadTimeout});
       if (working.baseCost != null) await expect(page.locator("#cost")).toContainText(amounts(working.baseCost, 2));

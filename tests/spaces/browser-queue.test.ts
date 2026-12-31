@@ -26,7 +26,7 @@ test("every canonical site has one result across bounded pages and a held target
   const rest=browserQueuePage(samples,noAttempt,pageOpts({scope:"all",cursor:first.nextCursor}),now);
   assert.equal(rest.inventoryFingerprint,first.inventoryFingerprint);assert.equal(rest.nextCursor,null);
   const held=browserWorkRow(rest.page[0],[],true,now);assert.equal(held.state,"held");
-  for(const key of ["address","point","viewerUrl","requiredViews"]) assert.ok(!(key in held));
+  for(const key of ["address","point","viewerUrl","requiredViews","nextBrowserView","combinedNextView","nextView"]) assert.ok(!(key in held));
   assert.equal(rest.page[1].site.kind,"universe");
   const different=browserQueuePage([...samples,site("WB-PHX-9907",{kind:"universe"})],noAttempt,pageOpts({scope:"all",cursor:first.nextCursor}),now);
   assert.equal(different.inventoryChanged,true);
@@ -96,4 +96,43 @@ test("a failed repeat visit leaves evidence open, gives new sites a turn and res
     outcome:"no-line-of-sight" as const,searchedFrom:"West curb and second intersection",nextCheck:"Inspect from inside."}));
   const completed=browserQueueState(s,{...attempt,review:{...attempt.review,angleAttempts:complete}},now);
   assert.equal(completed.nextAttemptAt,"2027-03-05T10:00:00.000Z");
+});
+
+test("browser work distinguishes an untried exit from complete combined photo coverage",()=>{
+  const sample=site("PIPE-PHX-9900");
+  const angles=browserAngleChecks(sample,partial,now);
+  const complete=angles.map(({angle})=>({...partial.views[0],angle}));
+  const review={...partial,views:complete.filter(v=>v.angle!=="exit")};
+  const row=(input:BrowserGroundReview,automatic=true)=>{
+    const page=browserQueuePage([sample],()=>({review:input,locationChanged:false}),pageOpts({scope:"all"}),now);
+    const result=browserWorkRow(page.page[0],automatic ? [{view:"exit",sourceUrl:"https://example.test/exit",
+      date:"2026-01",visibility:"clear",alignment:"matched"}] : [],automatic,now);
+    assert.ok("nextBrowserView" in result);
+    return result;
+  };
+  const exit=row(review);
+  assert.deepEqual([exit.state,exit.nextBrowserView,exit.combinedNextView,exit.nextView],["revisit","exit",null,null]);
+  assert.ok(exit.requiredViews.every(v=>v.status==="recent"));
+  const browserOnly=row(review,false);
+  assert.deepEqual([browserOnly.nextBrowserView,browserOnly.combinedNextView,browserOnly.nextView],["exit","exit","exit"]);
+  const current=row({...partial,views:complete});
+  assert.deepEqual([current.state,current.nextBrowserView],["current",null]);
+});
+
+test("browser view prioritizes untried angles, then the first retry due",()=>{
+  const sample=site("PIPE-PHX-9900");
+  const angleAttempts=browserAngleChecks(sample,partial,now).filter(c=>c.state==="untried").map(({angle})=>({
+    angle, checkedAt:angle==="exit" ? "2026-12-01T00:00:00Z" : partial.reviewedAt, outcome:"obscured" as const,
+    searchedFrom:"Public road", nextCheck:"Check from the opposite curb."}));
+  function work(attempts:typeof angleAttempts) {
+    const attempt={review:{...partial,angleAttempts:attempts},locationChanged:false};
+    const page=browserQueuePage([sample],()=>attempt,pageOpts({scope:"all"}),now);
+    const row=browserWorkRow(page.page[0],[],true,now);
+    assert.ok("nextBrowserView" in row);
+    return row;
+  }
+  const incomplete=work(angleAttempts.filter(a=>a.angle!=="parking"));
+  assert.deepEqual([incomplete.state,incomplete.nextBrowserView],["revisit","parking"]);
+  const waiting=work(angleAttempts);
+  assert.deepEqual([waiting.state,waiting.nextBrowserView,waiting.nextAttemptAt],["waiting","exit","2027-03-01T00:00:00.000Z"]);
 });

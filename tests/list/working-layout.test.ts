@@ -121,6 +121,26 @@ test("list, visit, sensitivity and shared export use one filed pair despite comp
   for (const n of [lead.baseCost!,lead.highCost!]) assert.ok(csv.includes(n.toFixed(2)));
 });
 
+test("signed workbook readback checks the shared visit against both list and map ledgers",async()=>{
+  const {alternativesMatch,nativeVisitsMatch}=await import("../../scripts/verify-visit-projection.mjs");
+  const row=currentRow();
+  const review=JSON.parse(JSON.stringify({rows:[row],filed:[],visitRecommendations:recommendVisits([row])}));
+  const [visit]=review.visitRecommendations;
+  const deal=review.rows[0];
+  const map=new Map([[row.id,deal]]);
+  const preferences={visits:{},canChoose:true,canCoordinate:false};
+  assert.equal(nativeVisitsMatch(review,map,preferences),true);
+  const [lead]=visit.alternatives;
+  assert.ok(lead.working);
+  for (const change of [{baseCost:lead.baseCost+0.01},{highUtility:1},{conversionCost:0},{working:false},
+      {priceDate:"outdated"},{netCashCredit:0},{screenIndex:0},{offerPrice:1},{footprintId:"mix-demo-east"}]) {
+    assert.equal(alternativesMatch({...visit,alternatives:[{...lead,...change}]},deal),false);
+  }
+  const other=structuredClone(deal);
+  other.charging.workingLayout.layoutRevision="old";
+  assert.equal(nativeVisitsMatch(review,new Map([[row.id,other]]),preferences),false);
+});
+
 test("drift, a changed revision, a missing saved input and blocked geometry cannot promote a competing layout",()=>{
   for(const bad of ["price","revision","work","hold"]){
     const row=currentRow(), working=row.charging!.workingLayout!;

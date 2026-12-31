@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import * as nativeOffer from "../lib/charging/acquisitionOffer.ts";
 import * as nativeLedger from "../lib/charging/screenLedger.ts";
+import * as nativeWorking from "../lib/charging/workingLayout.ts";
 import * as nativeUtility from "../lib/charging/utility.ts";
 import * as nativeFrameEvidence from "../lib/selection/visitFrameEvidence.ts";
 import * as nativeAssessments from "../lib/spaces/assessmentLoad.ts";
@@ -10,6 +11,7 @@ import * as visitDecisions from "../lib/selection/nativeVisit.ts";
 
 const offerModel = nativeOffer.default ?? nativeOffer;
 const ledgerModel = nativeLedger.default ?? nativeLedger;
+const workingModel = nativeWorking.default ?? nativeWorking;
 const finite = n => Number.isFinite(n) ? n : null;
 const evidence = nativeFrameEvidence.default ?? nativeFrameEvidence;
 const assessment = nativeAssessments.default ?? nativeAssessments;
@@ -34,10 +36,30 @@ export function alternativesMatch(visit, row) {
     if (keys.has(alternative.key)) return false;
     keys.add(alternative.key);
     const footprint = footprints.find(layout => layout.mixId === alternative.footprintId && layout.stalls === alternative.stalls);
-    if (!footprint || footprint.groundFit?.status === "hold") return false;
+    if (!footprint || footprint.accessConflict || footprint.groundFit?.status === "hold") return false;
     const supported = footprint.groundFit ? Math.min(footprint.stalls, footprint.groundFit.low) : null;
-    if (alternative.condition !== footprint.condition || alternative.supportedStalls !== supported
+    if (alternative.supportedStalls !== supported
       || alternative.conditionalStalls !== (supported === null ? null : footprint.stalls - supported)) return false;
+    // A shared comparison has its own signed terms and two budgets. It has
+    // no preliminary screen index, even when another drawing has the same size.
+    const working = row.charging?.workingLayout;
+    if (alternative.working) {
+      if (working?.status !== "priced" || !workingModel.verifyWorkingPair(working)
+        || working.layoutRevision !== visit.layoutRevision || alternative.screenIndex !== undefined
+        || working.mixId !== footprint.mixId || working.stalls !== footprint.stalls
+        || !isDeepStrictEqual(working.parts, footprint.parts)) return false;
+      const offer = row.charging.offerCase?.key === "working/" + working.mixId ? row.charging.offerCase : undefined;
+      return alternative.terms === "purchase" && alternative.condition === working.condition
+        && alternative.price === working.price && alternative.priceBasis === working.ledger.priceBasis
+        && alternative.sourceUrl === working.source && alternative.priceDate === working.asOf
+        && alternative.conversionCost === working.conversionCost && alternative.displacedIncome === working.annualDisplaced
+        && alternative.retainedCash === working.retainedCash && alternative.netCashCredit === working.retainedCash - working.annualDisplaced
+        && alternative.baseUtility === working.baseUtility && alternative.highUtility === (working.higherUtility ?? working.baseUtility * 1.5)
+        && alternative.baseCost === working.baseCost && alternative.highCost === working.higherCost
+        && alternative.benchmark === working.benchmark && alternative.offerTier === offer?.tier && alternative.offerPrice === offer?.offer
+        && alternative.basePriceCeiling === offer?.central.ceiling && alternative.highPriceCeiling === offer?.high.ceiling;
+    }
+    if (working?.mixId === footprint.mixId || alternative.condition !== footprint.condition) return false;
     if (alternative.screenIndex === undefined) {
       return alternative.conversionCost === (footprint.conversionCost ?? null)
         && alternative.displacedIncome === (footprint.lostAnnualCash ?? null) && alternative.netCashCredit == null

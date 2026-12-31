@@ -17,6 +17,8 @@ export type LedgerBasis = {
   inputs:LedgerInputs; terms:"purchase"|"lease"; condition:string; space:string;
   priceBasis:string; cashBasis:string; source?:string|null; date?:string|null; proxy?:number|null;
   // The layout may be a conditional screen rather than a proven fit.
+  // Keep the source purchase conditions separate when a work allowance adds a display note.
+  termsValidation?:string|null;
   validation?:string; hypothetical?:boolean; creditCash?:boolean; workbookDefaults?:Changes;
   rightsByArea?:Record<string,boolean>; parts?:{area:string;stalls:number}[]; businessType?:string; siteDrivers?:boolean; withheldOperatingCash?:number;
   parcel?:boolean; conversionRecorded?:boolean; displacedRecorded?:boolean;

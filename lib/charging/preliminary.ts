@@ -110,6 +110,7 @@ function costCase(d: DealProps, a?: PurchaseAssumptions, selected?: ScreenTenure
     const ledger:LedgerBasis = {
       mixId:layout.mixId, componentIds:layout.componentIds, areaKinds:layout.areaKinds, terms, siteDrivers:true, withheldOperatingCash:incomeUnverified?businessCash??undefined:undefined, parts:layout.parts, rightsByArea:layout.rightsByArea, businessType:d.business_type, creditCash:trial?.assumptions.creditCash, condition:layout.condition, space:layout.system ? layout.stalls+" assessed stalls" : space, priceBasis:needsPropertyTerms ? offer?.label || "Workbook property ask" : priceBasis, cashBasis:incomeUnverified ? "Positive business income excluded until conversion losses are quantified" : layoutCashBasis, hypothetical:false,
       ...(validation ? {validation} : {}),
+      ...(assumedWork ? {termsValidation:planning?.validation ?? null} : {}),
       parcel:layout.parcel, conversionRecorded:layout.conversionCost!=null, displacedRecorded:layout.lostAnnualCash!=null,
       workbookDefaults:trial ? {volume:100,unitBuild:c.unitBuild,postCost:c.attendant,upgrade:c.upgrade,cash:businessCash??0} : undefined,
       source:planning ? planning.source : lease || (filed && !needsPropertyTerms) ? null : offer?.source, date:planning ? planning.date : lease || (filed && !needsPropertyTerms) ? null : offer?.date,

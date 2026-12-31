@@ -62,7 +62,6 @@ import * as viewsId from "@/lib/api/handlers/actions/views-id";
 import * as digest from "@/lib/api/handlers/alerts/digest";
 import * as flush from "@/lib/api/handlers/alerts/flush";
 import * as alertFlushCron from "@/lib/api/handlers/cron/alert-flush";
-import * as parcelReconciliation from "@/lib/api/handlers/cron/verified-parcels";
 import * as workbookSyncCron from "@/lib/api/handlers/cron/workbook-sync";
 import * as preferences from "@/lib/api/handlers/alerts/preferences";
 import * as alertTest from "@/lib/api/handlers/alerts/test";
@@ -183,7 +182,7 @@ export const apiRoutes: ApiRoute[] = [
   route("/api/alerts/digest", { GET: digest.GET as Handler }),
   route("/api/alerts/flush", { GET: flush.GET as Handler, POST: flush.POST as Handler }),
   route("/api/cron/alert-flush", { GET: alertFlushCron.GET as Handler }),
-  route("/api/cron/workbook-sync", { GET: workbookSyncCron.GET as Handler, POST: parcelReconciliation.POST as Handler }),
+  route("/api/cron/workbook-sync", { GET: workbookSyncCron.GET as Handler }),
   route("/api/alerts/preferences", { GET: preferences.GET as Handler, PUT: preferences.PUT as Handler }),
   route("/api/alerts/test", { POST: alertTest.POST as Handler }),
   route("/api/data/areas", { GET: areas.GET as Handler }),

@@ -7,7 +7,12 @@ import { canReadFinancials } from "@/lib/agent/access";
 import { groundScreenInventory, readGroundScreenReceipts, siteGroundScreen } from "@/lib/spaces/automatedGround";
 import { isSession, privateHeaders, requireUser } from "@/lib/guard";
 import { mapCatalog } from "@/lib/spaces/mapCatalogLoad";
-import { layoutAssessment } from "@/lib/spaces/assessmentLoad";
+import { visitAnalysis } from "@/lib/spaces/visitAnalysis";
+import { purchaseFile } from "@/lib/purchaseReviewLoad";
+import { opportunityRegister } from "@/lib/selection/opportunityLoad";
+import { reviewAtStage } from "@/lib/selection/opportunity";
+import type { DealProps } from "@/lib/types";
+import { filedStudy, layoutAssessment } from "@/lib/spaces/assessmentLoad";
 import { publicFrontageForSite } from "@/lib/spaces/frontageLoad";
 import { triage } from "@/lib/spaces/triage";
 import { draftModelReady, generateOptions } from "@/lib/spaces/generateOptions";
@@ -43,7 +48,11 @@ export async function GET(request: Request) {
   if (view === "photo-screening") {
     return json({automaticScreening: await groundScreenInventory(await readSpaceInventory())});
   }
-  if (view === "filed") return json({assessment:spatialOnly(layoutAssessment(id),session.actionRole)});
+  if (view === "filed") {
+    const assessment=spatialOnly(layoutAssessment(id),session.actionRole);
+    const study=assessment && canReadFinancials(session.actionRole) && filedStudy(id);
+    return json({assessment:study && assessment ? {...assessment,row:{...assessment.row,visitStudy:study}} : assessment});
+  }
   if (view === "frontage") return json(await publicFrontageForSite(id));
   if (view === "browser-queue") {
     const options=browserQueueOptions(params);
@@ -104,7 +113,7 @@ export async function GET(request: Request) {
   const {entries,groundReceipts,observationsAvailable,draftsAvailable} = await resolveSpaceAssessments(undefined,id);
   const site = entries[0];
   const selected=site?.assessment;
-  const outlines=selected?.row.image && (selected.row.photoChecks?.length || view === "drawing") ? await mapCatalog([],[[id,selected.row]]) : undefined;
+  const outlines=selected?.row.image ? await mapCatalog([],[[id,selected.row]]) : undefined;
   const mapped=outlines?.sites.find(s=>s.id===id), edited=mapped?.zones;
   const outlinesCurrent=observationsAvailable && (outlines?.reviewsAvailable ?? true);
   if (view === "drawing") {
@@ -127,7 +136,15 @@ export async function GET(request: Request) {
   ]);
   const viewer = siteFrontageOrientation(site);
   const browserReview = site ? readBrowserGroundReview(id,site) : null;
-  return json({assessment:detail ? {...detail,row:{...detail.row,photoChecks:photoChecks.map(c=>{
+  const fit=browserFit ?? (site ? pipelineFit(mapped,selected?.row,outlinesCurrent,site.source?.bays_that_fit) : undefined);
+  const book=canReadFinancials(session.actionRole) && site?.kind==="pipeline" && site.cohort==="active" ? purchaseFile() : null;
+  const raw=site?.source as DealProps | undefined, inputs=book?.sites[id];
+  const finance=book && raw && site ? {site:{...raw,chargingSpace:fit,
+    opportunityReview:reviewAtStage(opportunityRegister()?.sites[id],site.stage),
+    ...(inputs ? {purchase:{inputs,assumptions:book.assumptions}} : {})},assumptions:book.assumptions} : undefined;
+  const analysis=site ? visitAnalysis({row:detail?.row,edited,current:outlinesCurrent,
+    study:filedStudy(id),fit,browser:browserReview,checks:photoChecks,finance}) : undefined;
+  return json({visitAnalysis:analysis,assessment:detail ? {...detail,row:{...detail.row,photoChecks:photoChecks.map(c=>{
     const binding=detail.row.photoChecks?.find(b=>b.sourceUrl===c.sourceUrl && b.date===c.date && b.observation===c.observation && b.nextCheck===c.nextCheck &&
       b.effect===c.effect && b.browserViewKey===c.browserViewKey && (!c.landmark || c.landmark===b.landmark));
     return {...c,observedArea:binding?.observedArea ?? c.area,...(c.anchored && binding?.footprint ? {footprint:binding.footprint,bindingRevision:binding.bindingRevision} : {})};

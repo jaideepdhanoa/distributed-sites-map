@@ -85,3 +85,34 @@ export function layoutAssessment(site: string): { row: Assessment; reviewedOn: s
   const checked = assessmentSchema.safeParse(file.sites?.[site]);
   return checked.success ? { row: checked.data, reviewedOn: checked.data.reviewedOn ?? file.reviewedOn } : null;
 }
+
+// An isolated drawing must not become another area of the shared layout. In
+// particular, do not hydrate financial trial inputs on the portfolio/map paths.
+const text = z.string().trim().min(1).max(1200);
+const amount = z.number().nonnegative().max(1e11);
+export const studySchema = z.object({
+  version:z.literal(1), asOf:z.string().regex(/^\d{4}-\d\d-\d\d$/),
+  baseRevision:assessmentSchema.shape.revision,
+  baseImageId:z.string().regex(/^[a-f0-9]{16}$/).nullable(),
+  image:assessmentSchema.shape.image.unwrap(),
+  outline:z.array(z.tuple([percent,percent])).min(3).max(100),
+  alternatives:z.array(z.object({
+    id:z.string().trim().min(1).max(100), title:text, test:text,
+    assessment:assessmentSchema.omit({image:true}).strict(),
+    links:z.record(z.string().min(1),z.array(z.string().regex(/^[a-f0-9]{64}$/)).max(500)),
+  }).strict()).min(1).max(32),
+  pricing:z.object({
+    purchaseUSD:amount.positive(),annualCashUSD:z.number().min(-1e11).max(1e11),
+    conversionUSD:amount,lowUtilityUSD:amount,highUtilityUSD:amount,
+    sourceUrl:z.string().url().regex(/^https:\/\//),notes:text,
+  }).strict().refine(x=>x.highUtilityUSD>=x.lowUtilityUSD).optional(),
+}).strict().refine(s=>new Set(s.alternatives.map(a=>a.id)).size===s.alternatives.length);
+export type VisitStudy = z.infer<typeof studySchema>;
+
+export function filedStudy(site:string) {
+  if (!safeSiteId(site)) return;
+  const raw=assessmentFile()?.sites?.[site] as {visitStudy?:unknown}|undefined;
+  if (raw?.visitStudy===undefined) return;
+  const study=studySchema.safeParse(raw.visitStudy);
+  return study.success ? study.data : null;
+}

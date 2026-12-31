@@ -9,6 +9,8 @@ import ParcelInventory from "./ParcelInventory";
 import { DrawingLabels, GuideToggle } from "./LayoutGuide";
 import PhotoFitChecks from "./PhotoFitChecks";
 import OutlineTools from "./OutlineTools";
+import VisitAnalysis from "./VisitAnalysis";
+import type { VisitAnalysis as Analysis } from "@/lib/spaces/visitAnalysis";
 import OptionAerial from "./OptionAerial";
 import GroundReviewPanel from "./GroundReviewPanel";
 import AutomatedGroundReview, { type AutomatedReview, type BrowserReview } from "./AutomatedGroundReview";
@@ -173,6 +175,7 @@ export default function SpaceOptions({ site, photos, compact, onOpen, onOverlay,
   const linked = params.get("panel") === "space-options";
   const groundLink = params.get("ground") === "1";
   const [open,setOpen] = useState(linked && !compact);
+  const [analysis,setAnalysis]=useState<{site:string;data:Analysis}>();
   const [loaded,setLoaded] = useState<Loaded | null | undefined>();
   const [error,setError] = useState(false);
   const [canDraft,setCanDraft] = useState(false);
@@ -192,7 +195,7 @@ export default function SpaceOptions({ site, photos, compact, onOpen, onOverlay,
     setError(false);
     fetch("/api/data/space-options?site=" + encodeURIComponent(site), { signal: ac.signal, cache: "no-store" })
       .then(async response => { if (!response.ok) throw Error(); return response.json(); })
-      .then(data => { if (!ac.signal.aborted) { setCoverage(data.screenCoverage); setAutomaticReview(data.automatedGroundReview); setBrowserReview(data.browserGroundReview); setLoaded(data.assessment ? {...data.assessment, browserFit:data.browserFit, alternative:data.alternative} : null); setCanDraft(Boolean(data.canDraft)); } })
+      .then(data => { if (!ac.signal.aborted) { setAnalysis(data.visitAnalysis ? {site,data:data.visitAnalysis} : undefined); setCoverage(data.screenCoverage); setAutomaticReview(data.automatedGroundReview); setBrowserReview(data.browserGroundReview); setLoaded(data.assessment ? {...data.assessment, browserFit:data.browserFit, alternative:data.alternative} : null); setCanDraft(Boolean(data.canDraft)); } })
       .catch(() => { if(!ac.signal.aborted) setError(true); });
     return () => ac.abort();
   }, [site, retry, groundEpoch]);
@@ -229,7 +232,8 @@ export default function SpaceOptions({ site, photos, compact, onOpen, onOverlay,
   return <section ref={ref} data-evidence="space-options" aria-labelledby={titleId} className="space-options" data-testid="space-options">
     <div className="space-heading"><Layers3 size={19} aria-hidden="true"/><h3 id={titleId}>Space options</h3></div>
     {row?.zones.some(z=>z.kind!=="clear") && <a className="paper-btn" href={workingMix ? workingDrawingHref(site, workingMix) : spacesMapHref(site)}>{workingMix ? "Open shared acquisition drawing" : "Open spaces on main map"}</a>}
-    {row && !open && <div className="space-top">
+    {analysis?.site===site && !error && <VisitAnalysis key={site+groundEpoch} data={analysis.data} image={row?.image}/>}
+    {row && !open && !analysis?.data.cases.length && <div className="space-top">
       {row.image && <div className="space-thumb"><OptionAerial image={row.image} zones={row.zones} thumbnail/><button type="button" className="text-link" aria-label="Open annotated layout" onClick={() => setOpen(true)} /></div>}
       <div><strong>{stallLead(row, recordedStalls, loaded?.browserFit?.value || fitLabel)}</strong>
       <p className="layer-meta">{row.inventory ? "Whole-parcel assessment" : first ? first.label : row.status === "hold" ? "Parcel or imagery check" : row.status === "needs-image" ? "Aerial needed" : "Layout needs measurement"}</p>

@@ -1,0 +1,116 @@
+import type { VisitStudy } from "./assessmentLoad";
+import { assessedCases, layoutRights } from "./assessedMix";
+import { containsPolygon, sketchCase, type ParcelCase } from "./parcelLayout";
+import { isHistoricalCapture } from "./angleCoverage";
+import { browserViewKey, type BrowserGroundReview } from "./browserGround";
+import type { Assessment, Zone } from "./options";
+import type { PhotoCheck } from "./photoChecks";
+import type { PipelineFit } from "./pipelineFit";
+import { filedPurchaseLedger, preliminaryCost } from "../charging/preliminary";
+import type { LedgerBasis } from "../charging/screenLedger";
+import { resolveWorkingLayout } from "../charging/workingLayout";
+import type { DealProps } from "../types";
+import type { PurchaseAssumptions } from "../purchaseReview";
+
+type Scenario = {
+  id:string; title:string; test:string; drawing:ParcelCase; links:Record<string,string[]>;
+  zones?:Zone[]; rights:number; supported:number|null; checks:string[];
+  ledger?:LedgerBasis; high?:number; reason?:string;
+};
+type Source = {
+  row?:Assessment; edited?:Zone[]; current:boolean; study?:VisitStudy|null; fit?:PipelineFit;
+  browser:BrowserGroundReview|null; checks:PhotoCheck[];
+  finance?:{site:DealProps;assumptions:PurchaseAssumptions};
+};
+
+function purchaseTest(finance:Source["finance"], study:VisitStudy, count:number, test:string, id:string) {
+  const p=study.pricing;
+  if (!finance || !p) return {};
+  const {site,assumptions}=finance;
+  if (site.listing_removed || site.opportunityReview?.primary.disposition==="Watch availability" || site.opportunityReview?.primary.route==="Operating lease" ||
+      site.chargingSpace?.value==="Use unavailable") return {reason:"Recheck purchase availability and rights."};
+  const result=filedPurchaseLedger(site,assumptions,{value:p.purchaseUSD, label:"Conditional purchase test",
+    source:p.sourceUrl,date:study.asOf,validation:p.notes,layouts:[{stalls:count,condition:test,parcel:true,mixId:id}]});
+  if ("reason" in result) return {reason:result.reason};
+  const ledger:LedgerBasis={...result.ledger,terms:"purchase",hypothetical:true, cashBasis:p.notes,
+    withheldOperatingCash:undefined,inputs:{...result.ledger.inputs,price:p.purchaseUSD,cash:p.annualCashUSD,
+      conversion:p.conversionUSD,upgrade:p.lowUtilityUSD,displaced:0}};
+  return {ledger,high:p.highUtilityUSD};
+}
+
+/** Runs for every eligible site. A trial owns one frame and one set of mutually
+ * exclusive rows. It is never passed to the portfolio solver as additive space. */
+export function visitAnalysis({row,edited,current,study,fit,browser,checks,finance}:Source) {
+  const views=browser?.status==="inspected" ? browser.views.map(view=>({
+    ...view,key:browserViewKey(view),historical:isHistoricalCapture(view.captureDate ?? undefined),
+  })) : [];
+  const known=new Set(views.map(v=>v.key));
+  const linked=new Set<string>();
+  const cases:Scenario[]=[];
+  const warnings:string[]=[];
+  const native=edited ?? row?.zones ?? [];
+  const crosswalk:Record<string,string[]>=Object.create(null);
+  for (const c of checks) {
+    if (!c.anchored || !c.browserViewKey || !known.has(c.browserViewKey)) continue;
+    const zone=native.find(z=>z.label===c.area);
+    if (zone) {
+      (crosswalk[zone.id || zone.label]??=[]).push(c.browserViewKey);
+      linked.add(c.browserViewKey);
+    }
+  }
+  const stale=study && (study.baseRevision!==row?.revision || study.baseImageId!==(row?.image?.id ?? null));
+  if (study===null) warnings.push("The filed trial could not be validated.");
+  if (stale) warnings.push("The reference drawing changed. Recheck the alternative footprints.");
+  if (!current) warnings.push("Current outline or field edits are unavailable. Prices are withheld.");
+  if (study && !stale && current) {
+    for (const item of study.alternatives) {
+      const trial={...item.assessment,image:study.image};
+      const drawing=trial.parcelCases?.[0];
+      const sketch=drawing && sketchCase(drawing,trial.zones,study.image);
+      const unavailable=drawing?.rows.some(r=>trial.zones.find(z=>z.label===r.area)?.useRight?.status==="unavailable");
+      if (!drawing || !sketch || unavailable || ![...sketch.stalls,...sketch.aisles].every(p=>containsPolygon(study.outline,p))) {
+        warnings.push(item.title+" needs a new geometry or access check."); continue;
+      }
+      const links:Record<string,string[]>=Object.create(null);
+      let missing=!item.links.route?.length || trial.zones.some(z=>!z.id || !item.links[z.id]?.length)
+        || new Set(trial.zones.map(z=>z.id)).size!==trial.zones.length;
+      for (const [id,keys] of Object.entries(item.links)) {
+        if (id!=="route" && !trial.zones.some(z=>z.id===id)) { missing=true;continue; }
+        links[id]=keys.filter(k=>known.has(k));
+        if (links[id].length!==keys.length) missing=true;
+        for (const key of links[id]) linked.add(key);
+      }
+      const id="study:"+item.id;
+      const price=missing ? {reason:"Dated camera references changed. Recheck before pricing."} :
+        purchaseTest(finance,study,sketch.stalls.length,item.test,id);
+      cases.push({id,title:item.title,test:item.test,links,zones:trial.zones,
+        drawing:{name:drawing.name,condition:drawing.condition,rows:drawing.rows,approach:drawing.approach},
+        rights:layoutRights(drawing.rows,trial.zones).documented,supported:null,checks:[trial.summary],...price});
+    }
+  }
+  if (row?.image && current && row.status==="reviewed") {
+    const working=finance && resolveWorkingLayout(finance.site,finance.assumptions);
+    const prices=finance && preliminaryCost(finance.site,finance.assumptions);
+    for (const drawing of assessedCases(native,row.image,row)) {
+      const id=drawing.mixId;
+      if (!id || cases.some(c=>c.id===id)) continue;
+      const layout=fit?.layouts?.find(l=>l.mixId===id);
+      const ground=layout?.groundFit;
+      const active=working?.mixId===id ? working : undefined;
+      const priced=prices && "layouts" in prices ? prices.layouts.find(l=>l.mixId===id) : undefined;
+      const allowed=ground?.status!=="hold" && layout && (!ground || layout.stalls<=ground.high);
+      const ledger=allowed ? (active ? active.ledger : priced?.ledger) : undefined;
+      const reason=active?.status==="needs-review" ? active.reason : prices && "reason" in prices ? prices.reason : undefined;
+      const rights=layoutRights(drawing.rows,native);
+      const {name,condition,rows,approach}=drawing;
+      cases.push({id,title:name,test:condition,drawing:{name,condition,rows,approach},links:crosswalk,
+        rights:rights.documented,supported:ground?.status==="hold" ? null : ground?.low ?? null,
+        checks:[...rights.checks,...(ground?.checks??[])],ledger,
+        high:active ? active.higherUtility ?? undefined : priced?.downside.upgrade,reason});
+    }
+  }
+  return {cases,views,unlinked:views.filter(v=>!linked.has(v.key)).map(v=>v.key),warnings,
+    native,studyImage:study && !stale && current ? study.image : undefined,
+    revision:row?.revision,asOf:study?.asOf,canPrice:Boolean(finance)};
+}
+export type VisitAnalysis=ReturnType<typeof visitAnalysis>;

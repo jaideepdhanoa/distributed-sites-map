@@ -17,7 +17,7 @@ export type Sketch = { stalls: Point[][]; aisles: Point[][]; firstSlot?:number; 
 export const inventoryLabels = { parking: "Existing parking", ground: "Undeveloped ground", operations: "Outdoor operations and access", bays: "Service or wash bays" };
 export type Inventory = Record<keyof typeof inventoryLabels, string>;
 
-function feetPerPercent(frame?: Frame): Point | null {
+export function feetPerPercent(frame?: Frame): Point | null {
   if (!frame) return null;
   if (frame.bounds) {
     const [w,n,e,s] = frame.bounds;

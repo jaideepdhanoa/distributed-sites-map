@@ -91,3 +91,39 @@ test("the larger envelope uses actual curb frontage and angled end space",()=>{
   assert.ok(angled.required>89 && angled.required<90);
   assert.equal(angled.aisle,18);
 });
+
+test("access probes bind to a single drawing and never upgrade support or change its mix",()=>{
+  const site={...trial,image:study.image};
+  const query={row:site,current:true,browser:null,checks:[]};
+  const first=visitAnalysis(query).cases[0];
+  assert.ok(first);
+  const path:Point[]=[[15,2],[15,34]];
+  const route={mixId:first.id,revision:site.revision,frameId:site.image.id,status:"conflict" as const,
+    note:"Keep lane free",source:"Field notes",approach:path,branches:[path],checks:[{p:path[0],title:"Gate",text:"Check width"}]};
+  const result=visitAnalysis({...query,routes:[route]});
+  assert.equal(result.cases.filter(c=>c.route).length,1);
+  assert.deepEqual(result.cases[0].drawing,first.drawing);
+  assert.equal(result.cases[0].supported,null);
+  assert.equal(result.cases[0].ledger,undefined);
+  assert.match(result.cases[0].reason!,/conflict/i);
+  for(const change of [{frameId:"different"},{revision:"different"},{mixId:"different"}]){
+    const stale=visitAnalysis({...query,routes:[{...route,...change}]});
+    assert.ok(stale.cases.every(c=>!c.route));
+    assert.ok(stale.warnings.length);
+  }
+  const moved=visitAnalysis({...query,routes:[route],edited:site.zones.map(z=>({...z,points:outline}))});
+  assert.ok(moved.cases.every(c=>!c.route));
+  assert.equal(visitAnalysis({...query,routes:[route],current:false}).cases.length,0);
+});
+
+test("a separate study frame cannot borrow routes from the active parcel or price blocked rows",()=>{
+  const route={mixId:"study:one",revision:trial.revision,frameId:study.image.id,status:"conflict" as const,
+    note:"Obstructed",source:"Test",approach:outline,checks:[{p:outline[0],title:"Entry",text:"Check gate"}]};
+  const data=visitAnalysis({...input,finance,routes:[route]});
+  assert.equal(data.cases[0].route,route);
+  assert.equal(data.cases[0].ledger,undefined);
+  assert.equal(data.initial,"study:two");
+  assert.ok(data.cases[1].ledger);
+  assert.equal(data.cases[1].route,undefined);
+  assert.ok(visitAnalysis({...input,routes:[{...route,frameId:"other"}]}).warnings.length);
+});

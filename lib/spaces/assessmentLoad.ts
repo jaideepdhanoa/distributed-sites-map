@@ -42,7 +42,7 @@ export const assessmentSchema = z.object({
 });
 
 function assessmentFile() {
-  const file = readGeneratedOptional("space-layouts.json") as { version?: number; sites?: Record<string, unknown>; reviewedOn?: string } | undefined;
+  const file = readGeneratedOptional("space-layouts.json") as { version?: number; sites?: Record<string, unknown>; routeTrials?: Record<string, unknown>; reviewedOn?: string } | undefined;
   if (file?.version !== 1 || !file.reviewedOn || !/^\d{4}-\d\d-\d\d$/.test(file.reviewedOn)) return null;
   return file;
 }
@@ -115,4 +115,34 @@ export function filedStudy(site:string) {
   if (raw?.visitStudy===undefined) return;
   const study=studySchema.safeParse(raw.visitStudy);
   return study.success ? study.data : null;
+}
+
+
+const anchor=z.tuple([percent,percent]);
+const path=z.array(anchor).min(2).max(160);
+const caption=z.string().trim().min(1).max(100);
+export const routeTrialSchema=z.object({
+  revision:assessmentSchema.shape.revision,
+  frameId:assessmentSchema.shape.image.unwrap().shape.id,
+  mixId:z.string().trim().min(1).max(200),
+  status:z.enum(["test","partial","conflict"]),
+  note:z.string().trim().min(1).max(1200),
+  source:z.string().trim().min(1).max(400),
+  approach:path,branches:z.array(path).max(6).optional(),
+  checks:z.array(z.object({p:anchor,title:z.string().trim().min(1).max(120),text:z.string().trim().min(1).max(600)})).min(1).max(12),
+  labels:z.array(z.object({p:anchor,text:caption})).max(30).optional(),
+  obstacles:z.array(z.array(anchor).min(3).max(160)).max(30).optional(),
+  band:z.array(anchor).min(3).max(600).optional(),
+  widthFt:z.number().positive().max(100).optional(),
+}).strict();
+export type RouteTrial=z.infer<typeof routeTrialSchema>;
+
+// Access probes are evidence only. They must never change an assessed mix ID.
+export function filedRoutes(site:string) {
+  if (!safeSiteId(site)) return;
+  const rows=assessmentFile()?.routeTrials?.[site];
+  if (rows===undefined) return;
+  const parsed=z.array(routeTrialSchema).max(80).safeParse(rows);
+  if (!parsed.success || new Set(parsed.data.map(t=>t.mixId)).size!==parsed.data.length) return null;
+  return parsed.data;
 }

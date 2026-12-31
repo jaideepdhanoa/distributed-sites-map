@@ -47,8 +47,8 @@ export function GuideToggle({shown, onChange}: {shown:boolean; onChange:(next:bo
 /** Keep the complete wording available even when leaders collide at a small zoom. */
 export function DrawingLabels({zones,sketch}: Pick<LayoutGuideInput,"zones"|"sketch">) {
   if (!zones.length && !sketch) return null;
-  return <details data-testid="drawing-labels" style={{margin:"8px 0",fontSize:13,lineHeight:1.45,overflowWrap:"anywhere"}}>
-    <summary style={{cursor:"pointer",fontWeight:700}}>All drawing labels</summary>
+  return <details className="disclosure" data-testid="drawing-labels" style={{margin:"8px 0",fontSize:13,lineHeight:1.45,overflowWrap:"anywhere"}}>
+    <summary className="disclosure" style={{cursor:"pointer",fontWeight:700}}>All drawing labels</summary>
     {sketch && <p>{filedApproach(sketch).length
       ? "Proposed entry → check turns → check return. Confirm the exit separately."
       : "Entry, turns and exit need a traced path."}</p>}

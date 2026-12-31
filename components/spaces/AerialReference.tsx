@@ -21,9 +21,9 @@ export function aerialReference({image,box,zones,active,sketch}:Props) {
     meters=geodesicInverse({lng:west,lat},{lng:east,lat}).meters/image.width;
   }
   if (!(meters>0 && Number.isFinite(meters))) return null;
-  const capacity=78*unit*meters/0.3048;
-  const step=10**Math.floor(Math.log10(capacity));
-  const feet=[5,2,1].map(n=>step*n).find(n=>n<=capacity);
+  const maxBarFeet=78*unit*meters/0.3048;
+  const step=10**Math.floor(Math.log10(maxBarFeet));
+  const feet=[5,2,1].map(n=>step*n).find(n=>n<=maxBarFeet);
   if (!feet || feet<1) return null;
   const length=feet*0.3048/meters/unit;
   const offset=bounds ? 28 : 8;

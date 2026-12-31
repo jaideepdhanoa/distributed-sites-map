@@ -153,7 +153,7 @@ function slidePages(p:PacketReport):Section[] {
   const photos=images.filter(f=>!plans.includes(f));
   const cover=photos.length>4?photos[0]:null;
   const views=cover?photos.slice(1):photos;
-  const terms=area?"Starting rent / mo":"Opening price";
+  const terms=area?"Starting base rent / mo":"Opening price";
   const units=area?" all-in / mo":"";
   const power=s?.loadKw;
   const caution="Internal draft. No offer, expenditure or signature is authorized by this document.";
@@ -182,13 +182,13 @@ function slidePages(p:PacketReport):Section[] {
       (links.length?'<p class="small">'+links.slice(0,3).map(link).join(" / ")+'</p>':"")],
     ["Cost per charge at the proposed opening",'<div class="ledger">'+openingLedger(b,plan)+'</div>'],
     sensitivity,
-    ["Power request and capacity",
+    ["Utility request and available power",
       band([["Recorded load",numeric(power)?count(power/1000,3)+" MW":"To verify"],
         ["Power evidence",note(s?.powerStatus)],["Net works budget",money(b.upgrade)]])+
       label("Scope and source.",note(s?.powerSource))+
       (stages.length?grid(["Power checks","Owner","Due","Status"],stages.slice(0,3).map(c=>[
         note(c.item),note(c.owner),note(c.due),note(c.status)])):"")+
-      '<aside>Confirm the filed load, remaining site demand, customer share and delivery date with the utility. A budget alone does not establish available capacity.</aside>'],
+      '<aside>Confirm the filed load, remaining site demand, customer share and delivery date with the utility. A cost estimate alone cannot confirm how much power the utility can deliver.</aside>'],
     ["Offer range and approval",decision+label("Decision requested.",note(p.decision))+
       (area?label("Opening including occupancy costs.",money(a?.monthlyEquivalent)+" per month."):"")+
       label("Plan.",outcome(plan))+
@@ -401,9 +401,20 @@ nav a{display:inline-flex;align-items:center;min-height:44px}
 `;
 
 const slideStyle = `
-.slides section:first-child,.slides section:has(.appendix){background:#102e42;color:white;justify-content:center}
+.slides{--navy:#133a32;--green:#00745b;color:var(--navy)}
+.slides article{background:#dce5df}
+.slides section{background:#faf9f5}
+.slides thead{background:var(--navy)}
+.slides td,.slides th{border-color:#faf9f5}
+.slides tbody tr:nth-child(odd){background:#eef2ef}
+.slides tbody tr:nth-child(even){background:#f5f6f1}
+.slides tbody tr:first-child{background:#dcf0e8}
+.slides :is(.sub,.small,footer){color:#425e54}
+.slides a{color:var(--green)}
+.slides aside{border-color:var(--green);background:#e4f2eb}
+.slides section:first-child,.slides section:has(.appendix){background:#133a32;color:#fff;justify-content:center}
 .slides section:first-child h1,.slides section:has(.appendix) h1{font-size:2.7em}
-.slides section:is(:first-child,:has(.appendix)) :is(header,footer,.small,nav a){color:#bfe8df}
+.slides section:is(:first-child,:has(.appendix)) :is(header,footer,.small,nav a){color:white}
 .slides section:is(:first-child,:has(.appendix)) header{margin-bottom:auto}
 .slides .gallery,.slides .site-grid,.slides .intro{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1em 1.5em;align-items:center}
 .slides .intro:not(:has(figure)),.slides .gallery:has(figure:only-child){grid-template-columns:1fr}
@@ -414,7 +425,7 @@ const slideStyle = `
 .slides .site-grid .gallery img{height:34vh}
 .slides .site-grid p{margin:.35em 0}
 .slides dl{margin:.7em 0;padding:.6em 0}
-.slides .ledger tbody tr:first-child{background:#eef3f5}
+.slides .ledger tbody tr:first-child{background:#eef2ef}
 .slides .ledger tbody tr:last-child{background:#daf2ea}
 @media screen and (max-width:700px){
   .slides .site-grid,.slides .gallery,.slides .intro{grid-template-columns:1fr}

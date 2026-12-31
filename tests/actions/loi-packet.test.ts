@@ -57,7 +57,7 @@ test("a single option leads the decision deck and keeps other packages in the ap
   const pages=sections(deck);
   assert.deepEqual(pages.slice(0,8).map(page=>page.match(/<h1>(.*?)<\/h1>/)?.[1]),[
     "Sample","Site layout and visit findings","Site photographs","Cost per charge at the proposed opening",
-    "Starting rent and power upgrades","Power request and capacity","Offer range and approval","Appendix"
+    "Starting rent and power upgrades","Utility request and available power","Offer range and approval","Appendix"
   ]);
   assert.match(pages[1],/Layout: site plan/);
   assert.match(pages[2],/Gate &lt;script&gt;/);
@@ -66,6 +66,10 @@ test("a single option leads the decision deck and keeps other packages in the ap
   assert.match(pages[3],/\$1,464/);
   assert.match(pages[4],/Target \(\$133 all-in\) • \$124/);
   assert.match(pages[5],/Estimate/);
+  assert.match(pages[6],/Starting base rent \/ mo/);
+  assert.match(pages[6],/Opening including occupancy costs.<\/strong> \$122 per month/);
+  assert.match(pages[6],/Target all-in \/ mo/);
+  assert.match(pages[6],/Review trigger all-in \/ mo/);
   assert.match(pages[6],/No authority recorded/);
   assert.doesNotMatch(pages.slice(0,7).join(""),/Different rights|Business and leasehold alternative/);
   assert.match(deck,/Different rights/);

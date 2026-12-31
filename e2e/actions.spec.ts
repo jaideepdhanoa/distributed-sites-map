@@ -141,6 +141,18 @@ for (const width of [1440, 390]) {
       } else {
         await expect(content).toContainText(decision);
       }
+      if (name === "Slide deck") {
+        const pages = content.locator("article > section");
+        await expect(pages.nth(1).locator("h1")).toHaveText("Site layout and visit findings");
+        await expect(pages.nth(2).locator("h1")).toHaveText("Site photographs");
+        await expect(pages.nth(3).locator("h1")).toHaveText("Cost per charge at the proposed opening");
+        await expect(pages.nth(4).locator("h1")).toContainText("power upgrades");
+        await expect(pages.nth(5)).toContainText("Utility request and available power");
+        await expect(pages.nth(6)).toContainText(decision);
+        await expect(pages.nth(7).locator("h1")).toHaveText("Appendix");
+        // Wide matrices can scroll within their own frame on a phone.
+        expect(await content.evaluate(body => body.scrollWidth <= body.clientWidth + 1)).toBe(true);
+      }
       await preview.getByRole("button", { name: "Close preview" }).click();
     }
   });

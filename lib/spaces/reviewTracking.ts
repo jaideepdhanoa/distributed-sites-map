@@ -10,15 +10,19 @@ const tracking = z.object({
   reviewSource: z.enum(["Ground photos", "Google Street View"]).nullable(),
   browserReviewAt: z.string().nullable(), browserCompletedVersion: z.string().nullable(),
   browserInputAt: z.string().nullable().optional(), browserInputVersion: z.string().nullable().optional(),
+  browserParcelVersion: z.string().optional(), browserImages: z.string().optional(), browserEvidenceChangedAt: z.string().optional(),
+  browserPanos:z.string().optional(), browserPanoramaId:z.string().regex(/^[\w-]{1,160}$/).optional(),
   screenedInputs: z.boolean().default(false),
   inputVersion: z.string(), changedAt: z.string(),
 });
 type Stored = z.infer<typeof tracking>;
-export type SiteReviewTracking = Omit<Stored, "inputVersion" | "changedAt" | "browserReviewAt" | "browserCompletedVersion" | "screenedInputs" | "browserInputAt" | "browserInputVersion"> & {overdue: boolean; staleBrowserAttemptAt:string|null};
+export type SiteReviewTracking = Omit<Stored, "inputVersion" | "changedAt" | "browserReviewAt" | "browserCompletedVersion" | "screenedInputs" | "browserInputAt" | "browserInputVersion" | "browserParcelVersion" | "browserImages" | "browserPanos"> & {overdue: boolean; staleBrowserAttemptAt:string|null};
 
 export type ReviewObservation = {
   id: string;
   inputVersion: string;
+  browserParcelVersion?: string;
+  panorama?: {id:string|null; newer:boolean};
   blocked?: string;
   previousReviewAt?: string;
   browser?: {status: string; reviewedAt: string; note: string; viewCount: number; latestFollowUp?: {checkedAt:string}};
@@ -29,6 +33,7 @@ export type ReviewObservation = {
     checkedAt?: string;
     nextCheckAt?: string;
     reviewedAt?: string;
+    findings?: readonly {alignment?:string; imageDigest?:string}[];
     reason?: string;
   };
 };
@@ -98,6 +103,47 @@ export function reconcileReview(previous: Stored | null, observation: ReviewObse
   // A scheduled catalog refresh on the same receipt cannot silently mark changed inputs as inspected.
   let browserInputAt=previous?.browserInputAt ?? previous?.browserReviewAt ?? null;
   let browserInputVersion=previous?.browserInputVersion ?? previous?.browserCompletedVersion ?? null;
+  // Seed older receipts on first observation. Keep the set through source outages and partial
+  // refreshes so a returning photo, changed text or a renewed cache entry cannot wake the queue.
+  let browserParcelVersion=previous?.browserParcelVersion;
+  let browserImages=previous?.browserImages;
+  let browserEvidenceChangedAt=previous?.browserEvidenceChangedAt;
+  let browserPanos=previous?.browserPanos;
+  let browserPanoramaId=previous?.browserPanoramaId;
+  if(observation.browserParcelVersion && observedBrowserAt && (!browserInputAt || observedBrowserAt>=browserInputAt)) {
+    const images=new Set(browserImages?.split(",").filter(Boolean));
+    const before=images.size;
+    if(receipt?.status==="reviewed") for(const item of receipt.findings ?? []) {
+      if(item.alignment==="matched" && item.imageDigest && /^[a-f0-9]{64}$/.test(item.imageDigest)) images.add(item.imageDigest);
+    }
+    const reviewedAt=iso(browser?.reviewedAt);
+    const photoAt=iso(receipt?.reviewedAt);
+    const newReview=browserInputAt && reviewedAt && reviewedAt>browserInputAt;
+    if(newReview) {
+      browserEvidenceChangedAt=undefined;
+      browserPanoramaId=undefined;
+    } else if(browserParcelVersion && (browserParcelVersion!==observation.browserParcelVersion ||
+      (images.size>before && photoAt && photoAt>observedBrowserAt))) {
+      browserEvidenceChangedAt=observedAt;
+      if(browserParcelVersion!==observation.browserParcelVersion) browserPanoramaId=undefined;
+    }
+    // Store only permitted panorama IDs. Absence seeds an empty baseline but never erases
+    // a prior ID. Repeated or rotating IDs do not count as newly discovered coverage.
+    if(observation.panorama) {
+      const {id,newer}=observation.panorama;
+      const seen=new Set(browserPanos?.split(",").filter(Boolean));
+      if(id && !seen.has(id)) {
+        if(!newReview && browserPanos!==undefined && (!seen.size || newer)) {
+          browserEvidenceChangedAt=observedAt;
+          browserPanoramaId=id;
+        }
+        seen.add(id);
+      }
+      browserPanos=[...seen].join(",");
+    }
+    browserParcelVersion=observation.browserParcelVersion;
+    browserImages=[...images].sort().join(",");
+  }
   if(observedBrowserAt && (!browserInputAt || observedBrowserAt>browserInputAt)) {
     browserInputAt=observedBrowserAt;
     browserInputVersion=inputVersion;
@@ -107,7 +153,7 @@ export function reconcileReview(previous: Stored | null, observation: ReviewObse
     queuedAt: changedInputs || reopened ? observedAt : previous!.queuedAt,
     lastAttemptAt, reviewedAt: latestReview?.at ?? null, reviewSource: latestReview?.source ?? null,
     browserReviewAt: browserReviewedAt ?? previous?.browserReviewAt ?? null,
-    browserInputAt,browserInputVersion,
+    browserInputAt,browserInputVersion,browserParcelVersion,browserImages,browserEvidenceChangedAt,browserPanos,browserPanoramaId,
     browserCompletedVersion: browserCoversInputs ? inputVersion : null,
     screenedInputs: receipt?.status === "no-source" || (receipt?.status === "reviewed" && !receipt.reason) ||
       (!changedInputs && previous?.screenedInputs === true),
@@ -118,12 +164,14 @@ export function reconcileReview(previous: Stored | null, observation: ReviewObse
   return {...next, changedAt: observedAt};
 }
 
-export function displayReviewTracking(stored: Stored, now = Date.now()): SiteReviewTracking {
+export function displayReviewTracking(stored: Stored, now = Date.now(), includePanorama=false): SiteReviewTracking {
   const {inputVersion: _version, changedAt: _changed, browserReviewAt: _browser,
-    browserCompletedVersion: _browserVersion, screenedInputs: _screened, browserInputAt, browserInputVersion, ...record} = stored;
+    browserCompletedVersion: _browserVersion, screenedInputs: _screened, browserInputAt, browserInputVersion,
+    browserParcelVersion: _parcel, browserImages: _images, browserPanos: _panos, browserPanoramaId, ...record} = stored;
   const attemptAt=browserInputAt ?? _browser;
   const baseline=browserInputVersion ?? _browserVersion;
-  return {...record,staleBrowserAttemptAt:attemptAt && baseline!==_version ? attemptAt : null, overdue: (record.status === "queued" || record.status === "retry") &&
+  return {...record,...(includePanorama && browserPanoramaId ? {browserPanoramaId} : {}),
+    staleBrowserAttemptAt:attemptAt && baseline!==_version ? attemptAt : null, overdue: (record.status === "queued" || record.status === "retry") &&
     now - Date.parse(record.queuedAt) >= dayMs};
 }
 
@@ -140,12 +188,12 @@ async function readBatch(ids: string[]) {
   });
 }
 
-export async function readReviewTracking(ids: string[]) {
+export async function readReviewTracking(ids: string[],includePanorama=false) {
   const tracked = new Map<string, SiteReviewTracking>();
   for (let offset = 0; offset < ids.length; offset += batchSize) {
     const batch = ids.slice(offset, offset + batchSize);
     const records = await readBatch(batch);
-    records.forEach(({record}, i) => { if (record) tracked.set(batch[i], displayReviewTracking(record)); });
+    records.forEach(({record}, i) => { if (record) tracked.set(batch[i], displayReviewTracking(record,Date.now(),includePanorama)); });
   }
   return tracked;
 }

@@ -1,5 +1,5 @@
 import { kinds } from "@/lib/spaces/options";
-import { layoutAnnotations, zoneLabel, aisleLabel, filedApproach, type LayoutGuideInput } from "@/lib/spaces/layoutAnnotations";
+import { layoutAnnotations, zoneLabel, aisleLabel, filedApproach, type LayoutGuideInput, type GuideMode } from "@/lib/spaces/layoutAnnotations";
 
 const ink="#112b30";
 const fills={
@@ -9,9 +9,10 @@ const fills={
 
 /** The map and the original aerial render the same projected geometry. */
 export function LayoutGuide(props: LayoutGuideInput) {
-  const {arrows, turns, labels}=layoutAnnotations(props);
+  const mode=props.mode ?? "clean";
+  const {arrows, turns, labels}=layoutAnnotations({...props,mode});
   const scale=props.unit ?? 1;
-  return <g pointerEvents="none" data-testid="layout-guide" fontFamily="system-ui, sans-serif" fontWeight="700">
+  return <g pointerEvents="none" data-testid="layout-guide" data-mode={mode} fontFamily="system-ui, sans-serif" fontWeight="700">
     {arrows.map(({center:[x,y],degrees},i)=>
       <path key={"a"+i} d="M-6 -6 L7 0 L-6 6 L-3 0 Z" transform={"translate("+x+" "+y+") rotate("+degrees+") scale("+scale+")"}
         fill={fills.approach} stroke={ink} strokeWidth="1.5" strokeLinejoin="round">
@@ -26,7 +27,7 @@ export function LayoutGuide(props: LayoutGuideInput) {
       const stall=kind==="stall";
       return <g key={"l"+i} data-guide={kind}>
         <title>{title}</title>
-        {(ay<y || ay>y+height) &&
+        {(ay<y || ay>y+height || ax<x || ax>x+width) &&
           <line x1={ax} y1={ay} x2={cx} y2={cy} stroke={ink} strokeWidth={1.35*scale} />}
         <rect x={x} y={y} width={width} height={height} rx={scale*4}
           stroke={stall ? "#ffffff" : ink} strokeWidth={scale} fill={fills[kind]} />
@@ -36,6 +37,17 @@ export function LayoutGuide(props: LayoutGuideInput) {
       </g>;
     })}
   </g>;
+}
+
+const guideNames={clean:"Clean",annotated:"Annotated",engineering:"Engineering"} as const;
+export function GuideModes({mode,onMode}: {mode:GuideMode; onMode:(mode:GuideMode)=>void}) {
+  return <div role="group" aria-label="Drawing detail" className="space-tabs"
+    style={{display:"flex",width:"100%",maxWidth:380,marginBlock:6}}>
+    {(["clean","annotated","engineering"] as const).map(value=>
+      <button key={value} type="button" className={mode===value ? "segmented on" : "segmented"}
+        style={{minHeight:44,flex:"1 1 auto",paddingInline:4,fontSize:12}}
+        aria-pressed={mode===value} onClick={()=>onMode(value)}>{guideNames[value]}</button>)}
+  </div>;
 }
 
 export function GuideToggle({shown, onChange}: {shown:boolean; onChange:(next:boolean)=>void}) {
@@ -61,6 +73,6 @@ export function DrawingLabels({zones,sketch}: Pick<LayoutGuideInput,"zones"|"ske
         <strong>{aisleLabel(row,i)}</strong> · {row.area} · {row.count} at {row.angle}° · modeled width
       </li>)}
     </ul>
-    {sketch && <small>Letters identify banks. Numbers inside individual stalls show position. Confirm clear width and use rights on site.</small>}
+    {sketch && <small>Engineering view uses letters for banks and numbers for individual stalls. Confirm clear width and use rights on site.</small>}
   </details>;
 }

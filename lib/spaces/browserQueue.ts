@@ -5,31 +5,59 @@ import { browseLocation, eligibleInspectionSite } from "./inspectionScope";
 import { priorityWash } from "./groundQueue";
 import { spaceIdentity } from "./spaceIdentity";
 import { isProtectedId } from "../protectedSite";
+import { isGooglePanoramaSource } from "../photos/googlePanoramaSource";
+import { normalizeApn } from "../universeMatch";
 import type { SpaceSite } from "./spacePortfolio";
-import { groundImages } from "./visualEvidence";
+import { authorizedPhoto, groundImages } from "./visualEvidence";
 
 const digest=(value:unknown)=>createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const day=86_400_000;
-type Attempt={review:BrowserGroundReview|null; locationChanged:boolean; staleBrowserAttemptAt?:string|null};
+type Attempt={review:BrowserGroundReview|null; locationChanged:boolean; staleBrowserAttemptAt?:string|null;
+  browserEvidenceChangedAt?:string|null; browserPanoramaId?:string};
 export type BrowserWorkState="ready"|"revisit"|"waiting"|"current"|"held";
 
+/** Source identities only. A new heading, generated layout or review note is not new imagery. */
+export function browserParcelVersion(site:SpaceSite) {
+  const evidence=new Set<string>();
+  function panorama(link?:string, date?:string) {
+    if(!link || !isGooglePanoramaSource(link)) return;
+    const url=new URL(link);
+    const id=url.searchParams.get("pano") || url.pathname.match(/!1s([\w-]+)(?:!|$)/)?.[1];
+    if(id) evidence.add(JSON.stringify(["panorama",id,date || ""]));
+  }
+  panorama(site.source?.street_view_url);
+  for(const photo of site.source?.photos ?? []) {
+    if(photo.role==="street_frontage" && photo.visibility!=="drive_only") panorama(photo.view_url,photo.as_of);
+    if(photo.role!=="lot_aerial") continue;
+    const file=authorizedPhoto(photo);
+    if(file) evidence.add(JSON.stringify(["aerial",file.name,photo.as_of || ""]));
+  }
+  return digest([normalizeApn(site.apn),site.source?.parcel_match?.trim().toLowerCase() || "",[...evidence].sort()]);
+}
+
 export function browserQueueState(site:SpaceSite,attempt:Attempt,now=new Date()) {
-  const location=browseLocation(site);
+  let location=browseLocation(site);
   const photoInputs=groundImages(site.source?.photos,"all").map(({name,photo})=>
     [name,photo.as_of,photo.role,photo.analysis_permission,photo.analysis_permission_ref].join("|")).sort();
   // A saved attempt on this exact input version closes that attempt, even when an important angle is obscured.
-  const inputFingerprint=digest(["browser-v1",site.id,site.kind,site.businessType,site.physicalSiteId,site.linkedSiteIds,
+  const legacyFingerprint=digest(["browser-v1",site.id,site.kind,site.businessType,site.physicalSiteId,site.linkedSiteIds,
     location.reason,location.address,location.point,photoInputs]);
+  // The sweep seeds a parcel baseline for v1 receipts. Never reopen the portfolio just for a schema change.
+  const inputFingerprint=digest(["browser-v2",legacyFingerprint,browserParcelVersion(site)]);
+  const matches=(key?:string)=>key===inputFingerprint || key===legacyFingerprint;
   const review=attempt.review;
   const followUp=latestBrowserFollowUp(review);
   const lastAttemptAt=followUp?.checkedAt ?? review?.reviewedAt ?? null;
+  const changedAt=Date.parse(attempt.browserEvidenceChangedAt ?? "");
+  const newEvidence=!!review && changedAt>Date.parse(review.reviewedAt) && changedAt<=now.getTime();
   const checks=review?.status==="inspected" ? browserAngleChecks(site,review,now) : [];
   const untried=checks.filter(c=>c.state==="untried").map(c=>c.angle);
-  const attemptKey=digest([inputFingerprint,lastAttemptAt,checks.map(c=>[c.angle,c.state,c.attempt?.checkedAt])]);
+  const attemptKey=digest([inputFingerprint,lastAttemptAt,newEvidence ? changedAt : null,checks.map(c=>[c.angle,c.state,c.attempt?.checkedAt])]);
   function result(state:BrowserWorkState,reason:string,nextAttemptAt:string|null=null) {
     // A failed repeat visit can postpone a due retry, but never shorten the normal
     // evidence interval or delay an inspection with different inputs.
-    const sameInputs=followUp?.queueFingerprint ? followUp.queueFingerprint===inputFingerprint : state!=="ready";
+    const sameInputs=followUp && !(newEvidence && changedAt>Date.parse(followUp.checkedAt)) &&
+      (followUp.queueFingerprint ? matches(followUp.queueFingerprint) : state!=="ready" || newEvidence);
     if (followUp && sameInputs && ["ready","waiting","revisit"].includes(state)) {
       const retry=Date.parse(followUp.checkedAt)+(followUp.status==="viewer-unavailable" ? 1 : 14)*day;
       if (retry>now.getTime() && (!nextAttemptAt || retry>Date.parse(nextAttemptAt))) {
@@ -43,12 +71,19 @@ export function browserQueueState(site:SpaceSite,attempt:Attempt,now=new Date())
   }
   if(location.reason) return result("held",location.reason);
   if(!review) return result("ready","First browser inspection.");
-  if((attempt.locationChanged || review.status==="needs-location") && review.queueFingerprint!==inputFingerprint) return result("ready","The site now has a location to check.");
+  if(Date.parse(lastAttemptAt!)>now.getTime()) return result("held","The recorded attempt is future-dated. Verify its date.");
+  if((attempt.locationChanged || review.status==="needs-location") && !matches(review.queueFingerprint)) return result("ready","The site now has a location to check.");
   const changedLegacyInputs=!review.queueFingerprint && !!attempt.staleBrowserAttemptAt &&
     Date.parse(attempt.staleBrowserAttemptAt)===Date.parse(lastAttemptAt!);
-  if(changedLegacyInputs || review.queueFingerprint && review.queueFingerprint!==inputFingerprint) return result("ready","Location or filed review inputs changed.");
-  const elapsed=now.getTime()-Date.parse(lastAttemptAt!);
-  if(elapsed<0) return result("held","The recorded attempt is future-dated. Verify its date.");
+  if(changedLegacyInputs || review.queueFingerprint && !matches(review.queueFingerprint)) return result("ready","Location or filed review inputs changed.");
+  if(newEvidence) {
+    if(!attempt.locationChanged && eligibleInspectionSite(site) && location.point && attempt.browserPanoramaId &&
+        /^[\w-]{1,160}$/.test(attempt.browserPanoramaId)) {
+      location={...location,viewerUrl:"https://www.google.com/maps/@?api=1&map_action=pano&pano="+attempt.browserPanoramaId};
+      return result("ready","A new nearby panorama is available. Confirm the parcel in the viewer.");
+    }
+    return result("ready","New parcel or matched imagery evidence is available.");
+  }
   if(review.status==="inspected" && checks.every(c=>c.state==="current")) return result("current","All required browser views have recent, clear imagery.");
   if(untried.length) return result("revisit","Complete the browser search for the remaining angles.");
   const interval=review.status==="viewer-unavailable" ? 1 : review.status==="inspected" ? 90 : 14;
@@ -154,7 +189,8 @@ export function browserWorkRow(candidate:ReturnType<typeof browserQueuePage>["pa
   const browser=browserAngleChecks(site,attempt.review,now);
   const retry=browser.filter(c=>c.state==="searched").sort((a,b)=>
     Date.parse(a.attempt!.checkedAt)-Date.parse(b.attempt!.checkedAt))[0];
-  const nextBrowserView=browser.find(c=>c.state==="untried")?.angle ?? retry?.angle ?? null;
+  // A changed parcel can invalidate the match even if all old views are recent.
+  const nextBrowserView=browser.find(c=>c.state==="untried")?.angle ?? retry?.angle ?? (work.state==="ready" ? "frontage" : null);
   const combinedNextView=coverage.nextView?.angle ?? null;
   return {...base,address:location.address,point:location.point,viewerUrl:location.viewerUrl,
     previousOutcome:latestBrowserFollowUp(attempt.review)?.status ?? attempt.review?.status ?? null,automaticCoverageAvailable:available,

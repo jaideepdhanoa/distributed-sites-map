@@ -6,8 +6,8 @@ export const FUNNEL_DEFAULT: FunnelMode = "pipeline";
 export const FUNNEL_STORAGE = "funnel-mode";
 
 /**
- * Bump when the product default changes, so an old implied Universe
- * (no stored choice) does not keep returning visitors on Universe.
+ * Older builds saved a view under this version. The map clears those keys
+ * on load and does not read them back.
  */
 export const FUNNEL_VERSION = "2";
 
@@ -19,14 +19,9 @@ export function isFunnelMode(value: string | null | undefined): value is FunnelM
 
 /**
  * The URL `funnel` wins when it names a mode, including an explicit Universe link.
- * A stored choice counts only when it was saved under the current version.
- * A bare visit, and any unversioned leftover, opens Pipeline.
+ * A bare visit opens Pipeline. A saved view is not restored.
  */
-export function resolveFunnelMode(
-  urlValue: string | null | undefined,
-  stored: { version: string | null | undefined; value: string | null | undefined },
-): FunnelMode {
+export function resolveFunnelMode(urlValue: string | null | undefined): FunnelMode {
   if (isFunnelMode(urlValue)) return urlValue;
-  if (stored.version === FUNNEL_VERSION && isFunnelMode(stored.value)) return stored.value;
   return FUNNEL_DEFAULT;
 }

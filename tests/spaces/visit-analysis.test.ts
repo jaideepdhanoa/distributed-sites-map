@@ -105,3 +105,15 @@ test("access probes bind to a single drawing and never upgrade support or change
   assert.ok(moved.cases.every(c=>!c.route));
   assert.equal(visitAnalysis({...query,routes:[route],current:false}).cases.length,0);
 });
+
+test("a separate study frame cannot borrow routes from the active parcel or price blocked rows",()=>{
+  const route={mixId:"study:one",revision:trial.revision,frameId:study.image.id,status:"conflict" as const,
+    note:"Obstructed",source:"Test",approach:outline,checks:[{p:outline[0],title:"Entry",text:"Check gate"}]};
+  const data=visitAnalysis({...input,finance,routes:[route]});
+  assert.equal(data.cases[0].route,route);
+  assert.equal(data.cases[0].ledger,undefined);
+  assert.equal(data.initial,"study:two");
+  assert.ok(data.cases[1].ledger);
+  assert.equal(data.cases[1].route,undefined);
+  assert.ok(visitAnalysis({...input,routes:[{...route,frameId:"other"}]}).warnings.length);
+});

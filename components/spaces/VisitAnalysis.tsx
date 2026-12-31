@@ -107,7 +107,7 @@ function Inspect({data,item,image,select}:{data:Analysis;item:Layout;image?:Aeri
 
 export default function VisitAnalysis({data,image}:{data:Analysis;image?:Aerial}) {
   const [id,select]=useState("");
-  const item=data.cases.find(c=>c.id===id) ?? data.cases[0];
+  const item=data.cases.find(c=>c.id===id) ?? data.cases.find(c=>c.id===data.initial) ?? data.cases[0];
   return <div data-testid="area-review" style={{minWidth:0,overflowWrap:"anywhere"}}>
     {data.warnings.map(w=><p key={w}>{w}</p>)}
     {item ? <>

@@ -47,6 +47,7 @@ export function visitAnalysis({row,edited,current,study,routes,fit,browser,check
   const known=new Set(views.map(v=>v.key));
   const linked=new Set<string>();
   const cases:Scenario[]=[];
+  let shared:string|undefined;
   const warnings:string[]=[];
   const native=edited ?? row?.zones ?? [];
   const crosswalk:Record<string,string[]>=Object.create(null);
@@ -88,9 +89,11 @@ export function visitAnalysis({row,edited,current,study,routes,fit,browser,check
         for (const key of links[id]) linked.add(key);
       }
       const id="study:"+item.id;
-      const price=missing ? {reason:"Dated camera references changed. Recheck before pricing."} :
+      // Separate field studies can have a different image than the base map.
+      const route=routes?.find(r=>r.mixId===id && r.frameId===study.image.id && r.revision===trial.revision);
+      const price=route?.status==="conflict" ? {reason:"Access conflict. Redraw before pricing."} : missing ? {reason:"Dated camera references changed. Recheck before pricing."} :
         purchaseTest(finance,study,sketch.stalls.length,item.test,id);
-      cases.push({id,title:item.title,test:item.test,links,zones:trial.zones,
+      cases.push({id,route,title:item.title,test:item.test,links,zones:trial.zones,
         drawing:{name:drawing.name,condition:drawing.condition,rows:drawing.rows,approach:drawing.approach},
         rights:layoutRights(drawing.rows,trial.zones).documented,supported:null,checks:[trial.summary],...price});
     }
@@ -108,8 +111,11 @@ export function visitAnalysis({row,edited,current,study,routes,fit,browser,check
       const route=matching?.find(t=>t.mixId===id);
       const blocked=route?.status==="conflict";
       const allowed=!blocked && ground?.status!=="hold" && layout && (!ground || layout.stalls<=ground.high);
-      const ledger=allowed ? (active ? active.ledger : priced?.ledger) : undefined;
-      const reason=blocked ? "Access conflict. Redraw before pricing." : active?.status==="needs-review" ? active.reason : prices && "reason" in prices ? prices.reason : undefined;
+      if (active && allowed && active.status==="priced") shared=id;
+      const basis=allowed ? (active ? active.ledger : priced?.ledger) : undefined;
+      const unquoted=basis?.terms==="lease" && (basis.hypothetical || !basis.source);
+      const ledger=unquoted ? undefined : basis;
+      const reason=unquoted ? "Confirm the rent and lease scope before pricing." : blocked ? "Access conflict. Redraw before pricing." : active?.status==="needs-review" ? active.reason : prices && "reason" in prices ? prices.reason : undefined;
       const rights=layoutRights(drawing.rows,native);
       const {name,condition,rows,approach}=drawing;
       cases.push({id,route,title:name,test:condition,drawing:{name,condition,rows,approach},links:crosswalk,
@@ -119,7 +125,9 @@ export function visitAnalysis({row,edited,current,study,routes,fit,browser,check
     }
   }
   if (routes?.some(t=>!cases.some(c=>c.route===t))) warnings.push("An access test no longer matches the layout. Recheck the path.");
-  return {cases,views,frameId:row?.image?.id,studyOutline:study && !stale && current ? study.outline : undefined,unlinked:views.filter(v=>!linked.has(v.key)).map(v=>v.key),warnings,
+  const initial=shared ?? cases.find(c=>c.route?.status!=="conflict" && c.ledger)?.id ??
+    cases.find(c=>c.route?.status!=="conflict")?.id;
+  return {cases,initial,views,frameId:row?.image?.id,studyOutline:study && !stale && current ? study.outline : undefined,unlinked:views.filter(v=>!linked.has(v.key)).map(v=>v.key),warnings,
     native,studyImage:study && !stale && current ? study.image : undefined,
     revision:row?.revision,asOf:study?.asOf,canPrice:Boolean(finance)};
 }

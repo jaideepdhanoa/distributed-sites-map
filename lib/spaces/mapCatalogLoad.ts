@@ -1,3 +1,4 @@
+import { inspectionPaused } from "./inspectionPause";
 import { currentPhotoChecks } from "./photoChecks";
 import { pipelineFit } from "./pipelineFit";
 import { pipelineTrack } from "../selection/pipelineTrack";
@@ -67,6 +68,7 @@ export async function mapCatalog(deals: Deal[], rows = assessedLayouts(), withCo
       name: String(props?.name || props?.address || row.segment || id),
       market: spaceIdentity(id)?.market ?? "",
       cohort,pipelineTrack:pipelineTrack(reviews?.[id]?.primary.disposition),
+      ...(inspectionPaused(reviews?.[id]?.primary) ? {inspectionPaused:true} : {}),
       revision: row.revision,
       frame: { id: frameId, bounds, date, source, kind, width, height, metersPerPixel },
       center: bounds ? [(bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2] : pin,

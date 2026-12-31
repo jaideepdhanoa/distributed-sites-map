@@ -8,13 +8,14 @@ import { pipelineTrack, type PipelineTrack } from "../selection/pipelineTrack";
 import type { GroundObservation } from "./groundEvidence";
 import { spaceIdentity } from "./spaceIdentity";
 import { deferredPhotoSiteIds } from "./groundLocation";
+import { inspectionPaused } from "./inspectionPause";
 import { linkSpaceSources } from "./spacePromotion";
 
 export type SpaceAssessment = { row: Assessment; reviewedOn: string };
 export type SpaceSite = {
   id: string; name: string; city: string; stage: string; cohort: Assessment["cohort"];
   pipelineTrack?:PipelineTrack;
-  imageryDeferred?:boolean; streetAddress?:string; yearBuilt?:string; coordStatus?:string;
+  inspectionPaused?:boolean; imageryDeferred?:boolean; streetAddress?:string; yearBuilt?:string; coordStatus?:string;
   apn?: string; serviceArea?:string; operating?:string; businessType?:string; physicalSiteId?:string; linkCheck?:string; inheritedFrom?:string;
   kind: "pipeline" | "universe"; mapped: boolean; geometry?: {type?:string; coordinates?:unknown}|null; linkedSiteIds: string[]; source?: GenerationDeal;
 };
@@ -27,7 +28,7 @@ function cohort(stage: string, dropped: boolean): Assessment["cohort"] {
 
 export function inventorySpaceSites(deals: DealFeature[], universe: SiteFeature[], filed: [string, Assessment][], selection: Record<string,Inputs> = {},
   heldImagery:ReadonlySet<string> = deferredPhotoSiteIds(deals,universe),
-  reviews?:Readonly<Record<string,{primary:{disposition:string}}>>): SpaceSite[] {
+  reviews?:Readonly<Record<string,{primary:{disposition:string;next?:string}}>>): SpaceSite[] {
   const entries = new Map<string, SpaceSite>();
   const blocked = new Set(Object.entries(selection).filter(([,input]) => input.land).map(([id]) => id));
   const links: [string, string][] = [];
@@ -85,6 +86,11 @@ export function inventorySpaceSites(deals: DealFeature[], universe: SiteFeature[
     if (deal?.kind !== "pipeline" || site?.kind !== "universe" || deal.city !== site.city) continue;
     if (!deal.linkedSiteIds.includes(siteId)) deal.linkedSiteIds.push(siteId);
     if (!site.linkedSiteIds.includes(dealId)) site.linkedSiteIds.push(dealId);
+  }
+  for (const entry of entries.values()) {
+    if (entry.kind!=="pipeline") continue;
+    const current=reviews?.[entry.id]?.primary ?? (entry.source as DealProps|undefined)?.opportunityReview?.primary;
+    if (inspectionPaused(current,selection[entry.id]?.unavailable)) entry.inspectionPaused=true;
   }
   for (const id of heldImagery) {
     const site=entries.get(id);

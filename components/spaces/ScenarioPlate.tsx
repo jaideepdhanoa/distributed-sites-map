@@ -63,7 +63,9 @@ function drawing({data,image}:Props,item:Layout,current=false) {
 
 export default function ScenarioPlate(props:Props) {
   const {data,item,select,setFocus,mode,setMode}=props;
-  const [current,setCurrent]=useState(false);
+  const [existing,setExisting]=useState<string>();
+  const current=existing===item.id;
+  const setCurrent=(value:boolean)=>setExisting(value?item.id:undefined);
   const [expanded,expand]=useState(false);
   const [selection,mark]=useState<{id:string;pin:number|null}>();
   const pin=selection?.id===item.id?selection.pin:null;
@@ -100,7 +102,7 @@ export default function ScenarioPlate(props:Props) {
               <span key={text}><span aria-hidden="true" style={{display:"inline-block",width:12,height:10,background:color}}/> {text}</span>)}
         </div>}
         {mode==="engineering"&&!current&&<>{item.drawing.rows.map((r,i)=><p className="layer-meta" key={i}>{r.area} · {r.count} at {r.angle}° · {aisleLabel(r,i)}</p>)}
-          <p className="layer-meta">{item.route?.source} · Frame {photo.frameId} · Revision {data.revision}</p></>}
+          <p className="layer-meta">{item.route?.source} · Frame {photo.frameId} · Revision {item.route?.revision??data.revision}</p></>}
       </div>
       <div style={{minWidth:0}}>
         {!current&&item.route&&<p>{item.route.note}</p>}
@@ -120,7 +122,7 @@ export default function ScenarioPlate(props:Props) {
       {data.cases.map(c=>{
         const other=drawing(props,c);
         if(!other)return null;
-        return <button key={c.id} type="button" className="paper-btn" aria-pressed={item.id===c.id&&!current}
+        return <button key={c.id} type="button" className="paper-btn" aria-label={other.view.stalls.length+" · "+c.title} aria-pressed={item.id===c.id&&!current}
           style={{display:"block",minWidth:0,whiteSpace:"normal",height:"auto",textAlign:"left",padding:6,
             outline:item.id===c.id&&!current?"2px solid currentColor":undefined}}
           onClick={()=>{focus(null);setCurrent(false);select(c.id);}}>
@@ -131,9 +133,9 @@ export default function ScenarioPlate(props:Props) {
     </div>}
   </>;
   return <div style={{minWidth:0,overflowWrap:"anywhere"}}>
-    {!expanded&&board(false)}
+    <div hidden={expanded}>{board(false)}</div>
     <dialog ref={dialog} onClose={()=>expand(false)} aria-label="Annotated site study" style={{width:"min(1160px,96vw)",maxHeight:"94dvh",overflowY:"auto",
-      border:0,padding:"clamp(10px,2vw,24px)",color:"inherit",background:"var(--paper,#fff)"}}>
+      boxSizing:"border-box",border:0,padding:"clamp(10px,2vw,24px)",color:"inherit",background:"var(--paper,#fff)"}}>
       {expanded&&board(true)}
     </dialog>
   </div>;

@@ -22,7 +22,7 @@ async function verifyOpportunities() {
     const layouts = existsSync(layoutPath) ? JSON.parse(readFileSync(layoutPath,"utf8")) : undefined;
     const read = await signedInReleaseReader("https://distributedsites.com", {
       username: process.env.E2E_USERNAME, password: process.env.E2E_PASSWORD,
-    }, 45000);
+    }, 45000, 90000);
     let verified = false;
     let coverage;
     for (let attempt = 0; attempt < 5 && !verified; attempt++) {

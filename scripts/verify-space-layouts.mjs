@@ -119,7 +119,7 @@ export function reviewMatches(study, analysis) {
 }
 
 export async function verifySpaceLayouts(origin, file, credentials, selectionInputs = {}) {
-  const read = await signedInReleaseReader(origin, credentials).catch(() => {
+  const read = await signedInReleaseReader(origin, credentials, 25000, 90000).catch(() => {
     throw new LayoutReadbackError("authentication", "The release check could not establish a session.");
   });
   const sites = Object.entries(file.sites);

@@ -7,7 +7,7 @@ import { planningPriceCases, type PlanningPrice } from "./planningInputs";
 import type { DealProps } from "../types";
 import type { PurchaseAssumptions } from "../purchaseReview";
 import type { ChargingFootprint } from "../spaces/pipelineFit";
-import { higherUpgradeCase,screenLedger,type LedgerBasis } from "./screenLedger";
+import { illustrativeConversion, siteWorkAssumption, utilityPair, type LedgerBasis } from "./screenLedger";
 import { type Inputs } from "./model";
 
 export type RangeCase = { sessions: number; upgrade: number; annualCost: number; perCharge: number };
@@ -96,7 +96,7 @@ function costCase(d: DealProps, a?: PurchaseAssumptions, selected?: ScreenTenure
   const space=fit?.value ?? "unmeasured";
   const costed: LayoutCost[] = [];
   for (const layout of layouts) {
-    if (layoutGroundBasis(layout) === "hold") continue;
+    if (layout.accessConflict || layoutGroundBasis(layout) === "hold") continue;
     // A generated layout needs independent property terms, even if it fits the same stall count.
     const needsPropertyTerms = !!(filed && !planning && !identified.includes(layout));
     if (needsPropertyTerms && (!wholeProperty || prices.comparable == null || prices.comparable <= 0)) continue;
@@ -105,9 +105,12 @@ function costCase(d: DealProps, a?: PurchaseAssumptions, selected?: ScreenTenure
     const layoutCashBasis = needsPropertyTerms ? (retained == null ? "No business income credited" : "Workbook retained annual cash") : cashBasis;
     const incomeUnverified=layout.operatingConversion && layout.lostAnnualCash==null && (businessCash??0)>0;
     const layoutIncome=incomeUnverified ? 0 : businessCash??0;
+    const assumedWork = layout.conversionCost == null;
+    const validation = [planning?.validation, assumedWork ? siteWorkAssumption : undefined].filter(Boolean).join(" · ");
     const ledger:LedgerBasis = {
       mixId:layout.mixId, componentIds:layout.componentIds, areaKinds:layout.areaKinds, terms, siteDrivers:true, withheldOperatingCash:incomeUnverified?businessCash??undefined:undefined, parts:layout.parts, rightsByArea:layout.rightsByArea, businessType:d.business_type, creditCash:trial?.assumptions.creditCash, condition:layout.condition, space:layout.system ? layout.stalls+" assessed stalls" : space, priceBasis:needsPropertyTerms ? offer?.label || "Workbook property ask" : priceBasis, cashBasis:incomeUnverified ? "Positive business income excluded until conversion losses are quantified" : layoutCashBasis, hypothetical:false,
-      ...(planning ? {validation:planning.validation} : {}),
+      ...(validation ? {validation} : {}),
+      ...(assumedWork ? {termsValidation:planning?.validation ?? null} : {}),
       parcel:layout.parcel, conversionRecorded:layout.conversionCost!=null, displacedRecorded:layout.lostAnnualCash!=null,
       workbookDefaults:trial ? {volume:100,unitBuild:c.unitBuild,postCost:c.attendant,upgrade:c.upgrade,cash:businessCash??0} : undefined,
       source:planning ? planning.source : lease || (filed && !needsPropertyTerms) ? null : offer?.source, date:planning ? planning.date : lease || (filed && !needsPropertyTerms) ? null : offer?.date,
@@ -115,10 +118,10 @@ function costCase(d: DealProps, a?: PurchaseAssumptions, selected?: ScreenTenure
       inputs:{stalls:layout.stalls, volume:100, benchmark:c.charges, referenceYears:a.horizon, referenceStalls:a.demand,
         price:layoutPrice, years:a.horizon, rate:a.capital*100, closing:a.closing*100, unitBuild:trial?.assumptions.unitBuild??c.unitBuild, upgrade,
         tax:c.tax*100, postCost:trial?.assumptions.attendant??c.attendant, perPost:c.perPost, fixed:c.fixed, insurance:c.insurance,
-        ports:c.ports, perCharger:c.perCharger, cash:layoutIncome, conversion:layout.conversionCost??0, displaced:lease?0:layout.lostAnnualCash??0},
+        ports:c.ports, perCharger:c.perCharger, cash:layoutIncome, conversion:layout.conversionCost ?? illustrativeConversion, displaced:lease?0:layout.lostAnnualCash??0},
     };
-    const base=screenLedger(ledger), downside=higherUpgradeCase(ledger);
-    if(base.perCharge==null || downside.perCharge==null) continue;
+    const {base,high:downside}=utilityPair(ledger,null);
+    if(!Number.isFinite(base.perCharge) || !Number.isFinite(downside.perCharge)) continue;
     const range=(r:typeof base):RangeCase=>({sessions:r.sessions,upgrade:r.upgrade,annualCost:r.annualCost,perCharge:r.perCharge!});
     costed.push({...layout, ...(layout.parcel?{layoutCash:-base.costs.cash-base.costs.displaced}:{}), ledger, build:base.build, staffing:base.costs.staffing, upkeep:base.costs.upkeep,
       base:range(base), downside:range(downside)});

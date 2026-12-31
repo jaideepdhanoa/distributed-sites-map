@@ -94,7 +94,10 @@ export function ScreeningLedger({bases,initialIndex,excluded,saveContext,initial
     if(line.key==="property")return basis.priceBasis+(basis.date?" · "+basis.date:"");
     if(line.key==="conversion" || line.key==="displaced"){
       const recorded=line.key==="conversion"?basis.conversionRecorded:basis.displacedRecorded;
-      return recorded || basis.inputs[line.key]?"Filed layout assumption":"Unpriced · $0 allowance in this estimate";
+      if(recorded) return "Filed layout assumption";
+      if(basis.allocationNeeded?.includes(line.key)) return "Allocate the cost to the remaining areas";
+      if(basis.inputs[line.key]) return line.key==="conversion"?"Illustrative site work":"Illustrative income loss";
+      return "Unpriced · $0 allowance in this estimate";
     }
     if(line.key==="cash")return basis.withheldOperatingCash!=null && (changes.displaced!=null || changes.cash!=null)?"Operating cash trial · verify conversion impact":basis.cashBasis;
     return "Workbook assumption";

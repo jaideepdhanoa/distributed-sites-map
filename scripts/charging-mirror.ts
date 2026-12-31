@@ -8,6 +8,8 @@ import { primeSnapshot } from "../lib/snapshot/read";
 import { loadSelectionReview } from "../lib/api/handlers/data/selection-review";
 import { withConnectionString } from "../lib/actions/db";
 import { workingDrawingHref } from "../lib/spaces/reviewLink";
+import { verifyWorkingPair } from "../lib/charging/workingLayout";
+import { publishedCost } from "../lib/charging/costPerCharge";
 
 const tab="Charging cases";
 const oldHeaders=["Site ID","Selected case","Revision","Decision when saved","Site cost per charge","Depot cost per charge","Peak charges per shift","Earlier charges (conservative)","Parity ceiling","Terms","Model version","Evidence revision","Next check when saved","Scoring basis","Gap eligible for economics points","Conditional filed downside gap per charge","Hypothetical stalls at or below recorded fit"];
@@ -43,7 +45,7 @@ export function chargingMirrorRows(table:SheetTable,saved:Awaited<ReturnType<typ
     const priced=working?.status==="priced" ? working : undefined;
     return [...row,m?.action??"Evidence needed",m?.next??"Reconcile current site and stage.",m?.downsideGap??"",m?.downsideCeiling??"",
       m?.netValue??"",r?.rank??"",r?.value??"",r?.peak??"",meritVersion,working?.mixId??"",priced?.stalls??"",working?.price??"",
-      priced?.baseCost==null?"":Number(priced.baseCost.toFixed(2)),priced?.higherCost==null?"":Number(priced.higherCost.toFixed(2)),
+      priced?.baseCost==null?"":Number(publishedCost(priced.baseCost)),priced?.higherCost==null?"":Number(publishedCost(priced.higherCost)),
       priced ? priced.support??"drawn" : working?.reason??"",
       priced ? new URL(workingDrawingHref(id,priced.mixId),"https://distributedsites.com").href : ""];
   })];
@@ -70,6 +72,8 @@ export async function mirrorCharging(token:string,url:string,table:SheetTable,dr
   const ids=new Set(portfolio.rows.map(r=>r.id));
   const selected=new Map(cases.map(c=>[c.site_id,c]));
   for(const [id,c] of current){
+    if (c.workingLayout && !verifyWorkingPair(c.workingLayout))
+      throw Error("Working costs differ from the saved calculation. Refresh the source before mirroring.");
     const selectedCase=selected.get(id);
     const key=selectedCase ? selectedCase.id+":"+selectedCase.revision : null;
     if(c.selected!==key)throw Error("Selection changed during mirror read. Retry with the current revisions.");

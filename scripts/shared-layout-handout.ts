@@ -2,6 +2,7 @@ import { randomInt } from "node:crypto";
 import { columnLetters, SPREADSHEET_ID } from "../lib/changes/mirror";
 import { sheetBatchUrl, sheetsFetch } from "../lib/changes/sheetTable";
 import { sharedAcquisitionTable } from "../lib/selection/sharedAcquisition";
+import { verifyWorkingPair } from "../lib/charging/workingLayout";
 import type { SelectionRow } from "../lib/selection/screen";
 import { writeFormulaBatch } from "./power-sheet-read";
 import { checkRosterReadback, readHandoutStructure, readRosterRows, rosterChanges } from "./shared-layout-roster";
@@ -32,6 +33,11 @@ async function readHandout(token: string, destination: string, columns: number):
 }
 
 export function handoutLayoutTable(rows: readonly SelectionRow[]) {
+  for (const row of rows) {
+    const w=row.charging?.workingLayout;
+    if (w && (!verifyWorkingPair(w) || (w.status==="priced" && w.layoutRevision!==(row.chargingSpace?.revision ?? null))))
+      throw Error("Reconcile the working layout and costs before refreshing the handout.");
+  }
   const table = sharedAcquisitionTable(rows, new URL("https://distributedsites.com"));
   // Broker and mailbox provenance stays on the signed-in financial projection.
   const source = table.header.indexOf("Source URL");

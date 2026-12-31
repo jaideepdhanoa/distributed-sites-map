@@ -5,7 +5,8 @@ import type { ChargingFootprint } from "../spaces/pipelineFit";
 import type { DealProps } from "../types";
 import type { FitReview } from "./fitEvidence";
 import { filedPurchaseLedger } from "./preliminary";
-import { screenLedger, type LedgerBasis } from "./screenLedger";
+import { utilityPair, type LedgerBasis } from "./screenLedger";
+import { publishedCost } from "./costPerCharge";
 
 /** A commercial comparison can be priced while its use rights and operating releases
  * are conditional. It never becomes a selected underwriting case or an offer. */
@@ -25,6 +26,33 @@ export type WorkingLayout = WorkingLayoutInput & {
   ledger?: LedgerBasis;
 };
 
+/** Verify the saved inputs and the exact pair before publishing outside the app.
+ * A comparison can be conditional. An inconsistent one must never be mirrored. */
+export function verifyWorkingPair(w:WorkingLayout) {
+  const ledger=w.ledger;
+  if (w.status!=="priced") return w.baseCost==null && w.higherCost==null;
+  if (!ledger || !w.drawingAvailable || ledger.terms!=="purchase" || ledger.mixId!==w.mixId ||
+      !ledger.conversionRecorded || !ledger.displacedRecorded || ledger.hypothetical ||
+      ledger.source!==w.source || ledger.date!==w.asOf || w.higherEstimated!==(w.higherUtility==null)) return false;
+  const v=ledger.inputs;
+  if (v.stalls!==w.stalls || v.price!==w.price || v.upgrade!==w.baseUtility || v.cash!==w.retainedCash ||
+      v.conversion!==w.conversionCost || v.displaced!==w.annualDisplaced) return false;
+  const {base,high}=utilityPair(ledger,w.higherUtility);
+  const same=(a:number|null,b:number|null)=>a!=null && b!=null && Number.isFinite(a) && Number.isFinite(b) &&
+    publishedCost(a)===publishedCost(b);
+  return same(base.perCharge,w.baseCost) && same(high.perCharge,w.higherCost);
+}
+
+/** Validate the full signed-in source before projecting its costs to a flat
+ * table. An already flattened read-only row has no model to re-evaluate. */
+export function workingForExport(site:Pick<DealProps,"charging"|"chargingSpace">) {
+  const w=site.charging?.workingLayout;
+  if (!w || (!site.charging?.sourceRevision && !w.ledger)) return w;
+  if (verifyWorkingPair(w) && w.layoutRevision===(site.chargingSpace?.revision ?? null)) return w;
+  return {...w,status:"needs-review" as const,ledger:undefined,baseCost:null,higherCost:null,benchmark:null,
+    reason:"Reconcile the saved costs and drawing revision before publication."};
+}
+
 export function resolveWorkingLayout(
   site: DealProps, assumptions: PurchaseAssumptions | undefined, fitReview?: FitReview,
   selectedRights?: "unknown" | "controlled" | "unavailable",
@@ -43,6 +71,10 @@ export function resolveWorkingLayout(
     support: null, supportedStalls: null, baseCost: null, higherCost: null, higherEstimated: input.higherUtility == null, benchmark: null,
   });
   if (!footprint) return pending("The filed footprint or stall count no longer matches a unique current parcel drawing.");
+  if (![input.price,input.baseUtility,input.retainedCash,input.conversionCost,input.annualDisplaced].every(Number.isFinite) ||
+      input.price<=0 || input.baseUtility<0 || input.conversionCost<0 || input.annualDisplaced<0 ||
+      (input.higherUtility!==null && (!Number.isFinite(input.higherUtility) || input.higherUtility<input.baseUtility)))
+    return pending("Complete the filed purchase, utility, work, cash and displacement assumptions before publishing.");
   if (!drawingAvailable) return pending("Reconcile the areas and stalls on the current parcel drawing.");
   const review = site.opportunityReview!.primary;
   if (site.kind !== "pipeline" || site.listing_removed || site.stage_group === "dropped" ||
@@ -60,7 +92,8 @@ export function resolveWorkingLayout(
 
   const result = filedPurchaseLedger(site, assumptions, {
     value: input.price, label: "Filed purchase scenario", validation: input.condition,
-    source: input.source, date: input.asOf, layouts: [footprint],
+    source: input.source, date: input.asOf,
+    layouts: [{...footprint,conversionCost:input.conversionCost,lostAnnualCash:input.annualDisplaced}],
   });
   if ("reason" in result) return pending(result.reason);
   const ledger: LedgerBasis = {
@@ -70,10 +103,11 @@ export function resolveWorkingLayout(
     cashBasis: "Annual operating cash in the filed purchase scenario",
     withheldOperatingCash: undefined,
   };
-  const baseCost = screenLedger(ledger).perCharge;
+  const {base,high}=utilityPair(ledger,input.higherUtility);
+  const baseCost = base.perCharge;
   const higherEstimated = input.higherUtility == null;
-  const higherCost = screenLedger(ledger, {upgrade: input.higherUtility ?? input.baseUtility * 1.5}).perCharge;
-  if (baseCost == null || !Number.isFinite(baseCost) || (higherCost != null && !Number.isFinite(higherCost)))
+  const higherCost = high.perCharge;
+  if (baseCost == null || !Number.isFinite(baseCost) || higherCost == null || !Number.isFinite(higherCost))
     return pending("The filed footprint needs complete charging and cost assumptions.");
   // The ground evidence lower bound already accounts for control, operating release and access.
   const supportedStalls = footprint.groundFit?.low ?? null;

@@ -4,14 +4,14 @@ import type { DealProps } from "../../lib/types";
 import type { PurchaseAssumptions } from "../../lib/purchaseReview";
 import { preliminaryCost } from "../../lib/charging/preliminary";
 import { costRange, displayedDepot, displayedFit, pipelineCost } from "../../lib/charging/pipelineCost";
-import { initialCase } from "../../lib/charging/model";
+import { initialCase, amounts } from "../../lib/charging/model";
 import type { ChargingSummary } from "../../lib/charging/summary";
 
 const assumptions = {horizon:10, demand:10, capital:0, closing:0.1,
   charging:{charges:100000, perPost:3, ports:2, unitBuild:10000, upgrade:20000,
     attendant:12000, fixed:2000, insurance:1000, perCharger:500, tax:0.01}} as PurchaseAssumptions;
 const deal = {kind:"pipeline", asking_price:100000, purchase:{inputs:{cash:5000,ownership:"Yes"}},
-  chargingSpace:{count:0, value:"0 spaces", layouts:[{stalls:4,condition:"Parking with shared aisle access"}]}} as DealProps;
+  chargingSpace:{count:0, value:"0 spaces", layouts:[{stalls:4,conversionCost:0,condition:"Parking with shared aisle access"}]}} as DealProps;
 
 test("site range reconciles separate site costs and scaled completed charges", () => {
   const estimate = preliminaryCost(deal, assumptions);
@@ -180,7 +180,7 @@ test("combined cases retain equal utilization and remove unverified income from 
   assert.equal(conversion.ledger.inputs.price,parking.ledger.inputs.price);
   assert.equal(conversion.ledger.conversionRecorded,false);
   const reduced=screenLedger(conversion.ledger,{stalls:4});
-  assert.ok(reduced.perCharge!=null && costRange(conversion,4).startsWith("$"+reduced.perCharge.toFixed(2)));
+  assert.ok(reduced.perCharge!=null && costRange(conversion,4).startsWith(amounts(reduced.perCharge,2)));
   assert.equal(costRange(parking,parking.stalls),costRange(parking));
 });
 
@@ -290,7 +290,7 @@ test("an uncapped base-cost layout supplies the cost, count, comparator and ledg
   assert.ok("layouts" in priced);
   const best = priced.layouts[0];
   assert.equal(best.stalls,28);
-  const pricedAssumptions={...assumptions,hub:(best.base.perCharge+best.downside.perCharge)/2*assumptions.charging.charges!};
+  const pricedAssumptions={...assumptions,hub:(best.base.perCharge+best.downside.perCharge)/2*assumptions.charging!.charges!};
   const estimate=preliminaryCost(site,pricedAssumptions);
   assert.ok("layouts" in estimate);
   const charging={preliminary:estimate,screenAssumptions:pricedAssumptions,result:{siteCost:80},selected:"saved:7",selectedStalls:4} as unknown as ChargingSummary;
@@ -299,7 +299,7 @@ test("an uncapped base-cost layout supplies the cost, count, comparator and ledg
   assert.equal(screen.cost.amount,pipelineCost(charging).amount);
   assert.equal(screen.cost.value,costRange(best));
   assert.equal(listSpace(site.chargingSpace,charging,screen.estimate).count,best.stalls);
-  assert.equal(listCostLabel(screen,charging),"Validate build cost");
+  assert.match(listCostLabel(screen,charging),/Illustrative site work.*Validate build cost/);
 });
 
 test("site pricing distinguishes missing dimensions, a single tested area and a verified site-wide maximum", async () => {

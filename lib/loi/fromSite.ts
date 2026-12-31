@@ -1,39 +1,39 @@
 import type { DealProps } from "../types";
-import { headlineLayout } from "../charging/headlineLayout";
+import { headlineFootprint, higherUtilityCase } from "../charging/calibration";
 import { acquisitionPrice } from "../selection/acquisitionPrice";
 import { newOption, newProposal, safeLink, type Quote } from "./proposal";
 import type { Economics } from "./economics";
 
-/** Seed a working copy from the relevant ledger. Never promote a screen to an offer. */
+/** Only seed a new draft. Its opening price and authority always require separate inputs. */
 export function fromSite(deal: DealProps, date:string) {
   const summary=deal.charging;
-  const picked=summary?.selectedMix;
-  const estimate=summary?.preliminary;
   const working=summary?.workingLayout;
-  const match=picked && estimate && "layouts" in estimate
-    ? estimate.layouts.find(l=>l.mixId===picked && l.stalls===summary?.selectedStalls && l.ledger.terms===summary?.term):undefined;
-  const layout=picked?match:headlineLayout(estimate,summary?.utility?.key,summary?.decisionFootprint);
-  const ledger=summary?.stale?undefined: picked?match?.ledger:working?.ledger??layout?.ledger;
+  // An independently priced working drawing takes precedence. A held drawing
+  // cannot fall through to a cheaper screen, even if the mix ID matches.
+  const current=summary?.stale && !working ? undefined : headlineFootprint(summary);
+  const matchesSelection=!summary?.selectedMix || (current?.mixId===summary.selectedMix &&
+    current.stalls===summary.selectedStalls && current.ledger.terms===summary.term);
+  const head=working || matchesSelection ? current : undefined;
+  const ledger=head?.ledger;
   const v=ledger?.inputs;
-  const grid=summary?.utility;
-  const same=!!grid && !!ledger && grid.stalls===v?.stalls && grid.terms===ledger.terms &&
-    (grid.mix ? ledger.mixId===grid.mix : layout?.ledger===ledger && summary?.utility?.key!=null);
-  const source:Partial<Economics>=v?{
-    months:v.years*12,rate:v.rate,closing:v.closing,tax:v.tax,stalls:ledger?.hypothetical?null:v.stalls,
+  const grid=head?.model==="utility" ? summary?.utility : undefined;
+  const source:Partial<Economics>=v && head && ledger?{
+    months:v.years*12,rate:v.rate,closing:v.closing,tax:v.tax,stalls:ledger.hypothetical?null:v.stalls,
     posts:v.perPost>0?Math.ceil(v.stalls/v.perPost):null,postCost:v.postCost,fixed:v.fixed+v.insurance,
-    ports:v.ports,perCharger:v.perCharger,unitBuild:v.unitBuild,conversion:ledger?.allocationNeeded?.includes("conversion")?null:v.conversion,
-    upgrade:same?grid.central:v.upgrade,benchmark:same?grid.target:summary?.screenDepot??null,
+    ports:v.ports,perCharger:v.perCharger,unitBuild:v.unitBuild,
+    conversion:ledger.allocationNeeded?.includes("conversion") || (!working && ledger.conversionRecorded!==true) ? null : v.conversion,
+    upgrade:head.upgrade,benchmark:working ? working.benchmark : grid ? grid.target : ledger.proxy??summary?.screenDepot??null,
     volume:v.volume,sessionsPerStall:v.referenceYears*v.referenceStalls>0?v.benchmark/v.referenceYears/v.referenceStalls:null,
-    cash:ledger?.allocationNeeded?.includes("displaced")?null:ledger?.creditCash===false?Math.min(0,v.cash-v.displaced):v.cash-v.displaced
+    cash:ledger.allocationNeeded?.includes("displaced")?null:ledger.creditCash===false?Math.min(0,v.cash-v.displaced):v.cash-v.displaced
   }:{};
   const o=newOption(ledger?.terms==="lease"?"area-lease":"purchase",source);
-  o.layout=ledger?.condition??summary?.fitReview?.next??"";
-  if(!ledger?.hypothetical && ledger && (same?grid.drawn:working?.ledger===ledger&&working.drawingAvailable))o.fit="Drawn";
+  o.layout=head?.condition??working?.reason??summary?.fitReview?.next??"";
+  if(ledger && !ledger.hypothetical && (working?.drawingAvailable || grid?.drawn))o.fit="Drawn";
   if(ledger?.terms==="purchase")o.cashBasis=ledger.cashBasis;
-  if(same){
-    o.powerSource=grid.basis;
-    o.stress.upgrade=grid.high;
-    o.loadKw=grid.peak;
+  if(head){
+    o.powerSource=grid?.basis ?? (working ? "Filed acquisition layout" : "Workbook") + " · " + higherUtilityCase(head,null).label;
+    o.stress.upgrade=head.higherUpgrade;
+    o.loadKw=grid?.peak??null;
   }
   const p=newProposal(date,o);
   p.benchmarkBasis="Screening reference. Verify local cost, utilization, travel and tariff scope.";

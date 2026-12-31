@@ -4,8 +4,16 @@ import { displayedFit, pipelineCost, pricedCaseContext, screenBasis } from "../.
 import { listScreen, listCostFigures } from "../../lib/charging/listScreen";
 import { defaultListAssumptions } from "../../lib/charging/preliminary";
 import { screenLedger } from "../../lib/charging/screenLedger";
+import { publishedCost } from "../../lib/charging/costPerCharge";
+import { workingOffer } from "../../lib/charging/acquisitionOffer";
 import type { ChargingSummary } from "../../lib/charging/summary";
-import { resolveWorkingLayout } from "../../lib/charging/workingLayout";
+import { resolveWorkingLayout, verifyWorkingPair } from "../../lib/charging/workingLayout";
+import { preliminaryCost } from "../../lib/charging/preliminary";
+import { utilityEvidence } from "../../lib/charging/utility";
+import { recommendVisits,visitAlternatives } from "../../lib/selection/visitRecommendations";
+import { sharedAcquisitionTable } from "../../lib/selection/sharedAcquisition";
+import { visitExport } from "../../lib/selection/visitShortlist";
+import type { SelectionRow } from "../../lib/selection/screen";
 import type { PurchaseAssumptions } from "../../lib/purchaseReview";
 import type { WorkingLayoutInput } from "../../lib/selection/opportunity";
 import type { ChargingFootprint } from "../../lib/spaces/pipelineFit";
@@ -71,4 +79,126 @@ test("stale geometry, held rights and missing finance cannot inherit an alternat
     assert.equal(working.baseCost,null);
     assert.equal(pipelineCost({workingLayout:working,utility:{price:5}} as ChargingSummary).amount,null);
   }
+});
+
+function currentRow() {
+  const workingLayout=resolveWorkingLayout(site,{...assumptions,hub:5000000})!;
+  return {id:"example-working-review", name:"Synthetic drawing",city:"PHX",stage:"Desk screen",
+    financeVisible:true,pipelineTrack:"charging",review:site.opportunityReview,chargingSpace:site.chargingSpace,
+    visitFacts:{listed:true,currentOffer:true,serviceArea:"inside",serviceAreaDistanceMi:0,
+      serviceAreaPolygon:"Example",comparableAsk:input.price},
+    charging:{workingLayout,grid:utilityEvidence(site),sourceRevision:"example",
+      preliminary:preliminaryCost({...site,asking_price:input.price,purchase:{inputs:{ownership:"Yes"}} as DealProps["purchase"]},assumptions)}
+  } as unknown as SelectionRow;
+}
+
+test("decimal half cents publish consistently without changing ranking precision",()=>{
+  assert.equal(publishedCost(18.275),"18.28");
+  assert.equal(publishedCost(18.27499),"18.27");
+  assert.equal(publishedCost(0),"0.00");
+  assert.equal(publishedCost(null),null);
+  assert.equal(publishedCost(NaN),null);
+});
+
+test("list, visit, sensitivity and shared export use one filed pair despite competing budgets and equally sized layouts",()=>{
+  const row=currentRow(), working=row.charging!.workingLayout!;
+  assert.ok(verifyWorkingPair(working));
+  const [rec]=recommendVisits([row]);
+  assert.equal(rec.status,"recommended");
+  const lead=rec.alternatives[0];
+  assert.equal(lead.footprintId,working.mixId);
+  assert.equal(lead.conversionCost,input.conversionCost);
+  assert.equal(lead.displacedIncome,input.annualDisplaced);
+  assert.deepEqual([lead.baseUtility,lead.highUtility],[input.baseUtility,input.higherUtility]);
+  assert.equal(lead.baseCost,pipelineCost(row.charging).amount);
+  assert.equal(lead.highCost,working.higherCost);
+  assert.deepEqual([rec.screen!.trials[0].base,rec.screen!.trials[0].high],[lead.baseCost,lead.highCost]);
+  assert.equal(rec.screen!.stressAssumed,false);
+  const {header,rows}=sharedAcquisitionTable([row],new URL("https://example.org"));
+  assert.equal(rows[0][header.indexOf("Base cost per charge")],Number(lead.baseCost!.toFixed(2)));
+  assert.equal(rows[0][header.indexOf("Higher cost per charge")],Number(lead.highCost!.toFixed(2)));
+  const csv=visitExport([{row,recommendation:rec}],undefined,"https://example.org");
+  for (const n of [lead.baseCost!,lead.highCost!]) assert.ok(csv.includes(n.toFixed(2)));
+});
+
+test("signed workbook readback checks the shared visit against both list and map ledgers",async()=>{
+  const {alternativesMatch,nativeVisitsMatch}=await import("../../scripts/verify-visit-projection.mjs");
+  const row=currentRow();
+  const review=JSON.parse(JSON.stringify({rows:[row],filed:[],visitRecommendations:recommendVisits([row])}));
+  const [visit]=review.visitRecommendations;
+  const deal=review.rows[0];
+  const map=new Map([[row.id,deal]]);
+  const preferences={visits:{},canChoose:true,canCoordinate:false};
+  assert.equal(nativeVisitsMatch(review,map,preferences),true);
+  const [lead]=visit.alternatives;
+  assert.ok(lead.working);
+  for (const change of [{baseCost:lead.baseCost+0.01},{highUtility:1},{conversionCost:0},{working:false},
+      {priceDate:"outdated"},{netCashCredit:0},{screenIndex:0},{offerPrice:1},{footprintId:"mix-demo-east"}]) {
+    assert.equal(alternativesMatch({...visit,alternatives:[{...lead,...change}]},deal),false);
+  }
+  const other=structuredClone(deal);
+  other.charging.workingLayout.layoutRevision="old";
+  assert.equal(nativeVisitsMatch(review,new Map([[row.id,other]]),preferences),false);
+});
+
+test("drift, a changed revision, a missing saved input and blocked geometry cannot promote a competing layout",()=>{
+  for(const bad of ["price","revision","work","hold"]){
+    const row=currentRow(), working=row.charging!.workingLayout!;
+    if(bad==="price") working.baseCost=working.baseCost!+0.01;
+    if(bad==="revision") row.chargingSpace={...row.chargingSpace!,revision:"changed"};
+    if(bad==="work") working.ledger!.inputs.conversion=0;
+    if(bad==="hold") row.charging!.workingLayout=resolveWorkingLayout(site,assumptions,undefined,"unavailable");
+    assert.deepEqual(visitAlternatives(row),[]);
+    assert.notEqual(recommendVisits([row])[0].status,"recommended");
+  }
+  const missing={...site,opportunityReview:{...site.opportunityReview!,workingLayout:{...input,conversionCost:null}}};
+  assert.equal(resolveWorkingLayout(missing as unknown as DealProps,assumptions)?.status,"needs-review");
+});
+
+test("only an explicit zero removes the planning allowance from both budgets",()=>{
+  const compare=(work?:number)=>{
+    const drawing={...footprint,conversionCost:work};
+    const deal={...site,asking_price:input.price,purchase:{inputs:{ownership:"Yes"}},
+      chargingSpace:{...site.chargingSpace!,layouts:[drawing],groundFit:drawing.groundFit},opportunityReview:undefined};
+    const estimate=preliminaryCost(deal as unknown as DealProps,assumptions);
+    assert.ok("layouts" in estimate);
+    return estimate.layouts[0];
+  };
+  const missing=compare(),zero=compare(0),custom=compare(1100);
+  assert.match(missing.ledger.validation!,/Illustrative site work/);
+  assert.equal(missing.ledger.conversionRecorded,false);
+  assert.equal(zero.ledger.conversionRecorded,true);
+  assert.equal(custom.ledger.inputs.conversion,1100);
+  for (const key of ["base","downside"] as const) {
+    assert.equal(missing[key].annualCost-zero[key].annualCost,27500);
+    assert.equal(custom[key].annualCost-zero[key].annualCost,121);
+  }
+});
+
+test("signed cost differences stop scheduling and never replace the two shared budgets",()=>{
+  const row=currentRow(), working=row.charging!.workingLayout!;
+  const first=recommendVisits([row])[0];
+  row.visitEvidence={scopeKey:first.screen!.scopeKey,actor:"reviewer",updatedAt:"2026-01-01T00:00:00+00:00",
+    version:1,source:"Field notes",note:"Updated site work",asOf:"2026-01-01",
+    rights:"verified",conversion:working.conversionCost+5,displaced:working.annualDisplaced,
+    staffing:"open",power:"open",access:"open",condition:"open"};
+  const changed=recommendVisits([row])[0];
+  assert.equal(changed.status,"hold");
+  assert.match(changed.nextCheck,/Reconcile/);
+  assert.equal(changed.screen?.trials[0].base,working.baseCost);
+  assert.equal(changed.screen?.trials[0].high,working.higherCost);
+  working.higherCost=working.higherCost!+0.02;
+  const table=sharedAcquisitionTable([row],new URL("https://example.org"));
+  assert.equal(table.rows[0][table.header.indexOf("Base cost per charge")],null);
+  assert.throws(()=>visitExport([{row,recommendation:first}],undefined,"https://example.org"),/Refresh/);
+});
+
+test("a working drawing can support the existing negotiated window only at matching purchase terms",()=>{
+  const working=currentRow().charging!.workingLayout!;
+  const supported={...working,support:"supported" as const,benchmark:working.baseCost!-0.3};
+  assert.equal(workingOffer(supported,working.price)?.tier,"negotiated");
+  assert.equal(workingOffer(supported,null),undefined);
+  assert.equal(workingOffer(supported,working.price+1),undefined);
+  assert.equal(workingOffer(working,working.price),undefined);
+  assert.equal(workingOffer({...supported,benchmark:0.1},working.price),undefined);
 });

@@ -1,6 +1,8 @@
 import { annualCostWithUpgrade, costPerCompletedCharge } from "./costPerCharge";
 import type { PreliminaryCost } from "./preliminary";
 import { utilityLayouts, type PricedLayout } from "./utility";
+import { screenLedger } from "./screenLedger";
+import type { WorkingLayout } from "./workingLayout";
 
 export const MAX_ACQUISITION_DISCOUNT = 0.35;
 export type OfferTier = "at-ask" | "negotiated" | "lower-utility";
@@ -82,6 +84,26 @@ function layoutOffer(row: OfferRow, ask: number | null): AcquisitionOfferCase | 
 }
 
 const tierOrder: Record<OfferTier, number> = {"at-ask":0, negotiated:1, "lower-utility":2};
+
+/** Apply the usual acquisition ceiling to the saved purchase, never to an
+ * unrelated utility winner. Conditional drawings still cannot support an offer. */
+export function workingOffer(w:WorkingLayout, ask:number|null) {
+  if (!w.ledger || w.status!=="priced" || !w.drawingAvailable || w.support==="conditional" ||
+      ask==null || ask!==w.price || w.ledger.terms!=="purchase") return;
+  const v=w.ledger.inputs;
+  const {recovery,sessions,annualCost}=screenLedger(w.ledger,{upgrade:0});
+  return acquisitionOffer([{
+    layout:{
+      key:"working/"+w.mixId, mix:w.mixId, drawn:true, assumed:false, name:w.condition, condition:w.condition,
+      areas:w.parts.map(p=>p.area).join(" + "), stalls:w.stalls, terms:"purchase", price:w.price,
+      priceBasis:w.ledger.priceBasis, priceSource:w.source, priceDate:w.asOf, validation:w.ledger.validation,
+      cashBasis:w.ledger.cashBasis, target:w.benchmark, sessions, annualFactor:recovery+v.tax/100,
+      purchaseFactor:recovery*(1+v.closing/100), annualWithoutUtility:annualCost,
+    },
+    annualBeforeUtility:annualCost,central:w.baseUtility,high:w.higherUtility ?? w.baseUtility*1.5,
+    low:null,basis:"Shared working layout",
+  }],ask);
+}
 
 export function acquisitionOffer(rows: OfferRow[], comparableAsk: number | null) {
   const ask = comparableAsk != null && Number.isFinite(comparableAsk) && comparableAsk > 0 ? comparableAsk : null;

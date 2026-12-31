@@ -36,12 +36,21 @@ export async function pricingMatchesGeometry(record) {
   const physical = record.chargingSpace.layouts;
   const priced = record.charging.preliminary.layouts;
   const geometry = layout => [layout.mixId, layout.stalls, layout.condition];
-  if (!priced.some(layout => layout.ledger?.validation)) {
+  const { require: loadTypeScript } = await import("tsx/cjs/api");
+  const { illustrativeConversion, siteWorkAssumption } = loadTypeScript("../lib/charging/screenLedger.ts", import.meta.url);
+  // An estimated construction cost alone does not make the offer a planning purchase.
+  // Verify both the allowance and its label before comparing the original price terms.
+  const terms = ledger => ledger?.termsValidation === undefined ? ledger?.validation : ledger.termsValidation;
+  for (const {ledger} of priced) {
+    if (ledger?.termsValidation === undefined) continue;
+    if (ledger.conversionRecorded !== false || ledger.inputs?.conversion !== illustrativeConversion ||
+        ledger.validation !== [terms(ledger), siteWorkAssumption].filter(Boolean).join(" · ")) return false;
+  }
+  if (!priced.some(layout => terms(layout.ledger))) {
     return isDeepStrictEqual(priced.map(geometry).sort(), physical.filter(layout=>!layout.accessConflict).map(geometry).sort());
   }
 
   // Use the source offer and fit rules independently of the returned pricing rows.
-  const { require: loadTypeScript } = await import("tsx/cjs/api");
   const { planningPriceCases } = loadTypeScript("../lib/charging/planningInputs.ts", import.meta.url);
   const { layoutGroundBasis } = loadTypeScript("../lib/spaces/groundFitDisplay.ts", import.meta.url);
   const offers = planningPriceCases(record, record.charging.screenTenure);
@@ -50,7 +59,7 @@ export async function pricingMatchesGeometry(record) {
     .map(layout => ["purchase", offer.value, offer.label, offer.validation, ...geometry(layout)]));
   const actual = priced.map(layout => [
     layout.ledger?.terms, layout.ledger?.inputs?.price, layout.ledger?.priceBasis,
-    layout.ledger?.validation, ...geometry(layout),
+    terms(layout.ledger), ...geometry(layout),
   ]);
   return expected.length > 0 && isDeepStrictEqual(actual.sort(), expected.sort());
 }

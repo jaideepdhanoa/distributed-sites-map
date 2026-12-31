@@ -43,8 +43,15 @@ export function acquisitionReview(review: OpportunitySite | undefined, site: Sit
     : diligenceLayout(decisionEstimate(preliminary,site.charging?.decisionFootprint), true);
   // Older records can still qualify at their filed price, without a seller discount.
   const priorScreen = priorLayout && (prices.comparable == null || priorLayout.ledger.inputs?.price === prices.comparable);
+  const working=site.charging?.workingLayout;
+  // An approved drawing cannot qualify on another layout's estimate or offer.
+  const shared = working && working.status==="priced" && working.stalls>=4 &&
+    working.support!=="conditional" && working.baseCost!=null && working.higherCost!=null &&
+    working.benchmark!=null && working.price===prices.comparable &&
+    (working.baseCost<=working.benchmark ||
+      (offer?.key==="working/"+working.mixId && offer.ask===prices.comparable));
   const qualifies = available && purchaseRoutes.has(review.primary.route) &&
-    ((offer && offer.ask === prices.comparable) || priorScreen);
+    (working || review.workingLayout ? shared : (offer && offer.ask === prices.comparable) || priorScreen);
   if (!qualifies && review.primary.disposition !== "Shortlist") return review;
   const {dropReason, ...primary} = review.primary;
   const concern = site.pendingDropReason || (primary.disposition === "Suggest drop" && (dropReason || primary.rationale))

@@ -101,7 +101,8 @@ function factsHaveNoScope(d: PriceSite) {
 
 export function askingView(d: PriceSite) {
   const {primary, comparable, conflict, unique} = acquisitionPrice(d);
-  const modeled = headlineLayout(d.charging?.preliminary,d.charging?.utility?.key)?.ledger;
+  const modeled = d.charging?.workingLayout ? d.charging.workingLayout.ledger :
+    headlineLayout(d.charging?.preliminary,d.charging?.utility?.key)?.ledger;
   const modelNote = modeled?.terms === "purchase" && (conflict || modeled.inputs.price !== primary?.value)
     ? "Model uses " + money(modeled.inputs.price) + " · " + modeled.priceBasis : "";
   if (conflict) {

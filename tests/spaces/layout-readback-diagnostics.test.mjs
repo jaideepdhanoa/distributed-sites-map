@@ -78,6 +78,17 @@ test("each reviewed purchase offer must price every eligible drawing exactly onc
   })));
   const check = pricing => pricingMatchesGeometry({ ...record, charging: { preliminary: { layouts: pricing } } });
   assert.equal(await check(rows.toReversed()), true);
+  const assumed = rows.map(row => ({...row,ledger:{...row.ledger,conversionRecorded:false,
+    inputs:{...row.ledger.inputs,conversion:250000},termsValidation:row.ledger.validation,
+    validation:row.ledger.validation+" · Illustrative site work · $250k"}}));
+  assert.equal(await check(assumed), true);
+  const standalone = {...assumed[0],ledger:{...assumed[0].ledger,termsValidation:null,validation:"Illustrative site work · $250k"}};
+  const verifySingle = () => pricingMatchesGeometry({chargingSpace:{layouts:[layouts[0]]},charging:{preliminary:{layouts:[standalone]}}});
+  assert.equal(await verifySingle(), true);
+  standalone.ledger.inputs.conversion=0;
+  assert.equal(await verifySingle(), false);
+  assumed[0].ledger.validation = "Illustrative site work · $250k";
+  assert.equal(await check(assumed), false);
   for (const invalid of [
     rows.slice(1), rows.slice(0, 2), [...rows, rows[0]], [rows[0], rows[0], ...rows.slice(2)],
     [{ ...rows[0], mixId: layouts[1].mixId }, ...rows.slice(1)],

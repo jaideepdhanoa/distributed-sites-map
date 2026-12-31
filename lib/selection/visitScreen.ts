@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { publishedCost } from "../charging/costPerCharge";
 import { currentUtilityRates, defaultUtilityTrial, profiles } from "../charging/utility";
 import type { SelectionRow } from "./screen";
 import type { VisitAlternative } from "./visitRecommendations";
@@ -31,18 +32,25 @@ export function visitScreen(row:SelectionRow, a:VisitAlternative):VisitScreen {
   const scopeKey=scope(row,a);
   const e=row.visitEvidence?.scopeKey===scopeKey ? row.visitEvidence : undefined;
   const model=row.charging?.preliminary;
-  const ledger=model && "layouts" in model && a.screenIndex!=null ? model.layouts[a.screenIndex]?.ledger : undefined;
+  const ledger=a.working ? row.charging?.workingLayout?.ledger
+    : model && "layouts" in model && a.screenIndex!=null ? model.layouts[a.screenIndex]?.ledger : undefined;
   const grid=row.charging?.grid;
-  const signedCosts=e?.rights==="verified";
+  // Signed findings are evidence for revising the working record. Until it is
+  // reconciled, retain its exact pair and prevent booking on a different scope.
+  const signedCosts=!a.working && e?.rights==="verified";
   const conversion=signedCosts ? e.conversion ?? null : a.conversionCost;
   const displaced=signedCosts ? e.displaced ?? null : a.displacedIncome;
   const trials=ledger && ledger.inputs.stalls===a.stalls && a.baseUtility!=null && a.highUtility!=null
-    ? visitSensitivities({ledger,grid,baseUtility:a.baseUtility,highUtility:a.highUtility,
-      conversion,displaced,utilityQuote:e?.power==="verified"?e.utilityQuote:undefined,
-      posts:e?.staffing==="verified"?e.posts:undefined}) : [];
+    ? visitSensitivities({ledger,grid:a.working ? undefined : grid,baseUtility:a.baseUtility,highUtility:a.highUtility,
+      conversion,displaced,utilityQuote:!a.working && e?.power==="verified"?e.utilityQuote:undefined,
+      posts:!a.working && e?.staffing==="verified"?e.posts:undefined}) : [];
   const current=trials[0];
   const checks:VisitCheck[]=[];
   function check(id:VisitCheck["id"],label:string,missing:string,verified:string,problem?:string) {
+    if (a.working && e?.[id]==="verified" &&
+        ((id==="rights" && (e.conversion!==a.conversionCost || e.displaced!==a.displacedIncome)) ||
+         (id==="staffing" && e.posts!==current?.posts) || (id==="power" && e.utilityQuote!==a.baseUtility)))
+      problem ??= "Reconcile the verified "+label.toLowerCase()+" with the saved working case before booking.";
     const blocked=e?.[id]==="blocked";
     const state=blocked || problem ? "blocked" : e?.[id]==="verified" ? "clear" : "open";
     checks.push({id,label,state,detail:problem || (blocked ? "Reviewer recorded a constraint. See the dated finding." :
@@ -63,7 +71,7 @@ export function visitScreen(row:SelectionRow, a:VisitAlternative):VisitScreen {
     "Reviewer confirmed the vehicle route and overnight operation.");
   check("staffing","Staffing",
     (current ? "Verify "+current.posts+" staffed "+(current.posts===1?"post":"posts")+". " : "Price the drawn layout. ")+
-    (smaller ? "Test "+smaller.stalls+" stalls at $"+smaller.stress!.toFixed(2)+" per charge on a new drawing." :
+    (smaller ? "Test "+smaller.stalls+" stalls at $"+publishedCost(smaller.stress)+" per charge on a new drawing." :
       "Check coverage at peak use and after hours."),
     "Confirmed "+e?.posts+" staffed "+(e?.posts===1?"post.":"posts."),
     e?.staffing==="verified" && (e.posts ?? 0)<posts ? "Staffing is below the modeled minimum of "+posts+"." : undefined);
@@ -79,5 +87,6 @@ export function visitScreen(row:SelectionRow, a:VisitAlternative):VisitScreen {
   const priced=current?.stress!=null && a.benchmark!=null && a.baseCost!=null && a.highCost!=null;
   const state=checks.some(c=>c.state==="blocked") ? "blocked"
     : priced && current.stress!<=a.benchmark! && checks.every(c=>c.state==="clear") ? "clear" : "open";
-  return {scopeKey,state,checks,trials,stalls:a.stalls,stale:false,reviewed:!!e,stressAssumed:conversion==null};
+  const stressAssumed=conversion==null || (!signedCosts && ledger?.conversionRecorded===false);
+  return {scopeKey,state,checks,trials,stalls:a.stalls,stale:false,reviewed:!!e,stressAssumed};
 }

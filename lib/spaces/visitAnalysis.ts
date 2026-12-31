@@ -32,7 +32,8 @@ function purchaseTest(finance:Source["finance"], study:VisitStudy, count:number,
   if (site.listing_removed || site.opportunityReview?.primary.disposition==="Watch availability" || site.opportunityReview?.primary.route==="Operating lease" ||
       site.chargingSpace?.value==="Use unavailable") return {reason:"Recheck purchase availability and rights."};
   const result=filedPurchaseLedger(site,assumptions,{value:p.purchaseUSD, label:"Conditional purchase test",
-    source:p.sourceUrl,date:study.asOf,validation:p.notes,layouts:[{stalls:count,condition:test,parcel:true,mixId:id}]});
+    source:p.sourceUrl,date:study.asOf,validation:p.notes,
+    layouts:[{stalls:count,condition:test,parcel:true,mixId:id,conversionCost:p.conversionUSD}]});
   if ("reason" in result) return {reason:result.reason};
   const ledger:LedgerBasis={...result.ledger,terms:"purchase",hypothetical:true, cashBasis:p.notes,
     withheldOperatingCash:undefined,inputs:{...result.ledger.inputs,price:p.purchaseUSD,cash:p.annualCashUSD,
@@ -124,7 +125,7 @@ export function visitAnalysis({areas=[],row,edited,current,study,routes,fit,brow
       cases.push({id,route,title:name,test:condition,drawing:{name,condition,rows,approach},links:crosswalk,
         rights:rights.documented,supported:route || ground?.status==="hold" ? null : ground?.low ?? null,
         checks:[...rights.checks,...(ground?.checks??[])],ledger,
-        high:active ? active.higherUtility ?? undefined : priced?.downside.upgrade,reason});
+        high:active ? active.higherUtility ?? active.baseUtility*1.5 : priced?.downside.upgrade,reason});
     }
   }
   if (routes?.some(t=>!cases.some(c=>c.route===t))) warnings.push("An access test no longer matches the layout. Recheck the path.");

@@ -63,8 +63,14 @@ export function ChargingEditor({site,revision,explain=false,screenId,basis:reque
   // and named scenarios. A saved case or a case link from an older detailed-case URL opens on that scenario.
   // Only a site with nothing priced yet still falls through to the case editor, its evidence request or its screening view.
   const head=headlineFootprint(c);
-  if (head && (!requestedBasis || requestedBasis==="detail" || requestedBasis==="working") && !utilityCase && !visitRow && !pinnedLayout &&
-    (!layoutName || requestedBasis==="working") && (!saved || (requestedBasis==="detail" && onHeadlineLedger(saved,head)))) {
+  const sharedOfferKey = pinnedLayout ?? (requestedBasis==="offer" ? c?.offerCase?.key : undefined);
+  const sharedOffer = sharedOfferKey?.startsWith("working/");
+  if (sharedOffer && (head?.model!=="working" || sharedOfferKey!=="working/"+head.mixId ||
+    c?.offerCase?.key!==sharedOfferKey || (pinnedLayout && (!offerSource || offerSource!==c.sourceRevision)) ||
+    (layoutName && layoutName!==head.mixId) || saved || revision || utilityCase || visitRow))
+    return <p role="status">The shortlist terms for this layout have changed. <ChargingLink site={site}>Open current site economics</ChargingLink></p>;
+  if (head && (sharedOffer || ((!requestedBasis || requestedBasis==="detail" || requestedBasis==="working") && !utilityCase && !visitRow && !pinnedLayout &&
+    (!layoutName || requestedBasis==="working") && (!saved || (requestedBasis==="detail" && onHeadlineLedger(saved,head)))))) {
     const returnTo = working ? workingEconomicsHref(site, working.mixId, new URLSearchParams(window.location.search).get("returnTo") ?? undefined) : undefined;
     return <CostLedgerPage site={site} payload={payload} head={head} initialKey={saved ? "screen:"+saved.id : revision && revision!=="new" ? "case:"+revision : ""}>
       <div className="charging-screen-link"><ChargingLink site={site} basis={c?.grid ? "utility" : "screen"}>Compare other modeled layouts</ChargingLink></div>

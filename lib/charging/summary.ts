@@ -3,7 +3,7 @@ import { costPerCompletedCharge } from "./costPerCharge";
 import { caseWithSpaceEvidence, pricingFitReview, type FitReview } from "./fitEvidence";
 import { headlineLayout, type DecisionFootprint } from "./headlineLayout";
 import { acquisitionPrice } from "../selection/acquisitionPrice";
-import { acquisitionOffer, workbookOfferRows, type AcquisitionOfferCase } from "./acquisitionOffer";
+import { acquisitionOffer, workingOffer, workbookOfferRows, type AcquisitionOfferCase } from "./acquisitionOffer";
 import { compareUtility, utilityLayouts, utilityEvidence, utilityHeadline, utilityWinners, parcelGap, type UtilityEvidence, type UtilityHeadline } from "./utility";
 import type { SiteProps } from "../types";
 import { preliminaryCost, type PreliminaryCost, type ScreenTenure } from "./preliminary";
@@ -37,7 +37,9 @@ export function summarize(deal:DealProps,sourceRevision:string,active?:SavedCase
   const headline = decisionFootprint && comparison ? utilityWinners(comparison.rows.filter(matchesDecision)) : comparison;
   const utility=grid && headline && !needsFootprintSelection ? utilityHeadline(preliminary,grid,headline) : undefined;
   const ask=acquisitionPrice(deal).comparable;
-  const offerCase=fitReview ? undefined : acquisitionOffer(headline?.rows ?? workbookOfferRows(preliminary).filter(matchesDecision),ask);
+  const workingLayout = resolveWorkingLayout(deal, assumptions, fitReview, stale ? undefined : active?.inputs.rights);
+  const offerCase=fitReview ? undefined : workingLayout ? workingOffer(workingLayout,ask) :
+    acquisitionOffer(headline?.rows ?? workbookOfferRows(preliminary).filter(matchesDecision),ask);
   const inputs=active?.inputs ?? initialCase(deal,headlineLayout(preliminary,utility?.key));
   const a=deal.purchase?.assumptions;
   const screenDepot = a?.hub && a.charging?.charges ? costPerCompletedCharge(a.hub, a.charging.charges) : null;
@@ -54,7 +56,6 @@ export function summarize(deal:DealProps,sourceRevision:string,active?:SavedCase
   }
   const workingResult = pricedInputs === inputs && active ? active.result : calculate(pricedInputs);
   const result = fitReview ? {...workingResult,decision:fitReview.status === "insufficient" ? "Suggest drop" as const : "Evidence needed" as const,next:fitReview.next} : workingResult;
-  const workingLayout = resolveWorkingLayout(deal, assumptions, fitReview, stale ? undefined : active?.inputs.rights);
   return {workingLayout,decisionFootprint,groundPrices:groundPrices(deal.chargingSpace,preliminary,comparison?.rows),fitReview,grid,utility,offerCase,parcelGap:acquisition?parcelGap(deal,preliminary):undefined,selectedMix:active?.inputs.mixId,selectedSiteCost:active?.result.siteCost,selectedStalls:active?.inputs.values.stalls,screenTenure:active && !stale ? {rights:inputs.rights, terms:inputs.terms, values:{rent:inputs.values.rent}} : undefined,screenAssumptions:deal.purchase ? undefined : assumptions,preliminary,energyScope:inputs.energyScope,merit,screen,screenDepot,name:active?.name??"Moove staffed · planning",sourceRevision,selected:active?active.id+":"+active.revision:null,
     stale,result,term:inputs.terms,comparator:inputs.comparator};
 }

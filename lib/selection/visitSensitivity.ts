@@ -1,5 +1,5 @@
 import { costPerCompletedCharge } from "../charging/costPerCharge";
-import { screenLedger, type Changes, type LedgerBasis } from "../charging/screenLedger";
+import { illustrativeConversion, screenLedger, type Changes, type LedgerBasis } from "../charging/screenLedger";
 import { currentUtilityRates, defaultUtilityTrial, priceLayout, profiles, type UtilityEvidence } from "../charging/utility";
 
 export type VisitTrial = {
@@ -12,7 +12,7 @@ type TrialInput = {
   utilityQuote?:number; posts?:number;
 };
 
-export const illustrativeConversion = 250_000;
+export { illustrativeConversion };
 const kwPerStall = profiles[defaultUtilityTrial.profile];
 
 function trialSizes({ledger:{inputs:{stalls,perPost}},grid}:TrialInput) {
@@ -46,6 +46,9 @@ export function visitSensitivities(input:TrialInput):VisitTrial[] {
   if (displaced!=null) changes.displaced = displaced;
   const unknownWorks = conversion==null && !ledger.conversionRecorded && v.conversion===0;
   const unallocated = ledger.allocationNeeded?.some(field=>changes[field]==null);
+  // Legacy screens left an unknown works amount at zero. Apply the same labeled
+  // sensitivity on BOTH sides. Never assign missing costs to a subset.
+  if (unknownWorks && !unallocated) changes.conversion = illustrativeConversion;
   return trialSizes(input).map(stalls=>{
     const drawn = stalls===v.stalls;
     const beforeUtility = screenLedger(ledger,{...changes,stalls,upgrade:0});
@@ -66,12 +69,10 @@ export function visitSensitivities(input:TrialInput):VisitTrial[] {
       baseUtility = priced.central;
       highUtility = priced.high;
     }
-    const annual = (upgrade:number,stress=false) => screenLedger(ledger,{
-      ...changes, stalls, upgrade, ...(stress && unknownWorks && !unallocated && {conversion:illustrativeConversion}),
-    }).annualCost + addedStaff;
+    const annual = (upgrade:number) => screenLedger(ledger,{...changes,stalls,upgrade}).annualCost + addedStaff;
     const perCharge = (amount:number) => beforeUtility.perCharge!=null && Number.isFinite(amount) && Number.isFinite(sessions)
       ? costPerCompletedCharge(amount,sessions) : null;
-    const stressed = annual(highUtility,true);
+    const stressed = annual(highUtility);
     const stress = perCharge(stressed);
     return {
       stalls, posts, loadKw:stalls*kwPerStall, baseUtility, highUtility,

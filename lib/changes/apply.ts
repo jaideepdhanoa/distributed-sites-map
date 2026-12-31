@@ -7,6 +7,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { Sql } from "@/lib/actions/db";
 import { InputError } from "@/lib/actions/text";
 import {
+  DERIVED_POWER_SOURCE,
   INDIE_IDENTITY_FIELDS,
   SITE_FIELDS,
   SITE_NUMERIC_FIELDS,
@@ -45,6 +46,8 @@ export type ChangeResult = {
   entity_id: string;
   site_id: string;
   event_id: string;
+  /** Separate system audit event for an automatic power change, on the same version. */
+  derived_event_id?: string;
   version: number;
   /** Set when this result minted or replayed a site. */
   universe_id?: string;
@@ -419,6 +422,9 @@ async function writeComms(
 }
 
 type SiteDb = Record<SiteField, string> & {
+  power_rating?: string;
+  power_rating_reason?: string;
+  power_rating_inputs?: unknown;
   photo_refs: unknown;
   fact_sources: unknown;
   sheet: unknown;
@@ -428,32 +434,29 @@ type SiteDb = Record<SiteField, string> & {
   version: number | string;
 };
 
-const SITE_COLUMNS = SITE_FIELDS.filter((field) => field !== "photo_refs").join(", ");
-const SITE_POINT_FIELDS = ["economics_points", "land_points", "power_points", "deal_points"] as const;
-const SITE_LEGACY_COLUMNS = SITE_FIELDS.filter(
-  (field) => field !== "photo_refs" && !SITE_POINT_FIELDS.includes(field as (typeof SITE_POINT_FIELDS)[number]),
-).join(", ");
-const SITE_READ_TAIL = "photo_refs, fact_sources, sheet, sheet_writes, facts, coord_status, version";
-
 function undefinedColumn(error: unknown): boolean {
   return Boolean(error && typeof error === "object" && (error as { code?: string }).code === "42703");
 }
 
 async function readSite(sql: Sql, siteId: string): Promise<SiteDb | null> {
-  try {
-    const result = await sql.query<SiteDb>(
-      `SELECT ${SITE_COLUMNS}, ${SITE_READ_TAIL} FROM sites WHERE site_id = $1`,
-      [siteId],
-    );
-    return result.rows[0] || null;
-  } catch (error) {
-    if (!undefinedColumn(error)) throw error;
-    const result = await sql.query<SiteDb>(
-      `SELECT ${SITE_LEGACY_COLUMNS}, ${SITE_READ_TAIL} FROM sites WHERE site_id = $1`,
-      [siteId],
-    );
-    return result.rows[0] || null;
+  // Older databases can lack the score or derived columns. Only SITE_FIELDS
+  // are copied to the caller's site event, never the full database row.
+  const result = await sql.query<SiteDb>("SELECT * FROM sites WHERE site_id = $1", [siteId]);
+  return result.rows[0] || null;
+}
+
+type PowerDelta = Record<string, { before: unknown; after: unknown }>;
+
+function changedPower(previous: SiteDb, derived: ReturnType<typeof derivePowerRating>): PowerDelta | undefined {
+  const changes: PowerDelta = {};
+  const next = { power_rating: derived.rating, power_rating_reason: derived.reason, power_rating_inputs: derived.inputs };
+  for (const field of Object.keys(next) as (keyof typeof next)[]) {
+    const before = previous[field];
+    const after = next[field];
+    // PostgreSQL jsonb can reorder object keys without changing the inputs.
+    if (before !== undefined && canonicalJson(before) !== canonicalJson(after)) changes[field] = { before, after };
   }
+  return Object.keys(changes).length ? changes : undefined;
 }
 
 function storedPhotos(value: unknown): PhotoRef[] {
@@ -562,7 +565,7 @@ async function writeSite(
   actorId: string,
   version: number,
   mode: "api" | "workbook",
-): Promise<Record<string, unknown>> {
+): Promise<{ payload: Record<string, unknown>; powerDelta?: PowerDelta }> {
   const payload = change.payload as SitePayload;
   const previous = await readSite(sql, change.site_id);
   const priorFields = emptySiteFields();
@@ -582,6 +585,15 @@ async function writeSite(
     }
     if (incoming[field] !== undefined) stored[field] = incoming[field] || "";
     else if (mode === "workbook") stored[field] = "";
+  }
+  if (mode === "api" && actorId === "indie" && incoming.acreage !== undefined) {
+    const apn = normalizeApn(stored.apn);
+    const citation = payload.sources?.acreage || "";
+    // Compare whole parcel numbers, preserving leading zeros and ignoring common separators.
+    const ids = citation.match(/[a-z0-9]+(?:[-.][a-z0-9]+)*/gi) || [];
+    if (!apn || !ids.some(id => normalizeApn(id) === apn)) {
+      throw new InputError("Cite the matching parcel number in sources.acreage.", 400, "acreage");
+    }
   }
   const priorSources = asObject(previous?.fact_sources);
   const sources: Record<string, string> = {};
@@ -674,7 +686,7 @@ async function writeSite(
         const entityId = formatEntityId("data_conflict", await mint(sql, "data_conflict"));
         await storeConflict(sql, entityId, {
           siteId: change.site_id,
-          subject: field,
+          subject: field === "acreage" ? "field" : field,
           field,
           period: "",
           sources: [
@@ -761,6 +773,7 @@ async function writeSite(
     [false, false],
   ];
   let saved = false;
+  let powerDelta: PowerDelta | undefined;
   let lastError: unknown;
   for (const [includePoints, includeRating] of attempts) {
     try {
@@ -773,6 +786,7 @@ async function writeSite(
           ...tail,
         ],
       );
+      if (includeRating && previous) powerDelta = changedPower(previous, derived);
       saved = true;
       break;
     } catch (error) {
@@ -781,7 +795,7 @@ async function writeSite(
     }
   }
   if (!saved) throw lastError;
-  return { ...stored, photo_refs: photoCanonical(photos), sources };
+  return { payload: { ...stored, photo_refs: photoCanonical(photos), sources }, powerDelta };
 }
 
 function conflict(change: ParsedChange, entityId: string, actual: number): VersionConflictError {
@@ -1082,6 +1096,7 @@ async function applyOne(
   if (actual !== change.expected_version) throw conflict(change, entityId, actual);
   const version = change.expected_version + 1;
   let payload: Record<string, unknown>;
+  let powerDelta: PowerDelta | undefined;
   if (change.entity_type === "stage") {
     const stageBody = change.payload as StagePayload;
     if (stageBody.stage === "Dropped") {
@@ -1107,7 +1122,7 @@ async function applyOne(
         : {}),
     };
   } else if (change.entity_type === "site") {
-    payload = await writeSite(sql, change, actor.id, version, mode);
+    ({ payload, powerDelta } = await writeSite(sql, change, actor.id, version, mode));
   } else if (change.entity_type === "nda") {
     payload = await writeNda(sql, change, actor.id, version);
   } else if (change.entity_type === "activity") {
@@ -1241,6 +1256,18 @@ async function applyOne(
     idempotencyKey,
     runId,
   });
+  // Keep the audit delta out of the site snapshot stream used for feed diffs.
+  // Both events commit together. No extra site write, version or search update.
+  const derivedEventId = powerDelta ? await insertEvent(sql, {
+    entityType: "site",
+    entityId: `${entityId}:derived-power`,
+    siteId: change.site_id,
+    payload: { trigger_event_id: eventId, site_version: version, changes: powerDelta },
+    source: DERIVED_POWER_SOURCE,
+    actor: SYSTEM_ACTOR.id,
+    idempotencyKey: `${idempotencyKey}#derived-power`,
+    runId,
+  }) : undefined;
   try {
     const { indexRecord } = await import("@/lib/search/docs");
     const indexPayload = change.entity_type === "comment"
@@ -1261,6 +1288,7 @@ async function applyOne(
     entity_id: entityId,
     site_id: change.site_id,
     event_id: eventId,
+    ...(derivedEventId ? { derived_event_id: derivedEventId } : {}),
     version,
     ...(minted ? { universe_id: (change.payload as SitePayload).fields.universe_id || "", listing_id: minted.listing_id } : {}),
   };

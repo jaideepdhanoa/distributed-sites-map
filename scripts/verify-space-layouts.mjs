@@ -95,17 +95,48 @@ export async function recommendationMatches(read, site, fit, system) {
     isDeepStrictEqual(cases(expected.layouts), cases(fit.layouts));
 }
 
+/** Check the site detail that drives the review. Summaries must never contain
+ * site identifiers, observations, commercial terms or price values. */
+export function reviewMatches(study, analysis) {
+  if (!analysis || !Array.isArray(analysis.cases) || analysis.studyImage?.id!==study.image.id) return false;
+  const keys=new Set(analysis.views.map(v=>v.key));
+  return study.alternatives.every(item=>{
+    const c=analysis.cases.find(candidate=>candidate.id==="study:"+item.id);
+    const rows=item.assessment.parcelCases[0].rows;
+    if (!c || c.supported!=null || !isDeepStrictEqual(c.drawing.rows,rows)) return false;
+    const missing=Object.values(item.links).flat().some(k=>!keys.has(k));
+    if (missing) return !c.ledger && Boolean(c.reason);
+    if (!isDeepStrictEqual(c.links,item.links)) return false;
+    if (!study.pricing || !analysis.canPrice) return !c.ledger;
+    // A withdrawn offer or changed rights can legitimately put a price on hold.
+    if (!c.ledger) return Boolean(c.reason);
+    const p=study.pricing, v=c.ledger.inputs;
+    return c.ledger.terms==="purchase" && v.stalls===rows.reduce((n,r)=>n+r.count,0)
+      && v.price===p.purchaseUSD && v.cash===p.annualCashUSD && v.conversion===p.conversionUSD
+      && v.upgrade===p.lowUtilityUSD && c.high===p.highUtilityUSD;
+  });
+}
+
 export async function verifySpaceLayouts(origin, file, credentials, selectionInputs = {}) {
   const read = await signedInReleaseReader(origin, credentials).catch(() => {
     throw new LayoutReadbackError("authentication", "The release check could not establish a session.");
   });
   const sites = Object.entries(file.sites);
   if (!sites.length || file.version !== 1) throw new LayoutReadbackError("assessment source", "The assessment source is empty or unsupported.");
+  const studies=new Map();
   const check = async ([site, row]) => {
     const reply = await read("/api/data/space-options?" + new URLSearchParams({ site, view:"filed" }));
     if (!reply.ok) return responseCategory(reply, "filed assessment");
     const { assessment } = await reply.json();
     if (assessment?.reviewedOn !== (row.reviewedOn ?? file.reviewedOn) || !isDeepStrictEqual(assessment.row, row)) return "filed assessment";
+    if (row.visitStudy) {
+      const detail=await read("/api/data/space-options?"+new URLSearchParams({site}));
+      if (!detail.ok) return responseCategory(detail,"filed assessment");
+      const {visitAnalysis}=await detail.json();
+      if (!reviewMatches(row.visitStudy,visitAnalysis)) return "pricing and geometry";
+      const trials=visitAnalysis.cases.filter(c=>c.id.startsWith("study:"));
+      studies.set(site,{count:trials.length,priced:trials.filter(c=>c.ledger).length});
+    }
     const src = row.image?.src;
     if (!src || src.startsWith("data:image/webp;base64,")) return null;
     if (!/^\/api\/data\/photos\/[a-f0-9]{20}\.(jpeg|jpg|png|webp)$/.test(src)) return "filed aerial";
@@ -174,6 +205,10 @@ export async function verifySpaceLayouts(origin, file, credentials, selectionInp
         }
       }
       console.log("Published layout readback:",recommendations,"system combinations across",assessedSites,"mapped assessments;",activeAssessed,"of",activeSites,"mapped active records with source outlines.");
+      if (studies.size) {
+        const rows=[...studies.values()];
+        console.log("Published area alternatives:",rows.reduce((n,r)=>n+r.count,0),"checked,",rows.reduce((n,r)=>n+r.priced,0),"priced.");
+      }
       return sites.length;
     }
     if (attempt === 3) {

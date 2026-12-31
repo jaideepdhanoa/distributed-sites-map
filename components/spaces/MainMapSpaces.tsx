@@ -37,6 +37,8 @@ import MapSpaceFit from "./MapSpaceFit";
 import { LayoutStudy } from "./LayoutStudy";
 import { DrawingLabels } from "./LayoutGuide";
 import { namedSketch, type GuideMode } from "@/lib/spaces/layoutAnnotations";
+import VisitAnalysis from "./VisitAnalysis";
+import type { VisitAnalysis as Analysis } from "@/lib/spaces/visitAnalysis";
 import OptionAerial from "./OptionAerial";
 import { bestRow, sketchCase, sketchRow, type Angle } from "@/lib/spaces/parcelLayout";
 import { areaCounts, assessedParcel, layoutRights, rightsSummary } from "@/lib/spaces/assessedMix";
@@ -108,6 +110,7 @@ export default function MainMapSpaces({
   const [cohort, setCohort] = useState<MapSpaceSite["cohort"]>("active");
   const [search, setSearch] = useState("");
   const [region, setRegion] = useState("");
+  const [analysis,setAnalysis]=useState<{site:string;data:Analysis}>();
   const [assessment, setAssessment] = useState<Assessment>();
   const image = assessment?.image;
   const [overlays, setOverlays] = useState(true);
@@ -267,6 +270,7 @@ export default function MainMapSpaces({
   }, [enabled, open, attempt]);
   const frame = site?.frame.id;
   useEffect(() => {
+    setAnalysis(undefined);
     setAssessment(undefined);
     setImageError("");
     setZoom(1);
@@ -279,9 +283,13 @@ export default function MainMapSpaces({
     })
       .then(async (r) => {
         if (!r.ok) throw Error();
-        const row = (await r.json()).assessment?.row as Assessment | undefined;
+        const doc=await r.json();
+        const row = doc.assessment?.row as Assessment | undefined;
         if (!row?.image || row.image.id !== frame) throw Error();
-        if (!controller.signal.aborted) setAssessment(row);
+        if (!controller.signal.aborted) {
+          setAssessment(row);
+          if(doc.visitAnalysis) setAnalysis({site:id,data:doc.visitAnalysis});
+        }
       })
       .catch(() => {
         if (!controller.signal.aborted) setImageError("The source image could not be loaded.");
@@ -687,6 +695,7 @@ export default function MainMapSpaces({
                 </div>
               </>
             )}
+            {site && analysis?.site===site.id && !combining && !area && !draft && study==="default" && <VisitAnalysis key={site.id} data={analysis.data} image={image}/>}
             {site && !combining && filter==="all" && !area && !draft && assessment && !cases.length && <p className="layer-meta">{catalog?.reviewsAvailable ? "No system combination fits the currently usable, scaled outlines." : "Latest outline edits are unavailable."}</p>}
             {site && !combining && !area && !draft && !working && headline && siteCost.amount != null && <p className="layer-meta">
               <b>{headline.ledger.validation ? "Conditional site estimate" : "Site estimate"}</b> · {counted(headline.stalls,"stall","stalls")} · <ChargingLink site={site.id} returnTo={"/?"+params.toString()}>{siteCost.value+"/charge"}</ChargingLink>.

@@ -17,6 +17,8 @@ export type Option = {
   powerSource:string; powerStatus:"Estimate"|"Quoted"|"Verified"; loadKw:number|null;
   delayMonths:number|null; monthlyCarry:number|null;
   control:"Unconfirmed"|"Documented"; fit:"Assumed"|"Drawn"|"Measured";
+  caseUrl?:string;
+  sent?:{revision:number|null;date:string;record:string};
   approvalRef:string; limit:number|null; expiry:string; approvalScope:string;
 };
 export type Proposal = {
@@ -82,7 +84,14 @@ export function parseProposal(input:unknown):Proposal {
     check(str(link.label)&&str(link.url)&&safeLink(link.url)&&typeof link.image==="boolean","HTTPS evidence link");
   }
   for(const o of p.options){
-    keys(o,[...optionText,"base","stress","target","review","budgets","quotes","conditions","powerStatus","loadKw","delayMonths","monthlyCarry","control","fit","limit"]);
+    keys(o,[...optionText,"caseUrl","sent","base","stress","target","review","budgets","quotes","conditions","powerStatus","loadKw","delayMonths","monthlyCarry","control","fit","limit"]);
+    check(o.caseUrl===undefined || o.caseUrl==="" || str(o.caseUrl)&&safeLink(o.caseUrl),"private acquisition case");
+    if(o.sent!==undefined){
+      keys(o.sent,["revision","date","record"]);
+      const sent=o.sent;
+      check(sent.revision!==null && Number.isSafeInteger(sent.revision) && sent.revision>0 && !!sent.date && date(sent.date) &&
+        str(sent.record) && safeLink(sent.record),"prior issue record, date and revision");
+    }
     check(optionText.every(k=>str(o[k])) && date(o.expiry) && (!o.approvalRef || safeLink(o.approvalRef)),"option details, expiry or approval link");
     check(["Unconfirmed","Documented"].includes(o.control) && ["Assumed","Drawn","Measured"].includes(o.fit)
       && ["Estimate","Quoted","Verified"].includes(o.powerStatus),"evidence status");
@@ -143,9 +152,23 @@ export const dollars=(v:number|null|undefined)=>v==null?"Unknown":v.toLocaleStri
 export function powerGrid(o:Option) {
   return Array.from(new Set([...o.budgets,o.base.upgrade,o.stress.upgrade].filter((v):v is number=>v!=null))).sort((a,b)=>a-b);
 }
+/** Keep changes visible even where the original authorization reference was copied. */
+export function changesSince(before:Option,after:Option){
+  const compared: [string,unknown,unknown][]=[
+    ["opening or target",[before.base.price,before.target,before.review],[after.base.price,after.target,after.review]],
+    ["footprint or control",[before.layout,before.fit,before.control,before.rights,before.base.stalls],[after.layout,after.fit,after.control,after.rights,after.base.stalls]],
+    ["power budget or scope",[before.base.upgrade,before.loadKw,before.powerSource,before.powerStatus],[after.base.upgrade,after.loadKw,after.powerSource,after.powerStatus]],
+    ["quote evidence",before.quotes,after.quotes],["terms or conditions",[before.terms,before.conditions],[after.terms,after.conditions]],
+    ["downside",before.stress,after.stress],
+    ["authority reference",[before.limit,before.expiry,before.approvalRef,before.approvalScope],[after.limit,after.expiry,after.approvalRef,after.approvalScope]],
+    ["operating assumptions",{...before.base,price:null,upgrade:null,stalls:null},{...after.base,price:null,upgrade:null,stalls:null}]
+  ];
+  return compared.filter(([,a,b])=>JSON.stringify(a)!==JSON.stringify(b)).map(([label])=>label);
+}
 export function issues(p:Proposal,o:Option):string[]{
   const notes:string[]=[];
   const q=quoteSummary(o);
+  if(o.quotes.some(q=>q.status==="Current" && q.date>p.asOf))notes.push("Check the effective date of the current quote.");
   if(q.conflict)notes.push("Conflicting current prices for the same rights.");
   if(q.multiple)notes.push("Multiple seller packages. Confirm one comparable quote.");
   if(q.incomplete)notes.push("Confirm quote scope, seller, date and source.");
@@ -173,14 +196,18 @@ export function toReport(p:Proposal,id:SiteIdentity,revision:string,provenance:s
   const o=p.options[p.selected], q=quoteSummary(o), warnings=issues(p,o);
   const evidence=o.quotes.map(v=>[v.status,dollars(v.amount),v.party,v.scope,v.date,v.source].filter(Boolean).join(" · ")).join("\n");
   const authority=o.approvalRef?"Referenced limit "+dollars(o.limit)+". "+o.approvalScope+" Verify the original decision against this revision.":"No authority recorded.";
+  const prior=o.sent?"Prior issue on "+o.sent.date+" referenced revision "+o.sent.revision+". Confirm the original record.":"";
   const exposure=o.monthlyCarry!=null&&o.delayMonths!=null?"Delay exposure "+dollars(o.monthlyCarry*o.delayMonths)+" over "+o.delayMonths+" months.":"";
   return {...id,revision,asOf:p.asOf,base:o.base,downside:{...o.base,...o.stress},target:o.target,review:o.review,ask:q.ask,
     upgrades:powerGrid(o),otherPrices:o.quotes.flatMap(v=>v.amount!=null&&v.amount!==q.ask?[{label:v.scope||v.status,price:v.amount}]:[]),
     decision:p.decision,warnings,comparisons:includeSiblings?p.options.flatMap((_,i)=>i===p.selected?[]:[toReport({...p,selected:i},id,revision,provenance,false)]):[],rights:o.rights,priceEvidence:evidence,rationale:[o.rationale,o.cashBasis].filter(Boolean).join(" "),
-    visit:[p.visit,o.fit,o.layout].filter(Boolean).join(" "),authority,expiry:o.expiry,
+    visit:[p.visit,o.fit,o.layout].filter(Boolean).join(" "),authority:[authority,prior].filter(Boolean).join(" "),expiry:o.expiry,
     terms:[o.terms,o.powerStatus,o.loadKw?o.loadKw+" kW":"",o.powerSource,exposure].filter(Boolean).join(" · "),
     conditions:o.conditions.map(c=>({...c,item:[c.item,c.evidence,c.action].filter(Boolean).join(" — ")})),
-    sources:[...p.links.filter(l=>!l.image),...(safeLink(o.approvalRef)?[{label:"Approval record",url:o.approvalRef}]:[])],
+    sources:[...p.links.filter(l=>!l.image),
+      ...(o.caseUrl&&safeLink(o.caseUrl)?[{label:"Private acquisition case",url:o.caseUrl}]:[]),
+      ...(o.sent&&safeLink(o.sent.record)?[{label:"Prior issue record",url:o.sent.record}]:[]),
+      ...(safeLink(o.approvalRef)?[{label:"Approval record",url:o.approvalRef}]:[])],
     evidence:p.links.filter(l=>l.image),provenance:[provenance,p.benchmarkBasis].join(" · "),
     alternative:p.options.filter(a=>a!==o).map(a=>structures[a.base.structure]+" at "+dollars(a.base.price)+". "+a.rationale).join(" ")};
 }

@@ -25,6 +25,7 @@ test("internal LOI writes cannot supply authority, identity, approval or a diffe
   for (const patch of [
     {site:EXCLUDED_SITE_ID},{site:"LAND-LAS-9993"},{expectedRevision:-1},{sourceRevision:"fake"},
     {actor:"someone"},{stage:"Offer"},{data:{...data,approved:true}},
+    {data:{...data,options:[{...data.options[0],sent:{revision:1,record:"https://example.test/previous",date:"2026-01-01"}}]}},
     {data:{...data,options:[{...data.options[0],approvedBy:"someone"}]}},
   ]) assert.throws(()=>parseLoiSave({...input,...patch}),status(400));
 });

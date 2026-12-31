@@ -176,10 +176,20 @@ export function Diligence({option:o,change,proposal:p,update}:Edit){
     </Section>
     <Section title="Gate 3 decision reference">
       <p>Reference only. Saving this draft grants no authority. Verify the signed decision against this revision and obtain separate final approval.</p>
+      <Text label="Private acquisition case (HTTPS)" v={o.caseUrl??""} set={caseUrl=>change({caseUrl})}/>
       <Text label="Approval record (HTTPS)" v={o.approvalRef} set={approvalRef=>change({approvalRef})}/>
       <Text label="Scope and revision covered" v={o.approvalScope} set={approvalScope=>change({approvalScope})}/>
       <div className={s.grid}><Amount label={o.base.structure==="area-lease"?"All-in limit / mo":"Recorded limit"} n={o.limit} set={limit=>change({limit})}/>
       <Text label="Expires" kind="date" v={o.expiry} set={expiry=>change({expiry})}/></div>
+    </Section>
+    <Section title="Prior correspondence">
+      <p>Link the exact version previously issued outside the app. This records evidence only. It cannot issue a letter.</p>
+      {o.sent ? <>
+        <Amount label="Prior revision number" n={o.sent.revision} set={revision=>change({sent:{...o.sent!,revision}})}/>
+        <Text label="Date issued" kind="date" v={o.sent.date} set={date=>change({sent:{...o.sent!,date}})}/>
+        <Text label="Sent copy (HTTPS)" v={o.sent.record} set={record=>change({sent:{...o.sent!,record}})}/>
+        <button type="button" className="text-link" onClick={()=>change({sent:undefined})}>Remove reference</button>
+      </>:<button type="button" className="paper-btn" onClick={()=>change({sent:{revision:null,date:"",record:""}})}>Link prior issue</button>}
     </Section>
     <Section title="Sources for this site">
       {p.links.map((l,i)=>{

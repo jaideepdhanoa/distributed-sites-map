@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {newProposal,newOption,parseProposal,readTransfer,quoteSummary,issues,toReport,type Quote} from "../../lib/loi/proposal.ts";
+import {changesSince,newProposal,newOption,parseProposal,readTransfer,quoteSummary,issues,toReport,type Quote} from "../../lib/loi/proposal.ts";
 
 const sample = () => newProposal("2030-04-01",newOption("combined"));
 const quote:Quote = {status:"Current",amount:400,party:"Vendor",scope:"Freehold",date:"2030-03-15",source:"Letter"};
@@ -66,4 +66,18 @@ test("alternative terms remain with the correct decision and comparison",()=>{
   assert.equal(r.ask,null);
   assert.equal(r.comparisons?.[0].ask,400);
   assert.equal(r.comparisons?.[0].base.structure,"combined");
+});
+
+test("a changed budget flags review while prior correspondence remains a reference",()=>{
+  const p=sample(),o=p.options[0];
+  const edit={...o,base:{...o.base,upgrade:330}};
+  assert.deepEqual(changesSince(o,edit),["power budget or scope"]);
+  o.sent={revision:1,record:"",date:"2030-03-21"};
+  assert.throws(()=>parseProposal(p));
+  o.sent.record="https://example.test/previous";
+  o.caseUrl="https://example.test/case";
+  const report=toReport(parseProposal(p),{site:"sample",name:"Example",address:"Site"},"Revision 2","Source");
+  assert.match(report.authority!,/No authority recorded/);
+  assert.match(report.authority!,/revision 1/);
+  assert.equal(report.sources?.length,2);
 });

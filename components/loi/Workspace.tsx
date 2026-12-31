@@ -5,7 +5,7 @@ import type { DealProps } from "@/lib/types";
 import { acquisitionPrice } from "@/lib/selection/acquisitionPrice";
 import type { LoiSave, LoiWorkspace } from "@/lib/loi/protocol";
 import { fromSite } from "@/lib/loi/fromSite";
-import { dollars, issues, newOption, parseProposal, readTransfer, structures, toReport, type Option, type Proposal } from "@/lib/loi/proposal";
+import { changesSince, dollars, issues, newOption, parseProposal, readTransfer, structures, toReport, type Option, type Proposal } from "@/lib/loi/proposal";
 import { evaluate, type Structure } from "@/lib/loi/economics";
 import { Commercial, Diligence, Operating, Stress, Section } from "./Terms";
 import { Results, Matrix } from "./Results";
@@ -77,6 +77,10 @@ export default function Workspace({deal}:{deal:DealProps}) {
   const p=draft,w=snapshot,o=p.options[p.selected], old=w.history.find(h=>h.revision===w.revision);
   const id={site,name:deal.name,address:deal.address};
   const changed=w.selectedCase!==(deal.charging?.selected??null);
+  const previous=w.data?.options[p.selected];
+  const compare=previous && previous.base.structure===o.base.structure?previous:undefined;
+  const differences=compare?changesSince(compare,o):[];
+  const cost=(x:Option)=>{const e=evaluate(x.base);return e.ok?dollars(e.result.cpc):"Unknown"};
   const warnings=issues(p,o);
   const caseLabel=(old?.selectedCase??w.selectedCase)||"Unselected screen";
   const revision=revisionLabel(w.revision)+(unsaved?" · unsaved changes":"")+(w.stale?" · evidence changed":"");
@@ -125,12 +129,16 @@ export default function Workspace({deal}:{deal:DealProps}) {
     {error&&<p role="alert" className={s.alert}>{error}</p>}
     {notice&&<p role="status">{notice}</p>}
     {!w.canEdit&&<p className={s.alert}>{history?"Viewing a prior revision. Return to latest to save.":"Review only. Download a private draft to resume later."}</p>}
+    {unsaved&&compare&&differences.length>0&&<div className={s.alert}>
+      <b>Since revision {w.revision}</b> · {differences.join(", ")}.
+      <p>Plan per charge {cost(compare)} → {cost(o)}. Recheck any recorded authority before proceeding.</p>
+    </div>}
     {changed&&<p role="alert" className={s.alert}>The selected case changed. Download your work and refresh the site.</p>}
     {w.stale&&<div className={s.alert}>Site evidence has changed. Review the new inputs and revisit any prior limits.
       {w.canEdit&&<label className={s.inline}><input type="checkbox" className="check" checked={reviewed} onChange={e=>setReviewed(e.target.checked)}/>I reconciled this proposal with the latest sources.</label>}
     </div>}
     <details className="disclosure"><summary className="disclosure">History and private draft files</summary>
-      <p>Site {site} · Current case {w.selectedCase||"No selection"}. Importing a file does not save it. Download unsaved work before leaving this site.</p>
+      <p>Each alternative uses the charging revision saved with this draft. Site {site} · Current case {w.selectedCase||"No selection"}. Importing a file does not save it. Download unsaved work before leaving this site.</p>
       <div className={s.actions}>
         <button className="paper-btn" type="button" disabled={busy} onClick={backup}>Download draft</button>
         {!history&&<button type="button" className="paper-btn" disabled={busy} onClick={()=>file.current?.click()}>Import draft</button>}
@@ -172,7 +180,7 @@ export default function Workspace({deal}:{deal:DealProps}) {
       {page==="Diligence"&&<Diligence {...props}/>}
       </fieldset>
     </fieldset>
-    {page==="Packet"&&<Packet report={report}/>}
+    <div hidden={page!=="Packet"}><Packet key={w.revision} report={report}/></div>
     <Results o={o}/>
     {warnings.length>0&&<Section title="Before proceeding"><ul>{warnings.map(x=><li key={x}>{x}</li>)}</ul></Section>}
     {page==="Downside"&&<><Matrix title="Plan · cost per charge" o={o} e={o.base}/><Matrix title="Joint downside · cost per charge" o={o} e={{...o.base,...o.stress}}/></>}

@@ -31,6 +31,7 @@ export function parseLoiSave(input: unknown): LoiSave {
       || Object.keys(value).some(k => !["site","expectedRevision","sourceRevision","data"].includes(k))) throw invalid();
   let data: Proposal;
   try { data = parseProposal(value.data); } catch { throw invalid(); }
+  if(data.options.some(o=>o.sent && (o.sent.revision??Infinity)>expectedRevision))throw invalid();
   // Only check actual text. A numeric value is not a contact number.
   const checkText = (item: unknown): void => {
     if (typeof item === "string") assertClean(item);
@@ -128,6 +129,13 @@ export async function saveLoi(sql: Sql, request: Request, actor: string, role: A
       WHERE action='loi.draft' AND target_kind='deal' AND target_id=$1 ORDER BY id DESC LIMIT 1`,[site]);
     if ((rows[0]?.revision ?? 0) !== expectedRevision) {
       throw new InputError("A newer proposal was saved. Review it before saving.",409);
+    }
+    for(const option of data.options){
+      if(!option.sent)continue;
+      const prior=await readLoi(tx,role,source,option.sent.revision!);
+      if(!prior.data?.options.some(old=>old.base.structure===option.base.structure)){
+        throw new InputError("Select a saved revision with the matching structure.");
+      }
     }
     const after: Stored = {revision:expectedRevision+1,sourceRevision,selectedCase:source.selectedCase,data};
     await audit(tx,{actorId:actor,action:"loi.draft",targetKind:"deal",targetId:site,after});

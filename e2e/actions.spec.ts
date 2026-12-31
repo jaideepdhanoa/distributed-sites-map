@@ -104,6 +104,11 @@ for (const width of [1440, 390]) {
     const decision = `Review the synthetic access plan at ${width}px.`;
     await editor.getByLabel(/^(Opening price|Starting rent \/ mo)$/).fill("12345");
     await editor.getByLabel("Decision requested").fill(decision);
+    if (process.env.PROPERTY_RESEARCH_SCREENSHOTS === "1") {
+      await mkdir("review-shots/property-research", {recursive:true});
+      await editor.getByRole("heading",{name:"Negotiating position"}).scrollIntoViewIfNeeded();
+      await page.screenshot({path:"review-shots/property-research/loi-"+width+".png"});
+    }
     await button("Operations").click();
     await editor.getByLabel("Net power work").fill("2100");
     await button("Downside").click();
@@ -122,6 +127,8 @@ for (const width of [1440, 390]) {
     await login(request, "viewer");
     expect((await request.get(path)).status()).toBe(403);
 
+    await page.reload();
+    await expect(editor.getByLabel("Decision requested")).toHaveValue(decision);
     await button("Packet").click();
     for (const name of ["Decision memo", "Slide deck", "Seller draft"]) {
       await button(name).click();

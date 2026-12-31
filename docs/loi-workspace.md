@@ -17,3 +17,15 @@ Start from branch feature/loi-proposal-workspace. Read AGENTS.md and DESIGN.md a
 ## Rollback
 
 Revert the application commit if a read, permission or calculation regression appears. Preserve private revisions and evidence. Never backfill decisions or delete audit events as part of rollback. Compare the prior case before using a changed source.
+
+## Implementation handoff
+
+Steps 1–5 are implemented. The reviewer opens an active charging pipeline record and selects Offer & LOI (or appends &panel=loi to a site link). The current charging revision and evidence fingerprint apply to the entire comparison. Use History and private draft files to inspect revisions or to recover unsaved work. A file import must match the current site and is not a save. Local photos are temporary for the current export. Preserve durable evidence as HTTPS links.
+
+- lib/loi/economics.ts computes annual cash, rent, equivalent monthly cost, parity limits and remedies. Dollar inputs use percentage points for rates. The screening filter is unchanged.
+- lib/loi/proposal.ts is the schema and decision check shared by server and client. No incoming financial result, actor or approval grant is accepted. The prior issue reference links to an earlier saved structure. Existing approval authority remains external.
+- lib/loi/server.ts and lib/api/handlers/actions/loi.ts handle GET and POST through existing dispatch, with a private loi.draft record and a replay receipt containing the revision only. There is no new schema, environment setting or write during deployment.
+- components/loi and lib/loi/packet.ts render working terms, combined downside, evidence and the internal packet. The public-facing outline is a separate allowlist and cannot send.
+- Test on a clean checkout with npm ci, npm test, node scripts/check_controls.mjs and npm run test:actions in the disposable database environment. Use the protected reference pack separately. Never put production inputs in the checkout, CI or logs.
+
+Resume step 6 by checking the latest commit on the PR, the desktop and phone actions scenarios and the deployment. Step 7 requires a signed-in readback on the merged release. Mark any missing access as unverified. Do not substitute a public login page for a successful readback.

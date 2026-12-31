@@ -4,6 +4,12 @@
 
 Use each physical row and its shared approach as the unit of review. Show independently supported stalls, conditional alternatives and overlooked areas that need a drawing. Recalculate all dependent layouts and their economics when the evidence changes.
 
+## Reading the parcel guide
+
+The guide opens on the selected drawing in the map and aerial. Review the operating footprint before testing parking, yard and conversion alternatives. Numbered stalls belong to the visible layout. Amber marks an aisle or a bend to check. A proposed approach follows only the points recorded for that drawing. Keep-clear labels trace the filed restrictions. The absence of a path requires an entry, turn and exit check. No arrow certifies access, vehicle sweep, release, or operating rights.
+
+Check both ends of each candidate row and the return path in dated ground imagery. Distinguish separate cameras from rotations. Record missing angles, outdated captures and changed geometry against the specific area. Reopen the approach when any component is removed. Keep incompatible operating scenarios separate even when the polygons do not touch. Preserve the original evidence and compare the same case and revision across views.
+
 ## Resumable checklist
 
 | Step | Completion check |

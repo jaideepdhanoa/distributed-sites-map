@@ -43,6 +43,7 @@ import PhotoFitChecks from "./PhotoFitChecks";
 import {BrowserReviewLink} from "./BrowserReviewLink";
 import SpaceGeography from "./SpaceGeography";
 import SpaceMapKey from "./SpaceMapKey";
+import { filedApproach } from "@/lib/spaces/layoutAnnotations";
 import AreaLayoutDetails from "./AreaLayoutDetails";
 import CombinationBuilder from "./CombinationBuilder";
 import { useCombinationLink } from "./useCombinationLink";
@@ -107,6 +108,7 @@ export default function MainMapSpaces({
   const [assessment, setAssessment] = useState<Assessment>();
   const image = assessment?.image;
   const [overlays, setOverlays] = useState(true);
+  const [guide, setGuide] = useState(true);
   const [imageError, setImageError] = useState("");
   const [compactInspector, setCompactInspector] = useState(false);
   const inspector = useRef<HTMLElement>(null);
@@ -424,7 +426,7 @@ export default function MainMapSpaces({
         workspace={open}
         muted={blocked || (!enabled && !open) || inSource}
         layout={filter}
-        sketch={sketch} whole={filter==="all" && !area && !draft && !rowTrial}
+        guide={guide && !draft} sketch={sketch} whole={filter==="all" && !area && !draft && !rowTrial}
         overlays={!site || overlays}
         edit={Boolean(draft) && !saving}
         onPick={pick}
@@ -472,7 +474,8 @@ export default function MainMapSpaces({
             </div>
           )}
           <div className="space-map-key-row">
-            <SpaceMapKey site={Boolean(site)} source={inSource} overlays={!site || overlays} />
+            <SpaceMapKey site={Boolean(site)} source={inSource} overlays={!site || overlays}
+              guide={guide} onGuide={site && !draft && overlays ? setGuide : undefined} />
             {site && !draft && (
               <button type="button" className="paper-btn" aria-pressed={overlays} onClick={() => setOverlays(value => !value)}>
                 {overlays ? "Hide overlays" : "Show overlays"}
@@ -492,7 +495,7 @@ export default function MainMapSpaces({
                     zones={overlays ? plotted : []}
                     sketch={overlays ? sketch : null}
                     focus={site?.zones}
-                    labels={Boolean(active)} inspectClear
+                    guide={guide && overlays && !draft} labels={Boolean(active)} inspectClear
                     active={active?.label}
                     reviewed={zones.filter((z) => z.edited).map((z) => z.label)}
                     onSelect={
@@ -717,7 +720,9 @@ export default function MainMapSpaces({
                 <small>Every included stall uses the same utilization rate.</small>
               </div>}
               {(selectedCase || rowTrial) && <p aria-live="polite"><strong>{sketch ? sketch.stalls.length+" stalls sketched" : selectedCase && !filtered?.rows.length ? "0 stalls selected" : "Layout needs measurement"}</strong>
-                {sketch && " · Blue stalls and amber drive aisle."} {sketch?.approach && "Dashed line shows the proposed entry route."} {selectedCase?.condition || (rowTrial && (angle===90 ? "Verify the two-way approach and peak availability." : "Verify one-way entry, exit and peak availability."))} {rowTrial && active?.kind === "ground" && "Development scenario. Verify buildable limits, drainage and paving cost."}</p>}
+                {sketch && " · Blue stalls and amber drive aisle."} {sketch && (filedApproach(sketch).length
+                  ? "The dashed line marks a proposed approach. Check every turn and confirm the exit."
+                  : "No approach is drawn for this layout. Verify entry, turns and exit.")} {selectedCase?.condition || (rowTrial && (angle===90 ? "Verify the two-way approach and peak availability." : "Verify one-way entry, exit and peak availability."))} {rowTrial && active?.kind === "ground" && "Development scenario. Verify buildable limits, drainage and paving cost."}</p>}
               {sketch && rights && <div className="space-gate"><strong>Right to use</strong><p>{rightsSummary(rights)}</p>
                 {rights.checks.map(check=><p key={check}>{check}</p>)}</div>}
               {showingWorking && working && <div className="mix-price">

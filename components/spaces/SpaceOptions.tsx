@@ -100,6 +100,7 @@ function Workspace({ site, data, photos, onOverlay, refreshGround, coverage }: {
     try {
       await save(reviewBody({ disposition: "Adjust outline", option, area, revision: row.revision, frame: row.image.id, points: draft, reason: "Updated the outline." }));
       history.retry();
+      refreshGround();
       reset();
     } catch (error) {
       setEditError(error instanceof Error ? error.message : "The outline could not be saved.");
@@ -195,6 +196,7 @@ export default function SpaceOptions({ site, photos, compact, onOpen, onOverlay,
   const titleId = useId();
   useEffect(() => {
     const ac = new AbortController();
+    setAnalysis(undefined);
     if (requestedSite.current !== site) { setLoaded(undefined); setCoverage(undefined); setAutomaticReview(undefined); setBrowserReview(undefined); setCanDraft(false); requestedSite.current = site; }
     setError(false);
     fetch("/api/data/space-options?site=" + encodeURIComponent(site), { signal: ac.signal, cache: "no-store" })

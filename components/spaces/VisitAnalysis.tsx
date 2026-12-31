@@ -5,9 +5,8 @@ import type { VisitAnalysis as Analysis } from "@/lib/spaces/visitAnalysis";
 import { type Aerial, type Zone, kinds, outlineDimensions } from "@/lib/spaces/options";
 import { rowClearance, sketchCase, type RowSpec } from "@/lib/spaces/parcelLayout";
 import { screenLedger, validChange, type Changes, type LedgerBasis } from "@/lib/charging/screenLedger";
-import { GuideModes } from "./LayoutGuide";
+import ScenarioPlate from "./ScenarioPlate";
 import type { GuideMode } from "@/lib/spaces/layoutAnnotations";
-import OptionAerial from "./OptionAerial";
 
 type Layout=Analysis["cases"][number];
 const price=(n?:number|null)=>n==null ? "Pending" : "$"+n.toFixed(2);
@@ -26,10 +25,11 @@ function RowTest({row,zone,frame}:{row:RowSpec;zone:Zone;frame:Aerial}) {
   </>;
 }
 
-function Views({views}:{views:Analysis["views"]}) {
+function Views({views,index}:{views:Analysis["views"];index?:Analysis["inspection"]}) {
   return <>{views.map(v=><details className="disclosure" key={v.key}>
     <summary className="disclosure">{v.area} · {v.captureDate || "Undated"}{v.historical?" · historical":""}
-      {v.heading!=null?" · "+Math.round(v.heading)+"°":""} · {v.visibility}</summary>
+      {v.heading!=null?" · "+Math.round(v.heading)+"°":""} · {v.visibility}
+      {index && (index.withoutDrawing.includes(v.key) ? " · area only" : index.referenceOnly.includes(v.key) ? " · drawing reference only" : " · drawing link")}</summary>
     <p>{v.viewpoint} · {v.angle}</p><p>{v.observation}</p>
     <p><strong>Verify on site</strong> · {v.nextCheck}</p>
     <a className="text-link" href={v.sourceUrl} target="_blank" rel="noopener noreferrer">Open Street View</a>
@@ -61,7 +61,7 @@ function AreaRegister({data}:{data:Analysis}) {
           <p className="layer-meta">{a.kind} · {views.length-pending} linked to drawings
             {refs>0 && <> · {refs} reference only</>}{pending>0 && <> · {pending} without an outline</>}</p>
           {labels.length>0 && <p>Drawing references · {labels.join(" · ")}</p>}
-          <Views views={views}/>
+          <Views views={views} index={data.inspection}/>
         </details>;
       })}
     </details>}
@@ -101,10 +101,12 @@ function Cost({ledger,high}:{ledger:LedgerBasis;high?:number}) {
   </div>;
 }
 
-function Inspect({data,item,image,mapMode}:{data:Analysis;item:Layout;image?:Aerial;mapMode?:GuideMode}) {
+function Inspect({data,item,image,mapMode,select}:{data:Analysis;item:Layout;image?:Aerial;mapMode?:GuideMode;select:(id:string)=>void}) {
   const zones=item.zones ?? data.native;
   const [mode,setMode]=useState<GuideMode>("clean");
-  const [focus,setFocus]=useState(item.drawing.rows[0]?.area ?? "");
+  const [selected,focusArea]=useState<{id:string;area:string}>();
+  const focus=selected?.id===item.id?selected.area:item.drawing.rows[0]?.area??"";
+  const setFocus=(area:string)=>focusArea({id:item.id,area});
   const zone=zones.find(z=>z.label===focus);
   const frame=item.zones ? data.studyImage : image;
   const sketch=frame && sketchCase(item.drawing,zones,frame);
@@ -114,15 +116,14 @@ function Inspect({data,item,image,mapMode}:{data:Analysis;item:Layout;image?:Aer
   const dimensions=frame && outlineDimensions(zone,frame.bounds,frame);
   const total=count(item);
   return <>
-    <p><strong>{total} drawn</strong> · {item.supported==null?"Support unverified":item.supported+" supported"}
+    <p><strong>{total} drawn</strong> · {item.supported==null?"Operating count unknown":item.supported+" supported"}
       {total>(item.supported??0) && <> · {total-(item.supported??0)} conditional</>} · {item.rights} with documented rights</p>
     {item.zones && <p className="layer-meta">Filed alternative · Excluded from the shared stall count pending measurements and use rights.</p>}
-    {frame && sketch && !mapMode && <GuideModes mode={mode} onMode={setMode}/>}
-    {frame && sketch && <OptionAerial mode={mapMode ?? mode} image={frame} zones={zones} sketch={sketch} guide inspectClear active={zone?.label} onSelect={setFocus}/>}
+    {frame && sketch ? <ScenarioPlate data={data} item={item} image={image} select={select} mapMode={mapMode} setFocus={setFocus} mode={mode} setMode={setMode}/> : <p>Layout needs a matched image and drawing.</p>}
     <p><strong>Field test</strong> · {item.test}</p>
     {item.zones && item.drawing.condition!==item.test && <p>{item.drawing.condition}</p>}
     {item.ledger?.hypothetical && <p>{item.ledger.cashBasis}</p>}
-    {item.ledger ? <Cost ledger={item.ledger} high={item.high}/> : data.canPrice && <p>{item.reason || "Cost pending a matching layout and verified commercial inputs."}</p>}
+    {item.ledger ? <Cost key={item.id+JSON.stringify(item.ledger.inputs)} ledger={item.ledger} high={item.high}/> : data.canPrice && <p>{item.reason || "Cost pending a matching layout and verified commercial inputs."}</p>}
     <label>Inspect an area
       <select className="secondary" style={{width:"100%",minWidth:0}} value={focus} onChange={e=>setFocus(e.target.value)}>
         <option value="">Entry, queue and turning path</option>
@@ -133,7 +134,7 @@ function Inspect({data,item,image,mapMode}:{data:Analysis;item:Layout;image?:Aer
     {zone && frame && item.drawing.rows.filter(r=>r.area===focus).map((r,i)=><RowTest row={r} zone={zone} frame={frame} key={i}/>)}
     <p>{zone ? zone.check || kinds[zone.kind].check : "Trace a vehicle from entry to exit during the peak queue. Check the accessible route and emergency access. A drawn path still needs a swept-path test."}</p>
     {zone?.useRight && <p>Use rights · {zone.useRight.status} · {zone.useRight.detail}</p>}
-    {views.length ? <Views views={views}/> : <p className="layer-meta">No camera linked here. Capture both ends and the approach.</p>}
+    {views.length ? <Views views={views} index={data.inspection}/> : <p className="layer-meta">No camera linked here. Capture both ends and the approach.</p>}
     <details className="disclosure"><summary className="disclosure">Clearance and access checks</summary>
       <p>Test 9 × 18 ft stalls and the required aisle at the narrowest point. Confirm accessible parking, the pedestrian route, turning room, queue storage and equipment space.</p>
       {item.checks.map((check,i)=><p key={i}>{check}</p>)}
@@ -150,9 +151,9 @@ export default function VisitAnalysis({data,image,map}:{data:Analysis;image?:Aer
   const selected=map && data.cases.find(c=>!c.zones && c.id===map.id &&
     count(c)===map.stalls && data.revision===map.revision);
   const cases=map ? data.cases.filter(c=>c.zones || c===selected) : data.cases;
-  const inspected=cases.find(c=>c.id===id) ?? (map ? selected : cases[0]);
+  const inspected=cases.find(c=>c.id===id) ?? (map ? selected : cases.find(c=>c.id===data.initial) ?? cases[0]);
   const item=map && selected && inspected===selected ? {...selected,
-    ledger:selected.ledger && map.ledger?.mixId===map.id && map.ledger.inputs.stalls===map.stalls ?
+    ledger:selected.route?.status!=="conflict" && selected.ledger && map.ledger?.terms===selected.ledger.terms && map.ledger?.mixId===map.id && map.ledger.inputs.stalls===map.stalls ?
       map.ledger : undefined, high:map.high ?? undefined} : inspected;
   return <div data-testid="area-review" style={{minWidth:0,overflowWrap:"anywhere"}}>
     {data.warnings.map(w=><p key={w}>{w}</p>)}
@@ -164,7 +165,7 @@ export default function VisitAnalysis({data,image,map}:{data:Analysis;image?:Aer
         {cases.map(c=><option key={c.id} value={c.id}>{map && c===selected?"On map":c.title} · {count(c)} {count(c)===1?"stall":"stalls"}{c.ledger && c!==selected?" · "+price(screenLedger(c.ledger).perCharge):""}</option>)}
       </select>
     </>}
-    {item ? <Inspect data={data} item={item} image={image} mapMode={map?.mode} key={item.id}/>
+    {item ? <Inspect data={map?{...data,cases}:data} item={item} image={image} mapMode={map?.mode} select={select}/>
       : map ? <p>No matching area review for this map selection.</p>
       : <p>No validated drawing yet. Trace parking, unused land and convertible rows, then mark access and keep-clear areas.</p>}
     <AreaRegister data={data}/>

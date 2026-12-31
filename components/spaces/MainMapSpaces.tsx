@@ -301,7 +301,7 @@ export default function MainMapSpaces({
         if (!controller.signal.aborted) setImageError("The source image could not be loaded.");
       });
     return () => controller.abort();
-  }, [id, frame, open, attempt]);
+  }, [id, frame, open, attempt, site?.revision, site?.zones, site?.browserReview]);
   useEffect(() => {
     setStudy(requestedTrial ? "row" : "default"); setEdge(0); setAngle(90);
     setDraft(null);
@@ -721,12 +721,10 @@ export default function MainMapSpaces({
                     baseUtility={showingWorking ? working?.baseUtility : utilityPrice?.central}
                     higherUtility={studyHigh}/>)}
             {site && analysis?.site===site.id && !combining && !area && !draft && !omitted.length && study==="default" &&
-              (cases.length ? <details className="disclosure" key={site.id}>
-                <summary className="disclosure">Photo and access checks · {analysis.data.views.length} views</summary>
-                <VisitAnalysis key={caseIndex} data={analysis.data} image={image}
+              (cases.length ? <VisitAnalysis key={site.id+site.revision+caseIndex} data={analysis.data} image={image}
                   map={{id:selectedCase?.mixId ?? "",stalls:sketch?.stalls.length ?? 0,revision:assessment?.revision,
                     mode,ledger:mapLedger,high:studyHigh}}/>
-              </details> : <VisitAnalysis key={site.id} data={analysis.data} image={image}/>)}
+              : <VisitAnalysis key={site.id+site.revision} data={analysis.data} image={image}/>)}
             {site && !combining && !draft && (filter==="all" && !area && cases?.length || rowTrial || canTestRow) ? <div className="parcel-sketch">
               {charging?.selected && <p><b>Saved operating case</b> · {charging.name} · {charging.selectedStalls??"Unknown"} stalls · {charging.stale?"Needs recalculation":amounts(charging.result.siteCost,2)+"/charge"} <a className="text-link" href={"/charging?"+new URLSearchParams({site:site.id,case:charging.selected,view:"explain",basis:"detail"})}>Open saved case</a></p>}
               <label>Charging layout<select aria-label="Charging layout" className="secondary" value={contextCase ? String(caseIndex) : rowTrial ? "row" : "none"} onChange={event=>{

@@ -103,7 +103,8 @@ export function reviewMatches(study, analysis) {
   return study.alternatives.every(item=>{
     const c=analysis.cases.find(candidate=>candidate.id==="study:"+item.id);
     const rows=item.assessment.parcelCases[0].rows;
-    if (!c || c.supported!=null || !isDeepStrictEqual(c.drawing.rows,rows)) return false;
+    if (!c || c.supported!=null || !isDeepStrictEqual(c.drawing.rows,rows) ||
+      !isDeepStrictEqual(c.drawing.approach,item.assessment.parcelCases[0].approach)) return false;
     const missing=Object.values(item.links).flat().some(k=>!keys.has(k));
     if (missing) return !c.ledger && Boolean(c.reason);
     if (!isDeepStrictEqual(c.links,item.links)) return false;
@@ -127,7 +128,9 @@ export async function verifySpaceLayouts(origin, file, credentials, selectionInp
   const check = async ([site, row]) => {
     const reply = await read("/api/data/space-options?" + new URLSearchParams({ site, view:"filed" }));
     if (!reply.ok) return responseCategory(reply, "filed assessment");
-    const { assessment } = await reply.json();
+    const { assessment,routeTrials } = await reply.json();
+    const expectedRoutes=file.routeTrials?.[site];
+    if (expectedRoutes && !isDeepStrictEqual(routeTrials,expectedRoutes)) return "pricing and geometry";
     if (assessment?.reviewedOn !== (row.reviewedOn ?? file.reviewedOn) || !isDeepStrictEqual(assessment.row, row)) return "filed assessment";
     if (row.visitStudy) {
       const detail=await read("/api/data/space-options?"+new URLSearchParams({site}));

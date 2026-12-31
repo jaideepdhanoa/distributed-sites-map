@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useReducer, useRef } from "react";
 import { createPortal } from "react-dom";
+import type { GuideMode } from "@/lib/spaces/layoutAnnotations";
 import { LayoutGuide } from "./LayoutGuide";
 import { filedApproach } from "@/lib/spaces/layoutAnnotations";
 import {
@@ -50,7 +51,7 @@ type Props = {
   edit: boolean;
   layout: Option|"all"; sketch?: import("@/lib/spaces/parcelLayout").Sketch|null; whole?:boolean;
   overlays: boolean;
-  guide?: boolean;
+  mode?: GuideMode; guide?: boolean;
   onPick: (site: string, area?: string) => void;
   onPoint: (point: Point, index: number) => void;
 };
@@ -349,11 +350,12 @@ export default function SpaceGeography(props: Props) {
     if (bounds && draft) draft.forEach((p, i) => markers.current[i]?.setLngLat(worldPoint(p, bounds)));
   }, [draft, bounds]);
   if (!map || !site || !bounds || muted || !overlays || !props.guide || edit || draft) return null;
-  return <MapGuide map={map} bounds={bounds} active={active?.label} sketch={sketch}
+  return <MapGuide mode={props.mode} map={map} bounds={bounds} active={active?.label} sketch={sketch}
     zones={site.zones.filter(z=>layout==="all" || z.kind==="clear" || kinds[z.kind].option===layout)} />;
 }
 
-function MapGuide({map, bounds, zones, active, sketch}: {
+function MapGuide({map, bounds, zones, active, sketch, mode}: {
+  mode?: GuideMode;
   map:Map; bounds:NonNullable<Aerial["bounds"]>; zones:MapZone[]; active?:string; sketch:Props["sketch"];
 }) {
   const [,refresh]=useReducer((revision:number)=>revision+1,0);
@@ -371,7 +373,7 @@ function MapGuide({map, bounds, zones, active, sketch}: {
   if (!width || !height) return null;
   return createPortal(<svg aria-hidden="true" width={width} height={height}
     style={{position:"absolute",inset:0,pointerEvents:"none"}}>
-    <LayoutGuide zones={zones} active={active} sketch={sketch} viewport={{x:0,y:0,width,height}}
+    <LayoutGuide mode={mode} zones={zones} active={active} sketch={sketch} viewport={{x:0,y:0,width,height}}
       project={point=>{
         const {x,y}=map.project(worldPoint(point,bounds));
         return [x,y];

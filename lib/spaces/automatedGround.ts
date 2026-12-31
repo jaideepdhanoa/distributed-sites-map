@@ -12,7 +12,10 @@ import { discoverMapillaryCoverage, readMapillaryImage } from "./mapillaryCovera
 import { nextPhotoReviews } from "./groundQueue";
 import { credibleStreetPoint, groundLocationBlocker, photoReviewDeferred } from "./groundLocation";
 import { saveReviewTracking, type ReviewObservation } from "./reviewTracking";
-import { readBrowserGroundSummaries } from "./browserGroundLoad";
+import { readBrowserGroundReview, readBrowserGroundSummaries } from "./browserGroundLoad";
+import { checkBrowserMetadata } from "./browserMetadata";
+import { browserParcelVersion } from "./browserQueue";
+import { eligibleInspectionSite } from "./inspectionScope";
 import { alternateAngles, isHistoricalCapture, photoAngles } from "./angleCoverage";
 import { groundImages, mapillaryEvidence, type FiledPhoto } from "./visualEvidence";
 import { spaceIdentity } from "./spaceIdentity";
@@ -77,7 +80,8 @@ function trackingObservation(site: SpaceSite, sourceKey?: string): ReviewObserva
   // Keep separate offer and Universe histories even when they share a verified physical location and photo receipt.
   const inputVersion = hash(JSON.stringify([site.id, site.kind, site.cohort, site.physicalSiteId, site.linkedSiteIds,
     site.streetAddress, site.coordStatus, site.geometry?.coordinates, sourceKey, blocked]));
-  return {id: site.id, inputVersion, blocked};
+  return {id: site.id, inputVersion, blocked,
+    browserParcelVersion:eligibleInspectionSite(site) ? browserParcelVersion(site) : undefined};
 }
 type Source=NonNullable<ReturnType<typeof groundScreenSource>>;
 type Revision=Awaited<ReturnType<typeof photoEvidenceRevision>>;
@@ -419,6 +423,9 @@ export async function refreshGroundScreens(sites:SpaceSite[],signal:AbortSignal)
   }
   const browser = await readBrowserGroundSummaries(sites);
   for (const [id, observation] of observations) observation.browser = browser.get(id);
+  const metadata=await checkBrowserMetadata(sites,s=>readBrowserGroundReview(s.id,s),signal).catch(()=>undefined);
+  const observation=metadata && observations.get(metadata.siteId);
+  if(observation && metadata) observation.panorama=metadata;
   const schedule = await saveReviewTracking([...observations.values()], observedAt);
   const baselineKey = isolatedKey("ground-schedule:baseline:v1");
   const lastLaneKey = isolatedKey("ground-schedule:last-lane:v1");

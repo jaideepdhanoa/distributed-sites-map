@@ -3,11 +3,11 @@ import type { Aerial, Zone, Point } from "@/lib/spaces/options";
 import { spaceMapColors } from "@/lib/spaces/mapColors";
 import { AerialReference } from "./AerialReference";
 import { LayoutGuide } from "./LayoutGuide";
-import { filedApproach } from "@/lib/spaces/layoutAnnotations";
+import { filedApproach, type GuideMode } from "@/lib/spaces/layoutAnnotations";
 import { kinds } from "@/lib/spaces/options";
 
-export default function OptionAerial({ image, zones, sketch, focus, active, labels=false, guide=labels || Boolean(sketch), thumbnail=false, orientationEdge, reviewed = [], onSelect, onPoint, corner, onCorner, inspectClear=false }: {
-  guide?: boolean; inspectClear?: boolean; focus?: Zone[]; sketch?: import("@/lib/spaces/parcelLayout").Sketch | null; image: Aerial; zones: Zone[]; active?: string; labels?:boolean; thumbnail?:boolean; orientationEdge?:number | null; reviewed?: string[]; onSelect?: (area: string, zone: Zone) => void; onPoint?: (point: Point, corner?: number) => void; corner?: number; onCorner?: (corner: number) => void;
+export default function OptionAerial({ image, zones, sketch, focus, active, labels=false, guide=labels || Boolean(sketch), mode, thumbnail=false, orientationEdge, reviewed = [], onSelect, onPoint, corner, onCorner, inspectClear=false }: {
+  mode?: GuideMode; guide?: boolean; inspectClear?: boolean; focus?: Zone[]; sketch?: import("@/lib/spaces/parcelLayout").Sketch | null; image: Aerial; zones: Zone[]; active?: string; labels?:boolean; thumbnail?:boolean; orientationEdge?:number | null; reviewed?: string[]; onSelect?: (area: string, zone: Zone) => void; onPoint?: (point: Point, corner?: number) => void; corner?: number; onCorner?: (corner: number) => void;
 }) {
   const frameLabel = image.kind === "site-plan" ? "Site plan" : image.kind === "site-photo" ? "Site photo" : "Site aerial";
   const approach=filedApproach(sketch);
@@ -70,11 +70,11 @@ export default function OptionAerial({ image, zones, sketch, focus, active, labe
           fill={key==="stalls"?spaceMapColors.stalls:spaceMapColors.aisles} fillOpacity={.66} stroke="white" strokeWidth={1.4} vectorEffect="non-scaling-stroke" />))}
       {approach.length>0 && <polyline pointerEvents="none" points={approach.map(([x,y])=>[x*image.width/100,y*image.height/100].join(",")).join(" ")}
         fill="none" stroke={spaceMapColors.approach} strokeWidth="3" strokeDasharray="6 3" vectorEffect="non-scaling-stroke"/>}
-      {guide && !onPoint && !thumbnail && <LayoutGuide zones={zones} active={active} sketch={sketch}
+      {guide && !onPoint && !thumbnail && <LayoutGuide mode={mode} zones={zones} active={active} sketch={sketch}
         project={([x,y])=>[x*image.width/100,y*image.height/100]}
         viewport={{x:box[0],y:box[1],width:box[2],height:box[3]}} unit={drawingSize/360} />}
       {guide && !onPoint && !thumbnail && !imageUnavailable && orientationEdge == null &&
-        <AerialReference image={image} box={box} zones={zones} active={active} sketch={sketch} />}
+        <AerialReference mode={mode ?? "clean"} image={image} box={box} zones={zones} active={active} sketch={sketch} />}
       {onPoint && zones.find(z => z.label === active)?.points.map(([x,y], index) => (
         <g key={index} transform={`translate(${x * image.width / 100},${y * image.height / 100})`}
           style={{touchAction:"none",cursor:"grab"}} onClick={event => event.stopPropagation()}

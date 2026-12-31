@@ -64,7 +64,7 @@ export function VehicleApproach({lines,route,parcel,project,unit=1,map=false,gui
       const path=line.map(project);
       return <g key={index}>
         {!map && <g fill="none" strokeLinejoin="round">
-          <polyline points={points(path)} stroke={pathInk} strokeWidth={6*unit}/>
+          <path d={"M"+points(path)} stroke={pathInk} strokeWidth={6*unit} aria-hidden="true"/>
           <polyline points={points(path)} stroke={accent} strokeWidth={3*unit} strokeDasharray={8*unit+" "+4*unit}/>
         </g>}
         {guide && directions(path,unit).map(({x,y,angle},i)=>

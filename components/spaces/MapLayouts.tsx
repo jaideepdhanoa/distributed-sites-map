@@ -1,4 +1,4 @@
-import {useEffect, useRef} from "react";
+import {useEffect, useRef, type ReactNode} from "react";
 import {ChevronLeft, ChevronRight} from "lucide-react";
 import {screenLedger} from "@/lib/charging/screenLedger";
 import {filedApproach, namedSketch} from "@/lib/spaces/layoutAnnotations";
@@ -40,6 +40,7 @@ export function mapLayouts(site:MapSpaceSite,frame:Aerial,cases:ParcelCase[],dat
     const sketch=namedSketch({...raw,approach:item?.route?.approach ?? raw.approach},drawing.rows);
     const ledger=field && item?.route?.status!=="conflict" && item?.ledger?.mixId===item?.id &&
       item?.ledger?.inputs.stalls===raw.stalls.length ? item?.ledger : undefined;
+    if (field && item && !ledger && item.ledger) item={...item,ledger:undefined};
     result.push({key,label: item?.route?.status==="conflict" ? "Blocked" : label,group,
       title:name.replace(new RegExp("^"+raw.stalls.length+"\\s*·\\s*"),""),
       frame:image,site:target,sketch,item,trial,parcel:field ? data?.studyOutline : undefined,
@@ -99,8 +100,13 @@ export function LayoutStrip({choices,value,choose}:Props) {
     const a=active.getBoundingClientRect(),b=list.getBoundingClientRect();
     if(a.left<b.left || a.right>b.right) list.scrollLeft+=a.left-b.left-(b.width-a.width)/2;
   },[value,choices]);
+  // Keep the immediate comparisons together. The grouped picker reaches every
+  // mix and sensitivity without filling the map with near-identical cards.
+  const studies=choices.filter(c=>c.item?.zones);
+  const visible=studies.length ? choices.filter(c=>c.key==="none" || c.item?.zones ||
+    c.label==="Shared" || c.key===value) : choices;
   return <div ref={row} className={"space-layout-strip "+styles.strip} role="group" aria-label="Compare scenarios">
-    {choices.map(c=><button type="button" key={c.key} className={"paper-btn "+styles.card} aria-pressed={value===c.key}
+    {visible.map(c=><button type="button" key={c.key} className={"paper-btn "+styles.card} aria-pressed={value===c.key}
       title={title(c)} aria-label={c.key==="none" ? "Current use" : c.label+" · "+title(c)} onClick={()=>choose(c.key)}>
       <span className={styles.caption}><b>{c.sketch?.stalls.length ?? "Now"}</b>{c.sketch?c.label:"Current use"}</span>
       <Mini choice={c}/>
@@ -109,7 +115,8 @@ export function LayoutStrip({choices,value,choose}:Props) {
   </div>;
 }
 
-export function LayoutFacts({choice:c,pin,onPin,visible}:{choice:Choice;pin?:number;onPin:(n:number)=>void;visible:boolean}) {
+export function LayoutFacts({choice:c,pin,onPin,visible,saved}:{choice:Choice;pin?:number;onPin:(n:number)=>void;visible:boolean;
+  saved?:{base:ReactNode;high?:number|null;estimated?:boolean;link:ReactNode}}) {
   const route=c.item?.route;
   if(!c.sketch) return <p>Current use · Select a layout to see proposed stalls and access.</p>;
   return <div className={styles.facts} aria-live="polite">
@@ -117,14 +124,15 @@ export function LayoutFacts({choice:c,pin,onPin,visible}:{choice:Choice;pin?:num
       <small>{c.label} · {visible ? status(c) : "Overlays hidden"}</small>
       <strong>{c.title}</strong>
     </div>
-    {(c.item?.zones || c.trial) && <>
-      <div className={styles.metrics}>
+    {(c.item?.zones || c.trial || saved) && <>
+      <div className={styles.metrics+(saved?" mix-price":"")}>
         <div><small>Drawn</small>{c.sketch.stalls.length}</div>
-        <div><small>Base</small>{dollars(c.base)}</div>
-        <div><small>Higher</small>{dollars(c.high)}</div>
+        <div><small>Base</small>{saved ? saved.base : dollars(c.base)}</div>
+        <div><small>Higher</small>{dollars(saved ? saved.high : c.high)}</div>
       </div>
+      {saved ? <><small>Per charge · {saved.estimated ? "Higher utility estimated at +50%" : "Base and higher utility budgets"}</small>{saved.link}</> : <>
       <small>{c.base!=null ? "Per charge · Base and higher utility budgets" : c.item?.reason || "No matched cost estimate"}</small>
-      <small>Conditional only · Operating count unconfirmed</small>
+      <small>Conditional only · Operating count unconfirmed</small></>}
     </>}
     {route?.status==="conflict" && <p>Access is blocked. Recheck the path before pricing.</p>}
     {route?.status==="partial" && <p>Verify the turns and exit on site.</p>}

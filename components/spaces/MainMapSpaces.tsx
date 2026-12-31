@@ -250,7 +250,7 @@ export default function MainMapSpaces({
   // starting point for edits, and explicit links always open on their own rows.
   const whole=!!site && filter==="all" && !area && !draft && !combining && !rowTrial;
   const ready=site && assessment?.revision===site.revision && image?.id===site.frame.id && catalog?.reviewsAvailable;
-  const review=ready && analysis?.site===site?.id && analysis && analysis.data.revision===site?.revision &&
+  const review=ready && analysis && analysis.site===id && analysis.data.revision===site.revision &&
     analysis.data.frameId===image?.id ? analysis.data : undefined;
   const uncertain=site?.browserReview?.status==="identity-uncertain" || site?.browserReview?.status==="needs-location";
   const trials=useMemo(()=>whole && ready && site && !site.inspectionPaused && !uncertain && assessment &&
@@ -271,7 +271,7 @@ export default function MainMapSpaces({
     l.item?.zones && l.item.route && l.item.route.status!=="conflict");
   const initial=!namedCase && !exclusions.length && !site?.inspectionPaused && !uncertain &&
     (!showingWorking || !filedApproach(native?.sketch).length || native?.item?.route?.status==="conflict") ? first : undefined;
-  const chosen=!omitted.length && (preview?.scope===scope ? layouts.find(l=>l.key===preview.key) : initial) || undefined;
+  const chosen=preview?.scope===scope ? layouts.find(l=>l.key===preview.key) : initial;
   const current=omitted.length ? undefined : chosen ?? native;
   const previewing=!!(current && (current.item?.zones || current.trial || current.key==="none"));
   const selectedKey=current?.key ?? (contextCase ? String(caseIndex) : "missing");
@@ -306,6 +306,12 @@ export default function MainMapSpaces({
   };
   const approachProps={route,parcel:current?.parcel,pin:focused?.pin,onPin};
   const layoutControls={choices:layouts,value:selectedKey,choose:chooseLayout};
+  const compact=!!(current && !previewing && review);
+  const sharedPrice=showingWorking && working?.status==="priced" && !conflict;
+  const workingCost=site && working && sharedPrice ? <ChargingLink site={site.id} basis="working"
+    workingMix={working.mixId} returnTo={"/?" + query}>{amounts(working.baseCost,2)}</ChargingLink> : null;
+  const assumptions=site && showingWorking && working ? <ChargingLink site={site.id} basis="working"
+    workingMix={working.mixId} returnTo={"/?" + query}>See shared cost assumptions</ChargingLink> : null;
   const dirty = Boolean(draft && JSON.stringify(draft) !== JSON.stringify(active?.points));
   const discussionRequested = params.get("discussion") === "1";
   useEffect(() => {
@@ -507,6 +513,8 @@ export default function MainMapSpaces({
     builder.begin(startIds(), contextCase?.mixId);
     inspector.current?.scrollTo(0, 0);
   };
+  const includedAreas=selectedCase && parts.map(p=><label key={p.area}><input className="check" type="checkbox" checked={!omitted.includes(p.area)}
+    onChange={e=>writeMix(selectedCase.mixId ?? selectedCase.name,e.target.checked ? omitted.filter(x=>x!==p.area) : [...omitted,p.area])}/><span>{p.area}</span><b>{p.stalls}</b></label>);
   const builderEntry = site && !draft && !combining && <button type="button" className="paper-btn" onClick={openBuilder}>Build a combination</button>;
   return (
     <>
@@ -663,11 +671,12 @@ export default function MainMapSpaces({
             {catalog && !catalog.reviewsAvailable && (
               <p role="status">Showing analysis outlines. Team edits are temporarily unavailable.</p>
             )}
-            {site && whole && layouts.length>1 && <>
+            {site && whole && showStrip && <>
               <small>{markets[site.market] || site.market} · {layouts.length-1} layouts</small>
               <h3 data-testid="map-space-title">{site.name}</h3>
               <LayoutPicker {...layoutControls}/>
-              {current && <LayoutFacts choice={current} pin={focused?.pin} onPin={onPin} visible={overlays}/>}
+              {current && <LayoutFacts choice={current} pin={focused?.pin} onPin={onPin} visible={overlays}
+                saved={compact && sharedPrice && working ? {base:workingCost,high:working.higherCost,estimated:working.higherEstimated,link:assumptions} : undefined}/>}
               {current?.trial && <TrialDetails reference={trials[0]} current={current.trial}/>}
               {review?.warnings.map(w=><p key={w} role="status">{w}</p>)}
               {review && !omitted.length && !current?.trial && <MapEvidence key={focusKey+":"+focused?.area}
@@ -676,7 +685,7 @@ export default function MainMapSpaces({
                 onClick={()=>chooseLayout(native.key)}>Back to {showingWorking ? "shared" : "site"} layout · {native.sketch?.stalls.length} {native.sketch?.stalls.length===1?"stall":"stalls"}</button>}
             </>}
             {site && !combining && !active && !previewing && inspectable.length > 0 && (filter === "all" || area) && <>
-              {layouts.length<=1 && <>
+              {!showStrip && <>
                 <small>{site.name} · {markets[site.market] || site.market}</small>
                 <h3 data-testid="map-space-title">Areas on this parcel</h3>
               </>}
@@ -796,20 +805,22 @@ export default function MainMapSpaces({
             {site && !working && estimate && "reason" in estimate && estimate.disputedPrice &&
               <p role="status">{estimate.reason}</p>}
             {site && !combining && filter==="all" && !area && !draft && assessment && !cases.length && <p className="layer-meta">{catalog?.reviewsAvailable ? "No system combination fits the currently usable, scaled outlines." : "Latest outline edits are unavailable."}</p>}
-            {site && !combining && !area && !draft && !working && headline && siteCost.amount != null && <p className="layer-meta">
+            {site && !combining && !area && !draft && !working && headline && !compact && siteCost.amount != null && <p className="layer-meta">
               <b>{headline.ledger.validation ? "Conditional site estimate" : "Site estimate"}</b> · {counted(headline.stalls,"stall","stalls")} · <ChargingLink site={site.id} returnTo={"/?"+params.toString()}>{siteCost.value+"/charge"}</ChargingLink>.
               {charging?.utility && <> {amounts(charging.utility.central)} central utility budget.</>} {headline.ledger.validation}{" "}
               <ChargingLink site={site.id} basis={screenBasis(charging)} returnTo={"/?"+params.toString()}>Compare assumptions</ChargingLink>
             </p>}
-            {site && !combining && working && !area && !draft && !showingWorking && <WorkingAcquisitionLayout site={site.id} working={working} returnTo={back || undefined}/>}
+            {site && !combining && working && !area && !draft && !showingWorking && <details className="disclosure">
+              <summary className="disclosure">Shared acquisition case</summary>
+              <WorkingAcquisitionLayout site={site.id} working={working} returnTo={back || undefined}/>
+            </details>}
             {site && !combining && filter === "all" && !area && !draft && cases.length > 0 && study === "default" && defaultIndex < 0 &&
               <p role="status">The requested drawing is unavailable on the current parcel. Choose another layout to inspect.</p>}
             {whole && uncertain && <p role="status">Confirm the parcel match before comparing alternatives.</p>}
             {whole && site?.inspectionPaused && <p role="status">Seller availability on hold. Keep this drawing for reference.</p>}
             {whole && review && layouts.length<=1 && <MapEvidence data={review} image={image} mode={mode}/>}
             {site && !combining && !draft && (filter==="all" && !area && cases?.length || rowTrial || canTestRow) ? <div className="parcel-sketch">
-              {charging?.selected && <p><b>Saved operating case</b> · {charging.name} · {charging.selectedStalls??"Unknown"} stalls · {charging.stale?"Needs recalculation":amounts(charging.result.siteCost,2)+"/charge"} <a className="text-link" href={"/charging?"+new URLSearchParams({site:site.id,case:charging.selected,view:"explain",basis:"detail"})}>Open saved case</a></p>}
-              {layouts.length<=1 && <label>Charging layout<select aria-label="Charging layout" className="secondary" value={contextCase ? String(caseIndex) : rowTrial ? "row" : "none"} onChange={event=>{
+              {!showStrip && <label>Charging layout<select aria-label="Charging layout" className="secondary" value={contextCase ? String(caseIndex) : rowTrial ? "row" : "none"} onChange={event=>{
                 const value=event.target.value;
                 if(value==="row" && active) {
                   const best=bestRow(active,site.frame,site.zones.filter(z=>z.kind==="clear").map(z=>z.points));
@@ -827,20 +838,23 @@ export default function MainMapSpaces({
                 <label>Stall angle<select aria-label="Stall angle" className="secondary" value={angle} onChange={e=>setAngle(Number(e.target.value) as Angle)}>{[90,60,45].map(a=><option key={a} value={a}>{a}°</option>)}</select></label></div>}
               {selectedCase && <div className="assessed-mix">
                 <strong>{omitted.length ? "Your combination" : showingWorking ? "Shared acquisition layout" : selectedCase.system ? "System drawing" : "Filed alternative"}</strong>
-                {showingWorking ? <small>Shared drawing for the acquisition comparison. Its stall count depends on the conditions below.</small>
-                  : selectedCase.system && <small>Highest modeled count found under these operating assumptions.</small>}
-                {parts.map(p=><label key={p.area}><input className="check" type="checkbox" checked={!omitted.includes(p.area)}
-                  onChange={e=>writeMix(selectedCase.mixId ?? selectedCase.name,e.target.checked ? omitted.filter(x=>x!==p.area) : [...omitted,p.area])}/><span>{p.area}</span><b>{p.stalls}</b></label>)}
+                {parts.length>2 && !omitted.length ?
+                  <details className="disclosure"><summary className="disclosure">Edit included areas · {parts.length}</summary>{includedAreas}</details>
+                  : includedAreas}
                 {omitted.length>0 && <button type="button" className="text-link" onClick={()=>writeMix(selectedCase.mixId ?? selectedCase.name,[])}>Restore full combination</button>}
-                <small>Every included stall uses the same utilization rate.</small>
+
               </div>}
               {(selectedCase || rowTrial) && <p aria-live="polite"><strong>{sketch ? sketch.stalls.length+" stalls sketched" : selectedCase && !filtered?.rows.length ? "0 stalls selected" : "Layout needs measurement"}</strong>
                 {!current && sketch && (filedApproach(sketch).length
                   ? "The dashed line marks a proposed approach. Check every turn and confirm the exit."
-                  : "No approach is drawn for this layout. Verify entry, turns and exit.")} {selectedCase?.condition || (rowTrial && (angle===90 ? "Verify the two-way approach and peak availability." : "Verify one-way entry, exit and peak availability."))} {rowTrial && active?.kind === "ground" && "Development scenario. Verify buildable limits, drainage and paving cost."}</p>}
+                  : "No approach is drawn for this layout. Verify entry, turns and exit.")} {(!compact && selectedCase?.condition) || (rowTrial && (angle===90 ? "Verify the two-way approach and peak availability." : "Verify one-way entry, exit and peak availability."))} {rowTrial && active?.kind === "ground" && "Development scenario. Verify buildable limits, drainage and paving cost."}</p>}
               {sketch && rights && <div className="space-gate"><strong>Right to use</strong><p>{rightsSummary(rights)}</p>
-                {rights.checks.map(check=><p key={check}>{check}</p>)}</div>}
-              {!conflict && showingWorking && working && <div className="mix-price">
+                {(rights.checks.length>0 || compact) && <details className="disclosure"><summary className="disclosure">Conditions & use rights</summary>
+                  {compact && <p>{showingWorking ? working?.condition : selectedCase?.condition}</p>}
+                  {rights.checks.map(check=><p key={check}>{check}</p>)}
+                  <small>Every included stall uses the same utilization rate.</small>
+                </details>}</div>}
+              {!(compact && sharedPrice) && !conflict && showingWorking && working && <div className="mix-price">
                 {working.status === "priced" ? <>
                   <p><b><ChargingLink site={site.id} basis="working" workingMix={working.mixId} returnTo={"/?" + query}>{amounts(working.baseCost, 2)}</ChargingLink></b> per charge at {amounts(working.baseUtility)} base utility</p>
                   <p>{working.higherCost == null ? "Higher utility unpriced" : amounts(working.higherCost, 2) + " per charge at " + (working.higherEstimated ? amounts(working.baseUtility * 1.5) + " higher utility (+50% estimate)" : amounts(working.higherUtility) + " higher utility")}</p>
@@ -851,7 +865,8 @@ export default function MainMapSpaces({
                 <small>{utilityPrice ? "Central to higher site utility estimate" : "Workbook utility allowance trial"} · excludes electricity{price.operatingConversion && !price.ledger.conversionRecorded ? " and unquoted conversion works" : ""}.</small></p>}
               {selectedCase && sketch && omitted.length>0 && !range && <p>Price the retained areas in the ledger.</p>}
               {sketch && sketch.stalls.length>20 && <p>Verify construction and utility costs for this larger layout.</p>}
-              {!conflict && showingWorking && working && <ChargingLink site={site.id} basis="working" workingMix={working.mixId} returnTo={"/?" + query}>See shared cost assumptions</ChargingLink>}
+              {!(compact && sharedPrice) && assumptions}
+              {charging?.selected && <details className="disclosure"><summary className="disclosure">Saved operating case</summary><p>{charging.name} · {charging.selectedStalls??"Unknown"} stalls · {charging.stale?"Needs recalculation":amounts(charging.result.siteCost,2)+"/charge"} <a className="text-link" href={"/charging?"+new URLSearchParams({site:site.id,case:charging.selected,view:"explain",basis:"detail"})}>Open saved case</a></p></details>}
               {!conflict && !showingWorking && selectedCase && sketch && <a className="text-link" href={"/charging?"+new URLSearchParams([
                 ["site",site.id],["view","explain"],["basis",fullLayout ? "utility" : "screen"],["layout",fullLayout ? (fullLayout.mix || fullLayout.condition) : costCase?.mixId ?? selectedCase.name],
                 ...(matchingCase ? [] : omitted).map(p=>["omit",p]),["returnTo","/?"+params.toString()]])}>See cost per charge</a>}

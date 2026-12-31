@@ -25,7 +25,7 @@
   scroll-snap-type: x proximity;
   scrollbar-width: thin;
 }
-.strip .card {
+.strip .card:global(.paper-btn) {
   flex: 0 0 142px;
   width: 142px;
   display: grid;

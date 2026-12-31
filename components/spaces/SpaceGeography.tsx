@@ -174,7 +174,8 @@ export default function SpaceGeography(props: Props) {
         minzoom: 15,
         source: sourceId,
         filter: ["==", ["geometry-type"], "Polygon"],
-        paint: { "fill-color": palette, "fill-opacity": ["case", ["get", "focused"], 0.52, 0.28] },
+        paint: { "fill-color": palette, "fill-opacity": ["case", ["==",["get","kind"],"stalls"], .82,
+          ["==",["get","kind"],"aisles"], .42, ["get", "focused"], .52, .21] },
       });
       for (const solid of [false, true])
         map.addLayer({
@@ -184,8 +185,8 @@ export default function SpaceGeography(props: Props) {
           source: sourceId,
           filter: ["all", ["==", ["geometry-type"], "Polygon"], ["==", ["get", "solid"], solid]],
           paint: {
-            "line-color": palette,
-            "line-width": ["case", ["get", "focused"], 4, 2.5],
+            "line-color": ["case", ["==",["get","kind"],"stalls"], "#fffdf8", palette],
+            "line-width": ["case", ["==",["get","kind"],"stalls"], 1.35, ["get", "focused"], 4, 2.5],
             ...(solid ? {} : { "line-dasharray": [3, 2] }),
           },
         });
@@ -287,7 +288,7 @@ export default function SpaceGeography(props: Props) {
           padding: phone
             ? {
                 top: Math.min(top, Math.floor(canvas.clientHeight * 0.42)),
-                bottom: Math.round(map.getContainer().clientHeight * (site ? 0.34 : 0.54)),
+                bottom: Math.round(map.getContainer().clientHeight * (site ? 0.42 : 0.54)),
                 left: 20,
                 right: 20,
               }

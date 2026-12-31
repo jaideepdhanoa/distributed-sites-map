@@ -34,8 +34,9 @@ import type { MapSpaceSite, SpaceCatalog } from "@/lib/spaces/mapCatalog";
 import OptionReview, { useOptionReviews, useSaveReview } from "./OptionReview";
 import { checkSpaceFit, fitChecks, type FitCheck } from "@/lib/spaces/fitCheck";
 import MapSpaceFit from "./MapSpaceFit";
+import { LayoutStudy } from "./LayoutStudy";
 import { DrawingLabels } from "./LayoutGuide";
-import { namedSketch } from "@/lib/spaces/layoutAnnotations";
+import { namedSketch, type GuideMode } from "@/lib/spaces/layoutAnnotations";
 import VisitAnalysis from "./VisitAnalysis";
 import type { VisitAnalysis as Analysis } from "@/lib/spaces/visitAnalysis";
 import OptionAerial from "./OptionAerial";
@@ -113,6 +114,7 @@ export default function MainMapSpaces({
   const [assessment, setAssessment] = useState<Assessment>();
   const image = assessment?.image;
   const [overlays, setOverlays] = useState(true);
+  const [mode,setMode]=useState<GuideMode>("clean");
   const [guide, setGuide] = useState(true);
   const [imageError, setImageError] = useState("");
   const [compactInspector, setCompactInspector] = useState(false);
@@ -439,7 +441,7 @@ export default function MainMapSpaces({
         workspace={open}
         muted={blocked || (!enabled && !open) || inSource}
         layout={filter}
-        guide={guide && !draft} sketch={sketch} whole={filter==="all" && !area && !draft && !rowTrial}
+        mode={mode} guide={guide && !draft} sketch={sketch} whole={filter==="all" && !area && !draft && !rowTrial}
         overlays={!site || overlays}
         edit={Boolean(draft) && !saving}
         onPick={pick}
@@ -487,7 +489,7 @@ export default function MainMapSpaces({
             </div>
           )}
           <div className="space-map-key-row">
-            <SpaceMapKey site={Boolean(site)} source={inSource} overlays={!site || overlays}
+            <SpaceMapKey mode={mode} onMode={setMode} site={Boolean(site)} source={inSource} overlays={!site || overlays}
               guide={guide} onGuide={site && !draft && overlays ? setGuide : undefined} />
             {site && !draft && (
               <button type="button" className="paper-btn" aria-pressed={overlays} onClick={() => setOverlays(value => !value)}>
@@ -508,7 +510,7 @@ export default function MainMapSpaces({
                     zones={overlays ? plotted : []}
                     sketch={overlays ? sketch : null}
                     focus={site?.zones}
-                    guide={guide && overlays && !draft} labels={Boolean(active)} inspectClear
+                    mode={mode} guide={guide && overlays && !draft} labels={Boolean(active)} inspectClear
                     active={active?.label}
                     reviewed={zones.filter((z) => z.edited).map((z) => z.label)}
                     onSelect={
@@ -703,10 +705,16 @@ export default function MainMapSpaces({
             {site && !combining && working && !area && !draft && !showingWorking && <WorkingAcquisitionLayout site={site.id} working={working} returnTo={back || undefined}/>}
             {site && !combining && filter === "all" && !area && !draft && cases.length > 0 && study === "default" && defaultIndex < 0 &&
               <p role="status">The requested drawing is unavailable on the current parcel. Choose another layout to inspect.</p>}
-            {site && !combining && !area && !draft && <PhotoFitChecks checks={site.photoChecks}/>}
-            {site && !combining && !area && !draft && <BrowserReviewLink site={site.id} review={site.browserReview}/>}
-            {site && !combining && filter==="all" && !area && !draft && <ParcelInventory inventory={assessment?.inventory} zones={site.zones}/>}
-            {site && guide && overlays && !draft && <DrawingLabels zones={plotted} sketch={sketch}/>}
+            {site && selectedCase && assessment && !draft && !omitted.length && sketch && filter==="all" &&
+              catalog?.reviewsAvailable && (site.browserReview?.status==="identity-uncertain" || site.browserReview?.status==="needs-location"
+                ? <p role="status">Confirm the parcel match before comparing alternatives.</p>
+                : <LayoutStudy key={site.id+":"+caseIndex} site={site} assessment={assessment} cases={cases} selected={selectedCase}
+                    groups={assessed.groups} workingCondition={showingWorking ? working?.condition : undefined}
+                    ledger={working?.status==="needs-review" || charging?.parcelGap || charging?.stale ||
+                      (!showingWorking && (price?.groundFit?.status==="hold" || (charging?.fitReview && siteCost.amount==null)))
+                      ? undefined : showingWorking ? working?.ledger : price?.ledger}
+                    baseUtility={showingWorking ? working?.baseUtility : utilityPrice?.central}
+                    higherUtility={showingWorking ? working?.higherUtility : utilityPrice?.high}/>)}
             {site && !combining && !draft && (filter==="all" && !area && cases?.length || rowTrial || canTestRow) ? <div className="parcel-sketch">
               {charging?.selected && <p><b>Saved operating case</b> · {charging.name} · {charging.selectedStalls??"Unknown"} stalls · {charging.stale?"Needs recalculation":amounts(charging.result.siteCost,2)+"/charge"} <a className="text-link" href={"/charging?"+new URLSearchParams({site:site.id,case:charging.selected,view:"explain",basis:"detail"})}>Open saved case</a></p>}
               <label>Charging layout<select aria-label="Charging layout" className="secondary" value={contextCase ? String(caseIndex) : rowTrial ? "row" : "none"} onChange={event=>{
@@ -756,6 +764,10 @@ export default function MainMapSpaces({
                 ["site",site.id],["view","explain"],["basis",fullLayout ? "utility" : "screen"],["layout",fullLayout ? (fullLayout.mix || fullLayout.condition) : costCase?.mixId ?? selectedCase.name],
                 ...(matchingCase ? [] : omitted).map(p=>["omit",p]),["returnTo","/?"+params.toString()]])}>See cost per charge</a>}
             </div> : null}
+            {site && !combining && !area && !draft && <PhotoFitChecks checks={site.photoChecks}/>}
+            {site && !combining && !area && !draft && <BrowserReviewLink site={site.id} review={site.browserReview}/>}
+            {site && !combining && filter==="all" && !area && !draft && <ParcelInventory inventory={assessment?.inventory} zones={site.zones}/>}
+            {site && guide && overlays && !draft && <DrawingLabels zones={plotted} sketch={sketch}/>}
             {site && !combining && !active && !area && (filter !== "all" || !inspectable.length) && (
               <>
                 <small>

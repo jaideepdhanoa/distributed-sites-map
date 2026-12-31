@@ -79,3 +79,30 @@ test("a failed repeat browser visit advances the attempt without redating a succ
   assert.equal(newInput.status,"queued");
   assert.equal(displayReviewTracking(newInput).staleBrowserAttemptAt,attempt);
 });
+
+test("a parcel baseline and matched image identities survive renewal, partial coverage, outages and failed browser retries",()=>{
+  const browser={status:"inspected",reviewedAt:first,note:"Entry inspected.",viewCount:1};
+  const historic=reconcileReview(null,{...site,browser},first)!;
+  const observation={...site,browser,browserParcelVersion:"parcel-a"};
+  const photo=(id:string,alignment="matched")=>({imageDigest:id.repeat(64),alignment});
+  const receipt={status:"reviewed" as const,reviewedAt:later,findings:[photo("a"),photo("b")]};
+  const baseline=reconcileReview(historic,{...observation,receipt},later)!;
+  assert.equal(displayReviewTracking(baseline).browserEvidenceChangedAt,undefined);
+  assert.ok(!("browserImages" in displayReviewTracking(baseline)));
+  const partial=reconcileReview(baseline,{...observation,receipt:{...receipt,findings:[photo("a"),photo("c","uncertain")]}},attempt)!;
+  const failed=reconcileReview(partial,{...observation,receipt:{status:"unavailable"}},attempt)!;
+  const renewed=reconcileReview(failed,{...observation,receipt:{...receipt,reviewedAt:attempt,findings:[photo("b"),photo("a")]}},attempt)!;
+  assert.equal(displayReviewTracking(renewed).browserEvidenceChangedAt,undefined);
+  const fresh={...receipt,reviewedAt:attempt,findings:[photo("c")]};
+  const updated=reconcileReview(renewed,{...observation,receipt:fresh},attempt)!;
+  assert.equal(displayReviewTracking(updated).browserEvidenceChangedAt,attempt);
+  const retry=reconcileReview(updated,{...observation,receipt:fresh,browser:{...browser,latestFollowUp:{checkedAt:changed}}},changed)!;
+  assert.equal(displayReviewTracking(retry).browserEvidenceChangedAt,attempt);
+  const completed={...observation,browser:{...browser,reviewedAt:"2026-01-05T00:00:00.000Z"}};
+  const reviewed=reconcileReview(retry,completed,completed.browser.reviewedAt)!;
+  assert.equal(displayReviewTracking(reviewed).browserEvidenceChangedAt,undefined);
+  const refiled="2026-01-06T00:00:00.000Z";
+  const newParcel=reconcileReview(reviewed,{...completed,browserParcelVersion:"parcel-b"},refiled)!;
+  assert.equal(displayReviewTracking(newParcel).browserEvidenceChangedAt,refiled);
+  assert.equal(reconcileReview(newParcel,{...completed,browserParcelVersion:"parcel-b"},"2026-01-07T00:00:00.000Z"),newParcel);
+});

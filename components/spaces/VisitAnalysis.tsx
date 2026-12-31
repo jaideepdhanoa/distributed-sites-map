@@ -5,6 +5,8 @@ import type { VisitAnalysis as Analysis } from "@/lib/spaces/visitAnalysis";
 import { type Aerial, type Zone, kinds, outlineDimensions } from "@/lib/spaces/options";
 import { rowClearance, sketchCase, type RowSpec } from "@/lib/spaces/parcelLayout";
 import { screenLedger, validChange, type Changes, type LedgerBasis } from "@/lib/charging/screenLedger";
+import { GuideModes } from "./LayoutGuide";
+import type { GuideMode } from "@/lib/spaces/layoutAnnotations";
 import OptionAerial from "./OptionAerial";
 
 type Layout=Analysis["cases"][number];
@@ -66,6 +68,7 @@ function Cost({ledger,high}:{ledger:LedgerBasis;high?:number}) {
 
 function Inspect({data,item,image}:{data:Analysis;item:Layout;image?:Aerial}) {
   const zones=item.zones ?? data.native;
+  const [mode,setMode]=useState<GuideMode>("clean");
   const [focus,setFocus]=useState(item.drawing.rows[0]?.area ?? "");
   const zone=zones.find(z=>z.label===focus);
   const frame=item.zones ? data.studyImage : image;
@@ -78,7 +81,8 @@ function Inspect({data,item,image}:{data:Analysis;item:Layout;image?:Aerial}) {
     <p><strong>{total} drawn</strong> · {item.supported==null?"Support unverified":item.supported+" supported"}
       {total>(item.supported??0) && <> · {total-(item.supported??0)} conditional</>} · {item.rights} with documented rights</p>
     {item.zones && <p className="layer-meta">Filed alternative · Excluded from the shared stall count pending measurements and use rights.</p>}
-    {frame && sketch && <OptionAerial image={frame} zones={zones} sketch={sketch} guide inspectClear active={zone?.label} onSelect={setFocus}/>}
+    {frame && sketch && <GuideModes mode={mode} onMode={setMode}/>}
+    {frame && sketch && <OptionAerial mode={mode} image={frame} zones={zones} sketch={sketch} guide inspectClear active={zone?.label} onSelect={setFocus}/>}
     <p><strong>Field test</strong> · {item.test}</p>
     {item.zones && item.drawing.condition!==item.test && <p>{item.drawing.condition}</p>}
     {item.ledger?.hypothetical && <p>{item.ledger.cashBasis}</p>}

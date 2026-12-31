@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { EXCLUDED_SITE_ID } from "../../lib/alerts/excluded";
 import { browserQueueOptions,browserQueuePage,browserWorkRow,browserQueueState } from "../../lib/spaces/browserQueue";
 import { browserAngleChecks, type BrowserGroundReview } from "../../lib/spaces/browserGround";
@@ -135,4 +136,55 @@ test("browser view prioritizes untried angles, then the first retry due",()=>{
   assert.deepEqual([incomplete.state,incomplete.nextBrowserView],["revisit","parking"]);
   const waiting=work(angleAttempts);
   assert.deepEqual([waiting.state,waiting.nextBrowserView,waiting.nextAttemptAt],["waiting","exit","2027-03-01T00:00:00.000Z"]);
+});
+
+test("new parcel, approved aerial and filed panorama identities reopen an otherwise current browser review",()=>{
+  const id="PIPE-PHX-9900";
+  const photo={role:"lot_aerial",visibility:"map",source:"site_visit",analysis_permission:"team_owned" as const,
+    analysis_permission_ref:"Site visit",as_of:"2026-01-01",view_url:"/api/data/photos/"+"a".repeat(20)+".jpg"};
+  const url=partial.views[0].sourceUrl;
+  const source={deal_id:id,kind:"pipeline",parcel_match:"parcel number",street_view_url:url,photos:[photo]};
+  const sample=site(id,{source,apn:"123-45-678"});
+  const {inputFingerprint}=browserQueueState(sample,noAttempt(),now);
+  const views=browserAngleChecks(sample,partial,now).map(({angle})=>({...partial.views[0],angle}));
+  const review={...partial,views,queueFingerprint:inputFingerprint};
+  const state=(row:Partial<SpaceSite>)=>browserQueueState({...sample,...row},{review,locationChanged:false},now);
+  assert.equal(state({}).state,"current");
+  const due=browserQueuePage([{...sample,apn:"12345679"}],()=>({review,locationChanged:false}),pageOpts({scope:"due"}),now);
+  const work=browserWorkRow(due.page[0],[],true,now);
+  assert.ok("nextBrowserView" in work && work.nextBrowserView==="frontage");
+  assert.equal(state({apn:"12345678",source:{...source,street_view_url:url+"&heading=200",photos:[
+    {...photo,caption:"Edited description"},{...photo,visibility:"drive_only",as_of:"2026-10-02"}],bays_that_fit:11}}).state,"current");
+  for(const update of [{apn:"12345679"},{source:{...source,parcel_match:"address"}},
+      {source:{...source,street_view_url:url+"Next"}},{source:{...source,photos:[{...photo,as_of:"2026-02-01"}]}},
+      {source:{...source,photos:[{...photo,view_url:"/api/data/photos/"+"b".repeat(20)+".jpg"}]}}]) {
+    const fresh=state(update);
+    assert.equal(fresh.state,"ready");
+    const rechecked={...review,queueFingerprint:fresh.inputFingerprint};
+    assert.equal(browserQueueState({...sample,...update},{review:rechecked,locationChanged:false},now).state,"current");
+  }
+});
+
+test("a schema update alone preserves v1 retries, new evidence wakes a waiting site once, and holds remain out",()=>{
+  const sample=site("PIPE-PHX-9900",{apn:"12-3456"});
+  const legacy=createHash("sha256").update(JSON.stringify(["browser-v1",sample.id,"pipeline",null,null,[],null,sample.streetAddress,null,[]])).digest("hex");
+  const review={...partial,queueFingerprint:legacy,status:"no-panorama" as const,views:[]};
+  const prior={review,locationChanged:false};
+  const waiting=browserQueueState(sample,prior,now);
+  assert.equal(waiting.state,"waiting");
+  assert.equal(waiting.nextAttemptAt,"2026-12-19T10:00:00.000Z");
+  assert.equal(browserQueueState({...sample,streetAddress:"500 Changed Ave"},prior,now).state,"ready");
+  const changed={...prior,browserEvidenceChangedAt:"2026-12-06T10:00:00Z"};
+  assert.equal(browserQueueState(sample,changed,now).state,"ready");
+  const failed={...changed,review:{...partial,queueFingerprint:legacy,followUpAttempts:[
+    {status:"viewer-unavailable" as const,checkedAt:"2026-12-06T11:00:00Z",note:"Viewer failed.",queueFingerprint:waiting.inputFingerprint}]}};
+  const cooldown=browserQueueState(sample,failed,now);
+  assert.equal(cooldown.nextAttemptAt,"2026-12-07T11:00:00.000Z");
+  assert.equal(browserQueueState(sample,failed,new Date(cooldown.nextAttemptAt!)).state,"ready");
+  assert.equal(browserQueueState(sample,{...failed,browserEvidenceChangedAt:"2026-12-06T12:00:00Z"},now).state,"ready");
+  assert.equal(browserQueueState(sample,{...changed,review:{...review,reviewedAt:"2026-12-06T17:00:00Z"}},now).state,"waiting");
+  const removed={deal_id:"PIPE-PHX-9903",kind:"pipeline",listing_removed:true};
+  const inventory=[sample,site("PIPE-PHX-9901",{stage:"On hold"}),site("PIPE-PHX-9902",{stage:"Paused"}),
+    site(removed.deal_id,{source:removed}),site("PIPE-PHX-9904",{imageryDeferred:true}),site("PIPE-PHX-9905",{coordStatus:"unverified"})];
+  assert.deepEqual(browserQueuePage(inventory,()=>changed,pageOpts({scope:"due"}),now).page.map(c=>c.site.id),[sample.id]);
 });

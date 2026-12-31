@@ -26,7 +26,8 @@ export function browseLocation(site:SpaceSite) {
 export function eligibleInspectionSite(site:SpaceSite):boolean {
   const stage=site.stage?.trim();
   return site.kind==="pipeline" && spaceIdentity(site.id)?.kind==="pipeline" && isOperatingMarket(site.city) &&
-    Boolean(stage) && !/dropped|off[ -]?market|^(?:inactive|closed|withdrawn|sold|archived|unknown|pending stage|stage unavailable|n\/a|[-—])$/i.test(stage ?? "") &&
+    Boolean(stage) && !/dropped|off[ -]?market|^(?:inactive|closed|withdrawn|sold|archived|paused|(?:on )?hold|held|unknown|pending stage|stage unavailable|n\/a|[-—])$/i.test(stage ?? "") &&
+    !(site.source && "listing_removed" in site.source && site.source.listing_removed===true) &&
     site.cohort==="active" && site.pipelineTrack==="charging" &&
     !site.linkedSiteIds.some(isProtectedId) && !browseLocation(site).reason;
 }

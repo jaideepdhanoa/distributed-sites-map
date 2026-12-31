@@ -55,6 +55,21 @@ function fits(outline: Point[], candidate: Point[], blocked: Point[][]) {
   return containsPolygon(outline,candidate) && !blocked.some(hole => overlaps(candidate,hole));
 }
 
+/** Diagnostic envelope measured on the same edge and scale as the stall sketch.
+ * It is an upper bound before obstructions, offsets and curb returns. */
+export function rowClearance(zone:Zone, frame:Frame, row:RowSpec, width=STALL_WIDTH_FT, depth=STALL_DEPTH_FT) {
+  const scale=feetPerPercent(frame);
+  const start=zone.points[row.edge],end=zone.points[(row.edge+1)%zone.points.length];
+  if (!scale || !start || !end || !(width>0 && depth>0 && row.count>0)) return null;
+  const frontage=Math.hypot((end[0]-start[0])*scale[0],(end[1]-start[1])*scale[1]);
+  const rad=row.angle*Math.PI/180, sin=Math.sin(rad), cos=Math.cos(rad);
+  const offset=(row.offset ?? 0)*stallFootprint(row.angle).alongFt;
+  const required=offset+(row.count-1)*width/sin+width*sin+depth*cos;
+  const aisle=AISLE_FT[row.angle===90?"stalls_90":row.angle===60?"stalls_60":"stalls_45"];
+  const parkingDepth=depth*sin+width*cos;
+  return {frontage,required,aisle,parkingDepth,shortfall:Math.max(0,required-frontage)};
+}
+
 /** A row starts at the chosen curb edge. Its drive aisle must also fit inside the traced area. */
 export function sketchRow(zone: Zone, frame: Frame | undefined, edge: number, angle: Angle, limit: number, excluded: Point[][], assumedShared = false, adjacentObstacles:Point[][] = [], offset=0): Sketch | null {
   const scale = feetPerPercent(frame);

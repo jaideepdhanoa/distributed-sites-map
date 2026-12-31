@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { rowClearance } from "../../lib/spaces/parcelLayout";
 import { visitAnalysis } from "../../lib/spaces/visitAnalysis";
 import { browserViewKey, type BrowserGroundReview } from "../../lib/spaces/browserGround";
 import type { VisitStudy } from "../../lib/spaces/assessmentLoad";
@@ -65,4 +66,17 @@ test("stale revisions, unavailable edits and geometry outside the boundary are w
   assert.equal(visitAnalysis({...input,row:{...row,revision:"bbbbbbbbbbbb"}}).cases.length,0);
   assert.equal(visitAnalysis({...input,current:false}).cases.length,0);
   assert.equal(visitAnalysis({...input,study:{...study,outline:[[0,0],[2,0],[2,2],[0,2]]}}).cases.length,0);
+});
+
+test("the larger envelope uses actual curb frontage and angled end space",()=>{
+  const edge={area:"Paving",angle:90 as const,count:10,edge:0};
+  const zone=trial.zones[0], base=rowClearance(zone,study.image,edge)!;
+  assert.equal(base.frontage,90);
+  assert.equal(base.shortfall,0);
+  const larger=rowClearance(zone,study.image,edge,10,20)!;
+  assert.equal(larger.shortfall,10);
+  assert.equal(larger.parkingDepth+larger.aisle,44);
+  const angled=rowClearance(zone,study.image,{...edge,angle:60,count:8})!;
+  assert.ok(angled.required>89 && angled.required<90);
+  assert.equal(angled.aisle,18);
 });

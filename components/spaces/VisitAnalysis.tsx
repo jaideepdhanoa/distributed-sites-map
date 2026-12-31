@@ -2,9 +2,8 @@
 
 import { useState } from "react";
 import type { VisitAnalysis as Analysis } from "@/lib/spaces/visitAnalysis";
-import { type Aerial, kinds, outlineDimensions } from "@/lib/spaces/options";
-import { sketchCase, type RowSpec } from "@/lib/spaces/parcelLayout";
-import { AISLE_FT, STALL_WIDTH_FT, STALL_DEPTH_FT, stallFootprint } from "@/lib/spaces/slots";
+import { type Aerial, type Zone, kinds, outlineDimensions } from "@/lib/spaces/options";
+import { rowClearance, sketchCase, type RowSpec } from "@/lib/spaces/parcelLayout";
 import { screenLedger, validChange, type Changes, type LedgerBasis } from "@/lib/charging/screenLedger";
 import OptionAerial from "./OptionAerial";
 
@@ -13,13 +12,16 @@ const price=(n?:number|null)=>n==null ? "Pending" : "$"+n.toFixed(2);
 const money=(n:number)=>n.toLocaleString("en-US",{style:"currency",currency:"USD",maximumFractionDigits:0});
 const count=(c:Layout)=>c.drawing.rows.reduce((sum,r)=>sum+r.count,0);
 
-function RowTest({row}:{row:RowSpec}) {
-  const {angle,count}=row, {alongFt,depthFt}=stallFootprint(angle);
-  const a=angle*Math.PI/180;
-  const span=(count-1)*alongFt+STALL_WIDTH_FT*Math.sin(a)+STALL_DEPTH_FT*Math.cos(a);
-  const aisle=AISLE_FT[angle===90?"stalls_90":angle===60?"stalls_60":"stalls_45"];
-  return <p><strong>{count} at {angle}°</strong> · {span.toFixed(1)} ft of clear frontage · {depthFt.toFixed(1)} ft deep
-    {" + "}{aisle} ft {row.sharedAisle?"shared ":""}aisle. Check poles, curbs and charger setbacks.</p>;
+function RowTest({row,zone,frame}:{row:RowSpec;zone:Zone;frame:Aerial}) {
+  const base=rowClearance(zone,frame,row), larger=rowClearance(zone,frame,row,10,20);
+  if (!base || !larger) return <p>Measure the clear frontage and aisle on site.</p>;
+  return <>
+    <p><strong>{row.count} at {row.angle}°</strong> · {base.required.toFixed(1)} ft needed on a {base.frontage.toFixed(1)} ft edge
+      · {base.parkingDepth.toFixed(1)} ft deep + {base.aisle} ft {row.sharedAisle?"shared ":""}aisle.</p>
+    <p className="layer-meta">At 10 × 20 ft, allow {larger.required.toFixed(1)} ft of frontage
+      {" "}and {(larger.parkingDepth+larger.aisle).toFixed(1)} ft including the aisle.
+      {larger.shortfall>0.05 ? " Short by "+larger.shortfall.toFixed(1)+" ft along the edge." : " Check depth, curbs, poles and equipment before counting the larger stalls."}</p>
+  </>;
 }
 
 function Views({views}:{views:Analysis["views"]}) {
@@ -43,9 +45,10 @@ function Cost({ledger,high}:{ledger:LedgerBasis;high?:number}) {
     <p aria-live="polite"><strong>{price(base.perCharge)} / {price(stress.perCharge)} per charge</strong>
       {ledger.proxy!=null && <> · Depot {price(ledger.proxy)}</>}</p>
     <p className="layer-meta">{ledger.hypothetical?"Scenario only · ":""}{ledger.terms==="purchase"?"Purchase":"Monthly rent"} {money(v.price)} · Utility {money(v.upgrade)} / {money(upper)}{high==null?" (+50% test)":""}</p>
+    <p className="layer-meta">Works {money(v.conversion)}{ledger.terms==="purchase" && <> · Cash {money(v.cash)}/yr · Lost margin {money(v.displaced)}/yr</>}</p>
     <details className="disclosure">
       <summary className="disclosure">Review costs and test lost income</summary>
-      <p>{ledger.priceBasis} · {ledger.cashBasis}</p>
+      <p>{ledger.priceBasis}{!ledger.hypothetical && " · "+ledger.cashBasis}</p>
       {ledger.source?.startsWith("https://") && <a className="text-link" href={ledger.source} target="_blank" rel="noopener noreferrer">Source {ledger.date}</a>}
       <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,140px),1fr))",gap:8}}>
         {fields.map(k=><label key={k}>{labels[k]}
@@ -54,6 +57,7 @@ function Cost({ledger,high}:{ledger:LedgerBasis;high?:number}) {
         </label>)}
       </div>
       <p>{Math.round(base.sessions).toLocaleString("en-US")} charges per year · {money(base.annualCost)} / {money(stress.annualCost)} annual cost</p>
+      {ledger.terms==="purchase" && ledger.inputs.cash>0 && <button className="paper-btn" type="button" onClick={()=>change(old=>({...old,cash:0}))}>Test zero income credit</button>}{" "}
       <button className="text-link" type="button" onClick={()=>change({})}>Reset this test</button>
       <p className="layer-meta">Changes stay in this view. Confirm the refit budget and lost income for each layout.</p>
     </details>
@@ -73,9 +77,11 @@ function Inspect({data,item,image}:{data:Analysis;item:Layout;image?:Aerial}) {
   return <>
     <p><strong>{total} drawn</strong> · {item.supported==null?"Support unverified":item.supported+" supported"}
       {total>(item.supported??0) && <> · {total-(item.supported??0)} conditional</>} · {item.rights} with documented rights</p>
+    {item.zones && <p className="layer-meta">Filed alternative · Excluded from the shared capacity count pending measurements and use rights.</p>}
     {frame && sketch && <OptionAerial image={frame} zones={zones} sketch={sketch} guide inspectClear active={zone?.label} onSelect={setFocus}/>}
     <p><strong>Field test</strong> · {item.test}</p>
     {item.zones && item.drawing.condition!==item.test && <p>{item.drawing.condition}</p>}
+    {item.ledger?.hypothetical && <p>{item.ledger.cashBasis}</p>}
     {item.ledger ? <Cost ledger={item.ledger} high={item.high}/> : data.canPrice && <p>{item.reason || "Cost pending a matching layout and verified commercial inputs."}</p>}
     <label>Inspect an area
       <select className="secondary" style={{width:"100%",minWidth:0}} value={focus} onChange={e=>setFocus(e.target.value)}>
@@ -84,7 +90,7 @@ function Inspect({data,item,image}:{data:Analysis;item:Layout;image?:Aerial}) {
       </select>
     </label>
     {zone && dimensions && <p>Approx. {dimensions[0]} × {dimensions[1]} ft across the outline.</p>}
-    {item.drawing.rows.filter(r=>r.area===focus).map((r,i)=><RowTest row={r} key={i}/>)}
+    {zone && frame && item.drawing.rows.filter(r=>r.area===focus).map((r,i)=><RowTest row={r} zone={zone} frame={frame} key={i}/>)}
     <p>{zone ? zone.check || kinds[zone.kind].check : "Trace a vehicle from entry to exit during the peak queue. Check the accessible route and emergency access. A drawn path still needs a swept-path test."}</p>
     {zone?.useRight && <p>Use rights · {zone.useRight.status} · {zone.useRight.detail}</p>}
     {views.length ? <Views views={views}/> : <p className="layer-meta">No camera linked here. Capture both ends and the approach.</p>}

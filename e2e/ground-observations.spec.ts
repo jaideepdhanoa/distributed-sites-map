@@ -207,23 +207,45 @@ test("review dates, historical views and missing angles survive an unavailable a
 test("the released site card shows the intake history and evidence for its own record", async ({page}) => {
   test.skip(process.env.MAP_PRODUCTION_CHECK !== "1","Requires the signed-in release.");
   const id = "PIPE-MIA-0080";
-  const response = await page.request.get("/api/data/space-options?site="+id);
-  expect(response.ok()).toBe(true);
-  const {automatedGroundReview: review,browserGroundReview: browser} = await response.json();
-  expect(review.tracking.available).toBe(true);
-  expect(review.angles.views.length).toBeGreaterThan(0);
-
-  await page.goto("/?"+new URLSearchParams({city:"MIA",funnel:"pipeline",site:id,sheet:"full"}));
+  // Use the response that populated this card. A separate request can race intake or another publication.
+  const {automatedGroundReview: review,browserGroundReview: browser} = await test.step("Load card evidence",async()=>{
+    const [response] = await Promise.all([
+      page.waitForResponse(r=>{
+        const url = new URL(r.url());
+        return r.request().method()==="GET" && url.pathname==="/api/data/space-options" &&
+          url.searchParams.get("site")===id && !url.searchParams.has("view");
+      }),
+      page.goto("/?"+new URLSearchParams({city:"MIA",funnel:"pipeline",site:id,sheet:"full"})),
+    ]);
+    expect(response.ok()).toBe(true);
+    return response.json();
+  });
+  await test.step("Verify intake and view coverage",async()=>{
+    expect(review.tracking.available).toBe(true);
+    expect(review.angles.views.length).toBeGreaterThan(0);
+  });
   const card = page.locator("aside.site-record");
-  await card.getByRole("tab",{name:"Site fit",exact:true}).click();
-  const panel = card.getByRole("region",{name:"Photo review"});
-  await expect(panel).toBeVisible();
-  if (review.tracking.record) await expect(panel).toContainText("Queued "+review.tracking.record.queuedAt.slice(0,10));
-  if (review.viewerUrl) await expect(panel.getByRole("link",{name:"Explore Google Street View"})).toHaveAttribute("href",review.viewerUrl);
-  await panel.getByText("Views to check",{exact:true}).click();
-  const table = panel.getByRole("table",{name:"Evidence by area and approach"});
-  await expect(table.getByRole("row")).toHaveCount(review.angles.views.length+1);
-  if (browser) await expect(panel).toContainText("Google Street View browser review");
+  const panel = card.getByTestId("space-options").getByRole("region",{name:"Photo review",exact:true});
+  await test.step("Open site fit on the requested record",async()=>{
+    await expect(card).toHaveAttribute("data-record",id);
+    const tab = card.getByRole("tab",{name:"Site fit",exact:true});
+    await tab.click();
+    await expect(tab).toHaveAttribute("aria-selected","true");
+    await expect(panel).toBeVisible();
+  });
+  await test.step("Match card history and viewer",async()=>{
+    if (review.tracking.record) await expect(panel).toContainText("Queued "+review.tracking.record.queuedAt.slice(0,10));
+    else await expect(panel).toContainText("Awaiting the first intake check.");
+    if (review.viewerUrl) await expect(panel.getByRole("link",{name:"Explore Google Street View"})).toHaveAttribute("href",review.viewerUrl);
+    if (browser) await expect(panel).toContainText("Google Street View browser review");
+  });
+  await test.step("Match card view rows",async()=>{
+    await panel.getByText("Views to check",{exact:true}).click();
+    const table = panel.getByRole("table",{name:"Evidence by area and approach",exact:true});
+    await expect(table).toBeVisible();
+    await expect(table.getByRole("row")).toHaveCount(review.angles.views.length+1);
+    await expect(table.getByRole("rowheader")).toHaveText(review.angles.views.map((view:{label:string})=>view.label));
+  });
 });
 
 test("the all-sites photo filter distinguishes an overdue request from first intake", async ({page}) => {

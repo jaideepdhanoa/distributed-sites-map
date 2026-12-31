@@ -150,9 +150,15 @@ export function browserWorkRow(candidate:ReturnType<typeof browserQueuePage>["pa
   const base={id:site.id,kind:site.kind,market:site.city,cohort:site.cohort,priority:priority(site),...status};
   if(work.state==="held") return {...base};
   const coverage=summarizeAngleCoverage(site,[...automatic,...browserAngleFindings(attempt.review)],now);
+  // The queue requires browser evidence even when an automatic photo covers the same angle.
+  const browser=browserAngleChecks(site,attempt.review,now);
+  const retry=browser.filter(c=>c.state==="searched").sort((a,b)=>
+    Date.parse(a.attempt!.checkedAt)-Date.parse(b.attempt!.checkedAt))[0];
+  const nextBrowserView=browser.find(c=>c.state==="untried")?.angle ?? retry?.angle ?? null;
+  const combinedNextView=coverage.nextView?.angle ?? null;
   return {...base,address:location.address,point:location.point,viewerUrl:location.viewerUrl,
     previousOutcome:latestBrowserFollowUp(attempt.review)?.status ?? attempt.review?.status ?? null,automaticCoverageAvailable:available,
     ...(attempt.review?.status==="inspected" ? {parcelFindingsReviewed:parcelFindingsReviewed(attempt.review)} : {}),
     requiredViews:coverage.views.map(({angle,status,newestCapture,newestClearCapture})=>({angle,status,newestCapture,newestClearCapture})),
-    nextView:coverage.nextView?.angle ?? null};
+    nextView:combinedNextView,combinedNextView,nextBrowserView};
 }

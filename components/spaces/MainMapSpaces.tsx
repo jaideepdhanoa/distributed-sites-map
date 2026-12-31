@@ -733,7 +733,7 @@ export default function MainMapSpaces({
                 {rights.checks.map(check=><p key={check}>{check}</p>)}</div>}
               {showingWorking && working && <div className="mix-price">
                 {working.status === "priced" ? <>
-                  <p><b><ChargingLink site={site.id} returnTo={"/?" + query}>{amounts(working.baseCost, 2)}</ChargingLink></b> per charge at {amounts(working.baseUtility)} base utility</p>
+                  <p><b><ChargingLink site={site.id} basis="working" workingMix={working.mixId} returnTo={"/?" + query}>{amounts(working.baseCost, 2)}</ChargingLink></b> per charge at {amounts(working.baseUtility)} base utility</p>
                   <p>{working.higherCost == null ? "Higher utility unpriced" : amounts(working.higherCost, 2) + " per charge at " + (working.higherEstimated ? amounts(working.baseUtility * 1.5) + " higher utility (+50% estimate)" : amounts(working.higherUtility) + " higher utility")}</p>
                 </> : <p role="status">{working.reason}</p>}
                 <small>Modeled purchase price {amounts(working.price)} · {working.condition}</small>
@@ -742,7 +742,7 @@ export default function MainMapSpaces({
                 <small>{utilityPrice ? "Central to higher site utility estimate" : "Workbook utility allowance trial"} · excludes electricity{price.operatingConversion && !price.ledger.conversionRecorded ? " and unquoted conversion works" : ""}.</small></p>}
               {selectedCase && sketch && omitted.length>0 && !range && <p>Price the retained areas in the ledger.</p>}
               {sketch && sketch.stalls.length>20 && <p>Verify construction and utility costs for this larger layout.</p>}
-              {showingWorking && working && <ChargingLink site={site.id} returnTo={"/?" + query}>See shared cost assumptions</ChargingLink>}
+              {showingWorking && working && <ChargingLink site={site.id} basis="working" workingMix={working.mixId} returnTo={"/?" + query}>See shared cost assumptions</ChargingLink>}
               {!showingWorking && selectedCase && sketch && <a className="text-link" href={"/charging?"+new URLSearchParams([
                 ["site",site.id],["view","explain"],["basis",fullLayout ? "utility" : "screen"],["layout",fullLayout ? (fullLayout.mix || fullLayout.condition) : costCase?.mixId ?? selectedCase.name],
                 ...(matchingCase ? [] : omitted).map(p=>["omit",p]),["returnTo","/?"+params.toString()]])}>See cost per charge</a>}

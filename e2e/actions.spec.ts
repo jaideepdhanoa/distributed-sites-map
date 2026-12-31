@@ -90,6 +90,55 @@ test("a cold phone proposal link opens the full sheet", async ({ page }) => {
   await expect(page.getByTestId("next-step")).toHaveAttribute("data-panel", "proposal");
 });
 
+for (const width of [1440, 390]) {
+  test(`a reviewer saves an internal LOI and previews separate packets at ${width}px`, async ({ page, request, baseURL }) => {
+    test.skip(process.env.E2E_ACTIONS !== "1" || new URL(baseURL!).hostname !== "127.0.0.1", "Uses the local test database only.");
+    await page.setViewportSize({ width, height: 844 });
+    await openAs(page, "reviewer", `/?site=${deal}&panel=discussion&sheet=full`);
+    const tab = page.getByTestId("panel-tab-loi");
+    await tab.click();
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+    await expect(tab).toBeInViewport();
+    const editor = page.getByTestId("loi-workspace");
+    const button = (name: string) => editor.getByRole("button", { name, exact: true });
+    const decision = `Review the synthetic access plan at ${width}px.`;
+    await editor.getByLabel(/^(Opening price|Starting rent \/ mo)$/).fill("12345");
+    await editor.getByLabel("Decision requested").fill(decision);
+    await button("Operations").click();
+    await editor.getByLabel("Net power work").fill("2100");
+    await button("Downside").click();
+    await editor.getByLabel("Net power work").fill("3100");
+    await button("Diligence").click();
+    await editor.getByLabel("Stall evidence").selectOption("Drawn");
+    await button("Save revision").click();
+    await expect(editor).toContainText(/Revision \d+ saved\. No approval or outreach\./);
+
+    const path = "/api/loi?site=" + deal;
+    const saved = await (await page.request.get(path)).json();
+    expect(saved.data.decision).toBe(decision);
+    expect(saved.data.options[saved.data.selected]).toMatchObject({
+      base: { price: 12345, upgrade: 2100 }, stress: { upgrade: 3100 }, fit: "Drawn",
+    });
+    await login(request, "viewer");
+    expect((await request.get(path)).status()).toBe(403);
+
+    await button("Packet").click();
+    for (const name of ["Decision memo", "Slide deck", "Seller draft"]) {
+      await button(name).click();
+      const preview = page.getByRole("dialog", { name, exact: true });
+      const content = preview.frameLocator("iframe").locator("body");
+      if (name === "Seller draft") {
+        await expect(content).toContainText("No authority to issue");
+        await expect(content).not.toContainText(decision);
+        await expect(content).not.toContainText(deal);
+      } else {
+        await expect(content).toContainText(decision);
+      }
+      await preview.getByRole("button", { name: "Close preview" }).click();
+    }
+  });
+}
+
 test("a cold Las Vegas discussion link centers the map", async ({ page }) => {
   await openAs(page, "contributor", "/?site=PIPE-LAS-0073&panel=discussion");
   await expect(page.locator(".shell")).toHaveAttribute("data-city", "LAS");

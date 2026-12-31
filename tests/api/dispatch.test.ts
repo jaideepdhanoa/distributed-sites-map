@@ -79,6 +79,8 @@ const expected = [
   "POST /api/actions/field-visits",
   "GET /api/actions/charging",
   "POST /api/actions/charging",
+  "GET /api/loi",
+  "POST /api/loi",
   "GET /api/actions/comparison-decision",
   "POST /api/actions/comparison-decision",
   "GET /api/actions/comparison-evidence",

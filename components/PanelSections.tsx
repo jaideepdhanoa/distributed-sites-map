@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import { numberEvidence } from "@/lib/comparison";
 import { currentSearch, rememberSearch } from "@/lib/navSearch";
@@ -11,6 +11,7 @@ const TABS = [
   ["market-context", "Market"],
   ["purchase", "Financials"],
   ["visit", "Visit"],
+  ["loi", "Offer & LOI"],
   ["discussion", "Diligence"],
   ["activity", "Activity"],
 ] as const;
@@ -34,6 +35,7 @@ export default function PanelSections({
   discussion,
   workflow,
   visit,
+  offer,
 }: {
   purchase?: ReactNode;
   overview: ReactNode;
@@ -44,14 +46,17 @@ export default function PanelSections({
   discussion: ReactNode;
   workflow: ReactNode;
   visit?: ReactNode;
+  offer?: ReactNode;
 }) {
   const params = useSearchParams();
   const site = params.get("site");
   const panel = params.get("panel");
   const sections = useRef<HTMLDivElement>(null);
+  const [openedLoi, setOpenedLoi] = useState(false);
   const note = params.get("note");
   const measure = params.get("measure") || "";
-  const tab = panel==="visit" && !visit ? "overview" : recordTab(panel);
+  const tab = (panel==="visit" && !visit) || (panel==="loi" && !offer) ? "overview" : recordTab(panel);
+  useEffect(() => {if(tab==="loi")setOpenedLoi(true)},[tab]);
   useEffect(() => {
     const node = sections.current;
     const scroller = node?.closest(".drawer-scroll");
@@ -106,7 +111,7 @@ export default function PanelSections({
       events.forEach(event => scroller.removeEventListener(event, stopTracking));
     };
   }, [site, panel, note, measure]);
-  const panels = { visit, purchase:<>{purchase}{economics}</>, "market-context":market, overview, numbers, activity, discussion: <>{workflow}{tab === "discussion" && discussion}</> };
+  const panels = { loi:offer, visit, purchase:<>{purchase}{economics}</>, "market-context":market, overview, numbers, activity, discussion: <>{workflow}{tab === "discussion" && discussion}</> };
   const intel = panel === "intel";
   return (
     <div className="panel-sections" ref={sections}>
@@ -116,7 +121,7 @@ export default function PanelSections({
           <p className="layer-meta">No intel is recorded for this site.</p>
         </section>
       ) : null}
-      {TABS.filter(([id]) => id === tab || id === "overview" || id === "numbers" || id === "discussion").map(([id]) => (
+      {TABS.filter(([id]) => id === tab || (id === "loi" && openedLoi && !!offer) || id === "overview" || id === "numbers" || id === "discussion").map(([id]) => (
         <div key={id} id={`panel-${id}`} role="tabpanel" aria-labelledby={`record-tab-${id}`} hidden={tab !== id}>
           {panels[id]}
         </div>
@@ -139,11 +144,11 @@ export function chooseRecordTab(id: TabId) {
   window.history.replaceState(null, "", href);
 }
 
-export function RecordNavigation({financials=false,visits=false}:{financials?:boolean;visits?:boolean} = {}) {
+export function RecordNavigation({financials=false,visits=false,offers=false}:{financials?:boolean;visits?:boolean;offers?:boolean} = {}) {
   const params = useSearchParams();
   const panel = params.get("panel");
-  const tab = panel==="visit" && !visits ? "overview" : recordTab(panel);
-  const tabs=TABS.filter(([id])=>(id!=="purchase" || financials) && (id!=="visit" || visits));
+  const tab = (panel==="visit" && !visits) || (panel==="loi" && !offers) ? "overview" : recordTab(panel);
+  const tabs=TABS.filter(([id])=>(id!=="purchase" || financials) && (id!=="visit" || visits) && (id!=="loi" || offers));
   const rail = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const list = rail.current;

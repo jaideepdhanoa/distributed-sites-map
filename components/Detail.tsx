@@ -28,6 +28,8 @@ import { cardPhotos, isPanoUrl, withCardFrontage } from "@/lib/photos";
 import { aerialTile } from "@/lib/aerial";
 import KeyStrip, { CapacityFacts, SitePacket } from "./KeyStrip";
 import SiteVisit from "./SiteVisit";
+import dynamic from "next/dynamic";
+const LoiWorkspace = dynamic(() => import("./loi/Workspace"));
 import PanelSections, { RecordNavigation } from "./PanelSections";
 import PurchaseReview from "./PurchaseReview";
 import Economics from "./Economics";
@@ -465,8 +467,8 @@ function mapsLinks(
   );
 }
 
-function RecordDrawer({ id, name, address, context, status, banner, tools, navigation = true, visits = false, sheet, onClose, onSwipe, signedIn, children }: {
-  id: string; name: string; address?: string; context?: string; status?: ReactNode; banner?: ReactNode; tools?: ReactNode; navigation?: boolean; visits?: boolean;
+function RecordDrawer({ id, name, address, context, status, banner, tools, navigation = true, visits = false, offers = false, sheet, onClose, onSwipe, signedIn, children }: {
+  id: string; name: string; address?: string; context?: string; status?: ReactNode; banner?: ReactNode; tools?: ReactNode; navigation?: boolean; visits?: boolean; offers?: boolean;
   sheet?: SheetControl; onClose?: () => void; onSwipe?: (direction: "next" | "prev") => void; signedIn: boolean; children: ReactNode;
 }) {
   return <aside aria-label={name || id} data-record={id} className={`drawer site-record ${sheet?.expanded ? "expanded" : ""} snap-${sheet?.snap || (sheet?.expanded ? "full" : "half")}`}
@@ -500,7 +502,7 @@ function RecordDrawer({ id, name, address, context, status, banner, tools, navig
           <button className="close" type="button" aria-label="Close" onClick={onClose}>×</button>
         </div>
       </header>
-      {navigation && <RecordNavigation financials={signedIn} visits={visits} />}
+      {navigation && <RecordNavigation financials={signedIn} visits={visits} offers={offers} />}
       <div className="drawer-scroll">{banner}{tools}{children}</div>
     </aside>;
 }
@@ -526,6 +528,7 @@ export default function Detail({
   figuresReady = true,
   related,
   signedIn = false,
+  offerAccess = false,
   outsideFilter = false,
   locationFix = null,
   savedLots,
@@ -563,6 +566,7 @@ export default function Detail({
   figuresReady?: boolean;
   related?: ReactNode;
   signedIn?: boolean;
+  offerAccess?: boolean;
   outsideFilter?: boolean;
   locationFix?: "edit" | "propose" | null;
   savedLots?: ReactNode;
@@ -603,7 +607,7 @@ export default function Detail({
   const screening = statusOf(site);
   const screeningBadge = <span data-testid="site-screening-status" className={`badge ${site.verdict === "PASS" ? "checked" : site.verdict === "FAIL" || site.verdict === "NOT_A_WASH" ? "gone" : "pending"}`} title={screening.note}>{screening.label}</span>;
   return (
-    <RecordDrawer key={site.site_id} id={site.site_id} name={site.name} address={site.address} context={[cityLabel(site.city), site.business_type || (site.land_only ? "Land" : "Universe site")].filter(Boolean).join(" · ")}
+    <RecordDrawer key={site.site_id} offers={offerAccess && signedIn && linkedDeal?.kind==="pipeline" && linkedDeal.stage_group!=="dropped" && !!linkedDeal.charging} id={site.site_id} name={site.name} address={site.address} context={[cityLabel(site.city), site.business_type || (site.land_only ? "Land" : "Universe site")].filter(Boolean).join(" · ")}
       status={linkedDeal ? <DecisionChips deal={linkedDeal} waiting={waitingChip} /> : <div className="card-chips">{screeningBadge}</div>} banner={banner} sheet={sheet} onClose={onClose} onSwipe={onSwipe} signedIn={signedIn}
       tools={<>
         {locationFix ? <LocationFix id={site.site_id} mode={locationFix} address={site.address || ""} lat={lat} lng={lng} /> : null}
@@ -613,6 +617,7 @@ export default function Detail({
 
       </>}>
       <PanelSections
+        offer={offerAccess && signedIn && linkedDeal?.kind==="pipeline" && linkedDeal.stage_group!=="dropped" && !!linkedDeal.charging && <LoiWorkspace key={linkedDeal.deal_id} deal={linkedDeal}/>}
         purchase={signedIn && linkedDeal?.kind==="pipeline" && !site.land_only && <PurchaseReview power={power} key={linkedDeal.deal_id} deal={linkedDeal} pnl={pnl}/>}
         market={<MarketEvidence deal={linkedDeal} site={site} inspection={washInspection} expanded />}
         economics={<>{signedIn && linkedDeal?.charging && (linkedDeal.kind !== "pipeline" || site.land_only) && <MeritCard deal={linkedDeal}/>}<Economics pnl={pnl} deal={linkedDeal} site={site} signedIn={signedIn} /></>}
@@ -838,6 +843,7 @@ export function DealDetail({
   banner,
   onSwipe,
   signedIn = false,
+  offerAccess = false,
   figuresReady = true,
   related,
   outsideFilter = false,
@@ -876,6 +882,7 @@ export function DealDetail({
   banner?: ReactNode;
   onSwipe?: (direction: "next" | "prev") => void;
   signedIn?: boolean;
+  offerAccess?: boolean;
   figuresReady?: boolean;
   related?: ReactNode;
   outsideFilter?: boolean;
@@ -919,7 +926,7 @@ export function DealDetail({
     />
   );
   return (
-    <RecordDrawer key={deal.deal_id} visits={signedIn && deal.kind==="pipeline"} id={deal.deal_id} name={deal.name} address={deal.address} context={[cityLabel(deal.city), deal.business_type || (deal.kind === "land" ? "Land" : "Pipeline site")].filter(Boolean).join(" · ")}
+    <RecordDrawer key={deal.deal_id} offers={offerAccess && signedIn && deal.kind==="pipeline" && deal.stage_group!=="dropped" && !!deal.charging} visits={signedIn && deal.kind==="pipeline"} id={deal.deal_id} name={deal.name} address={deal.address} context={[cityLabel(deal.city), deal.business_type || (deal.kind === "land" ? "Land" : "Pipeline site")].filter(Boolean).join(" · ")}
       status={<DecisionChips deal={deal} waiting={waiting} extras={gap ? [gap] : []} testId="header-chips" />} banner={<>{deal.kind === "pipeline" ? <SummaryStrip deal={deal} site={universeSite} signedIn={signedIn} pending={figuresPending} /> : null}{banner}</>} sheet={sheet} onClose={onClose} onSwipe={onSwipe} signedIn={signedIn}
       tools={<>
         {locationFix ? <LocationFix id={deal.deal_id} mode={locationFix} address={deal.address || ""} lat={lat} lng={lng} /> : null}
@@ -927,6 +934,7 @@ export function DealDetail({
 
       </>}>
       <PanelSections
+        offer={offerAccess && signedIn && deal.kind==="pipeline" && deal.stage_group!=="dropped" && !!deal.charging && <LoiWorkspace key={deal.deal_id} deal={deal}/>}
         visit={signedIn && deal.kind==="pipeline" && <SiteVisit siteId={deal.deal_id}/>}
         purchase={signedIn && deal.kind==="pipeline" && <PurchaseReview power={power} key={deal.deal_id} deal={deal} pnl={pnl}/>}
         market={<MarketEvidence deal={deal} site={universeSite} inspection={washInspection} expanded />}

@@ -53,6 +53,7 @@ export function resolveWorkingLayout(
   if (selectedRights === "unavailable" || fit?.value === "Use unavailable")
     return pending("The current record excludes charging rights for this use.");
   if (fitReview?.status === "insufficient") return pending(fitReview.next);
+  if (footprint.accessConflict) return pending("Access conflict. Redraw the approach before using this price. " + input.condition);
   const ground = layoutGroundBasis(footprint);
   if (ground === "hold" || (fit?.groundFit && (fit.groundFit.status === "hold" || fit.groundFit.high < input.stalls)))
     return pending("The current ground review withholds this footprint. Review its vehicle access and operating constraints.");

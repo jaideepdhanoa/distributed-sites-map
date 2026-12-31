@@ -21,7 +21,8 @@ export function groundFitBasis(fit: GroundFit) {
 }
 
 /** A subset of a conditional mix has no independent price until its costs and parts are assessed. */
-export function layoutGroundBasis(layout: Pick<ChargingFootprint,"groundFit"|"stalls">) {
+export function layoutGroundBasis(layout: Pick<ChargingFootprint,"groundFit"|"stalls"|"accessConflict">) {
+  if (layout.accessConflict) return "hold";
   const fit = layout.groundFit;
   if (!fit) return undefined;
   if (fit.status === "hold" || layout.stalls <= 0 || layout.stalls > fit.high) return "hold";

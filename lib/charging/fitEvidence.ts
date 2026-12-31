@@ -12,7 +12,7 @@ export function verifiedStalls(c?: Inputs) {
 }
 
 export function measuredLayouts(d: DealProps) {
-  return (d.chargingSpace?.layouts ?? []).filter(layout => Number.isInteger(layout.stalls) && layout.stalls > 0 &&
+  return (d.chargingSpace?.layouts ?? []).filter(layout => !layout.accessConflict && Number.isInteger(layout.stalls) && layout.stalls > 0 &&
     (!layout.groundFit || (layout.groundFit.status === "verified" && layout.groundFit.low === layout.stalls)));
 }
 
@@ -66,6 +66,8 @@ export function workbookSizeReview(deal: DealProps): Partial<Pick<DealProps, "su
 }
 
 export function caseWithSpaceEvidence(d: DealProps, inputs: Inputs) {
+  if (inputs.mixId && d.chargingSpace?.layouts?.some(l=>l.mixId===inputs.mixId && l.accessConflict))
+    return {...inputs,values:{...inputs.values,stalls:null}};
   const fit = pricingFitReview(d, inputs);
   const count = inputs.values.stalls;
   if (d.chargingSpace?.groundFit) {
@@ -102,6 +104,8 @@ export function pricingFitReview(d: DealProps, selected?: Inputs) {
     return {status:"insufficient" as const, count, next:`The verified site-wide maximum is ${count} ${count === 1 ? "stall" : "stalls"}. Submit the layout and source for human review of a Lot too small recommendation.`};
   }
   const physical=d.chargingSpace;
+  if (selected?.mixId && physical?.layouts?.some(l=>l.accessConflict && l.mixId===selected.mixId))
+    return {status:"unmeasured" as const,count:null,next:"Redraw the approach to the selected layout before using its cost."};
   if (physical?.photoRecommendationLimited && physical.count===null &&
       !layouts.some(layout=>selected?.mixId && layout.mixId===selected.mixId && layout.stalls===selected.values.stalls))
     return {status:"unmeasured" as const,count:null,next:physical.basis};

@@ -6,6 +6,8 @@ import { browserViewKey, type BrowserGroundReview } from "../../lib/spaces/brows
 import type { VisitStudy } from "../../lib/spaces/assessmentLoad";
 import type { Assessment, Point } from "../../lib/spaces/options";
 import { screenLedger } from "../../lib/charging/screenLedger";
+import { resolveWorkingLayout } from "../../lib/charging/workingLayout";
+import { priceableLayouts } from "../../lib/charging/groundPrices";
 import { preliminaryCost } from "../../lib/charging/preliminary";
 
 const camera={area:"Forecourt",observation:"A curb separates the queue.",sourceUrl:"https://example.org/camera",
@@ -126,4 +128,35 @@ test("a separate study frame cannot borrow routes from the active parcel or pric
   assert.ok(data.cases[1].ledger);
   assert.equal(data.cases[1].route,undefined);
   assert.ok(visitAnalysis({...input,routes:[{...route,frameId:"other"}]}).warnings.length);
+});
+
+test("field tests require exact routes and price each smaller option independently",()=>{
+  const reduced={...trial,parcelCases:[{...trial.parcelCases[0],rows:[{...trial.parcelCases[0].rows[0],count:1}]}]};
+  const smaller={...alt,id:"smaller",assessment:reduced};
+  const routes=[alt,smaller].map(a=>({mixId:"study:"+a.id,revision:a.assessment.revision,frameId:study.image.id,status:"partial" as const,
+    note:"Verify turns",source:"Test",approach:outline,checks:[{p:outline[0],title:"Access",text:"Check width"}]}));
+  const query={...input,study:{...study,alternatives:[alt,smaller]},finance,routes};
+  const result=visitAnalysis(query);
+  assert.equal(result.fieldTest?.first.stalls,2);
+  assert.equal(result.fieldTest?.smaller?.stalls,1);
+  assert.notEqual(result.fieldTest?.first.high,result.fieldTest?.smaller?.high);
+  assert.equal(result.fieldTest?.first.base,screenLedger(result.cases[0].ledger!).perCharge);
+  assert.equal(visitAnalysis({...query,browser:null}).fieldTest,undefined);
+  assert.equal(visitAnalysis({...query,routes:[{...routes[0],frameId:"stale"}]}).cases[0].ledger,undefined);
+  const blocked=visitAnalysis({...query,routes:[{...routes[0],status:"conflict"},routes[1]]});
+  assert.equal(blocked.fieldTest?.first.id,"study:smaller");
+  assert.equal(blocked.fieldTest?.smaller,undefined);
+});
+test("a blocked mix stays drawable but cannot price or hide a different equal-sized layout",()=>{
+  const first={mixId:"trial-a",condition:"Entry",parcel:true,stalls:2,parts:[{area:"west",stalls:2}],accessConflict:true};
+  const second={...first,mixId:"trial-b",accessConflict:undefined};
+  const site={...finance.site,chargingSpace:{layouts:[first,second]},opportunityReview:{
+    primary:{route:"Operating acquisition",disposition:"Investigate"},workingLayout:{mixId:first.mixId,stalls:first.stalls,condition:"Test"}}
+  } as unknown as typeof finance.site;
+  const check=resolveWorkingLayout(site,finance.assumptions);
+  assert.equal(check?.status,"needs-review");
+  assert.equal(check?.drawingAvailable,true);
+  assert.equal(check?.baseCost,null);
+  assert.equal(check?.higherCost,null);
+  assert.deepEqual(priceableLayouts(site),[second]);
 });

@@ -37,7 +37,7 @@ export async function pricingMatchesGeometry(record) {
   const priced = record.charging.preliminary.layouts;
   const geometry = layout => [layout.mixId, layout.stalls, layout.condition];
   if (!priced.some(layout => layout.ledger?.validation)) {
-    return isDeepStrictEqual(priced.map(geometry).sort(), physical.map(geometry).sort());
+    return isDeepStrictEqual(priced.map(geometry).sort(), physical.filter(layout=>!layout.accessConflict).map(geometry).sort());
   }
 
   // Use the source offer and fit rules independently of the returned pricing rows.
@@ -106,6 +106,7 @@ export function reviewMatches(study, analysis) {
     if (!c || c.supported!=null || !isDeepStrictEqual(c.drawing.rows,rows) ||
       !isDeepStrictEqual(c.drawing.approach,item.assessment.parcelCases[0].approach)) return false;
     const missing=Object.values(item.links).flat().some(k=>!keys.has(k));
+    if (c.route?.status==="conflict" && (c.ledger || !c.reason)) return false;
     if (missing) return !c.ledger && Boolean(c.reason);
     if (!isDeepStrictEqual(c.links,item.links)) return false;
     if (!study.pricing || !analysis.canPrice) return !c.ledger;
@@ -198,7 +199,14 @@ export async function verifySpaceLayouts(origin, file, credentials, selectionInp
         if (!ground && filed?.parcelCases?.length && !site.zones.some(z => z.edited || z.useRight?.status === "unavailable") &&
             !await filedCasesMatch(filed, layouts))
           throw new LayoutReadbackError("filed case fit", "The pipeline does not match its filed parcel layouts.");
+        const blocked=layout=>file.routeTrials?.[site.id]?.some(r=>
+          r.mixId===layout.mixId && r.status==="conflict" && r.frameId===filed?.image?.id && r.revision===filed?.revision);
+        const working=record.charging?.workingLayout;
+        if (working && blocked(working) && (working.status==="priced" || working.baseCost!=null || working.higherCost!=null))
+          throw new LayoutReadbackError("pricing and geometry","A blocked approach still carries a working price.");
         const priced=record.charging?.preliminary;
+        if (priced?.layouts?.some(blocked))
+          throw new LayoutReadbackError("pricing and geometry","A blocked approach still carries a preliminary price.");
         if (system.length && priced && "layouts" in priced) {
           if (!await pricingMatchesGeometry(record))
             throw new LayoutReadbackError("pricing and geometry", "The charging explanation and parcel geometries disagree.");

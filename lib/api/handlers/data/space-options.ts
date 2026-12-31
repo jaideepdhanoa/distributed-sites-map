@@ -17,9 +17,10 @@ import { publicFrontageForSite } from "@/lib/spaces/frontageLoad";
 import { triage } from "@/lib/spaces/triage";
 import { draftModelReady, generateOptions } from "@/lib/spaces/generateOptions";
 import { readSpaceInventory, resolveSpaceAssessments } from "@/lib/spaces/portfolioLoad";
-import { mergeSpaceAssessment, type SpaceAssessment } from "@/lib/spaces/spacePortfolio";
+import { mergeSpaceAssessment, type SpaceAssessment, type SpaceSite } from "@/lib/spaces/spacePortfolio";
 import { pipelineFit, type PipelineFit } from "@/lib/spaces/pipelineFit";
 import { spaceCoverage } from "@/lib/spaces/groundQueue";
+import { eligibleInspectionSite } from "@/lib/spaces/inspectionScope";
 import { spaceIdentity } from "@/lib/spaces/spaceIdentity";
 import { groundInventory, screenCoverage } from "@/lib/spaces/screenCoverage";
 import { groundImages } from "@/lib/spaces/visualEvidence";
@@ -45,6 +46,9 @@ export async function GET(request: Request) {
   if (!isSession(session)) return session;
   const params = new URL(request.url).searchParams;
   const view = params.get("view"), id = params.get("site") || "";
+  const verifyCoverage=params.get("verifyReviewCoverage")==="1";
+  // Verify the resolved portfolio against the raw queue using the same predicate as the scheduled sweep.
+  const intakeScope=(site:SpaceSite)=>verifyCoverage ? {inspectionEligible:eligibleInspectionSite(site)} : {};
   if (view === "photo-screening") {
     return json({automaticScreening: await groundScreenInventory(await readSpaceInventory())});
   }
@@ -67,7 +71,8 @@ export async function GET(request: Request) {
       browserEvidenceChangedAt:history?.get(site.id)?.browserEvidenceChangedAt,
       browserPanoramaId:history?.get(site.id)?.browserPanoramaId}),options,now);
     const receipts=await readGroundScreenReceipts(page.filter(c=>c.work.state!=="held").map(c=>c.site));
-    return json({...summary,legacyInputHistoryAvailable:history!==null,rows:page.map(c=>browserWorkRow(c,receipts.get(c.site.id)?.findings ?? [],receipts.available,now))});
+    return json({...summary,legacyInputHistoryAvailable:history!==null,rows:page.map(c=>({
+      ...browserWorkRow(c,receipts.get(c.site.id)?.findings ?? [],receipts.available,now),...intakeScope(c.site)}))});
   }
   if (view === "browser-ground-coverage") return json({rows:browserGroundReadback(await readSpaceInventory())});
   if (view === "browser-ground") {
@@ -84,7 +89,6 @@ export async function GET(request: Request) {
     const tracking = await readReviewTracking(entries.map(site => site.id)).catch(() => null);
     const byId = new Map(catalog.sites.map(site => [site.id,site]));
     const eligibleGroundSources = new Map(entries.map(site => [site.id,groundImages(site.source?.photos ?? []).length]));
-    const verifyCoverage=params.get("verifyReviewCoverage")==="1";
     const portfolioRows = entries.map(site => {
       const {id,mapped,kind,name,city,stage,cohort,linkedSiteIds} = site;
       const current = byId.get(id), assessment = site.assessment?.row;
@@ -97,7 +101,7 @@ export async function GET(request: Request) {
       return {id,mapped,kind,name,city,stage,cohort,linkedSiteIds,browserQueueState:browserQueueState(site,{...readBrowserQueueAttempt(site),
         staleBrowserAttemptAt:tracking?.get(id)?.staleBrowserAttemptAt,browserEvidenceChangedAt:tracking?.get(id)?.browserEvidenceChangedAt}).state,
         physicalSiteId:site.physicalSiteId,linkCheck:site.linkCheck,
-        reviewTracking:tracking?.get(id) ?? null,
+        ...intakeScope(site),reviewTracking:tracking?.get(id) ?? null,
         browserGroundReview:browserGroundSummary(browser),viewCoverage:groundReceipts.available || browser?.views.length ? {
           partial:!groundReceipts.available,
           recent:angles.views.filter(view => view.status === "recent").length,required:angles.views.length,

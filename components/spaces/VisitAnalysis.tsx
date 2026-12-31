@@ -53,7 +53,7 @@ function Cost({ledger,high}:{ledger:LedgerBasis;high?:number}) {
       <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,140px),1fr))",gap:8}}>
         {fields.map(k=><label key={k}>{labels[k]}
           <input className="field" style={{display:"block",width:"100%",minWidth:0}} type="number" step="any" value={v[k]}
-            onChange={e=>{const n=e.currentTarget.valueAsNumber;if(validChange(k,n)) change(old=>({...old,[k]:n}));}}/>
+            onChange={e=>{const n=e.currentTarget.value==="" ? 0 : e.currentTarget.valueAsNumber;if(validChange(k,n)) change(old=>({...old,[k]:n}));}}/>
         </label>)}
       </div>
       <p>{Math.round(base.sessions).toLocaleString("en-US")} charges per year · {money(base.annualCost)} / {money(stress.annualCost)} annual cost</p>
@@ -77,7 +77,7 @@ function Inspect({data,item,image}:{data:Analysis;item:Layout;image?:Aerial}) {
   return <>
     <p><strong>{total} drawn</strong> · {item.supported==null?"Support unverified":item.supported+" supported"}
       {total>(item.supported??0) && <> · {total-(item.supported??0)} conditional</>} · {item.rights} with documented rights</p>
-    {item.zones && <p className="layer-meta">Filed alternative · Excluded from the shared capacity count pending measurements and use rights.</p>}
+    {item.zones && <p className="layer-meta">Filed alternative · Excluded from the shared stall count pending measurements and use rights.</p>}
     {frame && sketch && <OptionAerial image={frame} zones={zones} sketch={sketch} guide inspectClear active={zone?.label} onSelect={setFocus}/>}
     <p><strong>Field test</strong> · {item.test}</p>
     {item.zones && item.drawing.condition!==item.test && <p>{item.drawing.condition}</p>}

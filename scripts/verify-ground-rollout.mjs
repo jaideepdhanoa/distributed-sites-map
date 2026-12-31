@@ -121,7 +121,7 @@ export function automaticScreeningMatches(summary) {
     (summary.reviewed > 0 ? typeof summary.sampleReviewedId === "string" && !!summary.sampleReviewedId : summary.sampleReviewedId === null);
 }
 
-/** Confirm every catalog record is accounted for, including sites still waiting for evidence. */
+/** Check the full inventory and every existing receipt. Only scheduled sites must acquire a receipt. */
 export async function verifyIntakeCoverage(read) {
   const deadline=Date.now()+20*60_000;
   do {
@@ -131,13 +131,17 @@ export async function verifyIntakeCoverage(read) {
     if (!Array.isArray(rows) || !rows.length || !reviewTrackingAvailable || !groundReviewsAvailable)
       throw Error("The review coverage providers were unavailable.");
     let awaitingRegistration=false;
-    const byId=new Set();
+    const byId=new Map();
     for (const row of rows) {
       if (typeof row.id!=="string" || !row.id || byId.has(row.id)) throw Error("Invalid review identity.");
-      byId.add(row.id);
+      if (!["pipeline","universe"].includes(row.kind) || typeof row.inspectionEligible!=="boolean" ||
+          (row.inspectionEligible && (row.kind!=="pipeline" || row.cohort!=="active")))
+        throw Error("Invalid inspection eligibility.");
+      byId.set(row.id,row);
       const track=row.reviewTracking;
-      if (!track) { awaitingRegistration=true; continue; }
-      if (!["queued","reviewed","blocked","retry"].includes(track.status) ||
+      if (track===null) {
+        if (row.inspectionEligible) awaitingRegistration=true;
+      } else if (!track || !["queued","reviewed","blocked","retry"].includes(track.status) ||
           !Number.isFinite(Date.parse(track.firstSeenAt)) || !Number.isFinite(Date.parse(track.queuedAt)) ||
           typeof track.overdue!=="boolean" ||
           (track.status==="reviewed" && !Number.isFinite(Date.parse(track.reviewedAt))) ||
@@ -153,9 +157,12 @@ export async function verifyIntakeCoverage(read) {
         throw Error("Invalid browser observation receipt.");
     }
     if (!awaitingRegistration) {
-      const inventory=await collectBrowserWork(read);
-      if (inventory.totalRecords!==byId.size || inventory.rows.some(row=>!byId.has(row.id)))
-        throw Error("The browser queue differs from the signed-in site inventory.");
+      // Match eligibility per identity, including waiting and current sites omitted from due pages.
+      const inventory=await collectBrowserWork(path=>read(path+"&verifyReviewCoverage=1"));
+      if (inventory.totalRecords!==byId.size || inventory.rows.some(row=>{
+        const site=byId.get(row.id);
+        return !site || site.kind!==row.kind || site.inspectionEligible!==row.inspectionEligible;
+      })) throw Error("The browser queue differs from the signed-in site inventory or inspection scope.");
       return;
     }
     await new Promise(resolve=>setTimeout(resolve,60_000));

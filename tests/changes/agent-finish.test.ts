@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { agentSiteFacts } from "../../lib/agent/siteFacts";
 import { SEGMENT_GROUPS } from "../../lib/segments";
 import { migrate } from "../../lib/actions/migrate";
 import { InputError } from "../../lib/actions/text";
@@ -95,6 +96,43 @@ test("a top-level spare area is stored as a fact, and an unknown key is rejected
     () => fieldsOf(muse, "unknown-key", { nickname: "nope" }),
     /That field is not accepted/,
   );
+});
+
+test("Indie can verify positive acreage against the parcel and read the exact result", async t => {
+  const sql = await memorySql(t);
+  await migrate(sql);
+  const seed = siteChange({ name: "Example wash", market: "PHX", apn: "000-00-001",
+    acreage: 0.9, sources: { acreage: "Sample listing" } }, 0);
+  await applyBatch(sql, human, "parcel-seed", { changes: [seed] });
+  const citation = "Example County assessor APN 00000001";
+  const parcel = { acreage: 0.1234, sources: { acreage: citation } };
+  for (const bad of [null, -1, 0]) {
+    assert.throws(() => fieldsOf(indie, "invalid", { ...parcel, acreage: bad }), /positive acreage/);
+  }
+  assert.throws(() => fieldsOf(indie, "bare", { acreage: 1 }), /needs a source/);
+  assert.throws(() => fieldsOf(indie, "broker", { acreage: 1, sources: { acreage: "Listing 00000001" } }), /county parcel/);
+  assert.throws(() => fieldsOf(indie, "basis", { land_acres_basis: "Listing" }), /cannot write/);
+  await assert.rejects(applyBatch(sql, indie, "wrong-parcel", { changes: [
+    siteChange({ ...parcel, sources: { acreage: "County assessor 000000011" } }),
+  ] }), /matching parcel/);
+  const request = { changes: [siteChange(parcel)] };
+  const saved = await applyBatch(sql, indie, "parcel-acres", request);
+  assert.equal((await applyBatch(sql, indie, "parcel-acres", request)).replayed, true);
+  const site = await agentSiteFacts(sql, indie.id, seed.site_id, "");
+  assert.ok(site);
+  assert.equal(site.version, saved.results[0].version);
+  assert.equal(site.acreage, parcel.acreage);
+  assert.equal(site.acreage_source, citation);
+  assert.equal(site.apn, "000-00-001");
+  assert.equal(await agentSiteFacts(sql, "shared", seed.site_id, ""), null);
+  const prior = await readConflict(sql, "CF-000001");
+  assert.equal(prior?.subject, "field");
+  assert.equal(prior?.field, "acreage");
+  assert.deepEqual(prior?.sources.map(s => s.value), ["0.9", "0.1234"]);
+  assert.equal(prior?.status, "open");
+  const stored = await sql.query("SELECT sheet_writes FROM sites WHERE site_id = $1", [seed.site_id]);
+  assert.equal(stored.rows[0].sheet_writes["Land (acres)"], "0.1234");
+  assert.equal(stored.rows[0].sheet_writes["Land basis"], citation);
 });
 
 test("Indie overriding a stored address records both values and both sources", async () => {

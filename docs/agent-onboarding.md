@@ -112,7 +112,7 @@ The server recognizes three agent bearers (`lib/agent/auth.ts`):
 
 Use one independently generated secret per actor. A signed-in session cookie is a person. Activity, comms, and site content need contributor access. Stage changes need a reviewer, except the one agent stage move below. Payload shapes are in `docs/agent-api.md`.
 
-An agent can write activity, comms, and the site fields its token is allowed to touch (`assertSiteOwnership` in `lib/changes/schema.ts`). Capture activity, P&L lines, P&L retracts, and `data_conflict` rows are available to the capture role. ChatGPT has both capture and site maintenance permissions. Indie can update the site fields that function allows, including segment, with a source. A new site does not accept Folder, photos, land evidence, typed power, check statuses, or financial claims. Every numeric fact needs its own source.
+An agent can write activity, comms, and the site fields its token is allowed to touch (`assertSiteOwnership` in `lib/changes/schema.ts`). Capture activity, P&L lines and P&L retracts require the capture role. All named agents can open a `data_conflict`. Updates and resolution require the capture role. ChatGPT has both capture and site maintenance permissions. Indie can update the site fields that function allows, including segment and existing-site acreage with a matching county parcel citation. Read back the acreage and source. A new site does not accept Folder, photos, land evidence, typed power, check statuses, or financial claims. Every numeric fact needs its own source.
 
 The only agent stage write is Desk screen to Financial screen, with a package receipt. Anything else, including Dropped, is refused for an agent.
 
@@ -305,7 +305,7 @@ R-108, land freeze: `lib/listLook.ts` sets the chip to `Land paused` and the not
 
 R-101: send ISO-8601 times with a numeric zone offset. `parseZonedTimestamp` also accepts `Z`. The API stores the offset it was given.
 
-When two sources disagree, log a `data_conflict`. Do not pick a value and drop the other. Muse writes that row. Both sources are stored, and `value_in_use` has to be one of them.
+When two sources disagree, log a `data_conflict`. Do not pick a value and drop the other. Indie, Muse or ChatGPT can open that row. Muse or ChatGPT can update or resolve it. Both sources are stored, and `value_in_use` has to be one of them.
 
 Agents do not set NDA owners. Do not bypass the actor check in `parseNda`.
 

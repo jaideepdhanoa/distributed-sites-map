@@ -2,7 +2,7 @@ import type { Sql } from "@/lib/actions/db";
 import { EVENT_FEED_LIMIT, eventSkipKey } from "@/lib/agent/feedKeys";
 import { isExcludedSite } from "@/lib/alerts/excluded";
 import { RECEIPT_ACTIVITY_SUMMARY } from "@/lib/changes/schema";
-import { CHECK_FIELDS, PHOTO_FIELDS, SCHEMA_FIELDS } from "@/lib/changes/site";
+import { CHECK_FIELDS, DERIVED_POWER_SOURCE, PHOTO_FIELDS, SCHEMA_FIELDS } from "@/lib/changes/site";
 import { ENTITY_TYPES } from "@/lib/changes/vocab";
 import { insertFeedRow, type FeedInsert } from "@/lib/agent/inbox";
 
@@ -51,6 +51,9 @@ export function routesForEvent(input: {
   payload: Record<string, unknown>;
   changed?: string[];
 }): FeedRoute[] {
+  if (input.entityType === "site" && input.actor === "system" && input.source === DERIVED_POWER_SOURCE) {
+    return [{ audience: "indie", kind: "data_change", text: "Power rating recalculated.", after: "derived power" }];
+  }
   const source = `${input.source} ${input.actor}`;
   const keys = input.changed || Object.keys(input.payload);
   const routes: FeedRoute[] = [];

@@ -790,7 +790,11 @@ export function validateBatch(actor: Actor, idempotencyKey: string, body: unknow
       return { ...row, payload: parsedTag };
     }
     if (row.entity_type === "data_conflict") {
-      return { ...row, payload: parseDataConflict(actor, index, row.site_id, row.payload) };
+      const payload = parseDataConflict(actor, index, row.site_id, row.payload);
+      if (actor.id === "indie" && (row.expected_version !== 0 || payload.status !== "open")) {
+        throw new InputError(`Change ${index + 1}: Indie may only open a new conflict.`, 403, "actor");
+      }
+      return { ...row, payload };
     }
     if (row.entity_type === "comment") {
       return { ...row, payload: parseComment(actor, index, row.site_id, row.expected_version, row.payload) };
@@ -1012,8 +1016,8 @@ function sourceValueIsNumber(payload: unknown): boolean {
 
 function parseDataConflict(actor: Actor, index: number, siteId: string, payload: unknown): ConflictPayload {
   if (isExcludedSite(siteId)) throw new InputError(`Change ${index + 1}: That site is not written here.`, 403);
-  if (actor.kind !== "agent" || !canCapture(actor.id.trim().toLowerCase())) {
-    throw new InputError(`Change ${index + 1}: Only Muse or ChatGPT can record a data conflict.`, 403, "actor");
+  if (actor.kind !== "agent" || !isWriteAgent(actor.id)) {
+    throw new InputError(`Change ${index + 1}: Only named write agents can record a data conflict.`, 403, "actor");
   }
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
     throw new InputError(`Change ${index + 1}: That field is not accepted.`, 400, "payload");
@@ -1674,6 +1678,15 @@ function parseSite(actor: Actor, index: number, expectedVersion: number, payload
     if (!source) throw new InputError(`Change ${index + 1}: Every numeric fact needs a source.`);
     cleanText(source);
     sources[field] = source;
+  }
+  if (actor.kind === "agent" && actor.id === "indie" && data.acreage !== undefined) {
+    const citation = sources.acreage || "";
+    if (mint || data.acreage == null || data.acreage <= 0 ||
+        !/\b(?:county|assessor|property appraiser|BCPA|PAPA|MCPA|MCAO|OCPA|MDPA)\b/i.test(citation)) {
+      throw new InputError(`Change ${index + 1}: Use positive acreage and cite the county parcel record with its parcel number.`, 400, "acreage");
+    }
+    // Keep the mirrored land basis consistent without granting independent basis edits.
+    facts.land_acres_basis = citation;
   }
   // Scope and date belong to this exact quote. Never accept them as arbitrary facts.
   if (data.asking_price_scope !== undefined || data.asking_price_as_of !== undefined) {

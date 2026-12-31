@@ -48,12 +48,35 @@ async function ready() {
   return sql;
 }
 
-test("only Muse can record a conflict, and a bad clock or a number is rejected", () => {
-  assert.throws(
-    () => validateBatch(indie, "k1", { changes: [conflict()] }),
-    (error: unknown) => error instanceof InputError && error.field === "actor" && /Only Muse/.test(error.message),
-  );
-  assert.throws(() => validateBatch(reviewer, "k1", { changes: [conflict()] }), /Only Muse/);
+test("named agents can open a disagreement, while follow-up requires capture access", async () => {
+  for (const actor of [reviewer, { kind: "agent", id: "shared" } as Actor]) {
+    assert.throws(() => validateBatch(actor, "k1", { changes: [conflict()] }), /Only named write agents/);
+  }
+  const sql = await ready();
+  const request = { changes: [conflict({ field: "revenue", period: "FY2024" })] };
+  const saved = await applyBatch(sql, indie, "verified", request);
+  const id = saved.results[0].entity_id;
+  const row = await readConflict(sql, id);
+  assert.equal(row?.status, "open");
+  assert.ok(row);
+  assert.equal(row.createdBy, "indie");
+  const grid = buildPnlGrid(sampleStatement(), "years", undefined, [row]);
+  const marked = grid.rows.find(r => r.id === "total-revenue")?.cells.filter(c => c.conflict);
+  assert.equal(marked?.length, 1);
+  assert.equal(marked?.[0].conflict?.status, "open");
+  assert.deepEqual(row?.sources, request.changes[0].payload.sources);
+  assert.equal((await applyBatch(sql, indie, "verified", request)).replayed, true);
+  await assert.rejects(applyBatch(sql, indie, "again", request), VersionConflictError);
+  for (const change of [conflict({}, 1, id), conflict({ status: "asked_broker" }),
+    conflict({ status: "resolved", resolution_note: "Reviewed" })]) {
+    assert.throws(() => validateBatch(indie, "close", { changes: [change] }), /only open a new conflict/);
+  }
+  assert.throws(() => validateBatch(indie, "no-difference", { changes: [conflict({
+    sources: [request.changes[0].payload.sources[0], request.changes[0].payload.sources[0]],
+  })] }), /must disagree/);
+});
+
+test("a bad clock or a number is rejected", () => {
   assert.throws(
     () => validateBatch(muse, "k1", { changes: [conflict({ at: "2026-03-01" })] }),
     (error: unknown) => error instanceof InputError && error.field === "at" && /ISO-8601/.test(error.message),

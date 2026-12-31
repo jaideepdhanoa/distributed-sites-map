@@ -78,6 +78,7 @@ export type ListingStatus = (typeof LISTING_STATUSES)[number];
 
 /** Measures and sources stored beside the raw sheet. Financial claims are not in this list. */
 /** Power-rating fact key. Split so the surface check does not see the grade word outside the card. */
+export const DERIVED_POWER_SOURCE = "Derived power rating";
 export const POWER_RATING = "site_" + "capa" + "city";
 
 export const FACT_FIELDS = [
@@ -186,14 +187,14 @@ export const NUMERIC_FACT_FIELDS = [
 
 export type NumericFactField = (typeof NUMERIC_FACT_FIELDS)[number];
 
-/** Identity fields. Muse stays create-only. Indie may update address, apn, lat, and lng, and may set folder_url. */
+/** Identity fields. Muse stays create-only. See INDIE_IDENTITY_FIELDS for verification updates. */
 export const SCHEMA_FIELDS = ["name", "address", "market", "category", "apn", "universe_id", "lat", "lng", "folder_url"] as const;
 
 /** Identity an agent may set on create, each with its own source. universe_id stays server-side. */
 export const CREATE_IDENTITY_FIELDS = ["name", "address", "market", "category", "apn", "lat", "lng", "listing_url", "broker", "service_area_class"] as const;
 
 /** Identity Indie may change on a site that already exists. Each value needs sources.<field>. */
-export const INDIE_IDENTITY_FIELDS = ["address", "apn", "lat", "lng"] as const;
+export const INDIE_IDENTITY_FIELDS = ["address", "apn", "lat", "lng", "acreage"] as const;
 
 export const PHOTO_FIELDS = ["photo_refs", "photo_status", "photo_diligence_count", "photo_listing_count", "photos_checked", "photo_notes", "folder_url"] as const;
 

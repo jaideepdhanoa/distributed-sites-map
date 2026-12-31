@@ -289,7 +289,8 @@ function attachConflicts(grid: PnlGrid, conflicts: DataConflict[]): PnlGrid {
         const column = grid.columns[index];
         if (!column) return cell;
         const keys = periodKeys(column);
-        const hit = marks.find((mark) => mark.field === row.id && keys.includes(mark.period));
+        const hit = marks.find((mark) =>
+          (mark.field === row.id || (mark.field === "revenue" && row.id === "total-revenue")) && keys.includes(mark.period));
         if (!hit) return cell;
         return {
           ...cell,

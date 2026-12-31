@@ -1,3 +1,4 @@
+import { inspectionAreas } from "./inspectionAreas";
 import { createHash } from "node:crypto";
 import { readGeneratedOptional } from "../snapshot/read";
 import { browserGroundFile, browserGroundForLocation, browserGroundSummary,
@@ -21,6 +22,13 @@ export function readBrowserGroundReview(id:string,site:SpaceSite|undefined):Brow
   if (!site || id!==site.id || photoReviewDeferred(site)) return null;
   const record=browserGroundRecords()[id];
   return record ? browserGroundForLocation(record,site) : null;
+}
+
+/** Use the same inventory and location checks as the source receipt. */
+export function readInspectionAreas(id:string,review:BrowserGroundReview|null) {
+  if (!review || review.status!=="inspected") return [];
+  const file=readGeneratedOptional("space-layouts.json") as {version?:number;inspectionAreas?:Record<string,unknown>}|undefined;
+  return inspectionAreas(file?.version===1 ? file.inspectionAreas?.[id] : undefined,review);
 }
 
 export function readBrowserQueueAttempt(site:SpaceSite) {
@@ -50,6 +58,7 @@ export function browserGroundReadback(sites:SpaceSite[]) {
     if (!record) return [];
     const effective=browserGroundForLocation(record,site);
     return [{id:site.id,streetAddress:site.streetAddress,geometry:site.geometry,coordStatus:site.coordStatus,
+      areaSha256:createHash("sha256").update(JSON.stringify(readInspectionAreas(site.id,effective))).digest("hex"),
       sourceSha256:createHash("sha256").update(JSON.stringify(record)).digest("hex"),
       sha256:createHash("sha256").update(JSON.stringify(effective)).digest("hex")}];
   });

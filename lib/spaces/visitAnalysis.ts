@@ -1,3 +1,4 @@
+import { inspectionIndex, type InspectionArea } from "./inspectionAreas";
 import type { RouteTrial, VisitStudy } from "./assessmentLoad";
 import { assessedCases, layoutRights } from "./assessedMix";
 import { containsPolygon, sketchCase, type ParcelCase } from "./parcelLayout";
@@ -18,6 +19,7 @@ type Scenario = {
   ledger?:LedgerBasis; high?:number; reason?:string;
 };
 type Source = {
+  areas?:InspectionArea[];
   routes?:RouteTrial[]|null; row?:Assessment; edited?:Zone[]; current:boolean; study?:VisitStudy|null; fit?:PipelineFit;
   browser:BrowserGroundReview|null; checks:PhotoCheck[];
   finance?:{site:DealProps;assumptions:PurchaseAssumptions};
@@ -40,7 +42,7 @@ function purchaseTest(finance:Source["finance"], study:VisitStudy, count:number,
 
 /** Runs for every eligible site. A trial owns one frame and one set of mutually
  * exclusive rows. It is never passed to the portfolio solver as additive space. */
-export function visitAnalysis({row,edited,current,study,routes,fit,browser,checks,finance}:Source) {
+export function visitAnalysis({areas=[],row,edited,current,study,routes,fit,browser,checks,finance}:Source) {
   const views=browser?.status==="inspected" ? browser.views.map(view=>({
     ...view,key:browserViewKey(view),historical:isHistoricalCapture(view.captureDate ?? undefined),
   })) : [];
@@ -128,6 +130,7 @@ export function visitAnalysis({row,edited,current,study,routes,fit,browser,check
   const initial=shared ?? cases.find(c=>c.route?.status!=="conflict" && c.ledger)?.id ??
     cases.find(c=>c.route?.status!=="conflict")?.id;
   return {cases,initial,views,frameId:row?.image?.id,studyOutline:study && !stale && current ? study.outline : undefined,unlinked:views.filter(v=>!linked.has(v.key)).map(v=>v.key),warnings,
+    inspection:inspectionIndex(areas,browser,row,native,current,linked),
     native,studyImage:study && !stale && current ? study.image : undefined,
     revision:row?.revision,asOf:study?.asOf,canPrice:Boolean(finance)};
 }

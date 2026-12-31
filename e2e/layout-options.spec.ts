@@ -456,7 +456,13 @@ test("inspect an approach and switch layouts without mixing paths",async({page},
     checks:[{p:[82,36],title:"East gate",text:"Verify the return."}],labels:[{p:[71,60],text:"Queue"}]};
   const cases=[one,two].map((drawing,i)=>({id:"option"+i,title:drawing.name,test:drawing.condition,
     drawing,route:i?undefined:route,links:{},rights:0,supported:null,checks:[]}));
-  const visitAnalysis={cases,native:[lot],frameId:frame.id,revision:site.revision,views:[],unlinked:[],warnings:[],canPrice:false};
+  const views=["North sidewalk","Inner drive"].map((area,i)=>({area,key:"view"+i,angle:"front",
+    viewpoint:"Approach",captureDate:"2020",historical:true,visibility:"clear",sourceUrl:"https://example.org/view",
+    observation:"The walking strip crosses the entrance.",nextCheck:"Check vehicle clearance."}));
+  const inspection={areas:[{id:"test",label:"Sidewalk crossing",kind:"Access",keys:["view0","view1"]}],
+    references:{},withoutDrawing:["view0","view1"],referenceOnly:[],unassigned:[]};
+  const visitAnalysis={cases,native:[lot],frameId:frame.id,revision:site.revision,views,inspection,
+    unlinked:inspection.withoutDrawing,warnings:[],canPrice:false};
   await page.route("**/api/data/space-options?view=map",r=>r.fulfill({json:{sites:[site],reviewsAvailable:true}}));
   await page.route("**/api/data/space-options?site=*",r=>r.fulfill({json:{assessment:{row:{...site,status:"reviewed",image:{...frame,src:source},parcelCases:[one]}},visitAnalysis}}));
   await page.route("**/api/actions/status",r=>r.fulfill({json:{enabled:true,actionRole:"contributor",username:"reviewer"}}));
@@ -482,6 +488,16 @@ test("inspect an approach and switch layouts without mixing paths",async({page},
   await expect(modal.getByText("Path needed",{exact:true})).toBeVisible();
   await expect(art.locator("polyline")).toHaveCount(0);
   await modal.getByRole("button",{name:"Close",exact:true}).click();
+  await expect(review).toContainText("4 drawn");
+  const areas=review.getByTestId("inspection-areas");
+  await areas.locator("summary").first().click();
+  await areas.getByLabel("Filter inspection areas").fill("crossing");
+  await areas.getByText("Sidewalk crossing · 2 views",{exact:true}).click();
+  await expect(areas.getByText(/historical.*area only/)).toHaveCount(2);
+  await areas.getByText(/North sidewalk/).click();
+  await expect(areas.getByText("The walking strip crosses the entrance.").first()).toBeVisible();
+  await areas.getByLabel("Filter inspection areas").fill("outside the test site");
+  await expect(areas.getByText("Sidewalk crossing · 2 views",{exact:true})).toHaveCount(0);
   await expect(review).toContainText("4 drawn");
   await expect(review).toContainText("Operating count unknown");
 });

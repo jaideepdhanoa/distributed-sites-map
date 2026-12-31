@@ -25,14 +25,50 @@ function RowTest({row,zone,frame}:{row:RowSpec;zone:Zone;frame:Aerial}) {
   </>;
 }
 
-function Views({views}:{views:Analysis["views"]}) {
+function Views({views,index}:{views:Analysis["views"];index?:Analysis["inspection"]}) {
   return <>{views.map(v=><details className="disclosure" key={v.key}>
     <summary className="disclosure">{v.area} · {v.captureDate || "Undated"}{v.historical?" · historical":""}
-      {v.heading!=null?" · "+Math.round(v.heading)+"°":""} · {v.visibility}</summary>
+      {v.heading!=null?" · "+Math.round(v.heading)+"°":""} · {v.visibility}
+      {index && (index.withoutDrawing.includes(v.key) ? " · area only" : index.referenceOnly.includes(v.key) ? " · drawing reference only" : " · drawing link")}</summary>
     <p>{v.viewpoint} · {v.angle}</p><p>{v.observation}</p>
     <p><strong>Verify on site</strong> · {v.nextCheck}</p>
     <a className="text-link" href={v.sourceUrl} target="_blank" rel="noopener noreferrer">Open Street View</a>
   </details>)}</>;
+}
+
+function AreaRegister({data}:{data:Analysis}) {
+  const {areas,withoutDrawing,referenceOnly,unassigned}=data.inspection ?? {areas:[],withoutDrawing:data.unlinked,referenceOnly:[],unassigned:data.unlinked};
+  const [filter,search]=useState("");
+  const query=filter.trim().toLowerCase();
+  if (!data.views.length) return <p className="layer-meta">No camera observations yet.</p>;
+  return <>
+    <p className="layer-meta">{data.views.length} camera observations · {areas.length} inspection areas
+      {" "}· {withoutDrawing.length} without a drawing · {unassigned.length} unassigned</p>
+    {areas.length>0 && <details className="disclosure" data-testid="inspection-areas">
+      <summary className="disclosure">Inspect areas and approaches</summary>
+      <p className="layer-meta">Views grouped by landmark. Only measured outlines enter a layout.
+        Historical views and reference links provide context only.</p>
+      <input className="field" aria-label="Filter inspection areas" placeholder="Filter by landmark or use"
+        style={{width:"100%",minWidth:0}} value={filter} onChange={e=>search(e.target.value)}/>
+      {areas.map(a=>{
+        const views=data.views.filter(v=>a.keys.includes(v.key));
+        if (query && ![a.label,a.kind,...views.map(v=>v.area+" "+v.observation)].join(" ").toLowerCase().includes(query)) return null;
+        const pending=views.filter(v=>withoutDrawing.includes(v.key)).length;
+        const refs=views.filter(v=>referenceOnly.includes(v.key)).length;
+        const labels=data.native.filter(z=>data.inspection.references[z.id || z.label]?.some(k=>a.keys.includes(k))).map(z=>z.label);
+        return <details className="disclosure" key={a.id}>
+          <summary className="disclosure">{a.label} · {views.length} {views.length===1?"view":"views"}</summary>
+          <p className="layer-meta">{a.kind} · {views.length-pending} linked to drawings
+            {refs>0 && <> · {refs} reference only</>}{pending>0 && <> · {pending} without an outline</>}</p>
+          {labels.length>0 && <p>Drawing references · {labels.join(" · ")}</p>}
+          <Views views={views} index={data.inspection}/>
+        </details>;
+      })}
+    </details>}
+    {unassigned.length>0 && <details className="disclosure"><summary className="disclosure">Review unassigned views</summary>
+      <Views views={data.views.filter(v=>unassigned.includes(v.key))}/>
+    </details>}
+  </>;
 }
 
 function Cost({ledger,high}:{ledger:LedgerBasis;high?:number}) {
@@ -74,7 +110,8 @@ function Inspect({data,item,image,mapMode,select}:{data:Analysis;item:Layout;ima
   const zone=zones.find(z=>z.label===focus);
   const frame=item.zones ? data.studyImage : image;
   const sketch=frame && sketchCase(item.drawing,zones,frame);
-  const keys=item.links[zone?.id || zone?.label || "route"] ?? [];
+  const key=zone?.id || zone?.label || "route";
+  const keys=[...(item.links[key] ?? []),...(item.zones ? [] : data.inspection?.references[key] ?? [])];
   const views=data.views.filter(v=>keys.includes(v.key));
   const dimensions=frame && outlineDimensions(zone,frame.bounds,frame);
   const total=count(item);
@@ -97,7 +134,7 @@ function Inspect({data,item,image,mapMode,select}:{data:Analysis;item:Layout;ima
     {zone && frame && item.drawing.rows.filter(r=>r.area===focus).map((r,i)=><RowTest row={r} zone={zone} frame={frame} key={i}/>)}
     <p>{zone ? zone.check || kinds[zone.kind].check : "Trace a vehicle from entry to exit during the peak queue. Check the accessible route and emergency access. A drawn path still needs a swept-path test."}</p>
     {zone?.useRight && <p>Use rights · {zone.useRight.status} · {zone.useRight.detail}</p>}
-    {views.length ? <Views views={views}/> : <p className="layer-meta">No camera linked here. Capture both ends and the approach.</p>}
+    {views.length ? <Views views={views} index={data.inspection}/> : <p className="layer-meta">No camera linked here. Capture both ends and the approach.</p>}
     <details className="disclosure"><summary className="disclosure">Clearance and access checks</summary>
       <p>Test 9 × 18 ft stalls and the required aisle at the narrowest point. Confirm accessible parking, the pedestrian route, turning room, queue storage and equipment space.</p>
       {item.checks.map((check,i)=><p key={i}>{check}</p>)}
@@ -131,9 +168,6 @@ export default function VisitAnalysis({data,image,map}:{data:Analysis;image?:Aer
     {item ? <Inspect data={map?{...data,cases}:data} item={item} image={image} mapMode={map?.mode} select={select}/>
       : map ? <p>No matching area review for this map selection.</p>
       : <p>No validated drawing yet. Trace parking, unused land and convertible rows, then mark access and keep-clear areas.</p>}
-    <p className="layer-meta">{data.views.length} camera observations · {data.unlinked.length} without an area link</p>
-    {data.unlinked.length>0 && <details className="disclosure"><summary className="disclosure">Check unlinked views for additional space</summary>
-      <Views views={data.views.filter(v=>data.unlinked.includes(v.key))}/>
-    </details>}
+    <AreaRegister data={data}/>
   </div>;
 }

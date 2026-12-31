@@ -34,11 +34,17 @@ test("released shared acquisition review reconciles each published drawing and i
   });
 
   const cards = page.locator(".shortlist-results > li");
-  await test.step("Check published acquisition order", async () => {
+  await test.step("Open published acquisition review", async () => {
     await page.goto("/selection-review?view=shared", {waitUntil: "domcontentloaded", timeout: loadTimeout});
+  });
+  await test.step("Check published acquisition revision", async () => {
     await expect(page.locator('meta[name="build-sha"]')).toHaveAttribute("content", process.env.E2E_EXPECTED_SHA!);
+  });
+  await test.step("Check published acquisition count", async () => {
     await expect(page.getByRole("heading", {name:"Shared acquisition review", exact:true})).toBeVisible();
     await expect(cards).toHaveCount(expected.length, {timeout: loadTimeout});
+  });
+  await test.step("Check published acquisition order", async () => {
     expect(await cards.evaluateAll(items => items.map(item => item.id))).toEqual(expected.map(item => item.row.id));
   });
   await test.step("Compare exported acquisition rows", async () => {

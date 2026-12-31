@@ -117,7 +117,7 @@ if (file!==undefined) {
   }
   if (process.argv.includes("--live")) {
     const read=await signedInReleaseReader("https://distributedsites.com",
-      {username:process.env.E2E_USERNAME,password:process.env.E2E_PASSWORD});
+      {username:process.env.E2E_USERNAME,password:process.env.E2E_PASSWORD},25000,90000);
     const layouts=JSON.parse(await readFile("data/generated/space-layouts.json","utf8"));
     let verified=false;
     for (let attempt=0;attempt<4 && !verified;attempt++) {

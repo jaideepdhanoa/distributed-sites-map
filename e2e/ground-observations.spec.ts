@@ -207,6 +207,10 @@ test("review dates, historical views and missing angles survive an unavailable a
 test("the released site card shows the intake history and evidence for its own record", async ({page}) => {
   test.skip(process.env.MAP_PRODUCTION_CHECK !== "1","Requires the signed-in release.");
   const id = "PIPE-MIA-0080";
+  await checkCardEvidence(page,id,"MIA");
+});
+
+async function checkCardEvidence(page:Page,id:string,city:string) {
   // Use the response that populated this card. A separate request can race intake or another publication.
   const {automatedGroundReview: review,browserGroundReview: browser} = await test.step("Load card evidence",async()=>{
     const [response] = await Promise.all([
@@ -215,7 +219,7 @@ test("the released site card shows the intake history and evidence for its own r
         return r.request().method()==="GET" && url.pathname==="/api/data/space-options" &&
           url.searchParams.get("site")===id && !url.searchParams.has("view");
       }),
-      page.goto("/?"+new URLSearchParams({city:"MIA",funnel:"pipeline",site:id,sheet:"full"})),
+      page.goto("/?"+new URLSearchParams({city,funnel:"pipeline",site:id,sheet:"full"})),
     ]);
     expect(response.ok()).toBe(true);
     return response.json();
@@ -246,7 +250,8 @@ test("the released site card shows the intake history and evidence for its own r
     await expect(table.getByRole("row")).toHaveCount(review.angles.views.length+1);
     await expect(table.getByRole("rowheader")).toHaveText(review.angles.views.map((view:{label:string})=>view.label));
   });
-});
+  return card;
+}
 
 test("the all-sites photo filter distinguishes an overdue request from first intake", async ({page}) => {
   const overdue = {...record,kind:"pipeline",mapped:true,reviewTracking:{overdue:true,status:"blocked",reason:"Address withheld."}};
@@ -268,11 +273,18 @@ test("normal site card ties a Google finding to its layout or next measurement",
   const check={area:"Service apron",observedArea:"Gate corner",effect:"constraint",observation:"Synthetic gate crosses the traced service lane.",
     nextCheck:"Measure turning clearance beside the gate.",attribution:"Google Street View",date:"2026-08",
     sourceUrl,browserViewKey:"a".repeat(64),anchored:true,landmark:"Gate pillar and service door"};
+  const automatedGroundReview={status:"waiting",findings:[],viewerUrl:sourceUrl,
+    tracking:{available:true,record:{status:"reviewed",queuedAt:"2026-11-01",reviewedAt:"2026-11-02"}},
+    angles:{views:[
+      {angle:"entrance",label:"Entrance and gate",status:"recent",newestCapture:check.date,sourceUrl},
+      {angle:"turning",label:"Vehicle turning path",status:"missing",newestCapture:null,sourceUrl:null},
+    ]}};
+  const browserGroundReview={status:"inspected",reviewedAt:"2026-11-02",views:[{
+    area:check.observedArea,observation:check.observation,viewpoint:"Public road",captureDate:check.date,sourceUrl}]};
   await page.route("**/api/data/space-options?site="+id,r=>r.fulfill({json:{assessment:{row:{...row,photoChecks:[check]},reviewedOn:"2026-11-20"},
-    photoChecks:[check],browserFit:{value:"Up to 4 conditional",count:null},canDraft:false,linkedSiteIds:[],observationsAvailable:true}}));
-  await page.goto("/?"+new URLSearchParams({city:"PHX",funnel:"pipeline",site:id,sheet:"full"}));
-  const card=page.locator("aside.site-record");
-  await card.getByRole("tab",{name:"Site fit",exact:true}).click();
+    automatedGroundReview,browserGroundReview,photoChecks:[check],browserFit:{value:"Up to 4 conditional",count:null},
+    canDraft:false,linkedSiteIds:[],observationsAvailable:true}}));
+  const card=await checkCardEvidence(page,id,"PHX");
   await expect(card.getByText("Parcel fit · Up to 4 conditional")).toBeVisible();
   const panel=card.getByRole("group",{name:"Photo findings on spare space"});
   await expect(panel.getByText(check.observation)).toBeVisible();

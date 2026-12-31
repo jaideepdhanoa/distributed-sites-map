@@ -295,7 +295,7 @@ export default function MainMapSpaces({
         if (!controller.signal.aborted) setImageError("The source image could not be loaded.");
       });
     return () => controller.abort();
-  }, [id, frame, open, attempt]);
+  }, [id, frame, open, attempt, site?.revision, site?.zones, site?.browserReview]);
   useEffect(() => {
     setStudy(requestedTrial ? "row" : "default"); setEdge(0); setAngle(90);
     setDraft(null);
@@ -695,7 +695,7 @@ export default function MainMapSpaces({
                 </div>
               </>
             )}
-            {site && analysis?.site===site.id && !combining && !area && !draft && study==="default" && <VisitAnalysis key={site.id} data={analysis.data} image={image}/>}
+            {site && analysis?.site===site.id && !combining && !area && !draft && study==="default" && <VisitAnalysis key={site.id+site.revision} data={analysis.data} image={image}/>}
             {site && !combining && filter==="all" && !area && !draft && assessment && !cases.length && <p className="layer-meta">{catalog?.reviewsAvailable ? "No system combination fits the currently usable, scaled outlines." : "Latest outline edits are unavailable."}</p>}
             {site && !combining && !area && !draft && !working && headline && siteCost.amount != null && <p className="layer-meta">
               <b>{headline.ledger.validation ? "Conditional site estimate" : "Site estimate"}</b> · {counted(headline.stalls,"stall","stalls")} · <ChargingLink site={site.id} returnTo={"/?"+params.toString()}>{siteCost.value+"/charge"}</ChargingLink>.

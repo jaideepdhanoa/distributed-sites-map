@@ -12,7 +12,7 @@ import { purchaseFile } from "@/lib/purchaseReviewLoad";
 import { opportunityRegister } from "@/lib/selection/opportunityLoad";
 import { reviewAtStage } from "@/lib/selection/opportunity";
 import type { DealProps } from "@/lib/types";
-import { filedStudy, layoutAssessment } from "@/lib/spaces/assessmentLoad";
+import { filedRoutes, filedStudy, layoutAssessment } from "@/lib/spaces/assessmentLoad";
 import { publicFrontageForSite } from "@/lib/spaces/frontageLoad";
 import { triage } from "@/lib/spaces/triage";
 import { draftModelReady, generateOptions } from "@/lib/spaces/generateOptions";
@@ -51,7 +51,7 @@ export async function GET(request: Request) {
   if (view === "filed") {
     const assessment=spatialOnly(layoutAssessment(id),session.actionRole);
     const study=assessment && canReadFinancials(session.actionRole) && filedStudy(id);
-    return json({assessment:study && assessment ? {...assessment,row:{...assessment.row,visitStudy:study}} : assessment});
+    return json({routeTrials:assessment && canReadFinancials(session.actionRole) ? filedRoutes(id) : undefined,assessment:study && assessment ? {...assessment,row:{...assessment.row,visitStudy:study}} : assessment});
   }
   if (view === "frontage") return json(await publicFrontageForSite(id));
   if (view === "browser-queue") {
@@ -147,7 +147,7 @@ export async function GET(request: Request) {
     opportunityReview:reviewAtStage(opportunityRegister()?.sites[id],site.stage),
     ...(inputs ? {purchase:{inputs,assumptions:book.assumptions}} : {})},assumptions:book.assumptions} : undefined;
   const analysis=site ? visitAnalysis({row:detail?.row,edited,current:outlinesCurrent,
-    study:filedStudy(id),fit,browser:browserReview,checks:photoChecks,finance}) : undefined;
+    study:filedStudy(id),routes:filedRoutes(id),fit,browser:browserReview,checks:photoChecks,finance}) : undefined;
   return json({visitAnalysis:analysis,assessment:detail ? {...detail,row:{...detail.row,photoChecks:photoChecks.map(c=>{
     const binding=detail.row.photoChecks?.find(b=>b.sourceUrl===c.sourceUrl && b.date===c.date && b.observation===c.observation && b.nextCheck===c.nextCheck &&
       b.effect===c.effect && b.browserViewKey===c.browserViewKey && (!c.landmark || c.landmark===b.landmark));

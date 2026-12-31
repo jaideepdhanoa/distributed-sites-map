@@ -5,9 +5,8 @@ import type { VisitAnalysis as Analysis } from "@/lib/spaces/visitAnalysis";
 import { type Aerial, type Zone, kinds, outlineDimensions } from "@/lib/spaces/options";
 import { rowClearance, sketchCase, type RowSpec } from "@/lib/spaces/parcelLayout";
 import { screenLedger, validChange, type Changes, type LedgerBasis } from "@/lib/charging/screenLedger";
-import { GuideModes } from "./LayoutGuide";
+import ScenarioPlate from "./ScenarioPlate";
 import type { GuideMode } from "@/lib/spaces/layoutAnnotations";
-import OptionAerial from "./OptionAerial";
 
 type Layout=Analysis["cases"][number];
 const price=(n?:number|null)=>n==null ? "Pending" : "$"+n.toFixed(2);
@@ -66,10 +65,12 @@ function Cost({ledger,high}:{ledger:LedgerBasis;high?:number}) {
   </div>;
 }
 
-function Inspect({data,item,image}:{data:Analysis;item:Layout;image?:Aerial}) {
+function Inspect({data,item,image,select}:{data:Analysis;item:Layout;image?:Aerial;select:(id:string)=>void}) {
   const zones=item.zones ?? data.native;
   const [mode,setMode]=useState<GuideMode>("clean");
-  const [focus,setFocus]=useState(item.drawing.rows[0]?.area ?? "");
+  const [selected,focusArea]=useState<{id:string;area:string}>();
+  const focus=selected?.id===item.id?selected.area:item.drawing.rows[0]?.area??"";
+  const setFocus=(area:string)=>focusArea({id:item.id,area});
   const zone=zones.find(z=>z.label===focus);
   const frame=item.zones ? data.studyImage : image;
   const sketch=frame && sketchCase(item.drawing,zones,frame);
@@ -78,15 +79,14 @@ function Inspect({data,item,image}:{data:Analysis;item:Layout;image?:Aerial}) {
   const dimensions=frame && outlineDimensions(zone,frame.bounds,frame);
   const total=count(item);
   return <>
-    <p><strong>{total} drawn</strong> · {item.supported==null?"Support unverified":item.supported+" supported"}
+    <p><strong>{total} drawn</strong> · {item.supported==null?"Operating count unknown":item.supported+" supported"}
       {total>(item.supported??0) && <> · {total-(item.supported??0)} conditional</>} · {item.rights} with documented rights</p>
     {item.zones && <p className="layer-meta">Filed alternative · Excluded from the shared stall count pending measurements and use rights.</p>}
-    {frame && sketch && <GuideModes mode={mode} onMode={setMode}/>}
-    {frame && sketch && <OptionAerial mode={mode} image={frame} zones={zones} sketch={sketch} guide inspectClear active={zone?.label} onSelect={setFocus}/>}
+    {frame && sketch ? <ScenarioPlate data={data} item={item} image={image} select={select} setFocus={setFocus} mode={mode} setMode={setMode}/> : <p>Layout needs a matched image and drawing.</p>}
     <p><strong>Field test</strong> · {item.test}</p>
     {item.zones && item.drawing.condition!==item.test && <p>{item.drawing.condition}</p>}
     {item.ledger?.hypothetical && <p>{item.ledger.cashBasis}</p>}
-    {item.ledger ? <Cost ledger={item.ledger} high={item.high}/> : data.canPrice && <p>{item.reason || "Cost pending a matching layout and verified commercial inputs."}</p>}
+    {item.ledger ? <Cost key={item.id+JSON.stringify(item.ledger.inputs)} ledger={item.ledger} high={item.high}/> : data.canPrice && <p>{item.reason || "Cost pending a matching layout and verified commercial inputs."}</p>}
     <label>Inspect an area
       <select className="secondary" style={{width:"100%",minWidth:0}} value={focus} onChange={e=>setFocus(e.target.value)}>
         <option value="">Entry, queue and turning path</option>
@@ -116,7 +116,7 @@ export default function VisitAnalysis({data,image}:{data:Analysis;image?:Aerial}
       <select className="secondary" aria-label="Inspect layout" style={{width:"100%",minWidth:0}} value={item.id} onChange={e=>select(e.target.value)}>
         {data.cases.map(c=><option key={c.id} value={c.id}>{c.title} · {count(c)} stalls{c.ledger?" · "+price(screenLedger(c.ledger).perCharge):""}</option>)}
       </select>
-      <Inspect data={data} item={item} image={image} key={item.id}/>
+      <Inspect data={data} item={item} image={image} select={select}/>
     </> : <p>No validated drawing yet. Trace parking, unused land and convertible rows, then mark access and keep-clear areas.</p>}
     <p className="layer-meta">{data.views.length} camera observations · {data.unlinked.length} without an area link</p>
     {data.unlinked.length>0 && <details className="disclosure"><summary className="disclosure">Check unlinked views for additional space</summary>

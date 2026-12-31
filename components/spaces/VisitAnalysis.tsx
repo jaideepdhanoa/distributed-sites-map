@@ -101,11 +101,11 @@ function Cost({ledger,high}:{ledger:LedgerBasis;high?:number}) {
   </div>;
 }
 
-function Inspect({data,item,image,mapMode,select}:{data:Analysis;item:Layout;image?:Aerial;mapMode?:GuideMode;select:(id:string)=>void}) {
+function Inspect({data,item,image,mapMode,select,initialArea}:{data:Analysis;item:Layout;image?:Aerial;mapMode?:GuideMode;initialArea?:string;select:(id:string)=>void}) {
   const zones=item.zones ?? data.native;
   const [mode,setMode]=useState<GuideMode>("clean");
   const [selected,focusArea]=useState<{id:string;area:string}>();
-  const focus=selected?.id===item.id?selected.area:item.drawing.rows[0]?.area??"";
+  const focus=selected?.id===item.id?selected.area:initialArea??item.drawing.rows[0]?.area??"";
   const setFocus=(area:string)=>focusArea({id:item.id,area});
   const zone=zones.find(z=>z.label===focus);
   const frame=item.zones ? data.studyImage : image;
@@ -142,19 +142,24 @@ function Inspect({data,item,image,mapMode,select}:{data:Analysis;item:Layout;ima
   </>;
 }
 
-type MapSelection={id:string; stalls:number; revision?:string; mode:GuideMode; ledger?:LedgerBasis; high?:number|null};
+/** Map selection lives in the workspace. Only mount this layout's evidence on demand. */
+export function MapEvidence({data,image,item,mode,area}:{data:Analysis;image?:Aerial;item?:Layout;mode:GuideMode;area?:string}) {
+  const [open,setOpen]=useState(!!area);
+  return <details className="disclosure" open={open} onToggle={e=>setOpen(e.currentTarget.open)}>
+    <summary className="disclosure">{item?.ledger ? "Cost inputs & evidence" : "Measurements & evidence"}</summary>
+    {open && <div data-testid="area-review" style={{minWidth:0,overflowWrap:"anywhere"}}>
+      {data.asOf && item?.zones && <small>Field study · {data.asOf}</small>}
+      {item && <Inspect data={{...data,cases:[item]}} item={item} image={image} mapMode={mode}
+        initialArea={area} select={()=>{}}/>}
+      <AreaRegister data={data}/>
+    </div>}
+  </details>;
+}
 
-export default function VisitAnalysis({data,image,map}:{data:Analysis;image?:Aerial;map?:MapSelection}) {
+export default function VisitAnalysis({data,image}:{data:Analysis;image?:Aerial}) {
   const [id,select]=useState("");
-  // The main map already owns the native selector. Never pair its drawing
-  // with the first (often smaller) case or a separate field study by default.
-  const selected=map && data.cases.find(c=>!c.zones && c.id===map.id &&
-    count(c)===map.stalls && data.revision===map.revision);
-  const cases=map ? data.cases.filter(c=>c.zones || c===selected) : data.cases;
-  const inspected=cases.find(c=>c.id===id) ?? (map ? selected : cases.find(c=>c.id===data.initial) ?? cases[0]);
-  const item=map && selected && inspected===selected ? {...selected,
-    ledger:selected.route?.status!=="conflict" && selected.ledger && map.ledger?.terms===selected.ledger.terms && map.ledger?.mixId===map.id && map.ledger.inputs.stalls===map.stalls ?
-      map.ledger : undefined, high:map.high ?? undefined} : inspected;
+  const cases=data.cases;
+  const item=cases.find(c=>c.id===id) ?? cases.find(c=>c.id===data.initial) ?? cases[0];
   return <div data-testid="area-review" style={{minWidth:0,overflowWrap:"anywhere"}}>
     {data.warnings.map(w=><p key={w}>{w}</p>)}
     {data.fieldTest && <section aria-label="Conditional layout comparisons">
@@ -168,16 +173,14 @@ export default function VisitAnalysis({data,image,map}:{data:Analysis;image?:Aer
         </div> : null)}
       <p className="layer-meta">Base and higher power budgets. Verify the approach, operating release and terms before relying on either cost.</p>
     </section>}
-    {cases.length>0 && (!map || cases.some(c=>c.zones)) && <>
-      <p><strong>{map ? "Separate field studies" : "Compare layouts"}</strong>
-        {data.asOf && <> · Filed {data.asOf}</>} · {map ? "Previews leave the map unchanged" : "Choose one at a time"}</p>
+    {cases.length>0 && <>
+      <p><strong>Compare layouts</strong>
+        {data.asOf && <> · Filed {data.asOf}</>} · Choose one at a time</p>
       <select className="secondary" aria-label="Inspect layout" style={{width:"100%",minWidth:0}} value={item?.id ?? ""} onChange={e=>select(e.target.value)}>
-        {map && !selected && <option value="">Choose a field study</option>}
-        {cases.map(c=><option key={c.id} value={c.id}>{map && c===selected?"On map":c.title} · {count(c)} {count(c)===1?"stall":"stalls"}{c.ledger && c!==selected?" · "+price(screenLedger(c.ledger).perCharge):""}</option>)}
+        {cases.map(c=><option key={c.id} value={c.id}>{c.title} · {count(c)} {count(c)===1?"stall":"stalls"}{c.ledger ?" · "+price(screenLedger(c.ledger).perCharge):""}</option>)}
       </select>
     </>}
-    {item ? <Inspect data={map?{...data,cases}:data} item={item} image={image} mapMode={map?.mode} select={select}/>
-      : map ? <p>No matching area review for this map selection.</p>
+    {item ? <Inspect data={data} item={item} image={image} select={select}/>
       : <p>No validated drawing yet. Trace parking, unused land and convertible rows, then mark access and keep-clear areas.</p>}
     <AreaRegister data={data}/>
   </div>;

@@ -124,17 +124,19 @@ export default function ScenarioPlate(props:Props) {
         const other=drawing(props,c);
         if(!other)return null;
         return <button key={c.id} type="button" className="paper-btn" aria-label={other.view.stalls.length+" · "+c.title} aria-pressed={item.id===c.id&&!current}
-          style={{display:"block",minWidth:0,whiteSpace:"normal",height:"auto",textAlign:"left",padding:6,
+          style={{display:"block",minWidth:0,whiteSpace:"normal",height:"auto",textAlign:"left",padding:6,borderRadius:8,
             outline:item.id===c.id&&!current?"2px solid currentColor":undefined}}
           onClick={()=>{focus(null);setCurrent(false);select(c.id);}}>
           <StudyAerial mini photo={other.photo} review={{...review,view:other.view,check:other.check,pin:null}}/>
-          <strong>{other.view.stalls.length} · {c.title}</strong><br/>{status(c)}
+          <strong>{other.view.stalls.length} · {c.title.replace(/^\d+\s*·\s*/,"")}</strong><br/>{status(c)}
         </button>;
       })}
     </div>}
   </>;
   return <div style={{minWidth:0,overflowWrap:"anywhere"}}>
-    <div hidden={expanded}>{board(false)}</div>
+    {props.mapMode ? <button type="button" className="text-link" onClick={()=>{
+      setMode("annotated");expand(true);dialog.current?.showModal();
+    }}>Full annotated view</button> : <div hidden={expanded}>{board(false)}</div>}
     <dialog ref={dialog} onClose={()=>expand(false)} aria-label="Annotated site study" style={{width:"min(1160px,96vw)",maxHeight:"94dvh",overflowY:"auto",
       boxSizing:"border-box",border:0,padding:"clamp(10px,2vw,24px)",color:"inherit",background:"var(--paper,#fff)"}}>
       {expanded&&board(true)}

@@ -459,8 +459,13 @@ test("inspect an approach and switch layouts without mixing paths",async({page},
   const visitAnalysis={cases,native:[lot],frameId:frame.id,revision:site.revision,views:[],unlinked:[],warnings:[],canPrice:false};
   await page.route("**/api/data/space-options?view=map",r=>r.fulfill({json:{sites:[site],reviewsAvailable:true}}));
   await page.route("**/api/data/space-options?site=*",r=>r.fulfill({json:{assessment:{row:{...site,status:"reviewed",image:{...frame,src:source},parcelCases:[one]}},visitAnalysis}}));
-  await page.goto("/?spaces=1&spaceSite="+id);
-  const review=page.getByTestId("map-spaces-workspace").getByTestId("area-review");
+  await page.route("**/api/actions/status",r=>r.fulfill({json:{enabled:true,actionRole:"contributor",username:"reviewer"}}));
+  await page.route("**/api/actions/notes?*",r=>r.fulfill({json:{notes:[]}}));
+  const record={id,mapped:false,city:"PHX",name:"Example parcel",stage:"Assessment cohort",cohort:"active",
+    focus:"Inspect parking",baseline:"Prior screen",options:["outdoor"],kinds:["Parking"],finding:lot.label,next:"Check the gate"};
+  await page.route("**/api/data/space-options?view=portfolio",r=>r.fulfill({json:{rows:[record]}}));
+  await page.goto("/space-review?"+new URLSearchParams({site:id,panel:"space-options"}));
+  const review=page.getByRole("main").getByTestId("space-options").getByTestId("area-review");
   await review.getByRole("button",{name:"Full annotated view"}).click();
   const modal=review.getByRole("dialog",{name:"Annotated site study"});
   await expect(modal).toBeVisible();

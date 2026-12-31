@@ -66,6 +66,7 @@ def write_purchase_review(book, sites, destination, facts):
             if len(matches) == 1:
                 periods[key] = str(matches[0].get("Period") or "")[:80]
         rows[site] = {**amounts, "periods": periods, "claimLabel": text("Claimed cash-flow label"), "status": text("Financials status"),
+            **({"priceProblem": True} if text("Price status").casefold() == "problem" else {}),
             "package": text("Package status"), "open": text("Business stays open"), "archetype": text("Archetype"),
             "ownership": text("Real estate in the sale"), "checked": checked if isinstance(checked,str) and re.fullmatch(r"\d{4}-\d\d-\d\d",checked) else "",
             "textInputs": [k for k, label in FIELDS.items() if amounts[k] is not None and isinstance(row.get(label), str)]}

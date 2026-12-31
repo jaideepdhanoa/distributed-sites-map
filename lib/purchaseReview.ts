@@ -2,6 +2,7 @@ import type { DealProps } from "./types";
 
 type Amounts<K extends string> = Record<K, number | null>;
 export type PurchaseInputs = Amounts<"ask"|"revenue"|"ebitda"|"normalized"|"cash"|"charge"|"allowance"|"ceiling"|"landCap"|"walkAway"|"required"|"networkCost"|"stalls"|"fit"|"cars"|"priorCars"|"priorRevenue"|"memberShare"|"claim"|"screeningPrice"> & {
+  priceProblem?: boolean;
   periods?: Partial<Record<"ebitda"|"normalized"|"revenue",string>>; claimLabel: string; status: string; package: string; open: string; archetype: string; ownership: string; checked: string; textInputs: string[];
 };
 export type PurchaseAssumptions = Amounts<"closing"|"upkeep"|"oversight"|"capital"|"margin"|"target"|"lower"|"hub"|"horizon"|"demand"|"defaultStalls"|"sharedStalls"> & {charging?:import("./charging/model").Assumptions};

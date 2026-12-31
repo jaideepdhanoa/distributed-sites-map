@@ -14,7 +14,7 @@ export type RangeCase = { sessions: number; upgrade: number; annualCost: number;
 export type LayoutCost = ChargingFootprint & {
   ledger: LedgerBasis; base: RangeCase; downside: RangeCase; build: number; layoutCash?:number; staffing: number; upkeep: number;
 };
-export type PreliminaryCost = { reason: string } | {
+export type PreliminaryCost = { reason: string; disputedPrice?:boolean } | {
   layouts: LayoutCost[]; space: string; price: number; terms: "purchase" | "lease"; priceBasis: string;
   cash: number; cashBasis: string; years: number; closing: number; capital: number; tax: number;
 };
@@ -137,6 +137,13 @@ export function filedPurchaseLedger(site: DealProps, assumptions: PurchaseAssump
 }
 
 export function preliminaryCost(d:DealProps, a?:PurchaseAssumptions, selected?:ScreenTenure, trial?:Trial):PreliminaryCost {
+  // A numeric workbook ask can survive a dispute. Do this before the fallback
+  // that would otherwise turn that same quote into a new planning scenario.
+  if (d.purchase?.inputs.priceProblem && selected?.terms!=="lease" &&
+      d.opportunityReview?.primary.route!=="Operating lease" &&
+      !d.opportunityReview?.planningInputs?.some(f=>f.kind==="Price" && f.value>0)) {
+    return {disputedPrice:true,reason:"Confirm the disputed price and the property included before comparing purchase costs."};
+  }
   const original=costCase(d,a,selected,trial);
   if ("layouts" in original) return original;
   const offers = planningPriceCases(d,selected).flatMap(planning => {

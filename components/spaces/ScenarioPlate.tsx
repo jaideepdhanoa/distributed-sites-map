@@ -10,7 +10,7 @@ import {GuideModes} from "./LayoutGuide";
 
 type Layout=VisitAnalysis["cases"][number];
 type Props={data:VisitAnalysis;image?:Aerial;item:Layout;select:(id:string)=>void;
-  setFocus:(zone:string)=>void;mode:GuideMode;setMode:(mode:GuideMode)=>void};
+  setFocus:(zone:string)=>void;mapMode?:GuideMode;mode:GuideMode;setMode:(mode:GuideMode)=>void};
 function midpoint(r:Point[]):Point {
   return [r.reduce((n,p)=>n+p[0],0)/r.length,r.reduce((n,p)=>n+p[1],0)/r.length];
 }
@@ -62,7 +62,7 @@ function drawing({data,image}:Props,item:Layout,current=false) {
 }
 
 export default function ScenarioPlate(props:Props) {
-  const {data,item,select,setFocus,mode,setMode}=props;
+  const {data,item,select,setFocus,setMode}=props;
   const [existing,setExisting]=useState<string>();
   const current=existing===item.id;
   const setCurrent=(value:boolean)=>setExisting(value?item.id:undefined);
@@ -74,6 +74,7 @@ export default function ScenarioPlate(props:Props) {
   const plate=drawing(props,item,current);
   if(!plate) return <p role="status">Matching drawing unavailable. Recheck image and layout.</p>;
   const {photo,check,view,sketch}=plate;
+  const mode=expanded?props.mode:props.mapMode??props.mode;
   const detail=mode!=="clean";
   function inspect(i:number){
     focus(pin===i?null:i);
@@ -84,7 +85,7 @@ export default function ScenarioPlate(props:Props) {
   const review={view,check:{...check,labels},pin,inspect,mode,selectZone:(name:string)=>{focus(null);setFocus(name);}};
   const board=(large:boolean)=><>
     <div style={{display:"flex",alignItems:"center",gap:6,flexWrap:"wrap"}}>
-      <GuideModes mode={mode} onMode={m=>{focus(null);setMode(m);}}/>
+      {(!props.mapMode||large)&&<GuideModes mode={mode} onMode={m=>{focus(null);setMode(m);}}/>}
       <button className="paper-btn" type="button" aria-pressed={current} onClick={()=>{focus(null);setCurrent(!current);}}>
         {current?"Show proposal":"Current use"}</button>
       {pin!=null&&<button className="paper-btn" type="button" onClick={()=>focus(null)}>Whole site</button>}

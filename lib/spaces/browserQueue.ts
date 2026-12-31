@@ -69,6 +69,7 @@ export function browserQueueState(site:SpaceSite,attempt:Attempt,now=new Date())
     }
     return {state,reason,inputFingerprint,attemptKey,lastAttemptAt,nextAttemptAt,untriedAngles:untried,location};
   }
+  if(site.inspectionPaused) return result("held","Reconfirm seller availability before another inspection.");
   if(location.reason) return result("held",location.reason);
   if(!review) return result("ready","First browser inspection.");
   if(Date.parse(lastAttemptAt!)>now.getTime()) return result("held","The recorded attempt is future-dated. Verify its date.");

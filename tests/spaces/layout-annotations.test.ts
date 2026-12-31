@@ -98,6 +98,20 @@ test("Clean groups adjacent openings, protects geometry and never borrows anothe
   assert.equal(layoutAnnotations({...args,mode:"clean",sketch:null,active:bays[0].label}).labels.length,1);
 });
 
+test("Facing banks share an access warning only on overlapping pavement",()=>{
+  const ring=(x:number,y:number):Point[]=>[[x,y],[x+55,y],[x+55,y+38],[x,y+38]];
+  const rows=["Court","Canopy"].map(area=>({area,angle:90 as const,count:1,sharedAisle:true}));
+  function count(y:number,mode:"annotated"|"engineering") {
+    const plan={stalls:[ring(220,60),ring(220,y+38)],aisles:[ring(220,98),ring(220,y)]};
+    const result=layoutAnnotations({zones:[],sketch:namedSketch(plan,rows),project:p=>p,viewport,mode});
+    return result.labels.filter(l=>l.kind==="aisle").length;
+  }
+  assert.equal(count(120,"annotated"),1);
+  assert.equal(count(120,"engineering"),2);
+  assert.equal(count(136,"annotated"),2);
+  assert.equal(count(190,"annotated"),2);
+});
+
 test("Untraced approaches stay untraced in each display mode",()=>{
   for (const mode of ["clean","annotated","engineering"] as const) {
     const guide=layoutAnnotations({...input,mode});

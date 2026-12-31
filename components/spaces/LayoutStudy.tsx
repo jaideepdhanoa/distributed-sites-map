@@ -20,6 +20,7 @@ export function LayoutStudy({site,assessment,cases,selected,groups,ledger,baseUt
   const reference=trials[0], current=trials.find(t=>t.id===choice) ?? trials[1] ?? reference;
   const drawing=useMemo(()=>open && current ? namedSketch(sketchCase(current.layout,site.zones,site.frame),current.layout.rows) : null,
     [current,open,site]);
+  if (site.inspectionPaused) return <p role="status">Seller availability on hold. Keep this drawing for reference.</p>;
   if (!reference || !assessment.image) return null;
   if (trials.length===1) return <small>No other layout cleared the current geometry and access checks.</small>;
   const zones=site.zones.filter(z=>current.layout.rows.some(r=>r.area===z.label));
@@ -59,7 +60,7 @@ export function LayoutStudy({site,assessment,cases,selected,groups,ledger,baseUt
             amounts(-current.annualRoom)+"/year above break-even before added costs."}</p>}
         <p><b>Check on site</b> · {current.check}</p>
         <small>{filedApproach(drawing).length ? "Confirm the proposed route and exit." : "Trace entry, turns and exit."} Verify use rights and peak circulation.</small>
-        {workingCondition && <p>{workingCondition}</p>}
+        {workingCondition && <p>Review the shared acquisition conditions below before changing this layout.</p>}
       </div>
     </>}
   </details>;

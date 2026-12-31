@@ -96,6 +96,18 @@ function banks(sketch:GuideSketch, zones:Zone[], project:LayoutGuideInput["proje
   return groups;
 }
 
+// Aisles are convex quadrilaterals. Test both sets of edge normals, so a
+// tilted drive or two lanes that only touch keep their own warnings.
+function commonPavement(a:Point[],b:Point[]) {
+  const separated=(ring:Point[])=>ring.some(([x,y],i)=>{
+    const [u,v]=ring[(i+1)%ring.length];
+    const side=([px,py]:Point)=>(px-x)*(v-y)-(py-y)*(u-x);
+    const left=a.map(side),right=b.map(side);
+    return Math.max(...left)<=Math.min(...right) || Math.max(...right)<=Math.min(...left);
+  });
+  return a.length>=3 && b.length>=3 && !separated(a) && !separated(b);
+}
+
 /** Only annotate the active drawing. Never infer a route from a stall, gate or aisle. */
 export function layoutAnnotations({ zones, active, sketch, project, viewport, unit=1, mode="engineering" }: LayoutGuideInput) {
   const route=filedApproach(sketch).map(project);
@@ -142,9 +154,18 @@ export function layoutAnnotations({ zones, active, sketch, project, viewport, un
     else if (sketch?.guideRows?.some(row=>row.area===zone.label)) bankLabels.push(label);
     else areaLabels.push(label);
   }
-  if (mode==="annotated") for (const group of groups) {
-    if (!group[0].row.sharedAisle || !group[0].lane.length) continue;
-    labels.push({kind:"aisle",anchor:center(group.flatMap(g=>g.lane)),
+  if (mode==="annotated") {
+    const drives:Point[][][]=[];
+    for (const group of groups) {
+      if (!group[0].row.sharedAisle) continue;
+      const lanes=group.map(g=>g.lane).filter(lane=>lane.length>=3);
+      if (!lanes.length) continue;
+      for (let i=drives.length-1;i>=0;i--) {
+        if (drives[i].some(a=>lanes.some(b=>commonPavement(a,b)))) lanes.push(...drives.splice(i,1)[0]);
+      }
+      drives.push(lanes);
+    }
+    for (const drive of drives) labels.push({kind:"aisle",anchor:center(drive.flat()),
       title:"Verify shared access at peak demand",text:"Check shared access"});
   }
   if (detailed) for (const [i,aisle] of (sketch?.aisles ?? []).entries()) {

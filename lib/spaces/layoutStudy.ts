@@ -9,7 +9,7 @@ import {currentPhotoChecks} from "./photoChecks";
 
 type Study = {
   site: {zones:Zone[]; frame:Pick<Aerial,"id"|"width"|"height"|"metersPerPixel"|"bounds">; revision?:string;
-    browserReview?:{status:string}|null};
+    inspectionPaused?:boolean; browserReview?:{status:string}|null};
   assessment:Assessment; cases:ParcelCase[]; groups?:AssessedParcel["groups"]; selected?:ParcelCase;
   ledger?:LedgerBasis; baseUtility?:number|null; higherUtility?:number|null; workingCondition?:string;
 };
@@ -32,7 +32,7 @@ function matches(basis:LedgerBasis, selected:ParcelCase, count:number) {
 // A marginal test holds property terms, utility budgets, conversion works and operating cash fixed.
 // The ledger re-computes demand, construction, whole chargers and staffed posts for every count.
 function prices({site,selected,ledger,baseUtility,higherUtility}:Study, count:number) {
-  const uncertain=["needs-location","identity-uncertain"].includes(site.browserReview?.status ?? "");
+  const uncertain=site.inspectionPaused || ["needs-location","identity-uncertain"].includes(site.browserReview?.status ?? "");
   const basis=!uncertain && selected && ledger && matches(ledger,selected,count) ? ledger : undefined;
   const central=baseUtility ?? basis?.inputs.upgrade ?? 0;
   const high=higherUtility ?? central*1.5;

@@ -3,6 +3,7 @@ import type { GuideMode } from "@/lib/spaces/layoutAnnotations";
 import { GuideModes, GuideToggle } from "./LayoutGuide";
 import { ChevronDown } from "lucide-react";
 import { spaceMapColors } from "@/lib/spaces/mapColors";
+import { pathColor, conflictColor, parcelColor } from "./VehicleApproach";
 
 const labels = {
   outdoor: "Outdoor area under review",
@@ -13,14 +14,16 @@ const labels = {
   clear: "Keep clear",
   approach: "Vehicle approach",
   parcel: "Parcel boundary",
+  studyParcel: "Approximate study parcel",
   count: "Mapped areas per site",
 } as const;
 
 type Symbol = keyof typeof labels;
 
-export function SpaceMapSwatch({ symbol, source = false }: { symbol: Symbol; source?: boolean }) {
-  const color = symbol === "parcel" ? "#f7f3ea" : spaceMapColors[symbol];
-  const line = symbol === "approach" || symbol === "parcel";
+export function SpaceMapSwatch({ symbol, source = false, conflict = false }: { symbol: Symbol; source?: boolean; conflict?: boolean }) {
+  const color = symbol === "parcel" ? "#f7f3ea" : symbol==="studyParcel" ? parcelColor :
+    symbol==="approach" ? (conflict ? conflictColor : pathColor) : spaceMapColors[symbol];
+  const line = symbol === "approach" || symbol === "parcel" || symbol === "studyParcel";
   return (
     <svg className="space-key-swatch" width="23" height="17" viewBox="0 0 23 17" aria-hidden="true">
       <rect width="23" height="17" rx="3" fill="#37483f" />
@@ -30,7 +33,7 @@ export function SpaceMapSwatch({ symbol, source = false }: { symbol: Symbol; sou
       </> : line ? (
         <><path d="M2 12 L10 5 L21 5" fill="none" stroke={color}
           strokeWidth={symbol === "parcel" ? 1.2 : 2} strokeDasharray={symbol === "approach" ? "4 2" : undefined} />
-        {symbol==="approach" && <path d="M16 1 L22 5 L16 9 Z" fill="#57e4e1" />}</>
+        {symbol==="approach" && <path d="M16 1 L22 5 L16 9 Z" fill={color} />}</>
       ) : symbol === "clear" && source ? (
         <path d="M3 3H20V14H3ZM3 10L10 3M6 14L17 3M13 14L20 7" fill="none" stroke={color} strokeWidth="1.3" />
       ) : symbol === "stalls" ? (
@@ -44,13 +47,15 @@ export function SpaceMapSwatch({ symbol, source = false }: { symbol: Symbol; sou
   );
 }
 
-export default function SpaceMapKey({ site, source, overlays, guide, onGuide, mode, onMode }: {
+export default function SpaceMapKey({ site, source, overlays, guide, onGuide, mode, onMode, hasApproach, conflict, studyParcel }: {
+  hasApproach?: boolean; conflict?: boolean; studyParcel?: boolean;
   mode: GuideMode; onMode: (mode:GuideMode)=>void;
   site: boolean; source: boolean; overlays: boolean; guide?: boolean; onGuide?: (shown:boolean)=>void;
 }) {
   const [open, setOpen] = useState(false);
   const panel = useId();
-  const preview: Symbol[] = overlays ? (site ? ["outdoor", "stalls"] : ["count"]) : [];
+  const approach = site && overlays && hasApproach;
+  const preview: Symbol[] = overlays ? (site ? [approach ? "approach" : "outdoor", "stalls"] : ["count"]) : [];
   const entries: [Symbol, string][] = [
     ["outdoor", "Ground, parking or working space reviewed for charging. It may yield zero stalls."],
     ["bay", "Wash or service bay studied for conversion."],
@@ -58,8 +63,11 @@ export default function SpaceMapKey({ site, source, overlays, guide, onGuide, mo
     ["aisles", "Room reserved for vehicles to maneuver."],
     ["clear", source ? "Hatched space reserved for access or operations." : "Space reserved for access or operations."],
     ["focused", "Outlined area selected for inspection."],
-    ["approach", "Dashed line and arrows follow the proposed entry path. Amber dots flag turns to check. Verify clearance and the exit on site."],
   ];
+  if (approach) entries.unshift(["approach", conflict
+    ? "The proposed path has an access conflict. Recheck it before use."
+    : "The dashed line traces the proposed path. Verify turns and the exit on site."]);
+  if (overlays && studyParcel) entries.push(["studyParcel", "Yellow outline from the field study. Confirm the property line."]);
   if (!source) {
     entries.push(["parcel", "Thin outline of a mapped property parcel."], ["count", "Number of study areas at this site when zoomed out."]);
   }
@@ -70,7 +78,7 @@ export default function SpaceMapKey({ site, source, overlays, guide, onGuide, mo
         <strong>Map key{onGuide && guide && <> · {mode.charAt(0).toUpperCase()+mode.slice(1)}</>}</strong>
         <span className="space-key-preview" id={panel + "-preview"}>
           {preview.map(symbol => (
-            <span key={symbol}><SpaceMapSwatch symbol={symbol} />{symbol === "stalls" ? "Modeled stall" : labels[symbol]}</span>
+            <span key={symbol}><SpaceMapSwatch symbol={symbol} conflict={conflict} />{symbol === "stalls" ? "Modeled stall" : labels[symbol]}</span>
           ))}
           {!overlays && "Overlays hidden"}
         </span>
@@ -80,13 +88,13 @@ export default function SpaceMapKey({ site, source, overlays, guide, onGuide, mo
         {onGuide && <>
           <GuideModes mode={mode} onMode={value=>{onMode(value);onGuide(true);}} />
           <p>{!guide ? "Choose a view to restore labels." : mode==="clean" ? "Grouped stall totals and the selected area."
-            : mode==="annotated" ? "Adds keep-clear areas, arrows and turn checks where a route is drawn."
+            : mode==="annotated" ? "Adds keep-clear areas and turn checks where a route is drawn."
             : "Shows individual positions, bank names and modeled aisle widths where space allows."}</p>
           <GuideToggle shown={Boolean(guide)} onChange={onGuide} />
         </>}
         <dl>{entries.map(([symbol, description]) => (
           <div key={symbol}>
-            <dt><SpaceMapSwatch symbol={symbol} source={source} />{labels[symbol]}</dt>
+            <dt><SpaceMapSwatch symbol={symbol} source={source} conflict={conflict} />{labels[symbol]}</dt>
             <dd>{description}</dd>
           </div>
         ))}</dl>

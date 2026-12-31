@@ -34,10 +34,12 @@ import type { MapSpaceSite, SpaceCatalog } from "@/lib/spaces/mapCatalog";
 import OptionReview, { useOptionReviews, useSaveReview } from "./OptionReview";
 import { checkSpaceFit, fitChecks, type FitCheck } from "@/lib/spaces/fitCheck";
 import MapSpaceFit from "./MapSpaceFit";
-import { LayoutStudy } from "./LayoutStudy";
+import { TrialDetails } from "./LayoutStudy";
+import { layoutStudy } from "@/lib/spaces/layoutStudy";
+import { LayoutFacts, LayoutPicker, LayoutStrip, mapLayouts } from "./MapLayouts";
 import { DrawingLabels } from "./LayoutGuide";
 import { namedSketch, type GuideMode } from "@/lib/spaces/layoutAnnotations";
-import VisitAnalysis from "./VisitAnalysis";
+import { MapEvidence } from "./VisitAnalysis";
 import type { VisitAnalysis as Analysis } from "@/lib/spaces/visitAnalysis";
 import OptionAerial from "./OptionAerial";
 import { bestRow, sketchCase, sketchRow, type Angle } from "@/lib/spaces/parcelLayout";
@@ -244,7 +246,72 @@ export default function MainMapSpaces({
       x.review.disposition !== "Adjust outline",
   );
   const [reviewOpen, setReviewOpen] = useState(false);
-  const inSource = Boolean(site && (sourceView || !site.frame.bounds || failed || !map));
+  // Field studies and geometry tests are local views. A saved mix remains the
+  // starting point for edits, and explicit links always open on their own rows.
+  const whole=!!site && filter==="all" && !area && !draft && !combining && !rowTrial;
+  const ready=site && assessment?.revision===site.revision && image?.id===site.frame.id && catalog?.reviewsAvailable;
+  const review=ready && analysis && analysis.site===id && analysis.data.revision===site.revision &&
+    analysis.data.frameId===image?.id ? analysis.data : undefined;
+  const uncertain=site?.browserReview?.status==="identity-uncertain" || site?.browserReview?.status==="needs-location";
+  const trials=useMemo(()=>whole && ready && site && !site.inspectionPaused && !uncertain && assessment &&
+    selectedCase && !omitted.length && sketch ? layoutStudy({
+      site,assessment,cases,selected:selectedCase,groups:assessed.groups,ledger:studyLedger,
+      workingCondition:showingWorking ? working?.condition : undefined,
+      baseUtility:showingWorking ? working?.baseUtility : utilityPrice?.central,higherUtility:studyHigh
+    }) : [],[whole,ready,site,uncertain,assessment,selectedCase,omitted.length,sketch,cases,assessed.groups,studyLedger,
+      showingWorking,working,utilityPrice?.central,studyHigh]);
+  const layouts=useMemo(()=>whole && site && image && ready && (cases.length || review?.cases.length)
+    ? mapLayouts(site,image,cases,review,trials,working?.mixId) : [],
+    [whole,site,image,ready,cases,review,trials,working?.mixId]);
+  const [preview,showPreview]=useState<{scope:string;key:string}>();
+  const [focus,setFocus]=useState<{key:string;pin?:number;area?:string}>();
+  const scope=JSON.stringify([id,site?.revision,query]);
+  const native=layouts.find(l=>l.key===String(caseIndex));
+  const first=layouts.find(l=>l.key===(review?.fieldTest?.first.id ?? review?.initial) &&
+    l.item?.zones && l.item.route && l.item.route.status!=="conflict");
+  const initial=!namedCase && !exclusions.length && !site?.inspectionPaused && !uncertain &&
+    (!showingWorking || !filedApproach(native?.sketch).length || native?.item?.route?.status==="conflict") ? first : undefined;
+  const chosen=preview?.scope===scope ? layouts.find(l=>l.key===preview.key) : initial;
+  const current=omitted.length ? undefined : chosen ?? native;
+  const previewing=!!(current && (current.item?.zones || current.trial || current.key==="none"));
+  const selectedKey=current?.key ?? (contextCase ? String(caseIndex) : "missing");
+  const focusKey=scope+":"+selectedKey;
+  const focused=focus?.key===focusKey ? focus : undefined;
+  const displayedSite=current?.site ?? site;
+  const displayedImage=current?.frame ?? image;
+  const displayedSketch=current ? current.sketch : sketch;
+  const displayedZones=previewing && displayedSite ? displayedSite.zones : undefined;
+  const route=current?.item?.route;
+  const conflict=route?.status==="conflict";
+  const evidence=current?.item && !current.item.zones ? {...current.item,
+    ledger:!conflict && current.item.ledger && mapLedger?.terms===current.item.ledger.terms &&
+      mapLedger?.mixId===current.item.id && mapLedger?.inputs.stalls===displayedSketch?.stalls.length ? mapLedger : undefined,
+    high:studyHigh ?? undefined} : current?.item;
+  const inSource=Boolean(displayedSite && (sourceView || !displayedSite.frame.bounds || failed || !map));
+  const showStrip=layouts.length>1 && !omitted.length;
+  const chooseLayout=(key:string)=>{
+    setOverlays(true); setZoom(1); setFocus(undefined); setStudy("default");
+    setCompactInspector(false);
+    const candidate=cases[Number(key)];
+    if (candidate) {
+      showPreview(undefined);
+      writeMix(candidate.mixId ?? candidate.name,[]);
+    } else showPreview({scope,key});
+    inspector.current?.scrollTo(0,0);
+  };
+  const onPin=(pin:number)=>{
+    setCompactInspector(false);setOverlays(true);setGuide(true);
+    setFocus({key:focusKey,pin:focused?.pin===pin ? undefined : pin});
+    requestAnimationFrame(()=>inspector.current?.querySelector('[data-route-check="'+pin+'"]')?.scrollIntoView({block:"nearest"}));
+  };
+  const approachProps={route,parcel:current?.parcel,pin:focused?.pin,onPin};
+  const layoutControls={choices:layouts,value:selectedKey,choose:chooseLayout};
+  const compact=!!(current && !previewing && review);
+  const sharedPrice=showingWorking && working?.status==="priced" && !conflict;
+  const workingCost=site && working && sharedPrice ? <ChargingLink site={site.id} basis="working"
+    workingMix={working.mixId} returnTo={"/?" + query}>{amounts(working.baseCost,2)}</ChargingLink> : null;
+  const assumptions=site && showingWorking && working ? <ChargingLink site={site.id} basis="working"
+    workingMix={working.mixId} returnTo={"/?" + query}>See shared cost assumptions</ChargingLink> : null;
   const dirty = Boolean(draft && JSON.stringify(draft) !== JSON.stringify(active?.points));
   const discussionRequested = params.get("discussion") === "1";
   useEffect(() => {
@@ -353,6 +420,18 @@ export default function MainMapSpaces({
     const first = match && candidates(match)[0];
     leave(() => navigateSpaces(true, s, a ?? (first && outlineId(first)), s === id && filter !== "all" ? filter : undefined));
   }
+  function pickDisplayed(s:string,a?:string) {
+    if (s===id && a && current?.item?.zones) {
+      const zone=current.item.zones.find(z=>outlineId(z)===a);
+      if (zone) {
+        setCompactInspector(false);
+        setFocus({key:focusKey,area:zone.label});
+        requestAnimationFrame(()=>inspector.current?.querySelector('[data-testid="area-review"]')?.scrollIntoView({block:"nearest"}));
+      }
+      return;
+    }
+    pick(s,a);
+  }
   function move(p: Point, i = corner) {
     setCorner(i);
     setDraft((old) => old?.map((v, j) => (j === i ? p : v)) || null);
@@ -434,23 +513,26 @@ export default function MainMapSpaces({
     builder.begin(startIds(), contextCase?.mixId);
     inspector.current?.scrollTo(0, 0);
   };
+  const includedAreas=selectedCase && parts.map(p=><label key={p.area}><input className="check" type="checkbox" checked={!omitted.includes(p.area)}
+    onChange={e=>writeMix(selectedCase.mixId ?? selectedCase.name,e.target.checked ? omitted.filter(x=>x!==p.area) : [...omitted,p.area])}/><span>{p.area}</span><b>{p.stalls}</b></label>);
   const builderEntry = site && !draft && !combining && <button type="button" className="paper-btn" onClick={openBuilder}>Build a combination</button>;
   return (
     <>
       <SpaceGeography
         map={map}
         sites={visible}
-        site={site}
+        site={displayedSite}
+        {...approachProps}
         active={active}
         draft={draft}
-        image={image}
+        image={displayedImage}
         workspace={open}
         muted={blocked || (!enabled && !open) || inSource}
         layout={filter}
-        mode={mode} guide={guide && !draft} sketch={sketch} whole={filter==="all" && !area && !draft && !rowTrial}
+        mode={mode} guide={guide && !draft} sketch={displayedSketch} whole={filter==="all" && !area && !draft && !rowTrial}
         overlays={!site || overlays}
         edit={Boolean(draft) && !saving}
-        onPick={pick}
+        onPick={pickDisplayed}
         onPoint={move}
       />
       {open && (
@@ -495,7 +577,8 @@ export default function MainMapSpaces({
             </div>
           )}
           <div className="space-map-key-row">
-            <SpaceMapKey mode={mode} onMode={setMode} site={Boolean(site)} source={inSource} overlays={!site || overlays}
+            <SpaceMapKey hasApproach={!!filedApproach(displayedSketch).length} conflict={conflict}
+              studyParcel={!!current?.parcel} mode={mode} onMode={setMode} site={Boolean(site)} source={inSource} overlays={!site || overlays}
               guide={guide} onGuide={site && !draft && overlays ? setGuide : undefined} />
             {site && !draft && (
               <button type="button" className="paper-btn" aria-pressed={overlays} onClick={() => setOverlays(value => !value)}>
@@ -506,23 +589,24 @@ export default function MainMapSpaces({
           </div>
           {inSource && (
             <div className="space-map-source">
-              {image ? (
+              {displayedImage ? (
                 <div
                   className="space-source-surface"
                   style={{ width: zoom * 100 + "%", height: zoom * 100 + "%" }}
                 >
                   <OptionAerial
-                    image={image}
-                    zones={overlays ? plotted : []}
-                    sketch={overlays ? sketch : null}
-                    focus={site?.zones}
+                    image={displayedImage}
+                    {...approachProps}
+                    zones={overlays ? displayedZones ?? plotted : []}
+                    sketch={overlays ? displayedSketch : null}
+                    focus={displayedSite?.zones}
                     mode={mode} guide={guide && overlays && !draft} labels={Boolean(active)} inspectClear
                     active={active?.label}
-                    reviewed={zones.filter((z) => z.edited).map((z) => z.label)}
+                    reviewed={(displayedSite?.zones ?? []).filter((z) => z.edited).map((z) => z.label)}
                     onSelect={
                       draft
                         ? undefined
-                        : (_label, zone) => pick(id, outlineId(zone))
+                        : (_label, zone) => pickDisplayed(id, outlineId(zone))
                     }
                     onPoint={draft && !saving ? move : undefined}
                     corner={draft ? corner : undefined}
@@ -541,7 +625,7 @@ export default function MainMapSpaces({
               )}
             </div>
           )}
-          {inSource && image && (
+          {inSource && displayedImage && (
             <div className="space-source-zoom" role="group" aria-label="Source zoom">
               <button
                 type="button"
@@ -563,6 +647,7 @@ export default function MainMapSpaces({
               </button>
             </div>
           )}
+          {showStrip && <LayoutStrip {...layoutControls}/>}
           <aside
             ref={inspector} data-map-panel="spaces" data-compact={compactInspector && !discard}
             className={"space-map-inspector" + (site ? " selected" : "")}
@@ -586,9 +671,24 @@ export default function MainMapSpaces({
             {catalog && !catalog.reviewsAvailable && (
               <p role="status">Showing analysis outlines. Team edits are temporarily unavailable.</p>
             )}
-            {site && !combining && !active && inspectable.length > 0 && (filter === "all" || area) && <>
-              <small>{site.name} · {markets[site.market] || site.market}</small>
-              <h3 data-testid="map-space-title">Areas on this parcel</h3>
+            {site && whole && showStrip && <>
+              <small>{markets[site.market] || site.market} · {layouts.length-1} layouts</small>
+              <h3 data-testid="map-space-title">{site.name}</h3>
+              <LayoutPicker {...layoutControls}/>
+              {current && <LayoutFacts choice={current} pin={focused?.pin} onPin={onPin} visible={overlays}
+                saved={compact && sharedPrice && working ? {base:workingCost,high:working.higherCost,estimated:working.higherEstimated,link:assumptions} : undefined}/>}
+              {current?.trial && <TrialDetails reference={trials[0]} current={current.trial}/>}
+              {review?.warnings.map(w=><p key={w} role="status">{w}</p>)}
+              {review && !omitted.length && !current?.trial && <MapEvidence key={focusKey+":"+focused?.area}
+                data={review} image={image} item={evidence} mode={mode} area={focused?.area}/>}
+              {previewing && native && <button type="button" className="text-link" style={{minHeight:44}}
+                onClick={()=>chooseLayout(native.key)}>Back to {showingWorking ? "shared" : "site"} layout · {native.sketch?.stalls.length} {native.sketch?.stalls.length===1?"stall":"stalls"}</button>}
+            </>}
+            {site && !combining && !active && !previewing && inspectable.length > 0 && (filter === "all" || area) && <>
+              {!showStrip && <>
+                <small>{site.name} · {markets[site.market] || site.market}</small>
+                <h3 data-testid="map-space-title">Areas on this parcel</h3>
+              </>}
               {areaPicker}
               {builderEntry}
             </>}
@@ -701,33 +801,26 @@ export default function MainMapSpaces({
                 </div>
               </>
             )}
+            {!previewing && <>
             {site && !working && estimate && "reason" in estimate && estimate.disputedPrice &&
               <p role="status">{estimate.reason}</p>}
             {site && !combining && filter==="all" && !area && !draft && assessment && !cases.length && <p className="layer-meta">{catalog?.reviewsAvailable ? "No system combination fits the currently usable, scaled outlines." : "Latest outline edits are unavailable."}</p>}
-            {site && !combining && !area && !draft && !working && headline && siteCost.amount != null && <p className="layer-meta">
+            {site && !combining && !area && !draft && !working && headline && !compact && siteCost.amount != null && <p className="layer-meta">
               <b>{headline.ledger.validation ? "Conditional site estimate" : "Site estimate"}</b> · {counted(headline.stalls,"stall","stalls")} · <ChargingLink site={site.id} returnTo={"/?"+params.toString()}>{siteCost.value+"/charge"}</ChargingLink>.
               {charging?.utility && <> {amounts(charging.utility.central)} central utility budget.</>} {headline.ledger.validation}{" "}
               <ChargingLink site={site.id} basis={screenBasis(charging)} returnTo={"/?"+params.toString()}>Compare assumptions</ChargingLink>
             </p>}
-            {site && !combining && working && !area && !draft && !showingWorking && <WorkingAcquisitionLayout site={site.id} working={working} returnTo={back || undefined}/>}
+            {site && !combining && working && !area && !draft && !showingWorking && <details className="disclosure">
+              <summary className="disclosure">Shared acquisition case</summary>
+              <WorkingAcquisitionLayout site={site.id} working={working} returnTo={back || undefined}/>
+            </details>}
             {site && !combining && filter === "all" && !area && !draft && cases.length > 0 && study === "default" && defaultIndex < 0 &&
               <p role="status">The requested drawing is unavailable on the current parcel. Choose another layout to inspect.</p>}
-            {site && selectedCase && assessment && !draft && !omitted.length && sketch && filter==="all" &&
-              catalog?.reviewsAvailable && (site.browserReview?.status==="identity-uncertain" || site.browserReview?.status==="needs-location"
-                ? <p role="status">Confirm the parcel match before comparing alternatives.</p>
-                : <LayoutStudy key={site.id+":"+caseIndex} site={site} assessment={assessment} cases={cases} selected={selectedCase}
-                    groups={assessed.groups} workingCondition={showingWorking ? working?.condition : undefined}
-                    ledger={studyLedger}
-                    baseUtility={showingWorking ? working?.baseUtility : utilityPrice?.central}
-                    higherUtility={studyHigh}/>)}
-            {site && analysis?.site===site.id && !combining && !area && !draft && !omitted.length && study==="default" &&
-              (cases.length ? <VisitAnalysis key={site.id+site.revision+caseIndex} data={analysis.data} image={image}
-                  map={{id:selectedCase?.mixId ?? "",stalls:sketch?.stalls.length ?? 0,revision:assessment?.revision,
-                    mode,ledger:mapLedger,high:studyHigh}}/>
-              : <VisitAnalysis key={site.id+site.revision} data={analysis.data} image={image}/>)}
+            {whole && uncertain && <p role="status">Confirm the parcel match before comparing alternatives.</p>}
+            {whole && site?.inspectionPaused && <p role="status">Seller availability on hold. Keep this drawing for reference.</p>}
+            {whole && review && layouts.length<=1 && <MapEvidence data={review} image={image} mode={mode}/>}
             {site && !combining && !draft && (filter==="all" && !area && cases?.length || rowTrial || canTestRow) ? <div className="parcel-sketch">
-              {charging?.selected && <p><b>Saved operating case</b> · {charging.name} · {charging.selectedStalls??"Unknown"} stalls · {charging.stale?"Needs recalculation":amounts(charging.result.siteCost,2)+"/charge"} <a className="text-link" href={"/charging?"+new URLSearchParams({site:site.id,case:charging.selected,view:"explain",basis:"detail"})}>Open saved case</a></p>}
-              <label>Charging layout<select aria-label="Charging layout" className="secondary" value={contextCase ? String(caseIndex) : rowTrial ? "row" : "none"} onChange={event=>{
+              {!showStrip && <label>Charging layout<select aria-label="Charging layout" className="secondary" value={contextCase ? String(caseIndex) : rowTrial ? "row" : "none"} onChange={event=>{
                 const value=event.target.value;
                 if(value==="row" && active) {
                   const best=bestRow(active,site.frame,site.zones.filter(z=>z.kind==="clear").map(z=>z.points));
@@ -739,46 +832,54 @@ export default function MainMapSpaces({
                 <option value="none">Area outlines</option>
                 {(filter==="all" || inspected) && cases?.map((c,i)=><option value={i} key={c.name}>{c.system ? "System · " : "Filed · "}{c.name} ({c.rows.reduce((n,r)=>n+r.count,0)})</option>)}
                 {canTestRow && <option value="row">Test a row in this area</option>}
-              </select></label>
+              </select></label>}
               {rowTrial && active && <div className="space-map-filters"><label>Curb edge<select aria-label="Curb edge" className="secondary" value={edge} onChange={e=>setEdge(Number(e.target.value))}>
                 {active.points.map((_,i)=><option key={i} value={i}>Corners {i+1}–{(i+1)%active.points.length+1}</option>)}</select></label>
                 <label>Stall angle<select aria-label="Stall angle" className="secondary" value={angle} onChange={e=>setAngle(Number(e.target.value) as Angle)}>{[90,60,45].map(a=><option key={a} value={a}>{a}°</option>)}</select></label></div>}
               {selectedCase && <div className="assessed-mix">
                 <strong>{omitted.length ? "Your combination" : showingWorking ? "Shared acquisition layout" : selectedCase.system ? "System drawing" : "Filed alternative"}</strong>
-                {showingWorking ? <small>Shared drawing for the acquisition comparison. Its stall count depends on the conditions below.</small>
-                  : selectedCase.system && <small>Highest modeled count found under these operating assumptions.</small>}
-                {parts.map(p=><label key={p.area}><input className="check" type="checkbox" checked={!omitted.includes(p.area)}
-                  onChange={e=>writeMix(selectedCase.mixId ?? selectedCase.name,e.target.checked ? omitted.filter(x=>x!==p.area) : [...omitted,p.area])}/><span>{p.area}</span><b>{p.stalls}</b></label>)}
+                {parts.length>2 && !omitted.length ?
+                  <details className="disclosure"><summary className="disclosure">Edit included areas · {parts.length}</summary>{includedAreas}</details>
+                  : includedAreas}
                 {omitted.length>0 && <button type="button" className="text-link" onClick={()=>writeMix(selectedCase.mixId ?? selectedCase.name,[])}>Restore full combination</button>}
-                <small>Every included stall uses the same utilization rate.</small>
+
               </div>}
               {(selectedCase || rowTrial) && <p aria-live="polite"><strong>{sketch ? sketch.stalls.length+" stalls sketched" : selectedCase && !filtered?.rows.length ? "0 stalls selected" : "Layout needs measurement"}</strong>
-                {sketch && " · Blue stalls and amber drive aisle."} {sketch && (filedApproach(sketch).length
+                {!current && sketch && (filedApproach(sketch).length
                   ? "The dashed line marks a proposed approach. Check every turn and confirm the exit."
-                  : "No approach is drawn for this layout. Verify entry, turns and exit.")} {selectedCase?.condition || (rowTrial && (angle===90 ? "Verify the two-way approach and peak availability." : "Verify one-way entry, exit and peak availability."))} {rowTrial && active?.kind === "ground" && "Development scenario. Verify buildable limits, drainage and paving cost."}</p>}
+                  : "No approach is drawn for this layout. Verify entry, turns and exit.")} {(!compact && selectedCase?.condition) || (rowTrial && (angle===90 ? "Verify the two-way approach and peak availability." : "Verify one-way entry, exit and peak availability."))} {rowTrial && active?.kind === "ground" && "Development scenario. Verify buildable limits, drainage and paving cost."}</p>}
               {sketch && rights && <div className="space-gate"><strong>Right to use</strong><p>{rightsSummary(rights)}</p>
-                {rights.checks.map(check=><p key={check}>{check}</p>)}</div>}
-              {showingWorking && working && <div className="mix-price">
+                {(rights.checks.length>0 || compact) && <details className="disclosure"><summary className="disclosure">Conditions & use rights</summary>
+                  {compact && <p>{showingWorking ? working?.condition : selectedCase?.condition}</p>}
+                  {rights.checks.map(check=><p key={check}>{check}</p>)}
+                  <small>Every included stall uses the same utilization rate.</small>
+                </details>}</div>}
+              {!(compact && sharedPrice) && !conflict && showingWorking && working && <div className="mix-price">
                 {working.status === "priced" ? <>
                   <p><b><ChargingLink site={site.id} basis="working" workingMix={working.mixId} returnTo={"/?" + query}>{amounts(working.baseCost, 2)}</ChargingLink></b> per charge at {amounts(working.baseUtility)} base utility</p>
                   <p>{working.higherCost == null ? "Higher utility unpriced" : amounts(working.higherCost, 2) + " per charge at " + (working.higherEstimated ? amounts(working.baseUtility * 1.5) + " higher utility (+50% estimate)" : amounts(working.higherUtility) + " higher utility")}</p>
                 </> : <p role="status">{working.reason}</p>}
                 <small>Modeled purchase price {amounts(working.price)} · {working.condition}</small>
               </div>}
-              {!showingWorking && selectedCase && sketch && price && range && <p className="mix-price"><b>{range}</b> per completed charge
+              {!conflict && !showingWorking && selectedCase && sketch && price && range && <p className="mix-price"><b>{range}</b> per completed charge
                 <small>{utilityPrice ? "Central to higher site utility estimate" : "Workbook utility allowance trial"} · excludes electricity{price.operatingConversion && !price.ledger.conversionRecorded ? " and unquoted conversion works" : ""}.</small></p>}
               {selectedCase && sketch && omitted.length>0 && !range && <p>Price the retained areas in the ledger.</p>}
               {sketch && sketch.stalls.length>20 && <p>Verify construction and utility costs for this larger layout.</p>}
-              {showingWorking && working && <ChargingLink site={site.id} basis="working" workingMix={working.mixId} returnTo={"/?" + query}>See shared cost assumptions</ChargingLink>}
-              {!showingWorking && selectedCase && sketch && <a className="text-link" href={"/charging?"+new URLSearchParams([
+              {!(compact && sharedPrice) && assumptions}
+              {charging?.selected && <details className="disclosure"><summary className="disclosure">Saved operating case</summary><p>{charging.name} · {charging.selectedStalls??"Unknown"} stalls · {charging.stale?"Needs recalculation":amounts(charging.result.siteCost,2)+"/charge"} <a className="text-link" href={"/charging?"+new URLSearchParams({site:site.id,case:charging.selected,view:"explain",basis:"detail"})}>Open saved case</a></p></details>}
+              {!conflict && !showingWorking && selectedCase && sketch && <a className="text-link" href={"/charging?"+new URLSearchParams([
                 ["site",site.id],["view","explain"],["basis",fullLayout ? "utility" : "screen"],["layout",fullLayout ? (fullLayout.mix || fullLayout.condition) : costCase?.mixId ?? selectedCase.name],
                 ...(matchingCase ? [] : omitted).map(p=>["omit",p]),["returnTo","/?"+params.toString()]])}>See cost per charge</a>}
             </div> : null}
-            {site && !combining && !area && !draft && <PhotoFitChecks checks={site.photoChecks}/>}
-            {site && !combining && !area && !draft && <BrowserReviewLink site={site.id} review={site.browserReview}/>}
-            {site && !combining && filter==="all" && !area && !draft && <ParcelInventory inventory={assessment?.inventory} zones={site.zones}/>}
-            {site && guide && overlays && !draft && <DrawingLabels zones={plotted} sketch={sketch}/>}
-            {site && !combining && !active && !area && (filter !== "all" || !inspectable.length) && (
+            {site && !combining && !area && !draft && (site.photoChecks?.length || site.browserReview) ? <details className="disclosure">
+              <summary className="disclosure">Photos & Street View</summary>
+              <PhotoFitChecks checks={site.photoChecks}/>
+              <BrowserReviewLink site={site.id} review={site.browserReview}/>
+            </details> : null}
+            {site && whole && <ParcelInventory inventory={assessment?.inventory} zones={site.zones}/>}
+            </>}
+            {site && guide && overlays && !draft && <DrawingLabels zones={displayedZones ?? plotted} sketch={displayedSketch}/>}
+            {site && !previewing && !combining && !active && !area && (filter !== "all" || !inspectable.length) && (
               <>
                 <small>
                   {markets[site.market] || site.market} · {site.name}
@@ -968,7 +1069,7 @@ export default function MainMapSpaces({
                 </details>
               </>
             )}
-            {!draft && site?.center && onDrawAt && canWrite(status.actionRole) && (
+            {!previewing && !draft && site?.center && onDrawAt && canWrite(status.actionRole) && (
               <button
                 type="button"
                 className="text-link"

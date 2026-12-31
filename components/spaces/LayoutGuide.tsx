@@ -8,12 +8,12 @@ const fills={
 };
 
 /** The map and the original aerial render the same projected geometry. */
-export function LayoutGuide(props: LayoutGuideInput) {
+export function LayoutGuide(props: LayoutGuideInput & {directions?: boolean}) {
   const mode=props.mode ?? "clean";
   const {arrows, turns, labels}=layoutAnnotations({...props,mode});
   const scale=props.unit ?? 1;
   return <g pointerEvents="none" data-testid="layout-guide" data-mode={mode} fontFamily="system-ui, sans-serif" fontWeight="700">
-    {arrows.map(({center:[x,y],degrees},i)=>
+    {props.directions!==false && arrows.map(({center:[x,y],degrees},i)=>
       <path key={"a"+i} d="M-6 -6 L7 0 L-6 6 L-3 0 Z" transform={"translate("+x+" "+y+") rotate("+degrees+") scale("+scale+")"}
         fill={fills.approach} stroke={ink} strokeWidth="1.5" strokeLinejoin="round">
         <title>Proposed approach direction</title>

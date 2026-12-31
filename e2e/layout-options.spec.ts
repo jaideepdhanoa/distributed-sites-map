@@ -228,6 +228,9 @@ test("open a released outline in the main map on both source types", async ({pag
     await expect(symbols.getByText("Modeled charging stall", {exact:true})).toBeVisible();
     await expect(symbols.getByText("Parcel boundary", {exact:true})).toHaveCount(aligned ? 1 : 0);
     await key.click();
+    // A routed field study can open first. Edits and comments belong to the original site outlines.
+    const back=work.getByRole("button",{name:/^Back to (site|shared) layout/});
+    if (await back.isVisible()) await back.click();
     if (await inspectedArea.isVisible() && await inspectedArea.inputValue() === "") {
       const candidate = site!.zones.find(zone => zone.kind !== "clear")!;
       await inspectedArea.selectOption({ label: candidate.label });
@@ -273,16 +276,15 @@ test("review a whole parcel, switch parking geometry and inspect its aisles", as
     if (mode==="Engineering") await expect(guide).toContainText("24 ft");
   }
   await key.click();
-  const compare=workspace.getByTestId("layout-comparison");
-  await compare.locator("summary").click();
-  const alternative=compare.getByRole("combobox",{name:"Preview alternative"});
-  await alternative.selectOption({index:0});
-  await expect(compare).toContainText("Selected layout");
-  await alternative.selectOption({index:1});
-  await expect(compare).toContainText("Geometry only");
-  await expect(workspace.getByText("6 stalls sketched")).toBeVisible();
+  const layouts=workspace.getByRole("combobox",{name:"Charging layout",exact:true});
+  const trial=layouts.locator('optgroup[label="Geometry tests"] option').first();
+  const alternative=await trial.getAttribute("value");
+  expect(alternative).toMatch(/^trial:/);
+  await layouts.selectOption(alternative!);
+  await expect(workspace.getByTestId("layout-comparison")).toContainText("Geometry only");
   expect(new URL(page.url()).searchParams.has("mix")).toBe(false);
-  await compare.locator("summary").click();
+  await workspace.getByRole("button",{name:/^Back to site layout/}).click();
+  await expect(workspace.getByText("6 stalls sketched")).toBeVisible();
   const ledgerLink = new URL((await workspace.getByRole("link", { name:"See cost per charge" }).getAttribute("href"))!, page.url());
   expect(ledgerLink.searchParams.get("basis")).toBe("screen");
   const mix=ledgerLink.searchParams.get("layout");
@@ -500,4 +502,79 @@ test("inspect an approach and switch layouts without mixing paths",async({page},
   await expect(areas.getByText("Sidewalk crossing · 2 views",{exact:true})).toHaveCount(0);
   await expect(review).toContainText("4 drawn");
   await expect(review).toContainText("Operating count unknown");
+});
+
+test("switch field layouts on the map and restore the parcel without borrowing its route", async ({page},info) => {
+  await useLocalActionMap(page);
+  const id="PIPE-PHX-9999";
+  const frame={id:"abcd1234567890ef",source:"Illustrative plan",date:"",width:100,height:100,
+    bounds:[-112.0004,33.0004,-111.9996,32.9996]};
+  const src='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="silver"/></svg>';
+  const studyImage={...frame,id:"1234abcdef567890",src,bounds:[-112.0005,33.0005,-111.9995,32.9995]};
+  const court=(label:string,x:number,y:number)=>({label,kind:"parking",edited:false,
+    points:[[x,y],[x+24,y],[x+24,y+24],[x,y+24]]});
+  const plan=(area:string,count:number)=>({name:area,condition:"Check the entrance.",rows:[{area,edge:0,angle:90,count}]});
+  const site={id,name:"Example parcel",market:"PHX",cohort:"active",revision:"abcdef123456",
+    center:[-112,33],frame,zones:[court("Original row",40,30)]};
+  const row={...site,status:"reviewed",image:{...frame,src},parcelCases:[plan("Original row",3)]};
+  const cases=[
+    {id:"study:alpha",zone:court("North row",20,10),status:"partial",approach:[[92,18],[45,18],[25,18]]},
+    {id:"study:beta",zone:court("South row",62,52),status:"conflict",approach:[[8,52],[46,52],[68,52]]},
+  ].map(({id,zone,status,approach})=>({
+    id,title:zone.label,test:"Verify access.",zones:[zone],drawing:plan(zone.label,4),links:{},rights:0,supported:null,checks:[],
+    route:{mixId:id,revision:"bcdefa123456",frameId:studyImage.id,status,approach,note:"Check the gate.",source:"Illustrative plan",
+      checks:[{p:approach[0],title:"Entry",text:"Measure gate width."}]},
+  }));
+  const visitAnalysis={cases,initial:cases[0].id,native:site.zones,frameId:frame.id,revision:site.revision,
+    studyImage,studyOutline:[[0,0],[100,0],[100,100],[0,100]],views:[],unlinked:[],warnings:[],canPrice:false};
+  await page.route("**/api/data/space-options?view=map",r=>r.fulfill({json:{sites:[site],reviewsAvailable:true}}));
+  await page.route("**/api/data/space-options?site=*",r=>r.fulfill({json:{assessment:{row},visitAnalysis}}));
+  const work=page.getByTestId("map-spaces-workspace");
+  const choice=work.getByRole("combobox",{name:"Charging layout",exact:true});
+  const panel=work.locator(".space-map-inspector");
+  // Read the actual geographic layer. Equal counts must still move both the stalls and the approach.
+  const drawing=(bounds:number[])=>page.evaluate(async ([west,north,east,south])=>{
+    const map=(window as Window & {__sitesMap?:import("maplibre-gl").Map}).__sitesMap;
+    type Shape={properties?:{kind?:string};geometry:{type:"Polygon";coordinates:number[][][]}|{type:"LineString";coordinates:number[][]}|{type:"Point";coordinates:number[]}};
+    const data=await map?.getSource<import("maplibre-gl").GeoJSONSource>("analyzed-spaces")?.getData() as {type:string;features:Shape[]}|undefined;
+    if (data?.type!=="FeatureCollection") return null;
+    const pct=([x,y]:number[])=>[Math.round(100*(x-west)/(east-west)),Math.round(100*(y-north)/(south-north))];
+    const stalls=data.features.flatMap(f=>f.properties?.kind==="stalls" && f.geometry.type==="Polygon" ? [pct(f.geometry.coordinates[0][0])] : []);
+    const paths=data.features.flatMap(f=>f.properties?.kind==="approach" && f.geometry.type==="LineString" ? [f.geometry.coordinates.map(pct)] : []);
+    return {count:stalls.length,start:stalls[0] ?? null,paths};
+  },bounds);
+  await page.goto("/?spaces=1&spaceSite="+id);
+  const alpha={count:4,start:[20,10],paths:[cases[0].route.approach]};
+  const beta={count:4,start:[62,52],paths:[cases[1].route.approach]};
+  const arrows=page.getByTestId("vehicle-approach").first();
+  await expect(choice).toHaveValue("study:alpha");
+  await expect(panel).toContainText("Partial route");
+  await expect.poll(()=>drawing(studyImage.bounds)).toEqual(alpha);
+  await expect(arrows).toBeVisible();
+  await expect(arrows).toHaveAttribute("data-status","partial");
+  await work.getByRole("button",{name:"Next layout",exact:true}).click();
+  await expect(choice).toHaveValue("study:beta");
+  await expect(panel).toContainText("Access conflict");
+  await expect(arrows).toHaveAttribute("data-status","conflict");
+  await expect.poll(()=>drawing(studyImage.bounds)).toEqual(beta);
+  await work.getByRole("button",{name:"Previous layout",exact:true}).click();
+  await expect.poll(()=>drawing(studyImage.bounds)).toEqual(alpha);
+  await work.getByRole("button",{name:"Hide overlays"}).click();
+  await expect.poll(()=>drawing(studyImage.bounds)).toEqual({count:0,start:null,paths:[]});
+  await work.getByRole("button",{name:"Show overlays"}).click();
+  await expect.poll(()=>drawing(studyImage.bounds)).toEqual(alpha);
+  if (info.project.name==="desktop") {
+    const card=work.getByRole("group",{name:"Compare scenarios"}).getByRole("button",{name:/South row/});
+    await card.click();
+    await expect(card).toHaveAttribute("aria-pressed","true");
+    await expect(choice).toHaveValue("study:beta");
+    await expect.poll(()=>drawing(studyImage.bounds)).toEqual(beta);
+  }
+  await choice.selectOption("0");
+  await expect(panel).toContainText("No approach drawn");
+  const original={count:3,start:[40,30],paths:[]};
+  await expect.poll(()=>drawing(frame.bounds)).toEqual(original);
+  await page.goto("/?"+new URLSearchParams({spaces:"1",spaceSite:id,mix:"Original row"}));
+  await expect(panel.getByText("3 stalls sketched",{exact:true})).toBeVisible();
+  await expect.poll(()=>drawing(frame.bounds)).toEqual(original);
 });

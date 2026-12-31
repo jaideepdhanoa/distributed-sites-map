@@ -4,7 +4,7 @@ import { useEffect, useMemo, useReducer, useRef } from "react";
 import { createPortal } from "react-dom";
 import type { GuideMode } from "@/lib/spaces/layoutAnnotations";
 import { LayoutGuide } from "./LayoutGuide";
-import { filedApproach } from "@/lib/spaces/layoutAnnotations";
+import { VehicleApproach, ApproachPins, approachLines, conflictColor, pathColor, pathInk, type ApproachDetails } from "./VehicleApproach";
 import {
   LngLatBounds,
   Marker,
@@ -28,6 +28,7 @@ const layers = [
   "space-proposal-fill",
   "space-proposal-line",
   "space-team-line",
+  "space-approach-halo",
   "space-approach-line",
 ];
 const palette: ExpressionSpecification = [
@@ -39,7 +40,7 @@ const palette: ExpressionSpecification = [
   spaceMapColors.focused,
   ["match", ["get", "kind"], "bay", spaceMapColors.bay, spaceMapColors.outdoor],
 ];
-type Props = {
+type Props = ApproachDetails & {
   map: Map | null;
   sites: MapSpaceSite[];
   site?: MapSpaceSite;
@@ -57,7 +58,9 @@ type Props = {
 };
 
 export default function SpaceGeography(props: Props) {
-  const { map, sites, site, active, draft, image, edit, workspace, muted, layout, overlays, sketch, whole } = props;
+  const { map, sites, site, active, draft, image, edit, workspace, muted, layout, overlays, sketch, whole, parcel } = props;
+  const route = props.route?.frameId === site?.frame.id ? props.route : undefined;
+  const lines = useMemo(() => approachLines(sketch, route), [sketch, route]);
   const latest = useRef(props);
   latest.current = props;
   const collection = useMemo(() => {
@@ -66,8 +69,11 @@ export default function SpaceGeography(props: Props) {
       geometry: { type: "Point"; coordinates: Point } | {type:"LineString"; coordinates:Point[]} | { type: "Polygon"; coordinates: Point[][] };
       properties: Record<string, string | boolean | number>;
     }[] = [];
-    for (const item of sites) {
-      const selected = item.id === site?.id;
+    for (const record of sites) {
+      const selected = record.id === site?.id;
+      // A field study can have its own frame and zones. Replace the base
+      // outlines together with the stalls to avoid ghost rows beneath it.
+      const item = selected && site ? site : record;
       if (workspace && item.center)
         features.push({
           type: "Feature",
@@ -106,12 +112,12 @@ export default function SpaceGeography(props: Props) {
           properties:{kind,site:site.id,area:"",focused:false,solid:true}});
       }
     }
-    const approach=filedApproach(sketch);
-    if (approach.length && site?.frame.bounds && overlays) features.push({
-      type:"Feature",geometry:{type:"LineString",coordinates:approach.map(p=>worldPoint(p,site.frame.bounds!))},properties:{kind:"approach"}
+    if (site?.frame.bounds && overlays) for (const line of lines) features.push({
+      type:"Feature",geometry:{type:"LineString",coordinates:line.map(p=>worldPoint(p,site.frame.bounds!))},
+      properties:{kind:"approach",site:site.id,blocked:route?.status==="conflict"}
     });
     return { type: "FeatureCollection" as const, features };
-  }, [sites, site, active, draft, workspace, layout, overlays, sketch]);
+  }, [sites, site, active, draft, workspace, layout, overlays, sketch, lines, route]);
   const data = useRef(collection);
   data.current = collection;
   useEffect(() => {
@@ -168,7 +174,8 @@ export default function SpaceGeography(props: Props) {
         minzoom: 15,
         source: sourceId,
         filter: ["==", ["geometry-type"], "Polygon"],
-        paint: { "fill-color": palette, "fill-opacity": ["case", ["get", "focused"], 0.52, 0.28] },
+        paint: { "fill-color": palette, "fill-opacity": ["case", ["==",["get","kind"],"stalls"], .82,
+          ["==",["get","kind"],"aisles"], .42, ["get", "focused"], .52, .21] },
       });
       for (const solid of [false, true])
         map.addLayer({
@@ -178,19 +185,25 @@ export default function SpaceGeography(props: Props) {
           source: sourceId,
           filter: ["all", ["==", ["geometry-type"], "Polygon"], ["==", ["get", "solid"], solid]],
           paint: {
-            "line-color": palette,
-            "line-width": ["case", ["get", "focused"], 4, 2.5],
+            "line-color": ["case", ["==",["get","kind"],"stalls"], "#fffdf8", palette],
+            "line-width": ["case", ["==",["get","kind"],"stalls"], 1.35, ["get", "focused"], 4, 2.5],
             ...(solid ? {} : { "line-dasharray": [3, 2] }),
           },
         });
-      map.addLayer({id:layers[5],type:"line",source:sourceId,minzoom:15,filter:["==",["geometry-type"],"LineString"],
-        paint:{"line-color":spaceMapColors.approach,"line-width":3,"line-dasharray":[2,1]}});
+      const paths: FilterSpecification = ["==", ["geometry-type"], "LineString"];
+      map.addLayer({id:layers[5],type:"line",source:sourceId,minzoom:15,filter:paths,
+        layout:{"line-join":"round","line-cap":"round"},
+        paint:{"line-color":pathInk,"line-width":6}});
+      map.addLayer({id:layers[6],type:"line",source:sourceId,minzoom:15,filter:paths,
+        layout:{"line-join":"round"},
+        paint:{"line-color":["case",["get","blocked"],conflictColor,pathColor],"line-width":3,"line-dasharray":[3,1.5]}});
     }
     if (map.isStyleLoaded() || map.getSource("sites") || map.getSource(sourceId)) install();
     else map.once("style.load", install);
     const canvas = map.getCanvasContainer();
     function pick(event: MouseEvent) {
       if (!map || !map.getLayer(layers[2])) return;
+      if (event.target instanceof Element && event.target.closest("[data-approach-pin]")) return;
       const rect = map.getCanvas().getBoundingClientRect();
       const hits = map.queryRenderedFeatures([event.clientX - rect.left, event.clientY - rect.top], {
         layers: [layers[2], layers[0]],
@@ -234,7 +247,7 @@ export default function SpaceGeography(props: Props) {
       : null;
   const selectedBounds = useMemo(() => {
     const points = whole && site ? [
-      ...site.zones.flatMap(z => z.points), ...filedApproach(sketch),
+      ...site.zones.flatMap(z => z.points), ...(parcel ?? []), ...lines.flat(), ...(route?.band ?? []), ...(route?.obstacles?.flat() ?? []),
       ...(sketch?.aisles.flat() ?? []), ...(sketch?.stalls.flat() ?? []),
     ] : active?.points;
     if (!bounds || !points?.length) return bounds;
@@ -244,7 +257,7 @@ export default function SpaceGeography(props: Props) {
     const context = LngLatBounds.fromLngLat(footprint.getSouthWest(), 15);
     context.extend(LngLatBounds.fromLngLat(footprint.getNorthEast(), 15));
     return [context.getWest(), context.getNorth(), context.getEast(), context.getSouth()];
-  }, [bounds, active, whole, site, sketch]);
+  }, [bounds, active, whole, site, sketch, lines, route, parcel]);
   const cameraBounds = (selectedBounds || extent)?.join(",");
   useEffect(() => {
     if (!map || !cameraBounds || !workspace || muted) return;
@@ -260,9 +273,11 @@ export default function SpaceGeography(props: Props) {
       const headerBottom = header ? header.bottom - canvasBox.top + 8 : 0;
       const top = Math.max(phone ? 76 : 86, Math.ceil(headerBottom));
       const inspector = stage?.querySelector(".space-map-inspector[data-placed]");
+      const strip = !phone && stage?.querySelector(".space-layout-strip")?.getBoundingClientRect();
+      const bottom = strip && strip.height ? Math.max(45, Math.ceil(canvasBox.bottom-strip.top)+8) : 45;
       const desktopPadding = inspector
-        ? clearPanelPadding(canvasBox, inspector.getBoundingClientRect(), { top, bottom: 45, left: 45, right: 45 })
-        : { top, bottom: 45, left: 45, right: 340 };
+        ? clearPanelPadding(canvasBox, inspector.getBoundingClientRect(), { top, bottom, left: 45, right: 45 })
+        : { top, bottom, left: 45, right: 340 };
       map.fitBounds(
         [
           [w, s],
@@ -273,7 +288,7 @@ export default function SpaceGeography(props: Props) {
           padding: phone
             ? {
                 top: Math.min(top, Math.floor(canvas.clientHeight * 0.42)),
-                bottom: Math.round(map.getContainer().clientHeight * (site ? 0.34 : 0.54)),
+                bottom: Math.round(map.getContainer().clientHeight * (site ? 0.42 : 0.54)),
                 left: 20,
                 right: 20,
               }
@@ -284,7 +299,7 @@ export default function SpaceGeography(props: Props) {
     }
     const frame = requestAnimationFrame(focus);
     return () => cancelAnimationFrame(frame);
-  }, [map, cameraBounds, Boolean(site), workspace, muted]);
+  }, [map, cameraBounds, Boolean(site), Boolean(route), Boolean(parcel), workspace, muted]);
   useEffect(() => {
     if (!map || !image?.bounds || !workspace || muted) return;
     const [w, n, e, s] = image.bounds,
@@ -349,13 +364,16 @@ export default function SpaceGeography(props: Props) {
   useEffect(() => {
     if (bounds && draft) draft.forEach((p, i) => markers.current[i]?.setLngLat(worldPoint(p, bounds)));
   }, [draft, bounds]);
-  if (!map || !site || !bounds || muted || !overlays || !props.guide || edit || draft) return null;
-  return <MapGuide mode={props.mode} map={map} bounds={bounds} active={active?.label} sketch={sketch}
+  if (!map || !site || !bounds || muted || !overlays || edit || draft) return null;
+  if (!props.guide && !parcel && !route) return null;
+  return <MapGuide mode={props.mode} map={map} bounds={bounds} active={active?.label} sketch={sketch} lines={lines} route={route}
+    parcel={parcel} pin={props.pin} onPin={props.onPin} guide={Boolean(props.guide)}
     zones={site.zones.filter(z=>layout==="all" || z.kind==="clear" || kinds[z.kind].option===layout)} />;
 }
 
-function MapGuide({map, bounds, zones, active, sketch, mode}: {
-  mode?: GuideMode;
+function MapGuide({map, bounds, zones, active, sketch, mode, lines, route, parcel, pin, onPin, guide}: ApproachDetails & {
+  mode?: GuideMode; guide: boolean;
+  lines: Point[][];
   map:Map; bounds:NonNullable<Aerial["bounds"]>; zones:MapZone[]; active?:string; sketch:Props["sketch"];
 }) {
   const [,refresh]=useReducer((revision:number)=>revision+1,0);
@@ -371,12 +389,16 @@ function MapGuide({map, bounds, zones, active, sketch, mode}: {
   const container=map.getCanvasContainer();
   const {clientWidth:width,clientHeight:height}=map.getContainer();
   if (!width || !height) return null;
-  return createPortal(<svg aria-hidden="true" width={width} height={height}
+  const project = (point:Point):Point => {
+    const {x,y} = map.project(worldPoint(point,bounds));
+    return [x,y];
+  };
+  const pins = guide && lines.length>0 && route && onPin && (pin!=null || (mode ?? "clean")!=="clean");
+  return createPortal(<svg aria-hidden={!pins} width={width} height={height}
     style={{position:"absolute",inset:0,pointerEvents:"none"}}>
-    <LayoutGuide mode={mode} zones={zones} active={active} sketch={sketch} viewport={{x:0,y:0,width,height}}
-      project={point=>{
-        const {x,y}=map.project(worldPoint(point,bounds));
-        return [x,y];
-      }} />
+    <VehicleApproach map lines={lines} route={route} parcel={parcel} project={project} guide={guide} />
+    {guide && <LayoutGuide mode={mode} zones={zones} active={active} sketch={sketch} viewport={{x:0,y:0,width,height}}
+      project={project} directions={false} />}
+    {pins && <ApproachPins route={route} project={project} pin={pin} onPin={onPin}/>}
   </svg>,container);
 }

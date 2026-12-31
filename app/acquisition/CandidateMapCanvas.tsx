@@ -80,7 +80,7 @@ export default function CandidateMapCanvas({ pins, areas, selectedId, onSelect, 
           cluster: true, clusterRadius: 36, clusterMaxZoom: 15 });
         current.addLayer({ id: "property-dots", type: "circle", source: "properties", paint: {
           "circle-radius": ["case", ["has", "point_count"], 17, 8],
-          "circle-color": ["case", ["in", ["get", "basis"], ["literal", ["Address match", "Postcode area"]]], "#976c2c", "#1e4636"],
+          "circle-color": ["case", ["in", ["get", "basis"], ["literal", ["Address match", "City assumed from market", "Postcode area"]]], "#976c2c", "#1e4636"],
           "circle-stroke-width": 2, "circle-stroke-color": "#fffdf8",
         } });
         if (style.glyphs) current.addLayer({ id: "property-count", type: "symbol", source: "properties", filter: ["has", "point_count"],

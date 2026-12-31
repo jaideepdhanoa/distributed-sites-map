@@ -83,8 +83,8 @@ export function addLocationResearch(report: PropertyResearchResult, dossier: Loc
   if (!dossier.point || !dossier.source || dossier.conflictingSources) return;
   const { latitude, longitude } = dossier.point;
   const stamp = currentSnapshotMeta()?.createdAt || null;
-  const pin = dossier.status === "official-pin" ? "Verified official parcel pin" : dossier.status === "geocoded" ? "Approximate address-range pin" : dossier.status === "postcode-area" ? "Approximate postcode-centre pin" : "Source-provided pin";
-  addResearchFinding(report,"parcel",{label:pin,value:[latitude,longitude].map(n=>n.toFixed(5)).join(", "),basis:dossier.status==="official-pin"?"verified":dossier.status==="geocoded"||dossier.status==="postcode-area"?"mapped":"reported",
+  const pin = dossier.status === "official-pin" ? "Verified official parcel pin" : dossier.status === "geocoded" ? "Approximate address-range pin" : dossier.status === "market-city" ? "Approximate address-range pin, city assumed from market" : dossier.status === "postcode-area" ? "Approximate postcode-centre pin" : "Source-provided pin";
+  addResearchFinding(report,"parcel",{label:pin,value:[latitude,longitude].map(n=>n.toFixed(5)).join(", "),basis:dossier.status==="official-pin"?"verified":dossier.status==="geocoded"||dossier.status==="market-city"||dossier.status==="postcode-area"?"mapped":"reported",
     source:dossier.source.label,date:dossier.source.observedAt,href:researchSourceUrl(dossier.source.url),premises});
   if (full) {
     const parcel = screenCachedParcels(dossier.point,dossier.operatingMarket,readGeneratedOptional("parcels.geojson"),stamp);

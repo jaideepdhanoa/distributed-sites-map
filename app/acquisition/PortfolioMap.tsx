@@ -96,8 +96,9 @@ export default function PortfolioMap({ sites, selectedId, onSelect, onMarket, on
       <strong>{pins.length} mapped · {unpinned} without a visible pin</strong>
       {areas.length > 0 && <span><i className="candidate-key-area" aria-hidden="true"/>{grouped} shown by market area</span>}
       {pins.some(pin => pin.basis === "Address match") && <span><i className="candidate-key-match" aria-hidden="true"/>Approximate address match</span>}
+      {pins.some(pin => pin.basis === "City assumed from market") && <span><i className="candidate-key-match" aria-hidden="true"/>Approximate match, city assumed from market</span>}
       {pins.some(pin => pin.basis === "Postcode area") && <span><i className="candidate-key-match" aria-hidden="true"/>Approximate UK postcode centre</span>}
-      {pins.some(pin => pin.basis !== "Address match" && pin.basis !== "Postcode area") && <span><i className="candidate-key-source" aria-hidden="true"/>Source or reviewed pin</span>}
+      {pins.some(pin => pin.basis !== "Address match" && pin.basis !== "City assumed from market" && pin.basis !== "Postcode area") && <span><i className="candidate-key-source" aria-hidden="true"/>Source or reviewed pin</span>}
       {data.degraded && <span role="status">Linked coordinates temporarily unavailable</span>}
     </div>}
     {!adjacentList && included.length > 0 && <ul className="acq-map-sites">{included.map(site => <li key={site.id}>

@@ -30,6 +30,13 @@ const chargingSteps = new Map([
   ["Reconcile small-layout annual ledger", "annual-ledger"],
   ["Reconcile small-layout headline", "layout-headline"],
 ]);
+const historySteps = new Map([
+  ["Load card evidence", "card-evidence"],
+  ["Verify intake and view coverage", "intake-coverage"],
+  ["Open site fit on the requested record", "site-fit"],
+  ["Match card history and viewer", "history-viewer"],
+  ["Match card view rows", "view-rows"],
+]);
 const sharedSteps = new Map([
   ["Load published acquisition rows", "published-rows"],
   ["Check published acquisition order", "roster-order"],
@@ -41,7 +48,7 @@ const sharedSteps = new Map([
   ["Open shared parcel on the map", "map-open"],
   ["Return from parcel to its filed ledger", "map-return"],
 ]);
-const phaseCodes = new Set([...sharedSteps.values(), ...phases.values(), ...chargingSteps.values(), "execution", "startup", "completion"]);
+const phaseCodes = new Set([...sharedSteps.values(), ...historySteps.values(), ...phases.values(), ...chargingSteps.values(), "execution", "startup", "completion"]);
 const statuses = new Map([["passed","passed"], ["failed","failed"], ["timedOut","timed-out"],
   ["interrupted","interrupted"], ["skipped","skipped"]]);
 const statusCodes = new Set([...statuses.values(), "unavailable", "unexpected-pass"]);
@@ -54,6 +61,9 @@ function failurePhase(steps, code) {
     }
     if (code === "charging-outliers" && step.category === "test.step" && step.error && chargingSteps.has(step.title)) {
       return chargingSteps.get(step.title);
+    }
+    if (code === "card-history" && step.category === "test.step" && step.error && historySteps.has(step.title)) {
+      return historySteps.get(step.title);
     }
     const child = failurePhase(step.steps, code);
     if (child) return child;

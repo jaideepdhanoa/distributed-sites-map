@@ -1,5 +1,6 @@
 import { spaceMapColors } from "../lib/spaces/mapColors";
 import {mapChargingRangeMatches} from "../scripts/map-charging-range.cjs";
+import {headlineFootprint} from "../lib/charging/calibration";
 import {preliminaryCost} from "../lib/charging/preliminary";
 import type {DealProps} from "../lib/types";
 import type {PurchaseAssumptions} from "../lib/purchaseReview";
@@ -144,9 +145,16 @@ test("open released charging assumptions from the portfolio",async({page})=>{
   const params=new URLSearchParams({view:"explain",site:record!.id});
   if(record!.charging?.selected)params.set("case",record!.charging.selected);
   await page.goto("/charging?"+params);
-  if(record!.charging?.selected)await expect(page.getByLabel("Work on a case")).toHaveValue(record!.charging.selected);
-  // A priced shared layout opens its cost ledger; a site without one keeps the detailed case, its screening or layout view.
-  await expect(page.getByRole("region",{name:/^(Cost per charge explanation|Preliminary site cost|Calculation and sensitivity|Charging layout comparison)$/}).first()).toBeVisible();
+  const selected=record!.charging?.selected;
+  if(selected)expect(data.history.some((row:SavedCase)=>row.id+":"+row.revision===selected)).toBe(true);
+  // The same revision opens in the saved-scenario ledger on a priced footprint and the case editor otherwise.
+  if(headlineFootprint(data.site.charging)){
+    await expect(page.getByRole("region",{name:"Calculation and sensitivity",exact:true})).toBeVisible();
+    if(selected)await expect(page.getByLabel("Saved scenarios")).toHaveValue("case:"+selected);
+  }else{
+    await expect(page.getByRole("region",{name:/^(Cost per charge explanation|Preliminary site cost|Charging layout comparison)$/}).first()).toBeVisible();
+    if(selected)await expect(page.getByLabel("Work on a case")).toHaveValue(selected);
+  }
 });
 
 test("explain a preliminary range with a conditional aisle on desktop and phone", async ({page}, info) => {

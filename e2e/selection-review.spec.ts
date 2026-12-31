@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { amounts } from "../lib/charging/model";
 import { marketSequence,meritVersion } from "../lib/charging/merit";
+import { matchingOption } from "../lib/selection/opportunity";
 import { pipelineTrack } from "../lib/selection/pipelineTrack";
 import type { SelectionRow } from "../lib/selection/screen";
 import { test, expect } from "@playwright/test";
@@ -78,15 +79,17 @@ test("released selection review joins uniquely and serves active rows", async ({
     page.goto("/selection-review"),
   ]);
   const pageRows:SelectionRow[] = (await pageData.json()).rows;
-  const chargingCount = pageRows.filter(row => (row.pipelineTrack ?? pipelineTrack(row.review?.primary.disposition)) === "charging").length;
-  await expect(page.getByText(new RegExp(`^\\d+ of ${chargingCount} active sites$`))).toBeVisible();
+  const chargingTrack = (row:SelectionRow) => (row.pipelineTrack ?? pipelineTrack(row.review?.primary.disposition)) === "charging";
+  const chargingRows = pageRows.filter(chargingTrack);
+  const visible = chargingRows.filter(row => !row.review || matchingOption(row.review,"",""));
+  await expect(page.getByText(`All markets · ${visible.length} of ${chargingRows.length} active sites`,{exact:true})).toBeVisible();
   const [shortlistData] = await Promise.all([
     page.waitForResponse(response => new URL(response.url()).pathname === "/api/data/selection-review"),
     page.goto("/selection-review?disposition=Shortlist"),
   ]);
   const shortlistRows:SelectionRow[] = (await shortlistData.json()).rows;
-  const shortlisted=shortlistRows.filter(row=>
-    (row.pipelineTrack ?? pipelineTrack(row.review?.primary.disposition))==="charging" && row.review?.primary.disposition==="Shortlist");
+  const pipeline=shortlistRows.filter(chargingTrack);
+  const shortlisted=pipeline.filter(row=>row.review?.primary.disposition==="Shortlist");
   // Keep production names, prices and IDs out of the public run log.
   expect(shortlisted.every(row=>{
     const offer=row.charging?.offerCase;
@@ -96,8 +99,11 @@ test("released selection review joins uniquely and serves active rows", async ({
       !!point && offer.offer<=offer.ask && offer.offer/offer.ask>=0.65-1e-12 && offer.offer<=point.ceiling+1e-6;
   })).toBe(true);
   const cards=page.locator(".shortlist-results > li");
-  await expect(page.getByText(new RegExp(`^${shortlisted.length} shortlisted`))).toBeVisible();
-  await expect(cards.getByText("Conditional shortlist",{exact:true})).toHaveCount(shortlisted.filter(row=>row.review?.shortlistConcern).length);
+  const conditional=shortlisted.filter(row=>row.review?.shortlistConcern).length;
+  const detail=conditional ? ` (${conditional} conditional)` : "";
+  await expect(page.getByText(`All markets · ${shortlisted.length} shortlisted${detail} · ${pipeline.length} active pipeline sites`,{exact:true})).toBeVisible();
+  await expect(cards).toHaveCount(shortlisted.length);
+  await expect(cards.getByText("Conditional shortlist",{exact:true})).toHaveCount(conditional);
   expect(shortlisted.every(row=>!row.pendingDrop || Boolean(row.review?.shortlistConcern))).toBe(true);
   const renderedIds=await cards.evaluateAll(elements=>elements.map(el=>el.id));
   expect(renderedIds.length===shortlisted.length && shortlisted.every(row=>renderedIds.includes(row.id))).toBe(true);

@@ -355,10 +355,15 @@ test("the cron routes require CRON_SECRET and dispatch only their own workflow",
 test("cron routes are on the catch-all and reject the other methods", async () => {
   const parts = ["cron", "workbook-sync"];
   const options = await dispatch("OPTIONS", new NextRequest("http://localhost/api/cron/workbook-sync"), parts);
-  assert.equal(options.headers.get("allow"), "GET, HEAD, OPTIONS");
-  const postedRoute = await dispatch("POST", new NextRequest("http://localhost/api/cron/workbook-sync"), parts);
-  assert.equal(postedRoute.status, 405);
-  assert.equal(await postedRoute.text(), "");
+  assert.equal(options.headers.get("allow"), "GET, HEAD, OPTIONS, POST");
+  const endpoint = "http://localhost/api/cron/workbook-sync";
+  const postedRoute = await dispatch("POST", new NextRequest(endpoint, { method: "POST" }), parts);
+  assert.equal(postedRoute.status, 403);
+  for (const method of ["PUT", "PATCH", "DELETE"]) {
+    const refused = await dispatch(method, new NextRequest(endpoint, { method }), parts);
+    assert.equal(refused.status, 405);
+    assert.equal(await refused.text(), "");
+  }
   const source = readFileSync("lib/api/dispatch.ts", "utf8");
   assert.match(source, /parts\[0\] === "cron"/);
 });

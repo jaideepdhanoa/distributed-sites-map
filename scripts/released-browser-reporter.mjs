@@ -40,6 +40,9 @@ const historySteps = new Map([
 ]);
 const sharedSteps = new Map([
   ["Load published acquisition rows", "published-rows"],
+  ["Open published acquisition review", "roster-page"],
+  ["Check published acquisition revision", "roster-revision"],
+  ["Check published acquisition count", "roster-count"],
   ["Check published acquisition order", "roster-order"],
   ["Compare exported acquisition rows", "csv"],
   ["Check acquisition card costs and links", "card-links"],

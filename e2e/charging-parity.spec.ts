@@ -419,10 +419,14 @@ test("open released charging combinations at equal utilization",async({page})=>{
     count+=mixes.length;
     const estimate=deal.charging?.preliminary;
     if (estimate && "layouts" in estimate) {
+      // A blocked approach stays on the map for review but cannot carry a price.
+      const blocked=new Set((deal.chargingSpace?.layouts ?? []).filter(l=>l.accessConflict).map(l=>l.mixId));
+      expect(estimate.layouts.every(l=>!l.accessConflict && !blocked.has(l.mixId))).toBe(true);
+      const eligible=mixes.filter(m=>!m.accessConflict);
       const prices=estimate.layouts.filter(l=>l.system);
       const rate=prices[0]?.base.sessions/prices[0]?.stalls;
-      expect(mixes.every(m=>prices.some(l=>l.mixId===m.mixId)) && prices.every(l=>
-        mixes.some(m=>l.mixId===m.mixId && l.stalls===m.stalls && l.condition===m.condition) &&
+      expect(eligible.every(m=>prices.some(l=>l.mixId===m.mixId)) && prices.every(l=>
+        eligible.some(m=>l.mixId===m.mixId && l.stalls===m.stalls && l.condition===m.condition) &&
         Math.abs(l.base.sessions/l.stalls-rate)<1e-6)).toBe(true);
       priced+=prices.length;
     }

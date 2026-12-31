@@ -123,14 +123,19 @@ export function browserQueueOptions(params:URLSearchParams):Options|null {
   }catch{return null;}
 }
 
+/** Apply the same eligibility and privacy rules before loading attempt history and before paging. */
+export function browserQueueSites(sites:SpaceSite[],scope:Options["scope"]) {
+  return sites.filter(site=>(scope==="all" || eligibleInspectionSite(site)) && spaceIdentity(site.id) && !site.linkedSiteIds.some(isProtectedId) &&
+    !(site.source && (("land_only" in site.source && site.source.land_only===true) || ("quarantine" in site.source && site.source.quarantine===true))));
+}
+
 export function browserQueuePage(sites:SpaceSite[],attemptFor:(s:SpaceSite)=>Attempt,options:Options,now=new Date()) {
   const counts={ready:0,revisit:0,waiting:0,current:0,held:0};
   const group=()=>({...counts,first:0});
   const countsByKind={pipeline:group(),universe:group()};
   const countsByMarket={PHX:group(),LAS:group(),MIA:group(),SNA:group()};
   const asOf=options.asOf || now.toISOString();
-  const candidates=sites.filter(site=>(options.scope==="all" || eligibleInspectionSite(site)) && spaceIdentity(site.id) && !site.linkedSiteIds.some(isProtectedId) &&
-    !(site.source && (("land_only" in site.source && site.source.land_only===true) || ("quarantine" in site.source && site.source.quarantine===true)))).map(site=>{
+  const candidates=browserQueueSites(sites,options.scope).map(site=>{
     const attempt=attemptFor(site);
     const work=browserQueueState(site,attempt,now);
     counts[work.state]++;

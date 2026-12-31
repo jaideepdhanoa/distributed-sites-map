@@ -4,7 +4,7 @@ import { currentPhotoChecks } from "@/lib/spaces/photoChecks";
 import { NextResponse } from "next/server";
 import { roleAllows } from "@/lib/actions/roles";
 import { canReadFinancials } from "@/lib/agent/access";
-import { groundScreenInventory, readGroundScreenReceipts, siteGroundScreen } from "@/lib/spaces/automatedGround";
+import { groundScreenInventory, readGroundScreenReceipts } from "@/lib/spaces/automatedGround";
 import { isSession, privateHeaders, requireUser } from "@/lib/guard";
 import { mapCatalog } from "@/lib/spaces/mapCatalogLoad";
 import { visitAnalysis } from "@/lib/spaces/visitAnalysis";
@@ -28,7 +28,7 @@ import { summarizeAngleCoverage } from "@/lib/spaces/angleCoverage";
 import { siteFrontageOrientation } from "@/lib/spaces/frontage";
 import { browserAngleChecks, browserAngleFindings, browserGroundSummary } from "@/lib/spaces/browserGround";
 import { readInspectionAreas, browserGroundReadback, readBrowserQueueAttempt, readBrowserGroundReview } from "@/lib/spaces/browserGroundLoad";
-import { browserQueueOptions, browserQueuePage, browserWorkRow, browserQueueState } from "@/lib/spaces/browserQueue";
+import { browserQueueOptions, browserQueuePage, browserQueueSites, browserWorkRow, browserQueueState } from "@/lib/spaces/browserQueue";
 import { browserLayoutDelta, logReviewCoverage } from "@/lib/spaces/reviewCoverageLog";
 import type { Assessment } from "@/lib/spaces/options";
 
@@ -58,7 +58,7 @@ export async function GET(request: Request) {
     const options=browserQueueOptions(params);
     if (!options) return json({error:"Invalid queue page, scope or cursor."},400);
     const now=new Date();
-    const sites=await readSpaceInventory();
+    const sites=browserQueueSites(await readSpaceInventory(),options.scope);
     const attempts=new Map(sites.map(site=>[site.id,readBrowserQueueAttempt(site)]));
     const reviewedIds=sites.filter(site=>attempts.get(site.id)?.review).map(site=>site.id);
     const history=await readReviewTracking(reviewedIds,true).catch(()=>null);
@@ -134,10 +134,8 @@ export async function GET(request: Request) {
   const browserFit=photoChecks.some(c=>c.browserViewKey && c.anchored && !c.referenceOnly && c.effect==="constraint")
     ? pipelineFit(mapped,selected?.row,outlinesCurrent,site?.source?.bays_that_fit) : undefined;
   const detail=spatialOnly(selected ?? null,session.actionRole);
-  const [review, tracking] = await Promise.all([
-    siteGroundScreen(site),
-    site ? readReviewTracking([id]).catch(() => null) : null
-  ]);
+  const review=groundReceipts.detail ?? {status:"no-source",findings:[]};
+  const tracking=site ? await readReviewTracking([id]).catch(() => null) : null;
   const viewer = siteFrontageOrientation(site);
   const browserReview = site ? readBrowserGroundReview(id,site) : null;
   const fit=browserFit ?? (site ? pipelineFit(mapped,selected?.row,outlinesCurrent,site.source?.bays_that_fit) : undefined);

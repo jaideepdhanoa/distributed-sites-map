@@ -156,19 +156,9 @@ async function publishedGroundReceipts(sources: Source[], revision: Revision) {
   });
 }
 
-export async function siteGroundScreen(site:SpaceSite|undefined):Promise<Review> {
-  const source=site && groundScreenSource(site);
-  if(!source) return empty("no-source");
-  try{
-    const revision=await photoEvidenceRevision(source.files.map(p=>p.file.name));
-    const [record]=await publishedGroundReceipts([source],revision);
-    return record ?? empty(groundModelConfig()?"waiting":"unconfigured");
-  }catch{return empty("unavailable");}
-}
-
-/** One manifest read and one private Redis request per batch; never perform discovery while serving a read. */
+/** Keep the full single-site status for the card, but only publish reviewed receipts to assessment consumers. */
 export async function readGroundScreenReceipts(sites:SpaceSite[]) {
-  const result = Object.assign(new Map<string,GroundReceipt>(),{available:true});
+  const result = Object.assign(new Map<string,GroundReceipt>(),{available:true,detail:sites.length===1 ? empty("no-source") : undefined});
   const sources = sites.flatMap(site => { const source=groundScreenSource(site); return source ? [source] : []; });
   if (!sources.length) return result;
   try {
@@ -178,10 +168,14 @@ export async function readGroundScreenReceipts(sites:SpaceSite[]) {
       const values=await publishedGroundReceipts(group,revision);
       group.forEach((s,i) => {
         const row=values[i];
+        if (sites.length===1) result.detail=row ?? empty(groundModelConfig()?"waiting":"unconfigured");
         if (row?.status === "reviewed") result.set(s.site.id,row);
       });
     }
-  } catch { result.available=false; }
+  } catch {
+    result.available=false;
+    if (sites.length===1) result.detail=empty("unavailable");
+  }
   return result;
 }
 

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { EXCLUDED_SITE_ID } from "../../lib/alerts/excluded";
-import { browserQueueOptions,browserQueuePage,browserWorkRow,browserQueueState } from "../../lib/spaces/browserQueue";
+import { browserQueueOptions,browserQueuePage,browserQueueSites,browserWorkRow,browserQueueState } from "../../lib/spaces/browserQueue";
 import { browserAngleChecks, type BrowserGroundReview } from "../../lib/spaces/browserGround";
 import type { SpaceSite } from "../../lib/spaces/spacePortfolio";
 
@@ -20,6 +20,8 @@ test("every canonical site has one result across bounded pages and a held target
   const samples=[site("WB-PHX-9900",{kind:"universe"}),site("PIPE-PHX-9900"),site("PIPE-PHX-9901",{streetAddress:"Confidential address",geometry:{type:"Point",coordinates:[1,2]}}),
     site(EXCLUDED_SITE_ID),site("PIPE-PHX-9902",{linkedSiteIds:[EXCLUDED_SITE_ID]}),
     site("WB-PHX-9902",{kind:"universe",source:{deal_id:"WB-PHX-9902",kind:"universe",land_only:true} as SpaceSite["source"]})];
+  assert.deepEqual(browserQueueSites(samples,"due"),[samples[1]]);
+  assert.deepEqual(browserQueueSites(samples,"all"),samples.slice(0,3));
   const first=browserQueuePage(samples,noAttempt,pageOpts({scope:"all",limit:"1"}),now);
   assert.equal(first.totalRecords,3); assert.equal(first.page[0].site.id,"PIPE-PHX-9900");
   assert.ok(first.nextCursor);

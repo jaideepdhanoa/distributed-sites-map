@@ -28,6 +28,11 @@ export type PacketReport = {
   evidence?: {label:string; url:string}[]; // local/data image or link
   provenance?: string;
   alternative?: string;
+  // Read-only presentation metadata from the selected proposal option.
+  siteReview?: {
+    layout:string; fit:string; control:string; visit:string;
+    loadKw:number|null; powerStatus:string; powerSource:string; hasStress:boolean;
+  };
 };
 
 export type PacketKind = "memo" | "slides" | "seller";
@@ -97,11 +102,115 @@ function matrices(p:PacketReport,e:Economics,title:string):Section[] {
   }
   return pages;
 }
-function internal(p:PacketReport):Section[] {
+
+// A single option drives all six decision pages. The appendix retains the full
+// saved comparison and discrepancies, even if a stress changes the stall count.
+function openingLedger(b:Economics, plan:Evaluation) {
+  if (!plan.ok) return label("Complete the model.",note(plan.missing.join(", ")));
+  const r=plan.result;
+  const area=b.structure==="area-lease";
+  const build=b.stalls!*b.unitBuild!;
+  const works=build+b.conversion!+b.upgrade!;
+  const upfront=area ? "No property purchase" : money(b.price)+" plus "+money(b.price!*b.closing!/100)+" closing";
+  const cash=area ? 12*r.monthlyEquivalent : -r.annualCash;
+  const rows:[string,number][]=[
+    ["Infrastructure tax ("+pct(b.tax)+")",works*b.tax!/100],
+    ["Staffing ("+count(b.posts)+" posts)",b.posts!*b.postCost!],
+    ["Upkeep and insurance",b.fixed!],
+    ["Charger maintenance ("+count(Math.ceil(b.stalls!/b.ports!))+" chargers)",Math.ceil(b.stalls!/b.ports!)*b.perCharger!],
+    ["Incremental cost per session",r.sessions*(b.extraPerCharge??0)],
+    [area?"All-in rent":cash>0?"Operating loss after rent":"Operating cash credit after rent",cash]
+  ];
+  // Recover the exact capital component of evaluate's total, without a second
+  // implementation of discounting or a separate rent model.
+  const capital=r.annualCost-rows.reduce((sum,[,amount])=>sum+amount,0);
+  const item=([name,annual]:[string,number])=>[name,money(annual),cost(annual/r.sessions)];
+  return '<p class="sub">'+upfront+' + '+money(build)+' installation + '+money(b.conversion)+' conversion + '+
+    money(b.upgrade)+' power = <strong>'+money(r.upfront)+' upfront</strong></p>'+
+    grid(["At the proposed opening","Annual cost","Per charge"],[
+      item(["Capital recovery ("+count(b.months)+" months at "+pct(b.rate)+")",capital]),
+      ...rows.map(item),["Total",money(r.annualCost),"<strong>"+cost(r.cpc)+"</strong>"]
+    ])+
+    '<p><strong>'+money(r.annualCost)+' ÷ '+count(r.sessions,2)+' sessions = '+cost(r.cpc)+' per charge</strong> against '+
+    cost(b.benchmark)+' per charge at the depot.</p>'+
+    '<p class="small">'+count(b.stalls)+' stalls × '+count(b.sessionsPerStall,2)+' sessions per stall × '+pct(b.volume)+
+    ' volume. Totals use unrounded inputs. Check energy and route costs on the same basis.</p>';
+}
+
+type Attachment = {label:string; url:string};
+function gallery(items:Attachment[]) {
+  return '<div class="gallery">'+items.map(f=>'<figure><img src="'+esc(f.url)+'" alt="'+note(f.label)+
+    '"><figcaption>'+note(f.label)+'</figcaption></figure>').join("")+'</div>';
+}
+
+function slidePages(p:PacketReport):Section[] {
+  const b=p.base, plan=evaluate(b), a=value(plan), s=p.siteReview;
+  const area=b.structure==="area-lease";
+  const sameLayout=b.stalls===p.downside.stalls && b.structure===p.downside.structure;
+  const risk=sameLayout && s?.hasStress!==false ? evaluate(p.downside) : null;
+  const evidence=p.evidence??[], images=evidence.filter(f=>isPhoto(f.url));
+  const plans=images.filter(f=>/^(layout|aerial|site plan)\b/i.test(f.label.trim()));
+  const photos=images.filter(f=>!plans.includes(f));
+  const cover=photos.length>4?photos[0]:null;
+  const views=cover?photos.slice(1):photos;
+  const terms=area?"Starting rent / mo":"Opening price";
+  const units=area?" all-in / mo":"";
+  const power=s?.loadKw;
+  const caution="Internal draft. No offer, expenditure or signature is authorized by this document.";
+  const summary=band([["Proposed stalls",count(b.stalls)],[terms,money(b.price)],
+    ["Cost per charge",cost(a?.cpc)],["Depot comparison",cost(b.benchmark)]]);
+  const visual=plans.length===1?gallery(plans):'<p class="small">'+
+    (plans.length?"Multiple plans attached. Identify the selected drawing before use.":
+    'No drawing selected. Add one local image with a caption starting with “Layout”.')+'</p>';
+  const budgets=Array.from(new Set([b.upgrade,p.downside.upgrade,...p.upgrades].filter(numeric)));
+  // Only the comparable seller ask belongs alongside the proposed terms.
+  // Additional quote evidence stays in the appendix with its original scope.
+  const sensitivity=matrices({...p,otherPrices:[],upgrades:budgets.slice(0,4)},b,
+    (area?"Starting rent":"Purchase price")+" and power upgrades")[0];
+  const decision=band([[terms,money(b.price)],["Target"+units,money(p.target)],["Review trigger"+units,money(p.review)]]);
+  const links=evidence.filter(f=>!isPhoto(f.url));
+  const stages=p.conditions.filter(c=>/utility|power|electric|energiz|transformer|easement/i.test(c.item));
+  const pages:Section[]=[
+    [note(p.name),'<div class="intro"><div><p class="lead">'+formats[b.structure]+' · LOI review</p><p>'+
+      note(p.address)+'</p><p>'+note(p.asOf)+'</p><p class="small">'+caution+'</p></div>'+
+      (cover?gallery([cover]):"")+'</div>'],
+    ["Site layout and visit findings",summary+'<div class="site-grid"><div>'+visual+'</div><div>'+
+      label("Layout.",note(s?.layout))+label("Visit.",note(s?.visit??p.visit))+
+      label("Rights.",note(p.rights))+ '<p class="small">Fit: '+note(s?.fit)+' / Control: '+note(s?.control)+'</p></div></div>'],
+    ["Site photographs",(views.length?gallery(views.slice(0,4)):
+      '<p>No local photographs attached. Check the linked evidence before drawing conclusions about access.</p>')+
+      (links.length?'<p class="small">'+links.slice(0,3).map(link).join(" / ")+'</p>':"")],
+    ["Cost per charge at the proposed opening",'<div class="ledger">'+openingLedger(b,plan)+'</div>'],
+    sensitivity,
+    ["Power request and capacity",
+      band([["Recorded load",numeric(power)?count(power/1000,3)+" MW":"To verify"],
+        ["Power evidence",note(s?.powerStatus)],["Net works budget",money(b.upgrade)]])+
+      label("Scope and source.",note(s?.powerSource))+
+      (stages.length?grid(["Power checks","Owner","Due","Status"],stages.slice(0,3).map(c=>[
+        note(c.item),note(c.owner),note(c.due),note(c.status)])):"")+
+      '<aside>Confirm the filed load, remaining site demand, customer share and delivery date with the utility. A budget alone does not establish available capacity.</aside>'],
+    ["Offer range and approval",decision+label("Decision requested.",note(p.decision))+
+      (area?label("Opening including occupancy costs.",money(a?.monthlyEquivalent)+" per month."):"")+
+      label("Plan.",outcome(plan))+
+      label("Downside.",risk?(risk.ok?cost(risk.result.cpc)+" per charge. ":"")+outcome(risk):sameLayout?"No downside recorded.":"Different layout in the stress test. Review it separately in the appendix.")+
+      label("Economic limit at modeled power.",(area?"Starting rent per month":"Purchase price")+
+        " — plan "+limit(a?.priceLimit)+", downside "+limit(risk&&value(risk)?.priceLimit)+".")+
+      label("Authority.",note(p.authority)+(p.expiry?" · Expires "+note(p.expiry):""))+
+      '<aside>'+(p.warnings?.length?"See the checks before issue in the appendix. ":"")+
+      'Confirm Gate 3 approval for the exact LOI before issue. Final agreement approval is separate.</aside>'],
+    ["Appendix",'<p class="lead appendix">Price evidence, operating assumptions, downside tests and diligence</p>'+
+      label("Basis.",note(p.rationale))+label("Source and comparison.",note(p.provenance))]
+  ];
+  if (views.length>4) pages.push(["Additional photographs",gallery(views.slice(4))]);
+  if (plans.length>1) for (const group of batches(plans,2)) pages.push(["Unmatched layout evidence",gallery(group)]);
+  return pages;
+}
+
+function internal(p:PacketReport, slides=false):Section[] {
   const {base:b,downside:d}=p, plan=evaluate(b), risk=evaluate(d);
   const area=b.structure==="area-lease";
   const a=value(plan),z=value(risk);
-  const sections:Section[]=[
+  const sections:Section[]=slides?slidePages(p):[
     [note(p.name),
       '<p class="sub">'+note(p.address)+' / '+formats[b.structure]+'</p>'+
       '<p class="lead">'+note(p.decision)+'</p>'+
@@ -111,17 +220,17 @@ function internal(p:PacketReport):Section[] {
       '<aside>'+label("Joint downside.",outcome(risk))+'</aside>'+
       label("Authority.",note(p.authority)+(p.expiry?" • Expires "+note(p.expiry):""))+
       '<p class="small">Internal draft. Estimates need verification. No offer, expenditure or signature is authorized by this document.</p>'],
-    ["Rights and price evidence",
+  ];
+  sections.push(["Rights and price evidence",
       label("What Moove would control.",note(p.rights))+
       label("Seller position.",note(p.priceEvidence))+
       label("Comparable ask.",numeric(p.ask)?money(p.ask)+(area?" per month":""):"Unconfirmed for these rights.")+
       label("Alternative.",note(p.alternative))+
-      label("Visit findings.",note(p.visit))],
-  ];
+      label("Visit findings.",note(p.visit))]);
   for(const group of batches(p.warnings??[],8))
     sections.push(["Checks before issue","<ol>"+group.map(x=>"<li>"+note(x)+"</li>").join("")+"</ol>"]);
   const evidence=p.evidence??[];
-  const photos=evidence.filter(x=>isPhoto(x.url));
+  const photos=slides?[]:evidence.filter(x=>isPhoto(x.url));
   const groups=photos.length%2 ? [photos.slice(0,1),...batches(photos.slice(1),2)] : batches(photos,2);
   for(const group of groups) {
     sections.push(["Site evidence",'<div class="photos">'+group.map(f=>'<figure><img src="'+f.url+'" alt="'+note(f.label)+'"><figcaption>'+note(f.label)+'</figcaption></figure>').join("")+'</div>']);
@@ -291,11 +400,42 @@ nav a{display:inline-flex;align-items:center;min-height:44px}
 }
 `;
 
+const slideStyle = `
+.slides section:first-child,.slides section:has(.appendix){background:#102e42;color:white;justify-content:center}
+.slides section:first-child h1,.slides section:has(.appendix) h1{font-size:2.7em}
+.slides section:is(:first-child,:has(.appendix)) :is(header,footer,.small,nav a){color:#bfe8df}
+.slides section:is(:first-child,:has(.appendix)) header{margin-bottom:auto}
+.slides .gallery,.slides .site-grid,.slides .intro{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1em 1.5em;align-items:center}
+.slides .intro:not(:has(figure)),.slides .gallery:has(figure:only-child){grid-template-columns:1fr}
+.slides .gallery figure{margin:0}
+.slides .gallery img{height:clamp(130px,23vh,300px)}
+.slides .gallery:has(figure:only-child) img{height:clamp(240px,38vh,480px)}
+.slides .gallery figcaption{font-size:.78em}
+.slides .site-grid .gallery img{height:34vh}
+.slides .site-grid p{margin:.35em 0}
+.slides dl{margin:.7em 0;padding:.6em 0}
+.slides .ledger tbody tr:first-child{background:#eef3f5}
+.slides .ledger tbody tr:last-child{background:#daf2ea}
+@media screen and (max-width:700px){
+  .slides .site-grid,.slides .gallery,.slides .intro{grid-template-columns:1fr}
+  .slides header,.slides footer{flex-wrap:wrap}
+}
+@media print{
+  .slides{font-size:13pt}
+  .slides header,.slides .scroll,.slides aside{margin:.55em 0}
+  .slides td,.slides th{padding:.28em .48em}
+  .slides .gallery img{height:1.92in}
+  .slides .gallery:has(figure:only-child) img{height:3.1in}
+  .slides section:is(:first-child,:has(.appendix)){padding:.4in;min-height:6.45in;display:flex}
+  .slides section:is(:first-child,:has(.appendix)) footer{margin-top:auto}
+}
+`;
+
 // Pure render function shared by preview, portable download and browser print.
 // All images are inline. Opening an export never fetches a remote image or script.
 export function packetHtml(p:PacketReport,kind:PacketKind):string {
   const draft=kind==="seller", slides=kind==="slides";
-  const content=draft?seller(p.base.structure):internal(p);
+  const content=draft?seller(p.base.structure):internal(p,slides);
   const title=draft?"Preliminary discussion draft":note(p.name)+" — "+(slides?"LOI presentation":"LOI review memo");
   const header=draft?"For review only":"Moove / Distributed Sites";
   const stamp=draft?"Draft":note(p.asOf)+" / "+note(p.revision);
@@ -312,5 +452,5 @@ export function packetHtml(p:PacketReport,kind:PacketKind):string {
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
     '<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow">'+
     '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'">'+
-    '<title>'+title+'</title><style>'+stylesheet+'@page{size:'+print+'}</style></head><body class="'+kind+'"><article>'+sections.join("")+'</article></body></html>';
+    '<title>'+title+'</title><style>'+stylesheet+(slides?slideStyle:"")+'@page{size:'+print+'}</style></head><body class="'+kind+'"><article>'+sections.join("")+'</article></body></html>';
 }

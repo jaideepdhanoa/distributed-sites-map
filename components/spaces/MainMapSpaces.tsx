@@ -219,6 +219,12 @@ export default function MainMapSpaces({
   const fullLayout = price && estimate && "layouts" in estimate && (combining || !omitted.length || matchingCase)
     ? utilityLayoutsForSite[estimate.layouts.indexOf(price)] : undefined;
   const utilityPrice = fullLayout && charging?.grid ? priceLayout(fullLayout, charging.grid, defaultUtilityTrial) : undefined;
+  const studyLedger=working?.status==="needs-review" || charging?.parcelGap || charging?.stale ||
+    (!showingWorking && (price?.groundFit?.status==="hold" || (charging?.fitReview && siteCost.amount==null)))
+    ? undefined : showingWorking ? working?.ledger : price?.ledger;
+  const studyHigh=showingWorking ? working?.higherUtility : utilityPrice?.high;
+  const mapLedger=studyLedger && !showingWorking && utilityPrice
+    ? {...studyLedger,inputs:{...studyLedger.inputs,upgrade:utilityPrice.central}} : studyLedger;
   const range = utilityPrice ? amounts(utilityPrice.priceCentral, 2) + "–" + amounts(utilityPrice.priceHigh, 2)
     : subset ? base!=null && high!=null ? amounts(base,2)+"–"+amounts(high,2) : null : price ? costRange(price) : null;
   const sharedMatch = personal?.matchedCase && working?.drawingAvailable && working.mixId === personal.matchedCase.mixId && working.stalls === personal.stalls;
@@ -695,7 +701,8 @@ export default function MainMapSpaces({
                 </div>
               </>
             )}
-            {site && analysis?.site===site.id && !combining && !area && !draft && study==="default" && <VisitAnalysis key={site.id} data={analysis.data} image={image}/>}
+            {site && !working && estimate && "reason" in estimate && estimate.disputedPrice &&
+              <p role="status">{estimate.reason}</p>}
             {site && !combining && filter==="all" && !area && !draft && assessment && !cases.length && <p className="layer-meta">{catalog?.reviewsAvailable ? "No system combination fits the currently usable, scaled outlines." : "Latest outline edits are unavailable."}</p>}
             {site && !combining && !area && !draft && !working && headline && siteCost.amount != null && <p className="layer-meta">
               <b>{headline.ledger.validation ? "Conditional site estimate" : "Site estimate"}</b> · {counted(headline.stalls,"stall","stalls")} · <ChargingLink site={site.id} returnTo={"/?"+params.toString()}>{siteCost.value+"/charge"}</ChargingLink>.
@@ -710,11 +717,16 @@ export default function MainMapSpaces({
                 ? <p role="status">Confirm the parcel match before comparing alternatives.</p>
                 : <LayoutStudy key={site.id+":"+caseIndex} site={site} assessment={assessment} cases={cases} selected={selectedCase}
                     groups={assessed.groups} workingCondition={showingWorking ? working?.condition : undefined}
-                    ledger={working?.status==="needs-review" || charging?.parcelGap || charging?.stale ||
-                      (!showingWorking && (price?.groundFit?.status==="hold" || (charging?.fitReview && siteCost.amount==null)))
-                      ? undefined : showingWorking ? working?.ledger : price?.ledger}
+                    ledger={studyLedger}
                     baseUtility={showingWorking ? working?.baseUtility : utilityPrice?.central}
-                    higherUtility={showingWorking ? working?.higherUtility : utilityPrice?.high}/>)}
+                    higherUtility={studyHigh}/>)}
+            {site && analysis?.site===site.id && !combining && !area && !draft && !omitted.length && study==="default" &&
+              (cases.length ? <details className="disclosure" key={site.id}>
+                <summary className="disclosure">Photo and access checks · {analysis.data.views.length} views</summary>
+                <VisitAnalysis key={caseIndex} data={analysis.data} image={image}
+                  map={{id:selectedCase?.mixId ?? "",stalls:sketch?.stalls.length ?? 0,revision:assessment?.revision,
+                    mode,ledger:mapLedger,high:studyHigh}}/>
+              </details> : <VisitAnalysis key={site.id} data={analysis.data} image={image}/>)}
             {site && !combining && !draft && (filter==="all" && !area && cases?.length || rowTrial || canTestRow) ? <div className="parcel-sketch">
               {charging?.selected && <p><b>Saved operating case</b> · {charging.name} · {charging.selectedStalls??"Unknown"} stalls · {charging.stale?"Needs recalculation":amounts(charging.result.siteCost,2)+"/charge"} <a className="text-link" href={"/charging?"+new URLSearchParams({site:site.id,case:charging.selected,view:"explain",basis:"detail"})}>Open saved case</a></p>}
               <label>Charging layout<select aria-label="Charging layout" className="secondary" value={contextCase ? String(caseIndex) : rowTrial ? "row" : "none"} onChange={event=>{

@@ -6,6 +6,7 @@ import { browserViewKey, type BrowserGroundReview } from "../../lib/spaces/brows
 import type { VisitStudy } from "../../lib/spaces/assessmentLoad";
 import type { Assessment, Point } from "../../lib/spaces/options";
 import { screenLedger } from "../../lib/charging/screenLedger";
+import { preliminaryCost } from "../../lib/charging/preliminary";
 
 const camera={area:"Forecourt",observation:"A curb separates the queue.",sourceUrl:"https://example.org/camera",
   captureDate:"2018-04",angle:"front"} as BrowserGroundReview["views"][number];
@@ -28,6 +29,16 @@ const finance={site:{kind:"pipeline",stage:"Active",deal_id:"fixture"},assumptio
   horizon:5,demand:2,capital:.06,closing:.01,hub:200,charging:{charges:100,ports:2,perPost:2,
     attendant:10,unitBuild:20,upgrade:10,fixed:4,insurance:1,perCharger:1,tax:.02}
 }} as unknown as NonNullable<Parameters<typeof visitAnalysis>[0]["finance"]>;
+
+test("a disputed numeric ask cannot be recycled into the default purchase comparison",()=>{
+  const site={...finance.site,purchase:{inputs:{priceProblem:true,ask:100,ownership:"Yes"},
+    assumptions:finance.assumptions}} as typeof finance.site;
+  const pending=preliminaryCost(site,finance.assumptions);
+  assert.ok("reason" in pending && pending.disputedPrice);
+  const controlled=preliminaryCost(site,finance.assumptions,{terms:"lease",rights:"controlled",values:{rent:1}});
+  assert.ok(!("reason" in controlled) || !controlled.disputedPrice);
+  assert.equal(site.purchase?.inputs.ask,100);
+});
 
 test("a new record and an unassigned observation cannot create a priced layout",()=>{
   const empty=visitAnalysis({checks:[],browser,current:true});

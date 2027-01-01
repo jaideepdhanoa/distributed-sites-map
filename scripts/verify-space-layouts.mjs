@@ -242,7 +242,7 @@ export async function verifySpaceLayouts(origin, file, credentials, selectionInp
 async function verifyPublishedLayouts() {
   const file = JSON.parse(await readFile("data/generated/space-layouts.json", "utf8"));
   const selection = JSON.parse(await readFile("data/generated/selection-inputs.json", "utf8"));
-  const count = await verifySpaceLayouts("https://distributedsites.com", file, { username: process.env.E2E_USERNAME, password: process.env.E2E_PASSWORD }, selection);
+  const count = await verifySpaceLayouts(process.env.E2E_BASE_URL || "https://distributedsites.com", file, { username: process.env.E2E_USERNAME, password: process.env.E2E_PASSWORD }, selection);
   const message = "Verified " + count + " signed-in site assessments and their filed aerial images.";
   console.log(message);
   await writeFile(".space-layouts-readback", message + "\n");

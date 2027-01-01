@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { FunnelMode } from "@/lib/funnelMode";
 import { reviewBadge } from "@/lib/counts";
+import { closePhoneOverlay, openPhoneOverlay, watchPhoneOverlay } from "@/lib/phoneOverlayHistory";
 
 type Props = {
   active: FunnelMode | "work" | "review" | "compare" | "shortlist" | null;
@@ -20,6 +21,13 @@ export default function WorkspaceJobs({active, shortlistHref, canViewDepotCandid
   const badge = reviewBadge({count:openReviews, allMarkets});
   const [more, setMore] = useState(false);
   useEffect(() => { setMore(false); }, [active]);
+  useEffect(() => watchPhoneOverlay((key) => {
+    if (key === "more") setMore(false);
+  }), []);
+  useEffect(() => {
+    if (more) openPhoneOverlay("more");
+    else closePhoneOverlay("more");
+  }, [more]);
   useEffect(() => {
     if (!more) return;
     const close = (event: KeyboardEvent) => { if (event.key === "Escape") setMore(false); };
@@ -41,7 +49,7 @@ export default function WorkspaceJobs({active, shortlistHref, canViewDepotCandid
   return <nav className="workspace-jobs" aria-label="Acquisition workspace" onClick={(event) => {
     const target = event.target as HTMLElement | null;
     if (target?.closest(".workspace-more-phone") || target?.closest(".workspace-more-menu")) return;
-    setMore(false);
+    if (target?.closest("a")) setMore(false);
   }}>
     {(["universe","pipeline"] as const).map(mode => (
       <button key={mode} type="button" className={active === mode ? "chip on" : "chip"} aria-current={active === mode ? "page" : undefined}

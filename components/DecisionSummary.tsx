@@ -5,18 +5,13 @@ import { decisionLayoutRows, type DecisionLayouts } from "@/lib/charging/decisio
 import { displayedDepot, pipelineCost } from "@/lib/charging/pipelineCost";
 import { acquisitionPrice, askingView } from "@/lib/selection/acquisitionPrice";
 import { cashTile } from "@/lib/keyNumbers";
+import { attractivenessLine, decisionNext, decisionRisk, depotComparison, layoutLabel } from "@/lib/decisionCopy";
 import { isEmptyPhrase, normalizeMoneyText, plainDollars } from "@/lib/displayMoney";
 import type { DealProps, SiteProps } from "@/lib/types";
 import type { PnlTiles } from "./FinancialsEntry";
 import EmptyValue from "./EmptyValue";
 
 const roleLabel = { preferred: "Preferred", fallback: "Fallback", saved: "Saved working layout" } as const;
-
-function shortLine(text: string) {
-  const clean = text.replace(/\s+/g, " ").trim();
-  const first = clean.split(/(?<=[.!?])\s+/)[0] || clean;
-  return first.length > 88 ? first.slice(0, 85).trim() + "…" : first;
-}
 
 function moneyKey(value: string) {
   return value.replace(/[^\d.-]/g, "");
@@ -25,25 +20,25 @@ function moneyKey(value: string) {
 export function LayoutCostTable({ layouts, depot }: { layouts?: DecisionLayouts; depot?: number | null }) {
   const rows = decisionLayoutRows(layouts);
   if (!rows.length) return null;
-  return <table className="decision-cost-table" data-testid="layout-cost-table">
+  return <div className="table-scroll"><table className="decision-cost-table" data-testid="layout-cost-table">
     <caption>Cost per charge by layout</caption>
     <thead>
       <tr><th>Layout</th><th>Stalls</th><th>Base</th><th>Higher utility</th><th>Vs depot</th></tr>
     </thead>
     <tbody>
       {rows.map(row => {
-        const vs = row.base != null && depot != null ? (row.base < depot ? "Below" : "At or above") : "—";
-        const title = row.role === "saved" ? roleLabel.saved : roleLabel[row.role] + " · " + row.title;
+        const vs = depotComparison(row.base, row.high, depot ?? null, (value) => amounts(value, 2));
+        const title = row.role === "saved" ? roleLabel.saved : roleLabel[row.role] + " · " + layoutLabel(row.stalls, row.title);
         return <tr key={row.role + row.id}>
           <th scope="row">{title}</th>
           <td>{row.stalls}</td>
           <td>{row.base == null ? "Unpriced" : amounts(row.base, 2)}</td>
           <td>{row.high == null ? "Unpriced" : amounts(row.high, 2) + (row.higherEstimated ? " (+50% estimate)" : "")}</td>
-          <td>{vs}{depot != null ? " " + amounts(depot, 2) : ""}</td>
+          <td>{vs}</td>
         </tr>;
       })}
     </tbody>
-  </table>;
+  </table></div>;
 }
 
 function moneyOrMissing(value: string, hint: string) {
@@ -68,21 +63,15 @@ export default function DecisionSummary({ deal, site, signedIn, tiles, pending, 
   const askConflict = acquisitionPrice(deal).conflict;
   const cash = cashTile(deal);
   const statementCash = tiles?.cash.text || deal.statementCash?.text || "";
-  const stated = signedIn && !cash.hidden ? normalizeMoneyText(cash.value) : "";
-  const costCash = deal.purchase?.inputs?.cash != null ? plainDollars(deal.purchase.inputs.cash)
-    : deal.charging?.workingLayout?.retainedCash != null ? plainDollars(deal.charging.workingLayout.retainedCash) : "";
-  const knownEarnings = [stated, statementCash, costCash].filter(value => value && !isEmptyPhrase(value));
-  const earningsConflict = new Set(knownEarnings.map(moneyKey).filter(Boolean)).size > 1;
+  const stated = signedIn && !cash.hidden && deal.stated_cash_flow_display ? normalizeMoneyText(deal.stated_cash_flow_display) : signedIn && !cash.hidden && deal.stated_cash_flow != null ? normalizeMoneyText(cash.value) : "";
+  const purchaseCash = deal.purchase?.inputs?.cash != null ? plainDollars(deal.purchase.inputs.cash) : "";
+  const retainedCash = deal.charging?.workingLayout?.retainedCash != null ? plainDollars(deal.charging.workingLayout.retainedCash) : "";
+  const knownEarnings = [stated, statementCash, purchaseCash, retainedCash].filter(value => value && !isEmptyPhrase(value));
+  const earningsConflict = !pending && new Set(knownEarnings.map(moneyKey).filter(Boolean)).size > 1;
   const knownAsk = !isEmptyPhrase(ask.amount) && ask.amount !== "Current ask unknown" ? ask.amount : "";
-  const why = review?.rationale?.trim()
-    || (deal as DealProps & { summary_why?: string }).summary_why?.trim()
-    || (deal.business_type ? deal.business_type + " with a filed charging case." : "Review the remaining site evidence before deciding.");
-  const risk = shortLine(deal.chips?.find(chip => chip.family === "biggest_gap")?.label
-    || deal.charging?.fitReview?.next
-    || preferred?.condition
-    || review?.next
-    || "Confirm the remaining site checks.");
-  const next = shortLine(review?.next || deal.next_step || "");
+  const why = attractivenessLine(review?.rationale, deal.decision_reason, (deal as DealProps & { summary_why?: string }).summary_why, site?.summary_why);
+  const risk = decisionRisk(deal) || "Confirm the remaining site checks.";
+  const next = decisionNext(deal);
   const owner = review?.owner || "Decision owner unassigned";
   const due = review?.revisitOn || "";
   const maps = deal.address ? "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(deal.address) : "";
@@ -96,10 +85,10 @@ export default function DecisionSummary({ deal, site, signedIn, tiles, pending, 
   }
 
   return <section className="decision-summary" aria-label="Decision summary" data-testid="decision-summary">
-    <p className="decision-why"><b>Why this site</b> {why}</p>
+    {why ? <p className="decision-why"><b>Why this site</b> {why}</p> : null}
     <dl className="summary-strip">
-      <div><dt>Preferred layout</dt><dd>{preferred ? preferred.stalls + " stalls · " + preferred.title : deal.charging?.workingLayout ? deal.charging.workingLayout.stalls + " stalls · saved working layout" : <EmptyValue hint="Needs a layout" />}</dd></div>
-      <div><dt>Fallback</dt><dd>{fallback ? fallback.stalls + " stalls · " + fallback.title : "None filed"}</dd></div>
+      <div><dt>Preferred layout</dt><dd>{preferred ? layoutLabel(preferred.stalls, preferred.title) : deal.charging?.workingLayout ? deal.charging.workingLayout.stalls + " stalls · saved working layout" : <EmptyValue hint="Needs a layout" />}</dd></div>
+      <div><dt>Fallback</dt><dd>{fallback ? layoutLabel(fallback.stalls, fallback.title) : "None filed"}</dd></div>
       <div><dt>Cost per charge</dt><dd>{!signedIn || cost.amount == null ? <EmptyValue hint="Needs a layout" /> : <>
         {amounts(cost.amount, 2)} base
         {preferred?.high != null ? " · " + amounts(preferred.high, 2) + " higher" : deal.charging?.workingLayout?.higherCost != null ? " · " + amounts(deal.charging.workingLayout.higherCost, 2) + " higher" : ""}
@@ -109,12 +98,13 @@ export default function DecisionSummary({ deal, site, signedIn, tiles, pending, 
       <div className="decision-next"><dt>Next action</dt><dd className="decision-line">{next || <EmptyValue hint="Choose the next check" />}<small>{owner}{due ? " · due " + due : ""}</small></dd></div>
       <div><dt>Ask</dt><dd>{!signedIn ? <EmptyValue /> : moneyOrMissing(knownAsk, "Check the listing")}{askConflict && <small>{ask.detail}</small>}{ask.label && !askConflict && <small>{ask.label}</small>}</dd></div>
       <div><dt>Earnings</dt><dd>
-        {pending && !stated && !statementCash ? "Checking statement…" : stated && !isEmptyPhrase(stated) ? stated : statementCash && !isEmptyPhrase(statementCash) ? <>{statementCash}<small>Statement · unverified against the pipeline figure</small></> : <EmptyValue hint="Ask for earnings" />}
-        {earningsConflict && <small>{[stated && "Pipeline " + stated, statementCash && "statement " + statementCash, costCash && "cost notes " + costCash].filter(Boolean).join(" and ")} disagree. Both stay on file with their sources.</small>}
+        {pending ? "Checking statement…" : stated && !isEmptyPhrase(stated) ? stated : statementCash && !isEmptyPhrase(statementCash) ? <>{statementCash}<small>{[deal.statementCash?.period, "Statement", "unverified against the pipeline figure"].filter(Boolean).join(" · ")}</small></> : <EmptyValue hint="Ask for earnings" />}
+        {earningsConflict && <small>{[stated && "Pipeline " + stated, statementCash && "statement " + statementCash, purchaseCash && "purchase notes " + purchaseCash, retainedCash && retainedCash !== purchaseCash && "cost notes " + retainedCash].filter(Boolean).join(" and ")} disagree. Both stay on file with their sources.</small>}
         {deal.purchase?.inputs?.normalized != null && <small>Normalized {plainDollars(deal.purchase.inputs.normalized)}</small>}
       </dd></div>
       <div><dt>Contact</dt><dd className="contact-actions">
         {contact.name || phone || contact.email || "No contact on file"}
+        {!phone && !contact.email && <small>No phone or email on file</small>}
         <span>
           {phone && <a className="paper-btn" href={"tel:" + phone}>Call</a>}
           {contact.email && <a className="paper-btn" href={"mailto:" + contact.email}>Email</a>}

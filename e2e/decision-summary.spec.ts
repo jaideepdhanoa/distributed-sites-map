@@ -7,8 +7,8 @@ test("the site summary leads with the decision facts on desktop and phone", asyn
   await expect(card.getByTestId("decision-summary")).toBeVisible({ timeout: 30_000 });
   await expect(card.getByRole("tab", { name: "Summary", exact: true })).toBeVisible();
   await expect(card.getByRole("tab", { name: "Layout", exact: true })).toBeVisible();
-  await expect(card.getByTestId("decision-summary")).toContainText("Why this site");
   await expect(card.getByTestId("decision-summary")).toContainText("Next action");
+  await expect(card.getByTestId("decision-summary")).not.toContainText("…");
   await expect(card.getByRole("link", { name: "Directions" })).toBeVisible();
   await card.getByRole("tab", { name: "Layout", exact: true }).click();
   await expect(card.getByTestId("decision-summary")).toBeHidden();

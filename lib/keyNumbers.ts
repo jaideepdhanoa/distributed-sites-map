@@ -113,7 +113,7 @@ export const COLUMN_MINIMUMS: Record<string, number> = {
   openLand: 144,
   spare: 144,
   grade: 130,
-  traffic: 120,
+  traffic: 148,
   cashFlow: 140,
   revenue: 140,
   askingRevenue: 176,
@@ -134,8 +134,8 @@ export const COLUMN_MINIMUMS: Record<string, number> = {
   chip_waiting: 140,
   chip_drop: 152,
   chip_advance: 184,
-  chip_gap: 152,
-  chip_next: 148,
+  chip_gap: 188,
+  chip_next: 188,
   chip_package: 128,
   chip_business: 176,
   chip_listing: 120,
@@ -148,7 +148,7 @@ export const COLUMN_MINIMUMS: Record<string, number> = {
   chip_zoning: 160,
   chip_title: 144,
   chip_environmental: 220,
-  capacity: 130,
+  capacity: 168,
 };
 
 export type PipelineColumnId = (typeof PIPELINE_COLUMNS)[number]["id"];
@@ -636,7 +636,8 @@ export function cashFlowListLabel(deal: DealProps): { text: string; title: strin
     return { text: cash.value || "—", title: detail || cash.note };
   }
   const kind = asText(deal.cash_flow_label).trim() || "EBITDA";
-  return { text: [cash.value, /cash flow/i.test(kind) ? "EBITDA" : kind].filter(Boolean).join(" "), title: detail };
+  const period = deal.statementCash?.period && !(deal.stated_cash_flow_display || deal.stated_cash_flow != null) ? deal.statementCash.period : "";
+  return { text: [cash.value, /cash flow/i.test(kind) ? "EBITDA" : kind, period].filter(Boolean).join(" "), title: detail };
 }
 
 export function cashTile(deal: DealProps) {
@@ -644,7 +645,8 @@ export function cashTile(deal: DealProps) {
     return { value: "", note: "", basis: "", extra: "", hidden: true };
   }
   if (deal.statementCash?.text && !(deal.stated_cash_flow_display || deal.stated_cash_flow != null)) {
-    return { value: deal.statementCash.text, note: deal.statementCash.source + " · unverified against the pipeline figure", basis: "", extra: "", hidden: false };
+    const period = deal.statementCash.period ? deal.statementCash.period + " · " : "";
+    return { value: deal.statementCash.text, note: period + deal.statementCash.source + " · period figure · unverified against the pipeline figure", basis: "", extra: "", hidden: false };
   }
   if (deal.stated_cash_flow_display || deal.stated_cash_flow != null) {
     const line = packageLine(deal);

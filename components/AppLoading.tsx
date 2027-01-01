@@ -42,8 +42,11 @@ export default function AppLoading({ destination = "Workspace" }: { destination?
           <span className="chip">Explore</span>
           <span className="chip">Pipeline</span>
           <span className="chip">Shortlist</span>
+          <span className="chip workspace-more-desktop">Depot candidates</span>
+          <span className="chip workspace-more-desktop">Compare</span>
+          <span className="chip workspace-more-desktop">My work</span>
           <span className="chip">Review</span>
-          <span className="chip">More</span>
+          <span className="chip workspace-more-phone">More</span>
         </nav>
       </header>
       <div className="map-skeleton" role="status">

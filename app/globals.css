@@ -930,7 +930,9 @@ select, .field input { border: 1px solid var(--line); background: white; border-
   color: var(--ink);
 }
 .stage-map { overflow: hidden; }
+.stage-map .maplibregl-canvas-container,
 .stage-map .maplibregl-canvas { display: block; }
+.stage-map .maplibregl-canvas { width: 100% !important; height: 100% !important; outline: none; }
 .map-empty {
   position: absolute;
   inset: 0;
@@ -1188,9 +1190,10 @@ button.paper-btn.ask-launch:hover, button.menu-item.ask-launch:hover { backgroun
 .shell.list-open.drawer-open .list-table td:first-child { width: 240px; min-width: 240px; }
 .list-table { border-collapse: collapse; width: 100%; min-width: 0; table-layout: fixed; font-size: var(--type-body); }
 .pipeline-list .list-table td.capacity, .pipeline-list .list-table th.capacity,
-.pipeline-list .list-table td.power-col, .pipeline-list .list-table th.power-col { min-width: 0; white-space: nowrap; }
-.pipeline-list .list-table td.power-col[data-wrap="text"] { white-space: normal; overflow: visible; text-overflow: clip; }
-.capacity-cell { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pipeline-list .list-table td.power-col, .pipeline-list .list-table th.power-col { min-width: 0; white-space: normal; }
+.pipeline-list .list-table td.power-col[data-wrap="text"],
+.pipeline-list .list-table td.capacity[data-wrap="text"] { white-space: normal; overflow: visible; text-overflow: clip; }
+.capacity-cell { display: block; min-width: 0; overflow: visible; text-overflow: clip; white-space: normal; }
 .list-table th, .list-table td { border-bottom: 1px solid var(--line); padding: 8px 8px; text-align: left; vertical-align: middle; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: none; }
 .list-table td[data-wrap="text"] { white-space: normal; overflow: visible; text-overflow: clip; vertical-align: top; }
 .list-table td[data-wrap="text"] .metric { overflow: visible; align-content: start; height: auto; }
@@ -4837,7 +4840,8 @@ button.mobile-search { white-space: nowrap; overflow: hidden; text-overflow: ell
 .clearance-fail { color: #9b2c2c; font-weight: 650; }
 .layout-viewer { touch-action: pinch-zoom; }
 .layout-viewer::backdrop { background: rgba(28, 25, 20, 0.55); }
-.layout-viewer img, .layout-viewer svg { max-width: 100%; height: auto; }
+.layout-viewer img, .layout-viewer svg { max-width: 100%; height: auto; touch-action: pinch-zoom; }
+.study-aerial { touch-action: pinch-zoom; }
 .empty-value { color: var(--ink-3); }
 .empty-value small { display: block; font-weight: 450; }
 .drawer h3.section-title, h4.section-title {
@@ -4951,25 +4955,26 @@ button.mobile-search { white-space: nowrap; overflow: hidden; text-overflow: ell
     gap: 4px;
   }
   .phone-view-row .workspace-scope.phone-step {
-    flex: 1 1 0;
+    flex: 1 1 auto;
     min-width: 0;
-    max-width: none;
+    max-width: calc(100% - 11.75rem);
     overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+    white-space: normal;
+    text-overflow: clip;
     position: relative;
-    z-index: 2;
+    z-index: 1;
   }
-  .phone-view-row .funnel-switch.map-switch { flex: none; position: relative; z-index: 1; }
+  .phone-view-row .funnel-switch.map-switch { flex: none; position: relative; z-index: 3; margin-left: 4px; }
   .shell > .bar { overflow: visible; z-index: 45; }
   .shell.drawer-open:not(.reviewing) > .bar .top,
   .shell.drawer-open:not(.reviewing) > .bar .phone-view-row { display: none !important; }
-  .shell.drawer-open { --phone-nav: calc(100px + env(safe-area-inset-bottom)); }
-  .shell.drawer-open.sheet-full:not(.space-marking):not(.reviewing):not(.nda-open):not(.loops-open) { --sheet-h: calc(100dvh - var(--phone-nav)); }
-  .shell.drawer-open.sheet-full:not(.space-marking):not(.reviewing):not(.nda-open):not(.loops-open) .drawer {
+  .shell.drawer-open { --phone-nav: calc(54px + env(safe-area-inset-bottom)); }
+  .shell.drawer-open.sheet-full:not(.list-open):not(.table-open):not(.space-marking):not(.reviewing):not(.nda-open):not(.loops-open) { --sheet-h: calc(100dvh - var(--phone-nav)); }
+  .shell.drawer-open.sheet-full:not(.list-open):not(.table-open):not(.space-marking):not(.reviewing):not(.nda-open):not(.loops-open) .drawer,
+  .shell.drawer-open.sheet-full:not(.list-open):not(.table-open):not(.space-marking):not(.reviewing):not(.nda-open):not(.loops-open) .drawer.snap-full {
     top: 0;
     bottom: var(--phone-nav, 100px);
-    height: auto;
+    height: calc(100dvh - var(--phone-nav));
     max-height: none;
     z-index: 25;
     display: flex;

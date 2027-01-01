@@ -210,6 +210,8 @@ export function useSelectedSiteDetail(
         const site = (await response.json()) as SiteProps;
         if (cancel) return;
         setDetail(presentSite(site));
+      } else if (!cancel) {
+        setDetailFailed(true);
       }
       setFiguresReady(true);
     }).catch(() => {

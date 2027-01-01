@@ -41,6 +41,7 @@ import {
   summaryOf,
 } from "@/lib/keyNumbers";
 import { basisBadge } from "@/lib/pricing";
+import { decisionNext, decisionRisk } from "@/lib/decisionCopy";
 import { storedScoreView } from "@/lib/scoreDisplay";
 import { marketBucket } from "@/lib/counts";
 import { stripPlace, stripStats, stripTip, type StripDirection, type StripStats } from "@/lib/rangeStrip";
@@ -190,6 +191,8 @@ function cell(row: PipelineRow, id: PipelineColumnId, signedIn: boolean) {
   const family = columnFamily(id);
   if (family) {
     if (!signedIn && family.signedIn) return "—";
+    if (id === "chip_gap") return decisionRisk(deal) || "—";
+    if (id === "chip_next") return decisionNext(deal) || "—";
     return dealChips(deal, signedIn).find((chip) => chip.family === family.family)?.label || "—";
   }
   return checkedShort(deal.checked_live) || "—";
@@ -767,6 +770,10 @@ export default function PipelineList({
           if (column === "capacity") return <NumberCell label={cell(row, "capacity", signedIn)} value={row.deal.cap_a_substation_mi} stats={strips.capacity} direction="lower" format={mileText} labelTitle={capacitySummary(factsForDeal(row.deal)) || "Not on file"} />;
           const family = columnFamily(column);
           if (family) {
+            if (column === "chip_gap" || column === "chip_next") {
+              const line = column === "chip_gap" ? decisionRisk(row.deal) : decisionNext(row.deal);
+              return line || "—";
+            }
             const chip = dealChips(row.deal, signedIn).find((item) => item.family === family.family);
             if (chip && (signedIn || !family.signedIn)) return <TagChip chip={chip} compact />;
             if (column !== "nda") return "—";
@@ -825,7 +832,7 @@ export default function PipelineList({
           return cell(row, column as PipelineColumnId, signedIn);
         }}
         flexIds={["site", "asking", "capacity", "traffic", "cashFlow"]}
-        wrapIds={["priority", "spaces", "site", "stage", "cashFlow"]}
+        wrapIds={["priority", "spaces", "site", "stage", "cashFlow", "asking", "chargeCost", "capacity", "traffic", "chip_gap", "chip_next"]}
         trailing={(row) => (
           <button type="button" className={row.noPin ? "text-link no-pin" : "text-link"} onClick={(event) => { event.stopPropagation(); onShowMap(row.deal.deal_id); }}>{row.noPin ? "No pin" : "Show on map"}</button>
         )}

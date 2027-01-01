@@ -1,4 +1,5 @@
 import { headlineLayout } from "../charging/headlineLayout.ts";
+import { sourceDate } from "../decisionCopy.ts";
 import { shownPriceSource, listingHref } from "../format.ts";
 import type { DealProps } from "../types";
 
@@ -119,13 +120,13 @@ export function askingView(d: PriceSite) {
   if (conflict) {
     const label = ["Conflicting quotes", modelNote].filter(Boolean).join(" · ");
     const amount = unique.map(f => money(f.value)).join(" / ");
-    const sourced = unique.map(f => [money(f.value), f.label, sourceName(f.source), f.date].filter(Boolean).join(" · ")).join(" / ");
+    const sourced = unique.map(f => [money(f.value), f.label, sourceName(f.source), sourceDate(f.date)].filter(Boolean).join(" · ")).join(" / ");
     return {amount, label, text: amount + " · " + label, url: null, comparable, detail: sourced};
   }
   if (!primary) {
     if (d.brokerAsk?.amount) {
       const amount = money(d.brokerAsk.amount);
-      const label = ["Broker-stated ask", d.brokerAsk.source, d.brokerAsk.date, modelNote].filter(Boolean).join(" · ");
+      const label = ["Broker-stated ask", d.brokerAsk.source, sourceDate(d.brokerAsk.date), modelNote].filter(Boolean).join(" · ");
       return {amount, label, text: amount + " · " + label, url:null, comparable, detail:label};
     }
     const raw = factsHaveNoScope(d) ? null : d.asking_price_display?.trim();
@@ -137,8 +138,8 @@ export function askingView(d: PriceSite) {
   const amount = historical ? "Current ask unknown" : money(primary.value);
   const qualifiers: Partial<Record<PriceKind,string>> = {withdrawn:"Last advertised",historical:"Last sale",package:"Package price",restricted:"Restricted offer"};
   const qualifier = qualifiers[primary.kind];
-  const label = [historical ? "Last sale " + money(primary.value) : qualifier, primary.label, modelNote].filter(Boolean).join(" · ");
+  const label = [historical ? "Last sale " + money(primary.value) : qualifier, primary.label, sourceDate(primary.date), modelNote].filter(Boolean).join(" · ");
   const text = [amount, label].filter(Boolean).join(" · ");
-  const detail = [text, primary.date, primary.validation].filter(Boolean).join(" · ");
+  const detail = [text, sourceDate(primary.date), primary.validation].filter(Boolean).join(" · ");
   return {amount, label, text, url:primary.source, comparable, detail};
 }

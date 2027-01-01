@@ -176,7 +176,7 @@ export default function VisitAnalysis({data,image}:{data:Analysis;image?:Aerial}
     {cases.length>0 && <>
       <p><strong>Compare layouts</strong>
         {data.asOf && <> · Filed {data.asOf}</>}</p>
-      <table className="decision-cost-table" data-testid="layout-compare-table">
+      <div className="table-scroll"><table className="decision-cost-table" data-testid="layout-compare-table">
         <caption>Layouts side by side</caption>
         <thead><tr><th>Layout</th><th>Stalls</th><th>Base</th><th>Higher</th><th>Conflicts</th><th>Clearance</th></tr></thead>
         <tbody>
@@ -195,7 +195,7 @@ export default function VisitAnalysis({data,image}:{data:Analysis;image?:Aerial}
             </tr>;
           })}
         </tbody>
-      </table>
+      </table></div>
       <label>Inspect layout
         <select className="secondary" aria-label="Inspect layout" style={{width:"100%",minWidth:0}} value={item?.id ?? ""} onChange={e=>select(e.target.value)}>
           {cases.map(c=>{

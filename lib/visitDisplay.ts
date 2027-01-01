@@ -29,25 +29,49 @@ export function visitDisplayNote(activity: VisitLine[] = [], comms: VisitLine[] 
 
 export function contactFromComms(rows: VisitLine[]): { name: string; email: string; phone: string } | null {
   const named = rows.find((row) => (row.person || "").trim());
-  if (!named?.person) return null;
-  const text = rows.map((row) => row.summary || "").join(" ");
+  const text = rows.map((row) => [row.summary, row.person].filter(Boolean).join(" ")).join(" ");
   const email = text.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)?.[0] || "";
   const phone = text.match(/(?:\+?1[\s.-]?)?(?:\(?\d{3}\)?[\s.-]?)\d{3}[\s.-]?\d{4}/)?.[0] || "";
-  return { name: named.person.trim(), email, phone };
+  if (!named?.person && !email && !phone) return null;
+  return { name: named?.person?.trim() || "", email, phone };
 }
 
-/** A broker-stated ask named in activity, used only when the pipeline ask is blank. */
-export function brokerAskFromComms(rows: Array<VisitLine & { asks_made?: string; at?: string }>): { amount: number; source: string; date: string } | null {
-  for (const row of rows) {
-    const text = [row.summary, row.asks_made].filter(Boolean).join(" ");
-    if (!/\b(ask|asking|price|offer)\b/i.test(text)) continue;
-    const match = text.match(/\$\s?([\d,]+(?:\.\d+)?)\s*(million|m)?/i);
+function askAmount(text: string) {
+  const patterns = [
+    /(?:asking(?:\s+price)?|ask(?:ing)?|listed(?:\s+at)?|priced(?:\s+at)?|offer(?:ed)?(?:\s+at)?)\s*(?:is|of|at)?\s*\$\s?([\d,]+(?:\.\d+)?)\s*(million|m\b)?/i,
+    /\$\s?([\d,]+(?:\.\d+)?)\s*(million|m\b)?\s*(?:asking|ask|asking price)\b/i,
+  ];
+  for (const pattern of patterns) {
+    const match = text.match(pattern);
     if (!match) continue;
     const raw = Number(match[1].replace(/,/g, ""));
     if (!Number.isFinite(raw) || raw <= 0) continue;
-    const amount = /million|^m$/i.test(match[2] || "") ? raw * 1_000_000 : raw < 1000 ? raw * 1_000_000 : raw;
-    if (amount < 100_000) continue;
-    return { amount, source: [row.person, "broker email"].filter(Boolean).join(" · ") || "Broker email", date: (row.at || "").slice(0, 10) };
+    const million = /million|^m$/i.test(match[2] || "");
+    if (!million && raw < 100_000) continue;
+    return million ? raw * 1_000_000 : raw;
+  }
+  return null;
+}
+
+function commsDate(row: { at?: string; summary?: string }) {
+  const stamped = (row.at || "").slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(stamped)) return stamped;
+  const named = (row.summary || "").match(/\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+(\d{1,2})(?:,?\s+(\d{4}))?/i);
+  if (!named) return "";
+  const months: Record<string, string> = { jan: "01", feb: "02", mar: "03", apr: "04", may: "05", jun: "06", jul: "07", aug: "08", sep: "09", oct: "10", nov: "11", dec: "12" };
+  const month = months[named[1].slice(0, 3).toLowerCase()];
+  const year = named[3] || (row.at || "").slice(0, 4);
+  if (!month || !/^\d{4}$/.test(year)) return "";
+  return year + "-" + month + "-" + named[2].padStart(2, "0");
+}
+
+/** A broker-stated ask named beside asking language. Other dollar figures in the same note stay out. */
+export function brokerAskFromComms(rows: Array<VisitLine & { asks_made?: string; at?: string }>): { amount: number; source: string; date: string } | null {
+  for (const row of rows) {
+    const text = [row.summary, row.asks_made].filter(Boolean).join(" ");
+    const amount = askAmount(text);
+    if (amount == null || amount < 100_000) continue;
+    return { amount, source: [row.person, "broker email"].filter(Boolean).join(" · ") || "Broker email", date: commsDate(row) };
   }
   return null;
 }

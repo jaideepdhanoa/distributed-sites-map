@@ -136,8 +136,8 @@ export function sanitizeLayout(input: unknown, allowed: string[]): ListLayout {
   if (legacy) {
     for (const id of ["score", "county", "openLand", "merit"]) if (known.has(id) && !hidden.includes(id)) hidden.push(id);
   }
-  if (raw.touched !== true && known.has("chip_gap")) {
-    for (const id of ["stage", "asking", "chargeCost", "spaces", "chip_gap", "chip_next"]) {
+  if (known.has("chip_gap")) {
+    for (const id of raw.touched === true ? ["chip_gap", "chip_next"] : ["stage", "asking", "chargeCost", "spaces", "chip_gap", "chip_next"]) {
       const at = hidden.indexOf(id);
       if (at >= 0) hidden.splice(at, 1);
     }

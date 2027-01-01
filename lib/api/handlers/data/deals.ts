@@ -147,11 +147,12 @@ export async function loadMapDeals(role: ActionRole, includePurchase = true, rev
     if (allowed && comms) {
       const ids = comms.sites[d.deal_id] || [];
       record.brokerAsk = brokerAskFromComms(ids.map(id => commsById.get(id)).filter((row): row is NonNullable<typeof row> => Boolean(row)));
-      if (statementCoverage === "present" && !record.stated_cash_flow && !record.stated_cash_flow_display) {
-        const panel = loadFinancialPanel(record, true);
-        const cash = panel?.headline?.text || panel?.figures.find(figure => /ebitda|sde|cash flow|earnings/i.test(figure.figure))?.text;
-        if (cash) record.statementCash = { text: cash, source: panel?.headline?.metric || "Financial statement" };
-      }
+    }
+    if (allowed && !record.stated_cash_flow && !record.stated_cash_flow_display) {
+      const panel = loadFinancialPanel(record, true);
+      const figure = panel?.figures.find(item => /ebitda|sde|cash flow|earnings/i.test(item.figure + " " + item.metric) && item.text);
+      const cash = panel?.headline?.text || figure?.text;
+      if (cash) record.statementCash = { text: cash, source: panel?.headline?.metric || figure?.metric || "Financial statement", period: figure?.periodLabel || figure?.period || "" };
     }
     return {...feature,properties:record};
   });

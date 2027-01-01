@@ -185,7 +185,7 @@ export type DealProps = {
   charging?: import("./charging/summary").ChargingSummary;
   statementCoverage?: "present" | "empty" | "unavailable";
   brokerAsk?: { amount: number; source: string; date: string } | null;
-  statementCash?: { text: string; source: string } | null;
+  statementCash?: { text: string; source: string; period?: string } | null;
   screening?: import("./selection/screen").ScreenSummary;
   opportunityReview?: import("./selection/opportunity").OpportunitySite;
   selectionResearch?: import("./selection/research").SelectionResearch;

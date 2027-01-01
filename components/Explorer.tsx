@@ -2071,6 +2071,7 @@ export default function Explorer() {
     return showDroppedRows && deal.stage_group === "dropped";
   }
   const pipelineViewDeals = dealRows.filter(pipelineViewDeal);
+  const mappedActive = funnel === "pipeline" ? pipelineViewDeals.filter((deal) => dealPoint(deal)).length : mappedCount;
   function universeCountSites() {
     const pool = catalogSites.length ? catalogSites : sites;
     const step: StageId = allStages || universeWide ? "universe" : stage;
@@ -2357,7 +2358,7 @@ export default function Explorer() {
               const totals = marketView.totals;
               return (
                 <>
-                  <button type="button" className={selectedMarket === "all" ? "chip on" : "chip"} data-testid="market-all" onClick={() => jump("all")}>All {totals.All.toLocaleString("en-US")}</button>
+                  <button type="button" className={selectedMarket === "all" ? "chip on" : "chip"} data-testid="market-all" onClick={() => jump("all")}>All {totals.All.toLocaleString("en-US")} active · {mappedActive.toLocaleString("en-US")} mapped</button>
                   {CITIES.map((item) => (
                     <button key={item} className={selectedMarket === item ? "chip on" : "chip"} type="button" data-testid={`market-${item}`} onClick={() => jump(item)}>
                       {item === "PHX" ? "Phoenix" : item === "LAS" ? "Las Vegas" : "Miami"} {totals[item].toLocaleString("en-US")}
@@ -2373,7 +2374,7 @@ export default function Explorer() {
           <label className="city-pick only-mobile">
             <span className="sr">City</span>
             <select aria-label="City" value={selectedMarket} onChange={(event) => jump(event.target.value)} className="secondary">
-              <option value="all">All markets ({marketView.totals.All} mapped)</option>
+              <option value="all">All markets ({marketView.totals.All} active · {mappedActive} mapped)</option>
               <option value="PHX">Phoenix ({marketView.totals.PHX})</option>
               <option value="LAS">Las Vegas ({marketView.totals.LAS})</option>
               <option value="MIA">Miami ({marketView.totals.MIA})</option>
@@ -3263,7 +3264,7 @@ export default function Explorer() {
             onOpenSite={selectedDeal.universe_id ? () => choose(selectedDeal.universe_id) : undefined}
             onOpenParty={openParty}
             onClose={workDetail ? returnToWork : inspecting ? returnComparison : reviewBack ? () => window.location.assign(reviewBack) : () => { setSelected(null); write({ site: null, workItem:null, ndafrom: null, panel: null, note: null, msg: null }); }}
-            banner={(workDetail && <button type="button" className="text-link" onClick={returnToWork}>Back to My work</button>) || comparisonBack || reviewBackLink || changeBanner || (params.get("ndafrom") ? <button type="button" className="text-link" data-testid="nda-return" onClick={() => { setSelected(null); write({ nda: params.get("ndafrom"), site: null, ndafrom: null }); }}>Back to NDA</button> : undefined)}
+            banner={<>{(workDetail && <button type="button" className="text-link" onClick={returnToWork}>Back to My work</button>) || comparisonBack || reviewBackLink || changeBanner || (params.get("ndafrom") ? <button type="button" className="text-link" data-testid="nda-return" onClick={() => { setSelected(null); write({ nda: params.get("ndafrom"), site: null, ndafrom: null }); }}>Back to NDA</button> : null)}{detailFailed ? <p className="note" role="status" data-testid="site-retry">The site record is taking longer than usual. <button type="button" className="text-link" onClick={retryDetail}>Retry site record</button></p> : null}</>}
             onCompare={(on) => setCompared(selectedDeal.deal_id, on)}
             onOpenReview={me?.actionsEnabled ? () => openInReview(selectedDeal.deal_id) : undefined}
             compared={compareIds.includes(selectedDeal.deal_id)}
@@ -3316,7 +3317,7 @@ export default function Explorer() {
             onOpenReview={me?.actionsEnabled ? () => openInReview(selectedSite.site_id) : undefined}
             sameOwner={sites.filter((site) => site.site_id !== selectedSite.site_id && site.owner && site.owner === selectedSite.owner).slice(0, 6)}
             onClose={workDetail ? returnToWork : inspecting ? returnComparison : reviewBack ? () => window.location.assign(reviewBack) : () => { setSelected(null); write({ site: null, workItem:null, ndafrom: null, panel: null, note: null, msg: null }); }}
-            banner={(workDetail && <button type="button" className="text-link" onClick={returnToWork}>Back to My work</button>) || comparisonBack || reviewBackLink || changeBanner || (params.get("ndafrom") ? <button type="button" className="text-link" data-testid="nda-return" onClick={() => { setSelected(null); write({ nda: params.get("ndafrom"), site: null, ndafrom: null }); }}>Back to NDA</button> : undefined)}
+            banner={<>{(workDetail && <button type="button" className="text-link" onClick={returnToWork}>Back to My work</button>) || comparisonBack || reviewBackLink || changeBanner || (params.get("ndafrom") ? <button type="button" className="text-link" data-testid="nda-return" onClick={() => { setSelected(null); write({ nda: params.get("ndafrom"), site: null, ndafrom: null }); }}>Back to NDA</button> : null)}{detailFailed ? <p className="note" role="status" data-testid="site-retry">The site record is taking longer than usual. <button type="button" className="text-link" onClick={retryDetail}>Retry site record</button></p> : null}</>}
             sheet={sheet}
             extras={<RecordActions kind="site" id={selectedSite.site_id} />}
             onOpenNda={(id) => write({ nda: id })}

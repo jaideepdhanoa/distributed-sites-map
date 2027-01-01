@@ -122,7 +122,7 @@ test("a narrow pane scrolls instead of shrinking a column below its header", () 
   assert.ok(widePane.reduce((sum, width) => sum + width, 0) + TRAILING_COLUMN_WIDTH > 1280);
   assert.equal(columnFloor("openLand"), 144);
   assert.equal(columnFloor("grade"), 130);
-  assert.equal(columnFloor("traffic"), 120);
+  assert.equal(columnFloor("traffic"), 148);
   assert.equal(columnFloor("chip_advance"), 184);
   const pipeline = ["site", "stage", "county", "score", "asking", "openLand", "capacity", "traffic", "cashFlow"];
   const narrow = fitColumnWidths(pipeline, {}, 1280, TRAILING_COLUMN_WIDTH);

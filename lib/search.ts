@@ -201,7 +201,8 @@ export function collectSearchHits(
     ];
     if (hiddenIds.has(site.site_id) || hiddenAutoIds.has(site.site_id) || (site.linked_deal_id && hiddenIds.has(site.linked_deal_id))) continue;
     if (linked && hits.some(hit => hit.kind === "deal" && hit.id === linked.deal_id)) continue;
-    if (hits.some(hit => hit.kind === "deal" && foldSearch(hit.title) === foldSearch(site.name || "") && foldSearch(hit.city) === foldSearch(site.city || "") && foldSearch(hit.address) === foldSearch(site.address || ""))) continue;
+    if (visibleDeals.some((deal) => deal.universe_id === site.site_id || deal.deal_id === site.linked_deal_id)) continue;
+    if (hits.some(hit => hit.kind === "deal" && foldSearch(hit.title) === foldSearch(site.name || "") && foldSearch(hit.city) === foldSearch(site.city || ""))) continue;
     if (!matchesQuery(query, parts)) continue;
     hits.push({
       id: site.site_id,

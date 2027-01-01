@@ -79,6 +79,13 @@ export default function SheetGrid<Row>({
       if (index >= 0) fitted[index] += extra;
     }
   }
+  const filled = fitted.reduce((sum, width) => sum + width, 0) + trailingWidth;
+  const leftover = Math.max(0, paneWidth - filled);
+  if (leftover > 0 && ids.length) {
+    const last = [...ids].reverse().find((id) => flex.has(id)) || ids[ids.length - 1];
+    const index = ids.indexOf(last);
+    if (index >= 0) fitted[index] += leftover;
+  }
   const widthById = new Map(ids.map((id, index) => [id, fitted[index] || columnWidth(id)]));
   const virtualizer = useVirtualizer({
     count: rows.length,

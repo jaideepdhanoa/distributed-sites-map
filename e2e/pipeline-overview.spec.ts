@@ -38,7 +38,11 @@ test("pipeline shows ranked opportunities, charging figures and a compact header
   await expect(rows.first()).toContainText("Broker flyer");
   await expect(rows.last()).toContainText("Last advertised");
   if (phone) await expect(rows.last()).toContainText("Wait for availability");
-  await expect(rows.first()).not.toContainText("Confirm the asking price and when");
+  if (!phone) await expect(rows.first()).toContainText("Confirm the asking price and when");
+  if (!phone) {
+    await expect(list.getByRole("columnheader", { name: /Top risk/ })).toBeVisible();
+    await expect(list.getByRole("columnheader", { name: /Next action/ })).toBeVisible();
+  }
   if (!phone) {
     const header = list.locator("thead");
     expect((await header.boundingBox())!.height).toBeLessThanOrEqual(44);
@@ -150,8 +154,9 @@ test("a large conditional layout stays compact and opens its site case", async (
   await expect(row).toContainText("$11.00 base · $12.00 higher utility");
   await expect(row).toContainText("Validate build cost");
   await expect(row).not.toContainText(validation);
-  await expect(row).not.toContainText(primary.next);
-  if (!phone) expect((await row.boundingBox())!.height).toBeLessThan(115);
+  if (phone) await expect(row).not.toContainText(primary.next);
+  else await expect(row).toContainText(primary.next);
+  if (!phone) expect((await row.boundingBox())!.height).toBeLessThan(180);
   await mkdir("review-shots",{recursive:true});
   await page.screenshot({path:`review-shots/${info.project.name}-pipeline-scan.png`,animations:"disabled"});
   // With the list assumptions unedited, the figure opens the detailed site case at its headline in one click.

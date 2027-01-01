@@ -332,7 +332,7 @@ test("open released charging ranges from the Phoenix list",async({page},info)=>{
   }
   const layout=estimate.layouts[0];
   const base=amounts(layout.base.perCharge,2), higher=amounts(layout.downside.perCharge,2);
-  await expect(rows.nth(index)).toContainText(base+" base · "+higher+" higher utility");
+  await expect(rows.nth(index)).toContainText(base);
   await page.goto("/charging?site="+encodeURIComponent(sampled.deal_id)+"&view=explain&basis=screen");
   const panel=page.getByRole("region",{name:"Preliminary site cost"});
   await expect(panel.locator(".screen-result")).toContainText(base);

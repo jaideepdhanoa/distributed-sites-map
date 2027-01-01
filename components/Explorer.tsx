@@ -953,6 +953,17 @@ export default function Explorer() {
   }, []);
 
   useEffect(() => {
+    if (!moreOpen) return undefined;
+    function closeMore(event: PointerEvent) {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest(".more-wrap")) return;
+      setMoreOpen(false);
+    }
+    window.addEventListener("pointerdown", closeMore);
+    return () => window.removeEventListener("pointerdown", closeMore);
+  }, [moreOpen]);
+
+  useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (event.key === "/" && !(event.target instanceof HTMLInputElement) && !(event.target instanceof HTMLTextAreaElement) && !(event.target instanceof HTMLSelectElement)) {
         event.preventDefault();
@@ -2085,7 +2096,7 @@ export default function Explorer() {
     if (!count) return "";
     const named = reachHiddenDeals.filter((deal) => !market || inCountedMarket(deal.city, market));
     const name = named.length === 1 ? named[0].name || named[0].address || "" : "";
-    return " · " + count + " outside this reach" + (name ? " · " + name : "");
+    return " · " + count + " outside this reach";
   };
   function universeCountSites() {
     const pool = catalogSites.length ? catalogSites : sites;
@@ -2376,11 +2387,17 @@ export default function Explorer() {
               return (
                 <>
                   <button type="button" className={selectedMarket === "all" ? "chip on" : "chip"} data-testid="market-all" onClick={() => jump("all")}>All {totals.All.toLocaleString("en-US")} active · {mappedActive.toLocaleString("en-US")} mapped{outsideReach(reachHidden)}</button>
-                  {CITIES.map((item) => (
+                  {CITIES.map((item) => {
+                    const outside = marketOutside(item);
+                    const named = reachHiddenDeals.filter((deal) => inCountedMarket(deal.city, item));
+                    const outsideName = named.length === 1 ? named[0].name || named[0].address || "" : "";
+                    return (
                     <button key={item} className={selectedMarket === item ? "chip on" : "chip"} type="button" data-testid={`market-${item}`} onClick={() => jump(item)}>
-                      {item === "PHX" ? "Phoenix" : item === "LAS" ? "Las Vegas" : "Miami"} {totals[item].toLocaleString("en-US")}{outsideReach(marketOutside(item), item)}
+                      {item === "PHX" ? "Phoenix" : item === "LAS" ? "Las Vegas" : "Miami"} {totals[item].toLocaleString("en-US")}{outsideReach(outside, item)}
+                      {outsideName ? <small>{outsideName}</small> : null}
                     </button>
-                  ))}
+                    );
+                  })}
                   {totals.Other > 0 ? (
                     <button type="button" className={selectedMarket === "other" ? "chip on" : "chip"} data-testid="market-other" onClick={() => jump("other")}>Other {totals.Other.toLocaleString("en-US")}</button>
                   ) : null}
@@ -2394,7 +2411,7 @@ export default function Explorer() {
               <option value="all">All markets ({marketView.totals.All} active · {mappedActive} mapped{outsideReach(reachHidden)})</option>
               <option value="PHX">Phoenix ({marketView.totals.PHX})</option>
               <option value="LAS">Las Vegas ({marketView.totals.LAS})</option>
-              <option value="MIA">Miami {marketView.totals.MIA}{marketOutside("MIA") ? " · +" + marketOutside("MIA") + " outside reach" : ""}</option>
+              <option value="MIA">Miami {marketView.totals.MIA}{marketOutside("MIA") ? " · +" + marketOutside("MIA") + " outside reach" : ""}{(() => { const named = reachHiddenDeals.filter((deal) => inCountedMarket(deal.city, "MIA")); const name = named.length === 1 ? named[0].name || named[0].address || "" : ""; return name ? " · " + name : ""; })()}</option>
               {(selectedMarket === "other" || marketView.totals.Other > 0) && <option value="other">Other markets ({marketView.totals.Other})</option>}
             </select>
           </label>

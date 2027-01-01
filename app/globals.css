@@ -1424,6 +1424,7 @@ tr { cursor: pointer; }
 .active-row { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 6px; }
 .removable { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; }
 .backdrop { position: fixed; inset: 0; z-index: 5; border: 0; background: transparent; padding: 0; }
+.top, .bar { position: relative; z-index: 6; }
 .shell.drawer-open > .backdrop { right: var(--drawer-width); }
 .summary-chip { flex: none; max-width: none; overflow: visible; white-space: nowrap; }
 .as-of-line { margin: 2px 0 0; font-size: var(--type-body); font-weight: 650; color: var(--ink); line-height: 1.3; }
@@ -2872,7 +2873,8 @@ td.is-conflict { box-shadow: inset 3px 0 0 #8a3b2a; }
   background: var(--cream);
 }
 .cities { background: var(--sand); padding: 3px; border-radius: 999px; gap: 2px; }
-.cities button { background: transparent; border: 0; box-shadow: none; color: var(--ink-2); height: 26px; }
+.cities button { background: transparent; border: 0; box-shadow: none; color: var(--ink-2); height: auto; min-height: 26px; white-space: normal; }
+.cities button small { display: block; color: var(--ink-3); font-weight: 450; line-height: 1.2; }
 .cities button.on { background: var(--paper-card); color: var(--ink); box-shadow: 0 1px 2px rgba(28, 25, 20, 0.12); }
 .funnel-switch { background: var(--sand); }
 .funnel-switch button.on { background: #1c1914; color: #fffdf8; box-shadow: none; }
@@ -4124,7 +4126,9 @@ button.mobile-search { white-space: nowrap; overflow: hidden; text-overflow: ell
   .phone-view-row .mobile-search { margin-left: auto; }
   .steps-open #workspace-scope { max-height: 50dvh; flex-wrap: nowrap; }
   .steps-open #workspace-scope > * { flex-shrink: 0; }
-  #workspace-scope .city-pick select { width: 100%; height: auto; min-height: 44px; white-space: normal; }
+  #workspace-scope .cities.only-desktop { display: flex !important; flex-wrap: wrap; width: 100%; border-radius: 16px; }
+  #workspace-scope .city-pick.only-mobile { display: none !important; }
+  #workspace-scope .cities button { min-height: 44px; padding: 8px 12px 10px; }
   .scope-sheet-title { position: sticky; top: 0; background: var(--cream-0); z-index: 2; }
 }
 .compare-tray[hidden] { display: none; }

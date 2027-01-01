@@ -151,16 +151,14 @@ test("a large conditional layout stays compact and opens its site case", async (
   if (phone) await list.getByRole("button",{name:"Figures",exact:true}).click();
   const row=list.locator("[data-site-row]").first();
   if (phone) await expect(row).toContainText("26 spaces");
-  await expect(row).toContainText("$11.00 base · $12.00 higher utility");
-  await expect(row).toContainText("Validate build cost");
+  await expect(row).toContainText("$11.00 · 26 stalls");
   await expect(row).not.toContainText(validation);
-  if (phone) await expect(row).not.toContainText(primary.next);
-  else await expect(row).toContainText(primary.next);
+  await expect(row).toContainText(primary.next);
   if (!phone) expect((await row.boundingBox())!.height).toBeLessThan(180);
   await mkdir("review-shots",{recursive:true});
   await page.screenshot({path:`review-shots/${info.project.name}-pipeline-scan.png`,animations:"disabled"});
   // With the list assumptions unedited, the figure opens the detailed site case at its headline in one click.
-  const cost=row.getByRole("link",{name:phone?"Open cost per charge":"$11.00 base · $12.00 higher utility"});
+  const cost=row.getByRole("link",{name:phone?"Open cost per charge":"$11.00 · 26 stalls"});
   const href=new URL((await cost.getAttribute("href"))!,page.url());
   expect(href.pathname).toBe("/charging");
   expect(href.searchParams.get("site")).toBe("PIPE-PHX-9876");

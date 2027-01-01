@@ -14,3 +14,19 @@ for (const width of [1440, 390]) {
     await expect(page.locator(".maplibregl-canvas")).toBeVisible();
   });
 }
+
+test("desktop More closes on Pipeline and on an outside click", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "The header More menu is desktop only.");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?funnel=pipeline&city=MIA", { waitUntil: "domcontentloaded" });
+  const more = page.locator(".more-wrap.only-desktop").getByRole("button", { name: "More", exact: true });
+  await expect(more).toBeVisible({ timeout: 30_000 });
+  await more.click();
+  await expect(page.locator(".more-wrap.only-desktop").getByRole("menu")).toBeVisible();
+  await page.getByRole("navigation", { name: "Acquisition workspace" }).getByRole("button", { name: "Pipeline", exact: true }).click();
+  await expect(page.locator(".more-wrap.only-desktop").getByRole("menu")).toHaveCount(0);
+  await more.click();
+  await expect(page.locator(".more-wrap.only-desktop").getByRole("menu")).toBeVisible();
+  await page.getByRole("button", { name: "Close menu" }).click();
+  await expect(page.locator(".more-wrap.only-desktop").getByRole("menu")).toHaveCount(0);
+});

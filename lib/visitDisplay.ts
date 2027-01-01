@@ -1,4 +1,4 @@
-type VisitLine = { at?: string; summary?: string; person?: string; type?: string };
+type VisitLine = { at?: string; summary?: string; person?: string; type?: string; email?: string };
 
 /** The activity sentence that best records a visit. Display only. */
 export function visitDisplayNote(activity: VisitLine[] = [], comms: VisitLine[] = []): string {
@@ -30,7 +30,8 @@ export function visitDisplayNote(activity: VisitLine[] = [], comms: VisitLine[] 
 export function contactFromComms(rows: VisitLine[]): { name: string; email: string; phone: string } | null {
   const named = rows.find((row) => (row.person || "").trim());
   const text = rows.map((row) => [row.summary, row.person].filter(Boolean).join(" ")).join(" ");
-  const email = text.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)?.[0] || "";
+  const stored = rows.map((row) => row.email || "").find((value) => /@/.test(value)) || "";
+  const email = stored || text.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)?.[0] || "";
   const phone = text.match(/(?:\+?1[\s.-]?)?(?:\(?\d{3}\)?[\s.-]?)\d{3}[\s.-]?\d{4}/)?.[0] || "";
   if (!named?.person && !email && !phone) return null;
   return { name: named?.person?.trim() || "", email, phone };
@@ -43,7 +44,7 @@ function askAmount(text: string) {
     /\$\s?([\d,]+(?:\.\d+)?)\s*(million|m\b)?\s*(?:asking|ask|asking price|flyer price|price)\b/i,
   ];
   for (const sentence of text.split(/(?<=[.!?])\s+/)) {
-    if (/\b(upgrade|utility|construction|build cost|power quote)\b/i.test(sentence) && !/\basking\b/i.test(sentence)) continue;
+    if (/\b(upgrade|utility|construction|build cost|power quote|price reduction|reduced by)\b/i.test(sentence) && !/\basking\b/i.test(sentence)) continue;
     if (/\b(?:price|asking|ask|flyer|package)\b/i.test(sentence)) {
       const loose = sentence.match(/\$\s?([\d,]+(?:\.\d+)?)\s*(million|m\b)\b/i);
       if (loose) {
@@ -94,7 +95,8 @@ export function brokerAsksFromComms(rows: CommsAskRow[]): { amount: number; sour
     const amount = askAmount(text);
     if (amount == null || amount < 100_000) continue;
     if (found.some((item) => item.amount === amount)) continue;
-    found.push({ amount, source: [row.person, "broker email"].filter(Boolean).join(" · ") || "Broker email", date: commsDate(row) });
+    const flyer = /\bflyer\b|\bdata sheet\b/i.test(text);
+    found.push({ amount, source: [flyer ? "Flyer data-sheet price" : "", row.person, "broker email"].filter(Boolean).join(" · ") || "Broker email", date: commsDate(row) });
   }
   return found;
 }

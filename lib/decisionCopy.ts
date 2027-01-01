@@ -27,15 +27,7 @@ const NEXT_ACTION_BLOCKER = /^(?:we owe a reply|awaiting (?:a )?reply|our-side d
 
 export function decisionRisk(deal: DealProps & { biggest_gap?: string }) {
   const chip = deal.chips?.find((item) => item.family === "biggest_gap");
-  const blocker = filedText(deal.stage_blocker);
-  const filed = [
-    chip?.note,
-    deal.biggest_gap,
-    deal.charging?.fitReview?.next,
-    NEXT_ACTION_BLOCKER.test(blocker) ? "" : blocker,
-    deal.charging?.decisionLayouts?.preferred?.condition,
-    chip?.label,
-  ].map(filedText).find(Boolean);
+  const filed = [deal.biggest_gap, chip?.note].map(filedText).find(Boolean);
   return filed || "";
 }
 

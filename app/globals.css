@@ -1276,6 +1276,9 @@ table { width: 100%; border-collapse: collapse; font-size: var(--type-body); }
 th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .decision-cost-table th, .decision-cost-table td { white-space: normal; overflow-wrap: anywhere; max-width: 18rem; }
 .cell-clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; }
+.pipeline-list td:has(.cell-clamp) { white-space: normal; }
+.list-cards .phone-measure { display: block; white-space: normal; }
+.list-cards .text-link { display: inline-block; white-space: nowrap; }
 th { position: sticky; top: 0; background: #faf7f1; cursor: pointer; }
 tr.on { background: #eef5f0; }
 tr { cursor: pointer; }

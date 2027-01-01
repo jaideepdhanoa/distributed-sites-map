@@ -134,7 +134,7 @@ function paintDeal<T extends DealFile["features"] extends (infer Feature)[] | un
       land_acres: acres,
       apn: cells["APN or folio"] || cells.APN || row.apn,
       next_step: displayNote(cells["Next step"] || row.notes, text(props.next_step)),
-      ...(cells["Biggest gap"] || props.biggest_gap ? { biggest_gap: displayNote(cells["Biggest gap"] || "", text(props.biggest_gap)) } : {}),
+      ...(cells["Biggest gap"] || props.biggest_gap ? { biggest_gap: scrubText(cells["Biggest gap"] || text(props.biggest_gap)).slice(0, 400) } : {}),
       universe_id: row.universe_id,
       miles_to_depot: numberOrNull(row.miles_to_depot),
       service_area_class: row.service_area_class || props.service_area_class,

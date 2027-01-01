@@ -14,9 +14,10 @@ test("why this site keeps a place fact and drops a layout restatement", () => {
 });
 
 test("a filed site risk stays visible and a missing earnings figure is not treated as zero", () => {
-  assert.equal(decisionRisk({ stage_blocker: "Confirm the parcel and measurements." } as never), "Confirm the parcel and measurements.");
+  assert.equal(decisionRisk({ stage_blocker: "Confirm the parcel and measurements." } as never), "");
   assert.equal(decisionRisk({ stage_blocker: "—", biggest_gap: "Little spare area on the lot." } as never), "Little spare area on the lot.");
   assert.equal(decisionRisk({ stage_blocker: "We owe a reply", chips: [{ family: "biggest_gap", note: "Power service is unknown.", label: "Power" }] } as never), "Power service is unknown.");
+  assert.equal(decisionRisk({ charging: { decisionLayouts: { preferred: { condition: "Test four individual middle openings." } } } } as never), "");
   assert.equal(earningsConflictNote([
     { label: "Pipeline", value: "$120,000" },
     { label: "statement", value: "$90,000" },
@@ -44,6 +45,7 @@ test("an access-conflict reason that already contains the condition is shown onc
 
 test("a broker ask needs asking language beside the amount", () => {
   assert.equal(brokerAskFromComms([{ summary: "Power upgrade quoted at $1,000,000.", at: "2026-12-16T12:00:00-05:00" }]), null);
+  assert.equal(brokerAskFromComms([{ summary: "We just acquired a $1million price reduction on the wash.", person: "Listing desk", at: "2026-12-16" }]), null);
   assert.deepEqual(brokerAskFromComms([{ summary: "Broker asking price is $250,000.", person: "Listing desk", at: "2026-12-16T12:00:00-05:00" }]), {
     amount: 250000, source: "Listing desk · broker email", date: "2026-12-16",
   });

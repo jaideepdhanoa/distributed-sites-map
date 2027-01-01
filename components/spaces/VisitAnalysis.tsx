@@ -6,7 +6,7 @@ import { type Aerial, type Zone, kinds, outlineDimensions } from "@/lib/spaces/o
 import { rowClearance, sketchCase, type RowSpec } from "@/lib/spaces/parcelLayout";
 import { screenLedger, validChange, type Changes, type LedgerBasis } from "@/lib/charging/screenLedger";
 import ScenarioPlate from "./ScenarioPlate";
-import { layoutTitle } from "@/lib/decisionCopy";
+import { layoutLabel, layoutTitle } from "@/lib/decisionCopy";
 import type { GuideMode } from "@/lib/spaces/layoutAnnotations";
 
 type Layout=Analysis["cases"][number];
@@ -202,7 +202,7 @@ export default function VisitAnalysis({data,image}:{data:Analysis;image?:Aerial}
           {cases.map(c=>{
             const conflict=c.route?.status==="conflict";
             const stalls=conflict?0:count(c);
-            return <option key={c.id} value={c.id}>{layoutTitle(stalls || count(c), c.title)} · {stalls} {stalls===1?"stall":"stalls"}{conflict?" conditional":""}</option>;
+            return <option key={c.id} value={c.id}>{layoutLabel(stalls || count(c), c.title)}{conflict?" conditional":""}</option>;
           })}
         </select>
       </label>

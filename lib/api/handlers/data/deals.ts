@@ -24,7 +24,7 @@ import { selectedCases,sourceRevision } from "@/lib/charging/source";
 import { summarize } from "@/lib/charging/summary";
 import { loadDecisionLayouts } from "@/lib/charging/decisionLayoutsLoad";
 import { loadCommsSnapshot } from "@/lib/commsLoad";
-import { brokerAskFromComms, brokerAsksFromComms, commsDateForAmount } from "@/lib/visitDisplay";
+import { brokerAskFromComms, brokerAsksFromComms, commsDateForAmount, contactFromComms } from "@/lib/visitDisplay";
 import { loadFinancialPanel } from "@/lib/financialsLoad";
 import { pipelineFit } from "@/lib/spaces/pipelineFit";
 import { checkSpaceFit } from "@/lib/spaces/fitCheck";
@@ -149,6 +149,7 @@ export async function loadMapDeals(role: ActionRole, includePurchase = true, rev
       const rows = ids.map(id => commsById.get(id)).filter((row): row is NonNullable<typeof row> => Boolean(row));
       record.brokerAsks = brokerAsksFromComms(rows);
       record.brokerAsk = brokerAskFromComms(rows);
+      record.brokerContact = contactFromComms(rows);
       for (const input of record.opportunityReview?.planningInputs ?? []) {
         if (input.kind === "Price" && !input.asOf) {
           const dated = commsDateForAmount(rows, input.value);
@@ -164,7 +165,7 @@ export async function loadMapDeals(role: ActionRole, includePurchase = true, rev
       const panel = loadFinancialPanel(record, true);
       const figure = panel?.figures.find(item => /ebitda|sde|cash flow|earnings/i.test(item.figure + " " + item.metric) && item.text);
       const cash = panel?.headline?.text || figure?.text;
-      if (cash) record.statementCash = { text: cash, source: panel?.headline?.metric || figure?.metric || "Financial statement", period: figure?.periodLabel || figure?.period || "" };
+      if (cash) record.statementCash = { text: cash, source: panel?.headline?.metric || figure?.metric || "Financial statement", period: figure?.periodLabel && !/^latest$/i.test(figure.periodLabel) ? figure.periodLabel : figure?.period || "" };
     }
     return {...feature,properties:record};
   });

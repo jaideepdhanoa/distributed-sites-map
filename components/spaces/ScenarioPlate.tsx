@@ -5,6 +5,7 @@ import {type Point,type Aerial,kinds} from "@/lib/spaces/options";
 import {feetPerPercent,sketchCase} from "@/lib/spaces/parcelLayout";
 import type {VisitAnalysis} from "@/lib/spaces/visitAnalysis";
 import {aisleLabel, type GuideMode} from "@/lib/spaces/layoutAnnotations";
+import { layoutLabel } from "@/lib/decisionCopy";
 import {StudyAerial} from "./StudyAerial";
 import {GuideModes} from "./LayoutGuide";
 
@@ -136,7 +137,7 @@ export default function ScenarioPlate(props:Props) {
         {data.cases.map(c=>{
           const conflict=c.route?.status==="conflict";
           const stalls=conflict?0:c.drawing.rows.reduce((n,r)=>n+r.count,0);
-          return <option key={c.id} value={c.id}>{c.title.replace(new RegExp("^" + (stalls || 0) + "\\s*(?:stalls?)?\\s*[·.\\-:]\\s*", "i"), "")} · {stalls} {stalls===1?"stall":"stalls"}{conflict?" conditional":""}</option>;
+          return <option key={c.id} value={c.id}>{layoutLabel(stalls || c.drawing.rows.reduce((n,r)=>n+r.count,0), c.title)}{conflict?" conditional":""}</option>;
         })}
       </select>
     </label>}

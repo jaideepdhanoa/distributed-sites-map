@@ -13,6 +13,13 @@ import EmptyValue from "./EmptyValue";
 
 const roleLabel = { preferred: "Preferred", fallback: "Fallback", saved: "Saved working layout" } as const;
 
+function statementPeriod(period?: string, note?: string) {
+  const filed = (period || "").trim();
+  if (filed && !/^latest$/i.test(filed)) return filed;
+  const found = (note || "").match(/[A-Z][a-z]{2}(?:–[A-Z][a-z]{2})?\s+\d{4}/);
+  return found?.[0] || "";
+}
+
 export function LayoutCostTable({ layouts, depot }: { layouts?: DecisionLayouts; depot?: number | null }) {
   const rows = decisionLayoutRows(layouts);
   if (!rows.length) return null;
@@ -72,6 +79,7 @@ export default function DecisionSummary({ deal, site, signedIn, tiles, pending, 
   const knownAsk = !isEmptyPhrase(ask.amount) && ask.amount !== "Current ask unknown" ? ask.amount : "";
   const why = attractivenessLine(review?.rationale, deal.decision_reason, (deal as DealProps & { summary_why?: string }).summary_why, site?.summary_why);
   const risk = decisionRisk(deal);
+  const riskLine = risk || "No risk filed";
   const next = decisionNext(deal);
   const owner = review?.owner || "Decision owner unassigned";
   const due = review?.revisitOn || "";
@@ -95,17 +103,17 @@ export default function DecisionSummary({ deal, site, signedIn, tiles, pending, 
         {preferred?.high != null ? " · " + amounts(preferred.high, 2) + " higher" : deal.charging?.workingLayout?.higherCost != null ? " · " + amounts(deal.charging.workingLayout.higherCost, 2) + " higher" : ""}
         {depot != null && <small>Depot benchmark {amounts(depot, 2)}</small>}
       </>}</dd></div>
-      <div className="decision-risk"><dt>Top risk</dt><dd className="decision-line">{risk || <EmptyValue hint="Check the site risks" />}</dd></div>
+      <div className="decision-risk"><dt>Top risk</dt><dd className="decision-line">{riskLine}</dd></div>
       <div className="decision-next"><dt>Next action</dt><dd className="decision-line">{next && risk && next === risk ? "Same as top risk" : next || <EmptyValue hint="Choose the next check" />}<small>{owner}{due ? " · due " + due : ""}</small></dd></div>
       <div><dt>Ask</dt><dd>{!signedIn ? <EmptyValue /> : moneyOrMissing(knownAsk, "Check the listing")}{askConflict && <small>{ask.detail}</small>}{ask.label && !askConflict && <small>{ask.label}</small>}</dd></div>
       <div><dt>Earnings</dt><dd>
-        {pending ? "Checking statement…" : stated && !isEmptyPhrase(stated) ? stated : statementCash && !isEmptyPhrase(statementCash) ? <>{statementCash}<small>{[deal.statementCash?.period, "Statement", "unverified against the pipeline figure"].filter(Boolean).join(" · ")}</small></> : <EmptyValue hint="Ask for earnings" />}
+        {pending ? "Checking statement…" : stated && !isEmptyPhrase(stated) ? stated : statementCash && !isEmptyPhrase(statementCash) ? <>{statementCash}<small>{[statementPeriod(deal.statementCash?.period, tiles?.cash.note), "Statement", "unverified against the pipeline figure"].filter(Boolean).join(" · ")}</small></> : <EmptyValue hint="Ask for earnings" />}
         {earningsNote && <small>{earningsNote}</small>}
         {deal.purchase?.inputs?.normalized != null && <small>Normalized {plainDollars(deal.purchase.inputs.normalized)}</small>}
       </dd></div>
       <div><dt>Contact</dt><dd className="contact-actions">
         {contact.name || phone || contact.email || "No contact on file"}
-        {!phone && !contact.email && (contactPending ? <small>Checking contact…</small> : <small>No phone or email on file</small>)}
+        {!phone && !contact.email && (contactPending ? <small>Checking contact…</small> : <small>{contact.name ? "Broker contact · no phone or email on file" : "No phone or email on file"}</small>)}
         <span>
           {phone && <a className="paper-btn" href={"tel:" + phone}>Call</a>}
           {contact.email && <a className="paper-btn" href={"mailto:" + contact.email}>Email</a>}

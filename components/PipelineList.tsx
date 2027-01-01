@@ -6,7 +6,7 @@ import { recommendation } from "@/lib/selection/opportunityDisplay";
 import { layoutGroundBasis } from "@/lib/spaces/groundFitDisplay";
 import { browserReviewLabel } from "./spaces/BrowserReviewLink";
 import { reviewedSpaceHref, workingDrawingHref } from "@/lib/spaces/reviewLink";
-import { listScreen, listSpace, hasListChanges, listCostLabel, listCostFigures } from "@/lib/charging/listScreen";
+import { listScreen, listSpace, hasListChanges, listCostFigures } from "@/lib/charging/listScreen";
 import { defaultListAssumptions, type ListAssumptions } from "@/lib/charging/preliminary";
 import { PipelineChargingDialog } from "./PipelineChargingDialog";
 import { ChargingLink } from "./ChargingLink";
@@ -43,7 +43,7 @@ import {
   summaryOf,
 } from "@/lib/keyNumbers";
 import { basisBadge } from "@/lib/pricing";
-import { decisionNext, decisionRisk } from "@/lib/decisionCopy";
+import { decisionNext, decisionRisk, earningsConflictNote } from "@/lib/decisionCopy";
 import { storedScoreView } from "@/lib/scoreDisplay";
 import { marketBucket } from "@/lib/counts";
 import { stripPlace, stripStats, stripTip, type StripDirection, type StripStats } from "@/lib/rangeStrip";
@@ -107,11 +107,18 @@ function scoreInput(row: PipelineRow) {
   };
 }
 
+function stallCount(screen: ReturnType<typeof listScreen>) {
+  const stalls = screen.preferred?.stalls ?? screen.workingLayout?.stalls;
+  return stalls ? stalls + (stalls === 1 ? " stall" : " stalls") : "";
+}
+
 function phoneFacts(row: PipelineRow, signedIn: boolean): string[] {
   const deal = row.deal;
   const ask = signedIn ? askingView(deal) : null;
   const party = shownFirm(deal) || shownBroker(deal);
-  return [ask?.amount ?? "", ask?.label ?? "", party === ask?.label ? "" : party].map(phoneFact).filter(Boolean);
+  const label = ask?.label || "";
+  const firm = party && label.includes(party) ? "" : party;
+  return [ask?.amount ?? "", label, firm].map(phoneFact).filter(Boolean);
 }
 
 function dealChips(deal: DealProps, signedIn: boolean) {
@@ -717,7 +724,9 @@ export default function PipelineList({
               action: signedIn && row.deal.opportunityReview ? cell(row, "priority", true) : undefined,
               measures: signedIn && row.deal.kind === "pipeline" ? [
                 ["Charging spaces", listSpace(row.deal.chargingSpace, row.deal.charging, row.screen?.estimate).value],
-                ["Cost per charge", row.screen ? [listCostFigures(row.screen), listCostLabel(row.screen, row.deal.charging)].filter(Boolean).join(" · ") : "Not on file"],
+                ["Cost per charge", row.screen ? listCostFigures(row.screen) : "Not on file"],
+                ["Top risk", decisionRisk(row.deal) || "No risk filed"],
+                ["Next action", decisionNext(row.deal) || "—"],
               ] : undefined,
               chips: (() => {
                 if (row.deal.kind === "land") return <LandPausedChip />;
@@ -775,11 +784,10 @@ export default function PipelineList({
             }
             const screen = row.screen;
             if (!screen) return "—";
-            const label = listCostLabel(screen, row.deal.charging);
             return <span className="pipeline-measure">
               {listTrial && (screen.workingLayout || screen.estimate) ? <button type="button" className="text-link" onClick={ev=>{ev.stopPropagation();setCostPanel(id);}}>{listCostFigures(screen)}</button> : screen.workingLayout || screen.estimate ? <ChargingLink site={id}>{listCostFigures(screen)}</ChargingLink> : screen.utility || row.deal.charging?.parcelGap ? <ChargingLink site={id}>{screen.cost.value}</ChargingLink>
                 : row.deal.charging ? <ChargingLink site={id} revision={row.deal.charging.selected}>{screen.cost.value}</ChargingLink> : screen.cost.value}
-              {label && <small>{label}</small>}
+              {stallCount(screen) && <small>{stallCount(screen)}</small>}
             </span>;
           }
           if (column === "openLand") return <NumberCell label={cell(row, "openLand", signedIn)} value={openLandMeasured(row.deal.open_land_sqft, row.deal.open_land_basis) ? row.deal.open_land_sqft : null} stats={strips.openLand} direction="higher" format={openLandText} />;
@@ -793,7 +801,12 @@ export default function PipelineList({
             if (!signedIn || cashTile(row.deal).hidden) return <span>{signedIn ? "" : "—"}</span>;
             const cashLabel = cashFlowListLabel(row.deal);
             const shown = cashLabel.text && cashLabel.text !== "—" ? cashLabel.text : statementCash[row.deal.deal_id] || cashLabel.text;
-            return <NumberCell label={shown} labelTitle={cashLabel.title} value={row.deal.stated_cash_flow} stats={strips.cash} direction="higher" markNegative format={fullMoney} />;
+            const conflict = earningsConflictNote([
+              { label: "Pipeline", value: row.deal.stated_cash_flow_display || "" },
+              { label: "statement", value: row.deal.statementCash?.text || "" },
+              { label: "purchase notes", value: row.deal.purchase?.inputs?.cash != null ? String(row.deal.purchase.inputs.cash) : "" },
+            ]);
+            return <NumberCell label={conflict ? shown + " · Conflicting figures" : shown} labelTitle={conflict || cashLabel.title} value={row.deal.stated_cash_flow} stats={conflict ? null : strips.cash} direction="higher" markNegative format={fullMoney} />;
           }
           if (column === "revenue") return <NumberCell label={cell(row, "revenue", signedIn)} badge={signedIn && row.deal.stated_revenue != null ? basisBadge(row.deal.revenue_basis) : ""} value={signedIn ? row.deal.stated_revenue : null} stats={strips.revenue} direction="higher" format={fullMoney} labelTitle={row.deal.revenue_period || undefined} />;
           if (column === "askingRevenue") return <NumberCell label={cell(row, "askingRevenue", signedIn)} badge={signedIn && row.deal.revenue_multiple != null ? basisBadge(row.deal.revenue_multiple_basis) : ""} value={signedIn ? row.deal.revenue_multiple : null} stats={strips.askingRevenue} direction="lower" format={multipleText} labelTitle={row.deal.revenue_multiple_basis || undefined} />;
@@ -808,7 +821,8 @@ export default function PipelineList({
               const risk = decisionRisk(row.deal);
               const next = decisionNext(row.deal);
               const line = column === "chip_gap" ? risk : next && risk && next === risk ? "Same as top risk" : next;
-              return line ? <span className="cell-clamp" title={column === "chip_next" && next ? next : line}>{line}</span> : "—";
+              const shown = column === "chip_gap" && !risk ? "No risk filed" : line;
+              return shown ? <span className="cell-clamp" title={column === "chip_next" && next ? next : shown}>{shown}</span> : "—";
             }
             const chip = dealChips(row.deal, signedIn).find((item) => item.family === family.family);
             if (chip && (signedIn || !family.signedIn)) return <TagChip chip={chip} compact />;

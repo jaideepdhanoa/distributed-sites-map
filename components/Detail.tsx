@@ -275,7 +275,7 @@ function useCorrespondenceContact(siteId: string, enabled: boolean) {
     const timer = window.setTimeout(() => controller.abort(), 12000);
     setSettled(false);
     fetch(`/api/data/comms?id=${encodeURIComponent(siteId)}`, { signal: controller.signal, cache: "no-store" })
-      .then(async (response) => (response.ok ? response.json() as Promise<{ rows?: { person?: string; summary?: string; asks_made?: string; at?: string }[]; internal?: { person?: string; summary?: string }[] }> : null))
+      .then(async (response) => (response.ok ? response.json() as Promise<{ rows?: { person?: string; summary?: string; asks_made?: string; at?: string; email?: string }[]; internal?: { person?: string; summary?: string; email?: string }[] }> : null))
       .then((body) => {
         const next = contactFromComms([...(body?.rows || []), ...(body?.internal || [])]);
         correspondenceCache.set(siteId, next);
@@ -312,8 +312,8 @@ function SummaryStrip({ deal, site, signedIn, pending, pnl }: { deal: DealProps;
   const earningsLabel = statedEmpty && showNormalized ? "Normalized EBITDA" : statedLabel;
   const earningsValue = statedEmpty && showNormalized ? plainDollars(normalized) : normalizeMoneyText(cash.value);
   const contactName = broker || correspondence.contact?.name || "";
-  const contactEmail = correspondence.contact?.email || "";
-  const contactPhone = phone || correspondence.contact?.phone || "";
+  const contactEmail = correspondence.contact?.email || deal.brokerContact?.email || "";
+  const contactPhone = phone || correspondence.contact?.phone || deal.brokerContact?.phone || "";
   void ask; void cash; void cost; void next; void normalized; void statedEmpty; void statedLabel; void showNormalized; void earningsLabel; void earningsValue;
   return <DecisionSummary deal={deal} site={site} signedIn={signedIn} tiles={pnl.tiles} pending={pending}
     contact={{ name: contactName, email: contactEmail, phone: contactPhone }} contactPending={signedIn && !correspondence.settled} />;

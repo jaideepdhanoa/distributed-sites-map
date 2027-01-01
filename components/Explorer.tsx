@@ -30,6 +30,7 @@ import Wordmark from "./Wordmark";
 import SiteWorkspaceNav from "./SiteWorkspaceNav";
 import LinkedAcquisitions from "./LinkedAcquisitions";
 import WorkspaceJobs from "./WorkspaceJobs";
+import { afterPhoneOverlay, closePhoneOverlay, openPhoneOverlay, watchPhoneOverlay } from "@/lib/phoneOverlayHistory";
 import MapListSwitch, { type WorkspaceView } from "./MapListSwitch";
 import {  } from "@/lib/charging/fitEvidence";
 import { dealListRow, siteListRow, unscreenedListRow } from "@/lib/listRows";
@@ -221,6 +222,13 @@ export default function Explorer() {
   const [gridStatus,setGridStatus] = useState<"loading" | "ready" | "error">("loading");
   const [gridAttempt,setGridAttempt] = useState(0);
   const [stepsOpen, setStepsOpen] = useState(false);
+  useEffect(() => watchPhoneOverlay((key) => {
+    if (key === "scope") setStepsOpen(false);
+  }), []);
+  useEffect(() => {
+    if (stepsOpen) openPhoneOverlay("scope");
+    else closePhoneOverlay("scope");
+  }, [stepsOpen]);
   useEffect(() => {
     if (!stepsOpen) return;
     shellRef.current?.querySelector<HTMLButtonElement>("#workspace-scope .close")?.focus({ preventScroll: true });
@@ -725,7 +733,7 @@ export default function Explorer() {
       history = true;
     }
     const patch = next.site ? { q: null, ...next } : next;
-    replaceSearch(live, patch, history);
+    afterPhoneOverlay(() => replaceSearch(typeof window === "undefined" ? live : currentSearch(), patch, history));
   }
 
   function stopReview(next: Record<string, string | null> = {}) {

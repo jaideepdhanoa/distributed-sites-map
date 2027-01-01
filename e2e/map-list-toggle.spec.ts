@@ -30,3 +30,58 @@ test("desktop More closes on Pipeline and on an outside click", async ({ page },
   await page.getByRole("button", { name: "Close menu" }).click();
   await expect(page.locator(".more-wrap.only-desktop").getByRole("menu")).toHaveCount(0);
 });
+
+test("phone Back closes More and the market selector without leaving the list", async ({ page }, info) => {
+  test.skip(info.project.name !== "mobile", "Phone overlay Back is a phone behavior.");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/?view=list&funnel=pipeline&city=MIA&pstage=all", { waitUntil: "domcontentloaded" });
+  const list = page.getByTestId("pipeline-list");
+  await expect(list).toBeVisible({ timeout: 30_000 });
+  const listUrl = page.url();
+
+  await page.evaluate(() => { (window as Window & { __phoneStay?: number }).__phoneStay = 1; });
+  await page.getByRole("navigation", { name: "Acquisition workspace" }).getByRole("button", { name: "More", exact: true }).click();
+  await expect(page.locator(".workspace-more-menu")).toBeVisible();
+  await page.goBack();
+  await expect(page.locator(".workspace-more-menu")).toHaveCount(0);
+  await expect(list).toBeVisible();
+  expect(page.url()).toBe(listUrl);
+  expect(await page.evaluate(() => (window as Window & { __phoneStay?: number }).__phoneStay)).toBe(1);
+
+  await page.getByRole("navigation", { name: "Acquisition workspace" }).getByRole("button", { name: "More", exact: true }).click();
+  await expect(page.locator(".workspace-more-menu")).toBeVisible();
+  await page.getByRole("button", { name: "Pipeline", exact: true }).click();
+  await expect(page.locator(".workspace-more-menu")).toHaveCount(0);
+  expect(page.url()).toContain("city=MIA");
+  await page.goto("/?view=list&funnel=pipeline&city=MIA&pstage=all", { waitUntil: "domcontentloaded" });
+  await expect(list).toBeVisible({ timeout: 30_000 });
+
+  await page.evaluate(() => { (window as Window & { __phoneStay?: number }).__phoneStay = 1; });
+  await page.locator(".phone-view-row .workspace-scope").click();
+  await expect(page.locator("#workspace-scope")).toBeVisible();
+  await page.goBack();
+  await expect(page.locator(".shell")).not.toHaveClass(/steps-open/);
+  await expect(list).toBeVisible();
+  expect(page.url()).toContain("city=MIA");
+  expect(await page.evaluate(() => (window as Window & { __phoneStay?: number }).__phoneStay)).toBe(1);
+
+  await page.locator(".phone-view-row .workspace-scope").click();
+  await page.getByTestId("market-PHX").click();
+  await page.waitForURL(/city=PHX/);
+  await expect(page.locator(".shell")).toHaveAttribute("data-city", "PHX");
+  await page.locator(".phone-view-row .workspace-scope").click();
+  await page.getByTestId("market-MIA").click();
+  await page.waitForURL(/city=MIA/);
+  await expect(list).toBeVisible();
+  const card = page.getByTestId("phone-cards").locator("button.list-row").first();
+  await expect(card).toBeVisible();
+  await card.click();
+  await expect(page.locator("aside.site-record")).toBeVisible({ timeout: 30_000 });
+  await page.waitForURL(/city=MIA.*[?&]site=|[?&]site=.*city=MIA/);
+  expect(page.url()).not.toMatch(/menu=|overlay=/);
+  await page.goBack();
+  await expect(page.locator("aside.site-record")).toBeHidden();
+  await expect(list).toBeVisible();
+  expect(page.url()).toContain("city=MIA");
+  expect(page.url()).not.toMatch(/[?&]site=/);
+});

@@ -643,6 +643,9 @@ export function cashTile(deal: DealProps) {
   if (!showsFinancials(deal)) {
     return { value: "", note: "", basis: "", extra: "", hidden: true };
   }
+  if (deal.statementCash?.text && !(deal.stated_cash_flow_display || deal.stated_cash_flow != null)) {
+    return { value: deal.statementCash.text, note: deal.statementCash.source + " · unverified against the pipeline figure", basis: "", extra: "", hidden: false };
+  }
   if (deal.stated_cash_flow_display || deal.stated_cash_flow != null) {
     const line = packageLine(deal);
     const note = [deal.cash_flow_label, line].filter(Boolean).join(" · ");

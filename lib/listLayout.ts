@@ -99,7 +99,7 @@ export function defaultLayout(ids: string[], pinned: string[] = ["site"], hidden
 }
 
 export function phoneColumns(surface: LayoutSurface): string[] {
-  if (surface === "pipeline") return ["site", "stage", "asking", "spaces", "chargeCost", "chip_gap", "chip_next"];
+  if (surface === "pipeline") return ["site", "stage", "asking", "chargeCost", "spaces", "chip_gap", "chip_next"];
   return ["site", "stage", "county", "score"];
 }
 
@@ -135,6 +135,12 @@ export function sanitizeLayout(input: unknown, allowed: string[]): ListLayout {
   const hidden = unique((Array.isArray(raw.hidden) ? raw.hidden : []).filter((id): id is string => typeof id === "string" && known.has(id) && id !== "site"));
   if (legacy) {
     for (const id of ["score", "county", "openLand", "merit"]) if (known.has(id) && !hidden.includes(id)) hidden.push(id);
+  }
+  if (raw.touched !== true && known.has("chip_gap")) {
+    for (const id of ["stage", "asking", "chargeCost", "spaces", "chip_gap", "chip_next"]) {
+      const at = hidden.indexOf(id);
+      if (at >= 0) hidden.splice(at, 1);
+    }
   }
   const pinned = unique((Array.isArray(raw.pinned) ? raw.pinned : base.pinned).filter((id): id is string => typeof id === "string" && known.has(id) && !hidden.includes(id)));
   if (!pinned.length && order.includes("site")) pinned.push("site");

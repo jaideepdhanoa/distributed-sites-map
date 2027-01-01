@@ -184,6 +184,8 @@ export type DealProps = {
   chargingSpace?: import("./spaces/pipelineFit").PipelineFit;
   charging?: import("./charging/summary").ChargingSummary;
   statementCoverage?: "present" | "empty" | "unavailable";
+  brokerAsk?: { amount: number; source: string; date: string } | null;
+  statementCash?: { text: string; source: string } | null;
   screening?: import("./selection/screen").ScreenSummary;
   opportunityReview?: import("./selection/opportunity").OpportunitySite;
   selectionResearch?: import("./selection/research").SelectionResearch;

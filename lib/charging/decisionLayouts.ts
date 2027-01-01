@@ -12,6 +12,7 @@ export type DecisionLayoutCase = {
   base: number | null;
   high: number | null;
   higherEstimated: boolean;
+  higherUtility: number | null;
   condition: string;
   ledger?: LedgerBasis;
 };
@@ -32,6 +33,7 @@ function savedCase(working?: WorkingLayout): DecisionLayoutCase | undefined {
     base: working.status === "priced" ? working.baseCost : null,
     high: working.status === "priced" ? working.higherCost : null,
     higherEstimated: working.higherEstimated,
+    higherUtility: working.higherUtility ?? (working.baseUtility != null ? working.baseUtility * 1.5 : null),
     condition: working.status === "priced" ? working.condition : working.reason,
     ledger: working.ledger,
   };
@@ -53,6 +55,7 @@ function fromTest(
     base: test.base,
     high: test.high,
     higherEstimated: item.high == null,
+    higherUtility: item.high ?? (item.ledger ? item.ledger.inputs.upgrade * 1.5 : null),
     condition: item.test,
     ledger: item.ledger,
   };

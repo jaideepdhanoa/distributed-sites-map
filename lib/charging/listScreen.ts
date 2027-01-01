@@ -85,6 +85,7 @@ export function listCostFigures(screen:ReturnType<typeof listScreen>) {
     (working.higherCost == null ? "higher utility unpriced" : amounts(working.higherCost,2) + (working.higherEstimated ? " higher utility (+50% estimate)" : " higher utility"));
   const layout = screen.estimate && "layouts" in screen.estimate ? screen.estimate.layouts[0] : undefined;
   if(screen.utility)return screen.cost.value;
+  if (screen.cost.amount == null) return screen.cost.value && screen.cost.value !== "—" ? screen.cost.value : "Unpriced";
   return layout ? amounts(layout.base.perCharge,2)+" base · "+amounts(layout.downside.perCharge,2)+" higher utility" : screen.cost.value;
 }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import {useRef,useState} from "react";
+import {useEffect,useRef,useState} from "react";
 import {type Point,type Aerial,kinds} from "@/lib/spaces/options";
 import {feetPerPercent,sketchCase} from "@/lib/spaces/parcelLayout";
 import type {VisitAnalysis} from "@/lib/spaces/visitAnalysis";
@@ -71,6 +71,32 @@ export default function ScenarioPlate(props:Props) {
   const pin=selection?.id===item.id?selection.pin:null;
   const focus=(pin:number|null)=>mark({id:item.id,pin});
   const dialog=useRef<HTMLDialogElement>(null);
+  const openViewer=()=>{
+    setMode("annotated");
+    expand(true);
+    dialog.current?.showModal();
+    window.history.pushState({layoutViewer:true}, "", window.location.href);
+  };
+  useEffect(()=>{
+    if(!expanded) return;
+    const onPop=()=>{
+      dialog.current?.close();
+      expand(false);
+    };
+    const onKey=(event:KeyboardEvent)=>{
+      if(event.key==="Escape"){
+        event.preventDefault();
+        if(window.history.state?.layoutViewer) window.history.back();
+        else dialog.current?.close();
+      }
+    };
+    window.addEventListener("popstate", onPop);
+    window.addEventListener("keydown", onKey);
+    return ()=>{
+      window.removeEventListener("popstate", onPop);
+      window.removeEventListener("keydown", onKey);
+    };
+  },[expanded]);
   const plate=drawing(props,item,current);
   if(!plate) return <p role="status">Matching drawing unavailable. Recheck image and layout.</p>;
   const {photo,check,view,sketch}=plate;
@@ -80,8 +106,19 @@ export default function ScenarioPlate(props:Props) {
     focus(pin===i?null:i);
     setFocus(check.checks[i]?.area??"");
   }
+  const checkLetter=(title:string, area?:string)=>{
+    const index=check.checks.findIndex(row=>row.area===area || row.title===title || row.title===area);
+    return index>=0 ? letter(index) : "";
+  };
   const labels=mode==="engineering"&&!current?
-    [...check.labels,...sketch.aisles.map((r,i)=>({p:midpoint(r),text:(i+1)+" · "+aisleLabel(item.drawing.rows[i],i).replace(/^[A-Z0-9]+ · /, "")}))]:check.labels;
+    [...check.labels.map(label=>{
+      const mark=checkLetter(label.text, label.text.replace(/^\d+ · /,""));
+      return mark ? {...label,text:mark+" · "+label.text} : label;
+    }),...sketch.aisles.map((r,i)=>{
+      const area=item.drawing.rows[i]?.area;
+      const mark=checkLetter(area || "", area);
+      return {p:midpoint(r),text:[mark, aisleLabel(item.drawing.rows[i],i).replace(/^[A-Z0-9]+ · /, "")].filter(Boolean).join(" · ")};
+    })]:check.labels;
   const review={view,check:{...check,labels},pin,inspect,mode,selectZone:(name:string)=>{focus(null);setFocus(name);}};
   const board=(large:boolean)=><>
     <div style={{display:"flex",alignItems:"center",gap:6,flexWrap:"wrap"}}>
@@ -91,12 +128,16 @@ export default function ScenarioPlate(props:Props) {
         <button type="button" className={!current?"segmented on":"segmented"} aria-pressed={!current} onClick={()=>{focus(null);setCurrent(false);}}>Proposed</button>
       </div>
       {pin!=null&&<button className="paper-btn" type="button" onClick={()=>focus(null)}>Whole site</button>}
-      {large?<button className="paper-btn" type="button" onClick={()=>dialog.current?.close()}>Close</button>:
-        <button className="paper-btn" type="button" onClick={()=>{setMode("annotated");expand(true);dialog.current?.showModal();}}>Full annotated view</button>}
+      {large?<button className="paper-btn" type="button" onClick={()=>{ if(window.history.state?.layoutViewer) window.history.back(); else dialog.current?.close(); }}>Close</button>:
+        <button className="paper-btn" type="button" onClick={openViewer}>Full annotated view</button>}
     </div>
     {data.cases.length>1 && <label>Inspect layout
       <select className="secondary" aria-label="Inspect layout" value={item.id} onChange={e=>{focus(null);setCurrent(false);select(e.target.value);}}>
-        {data.cases.map(c=><option key={c.id} value={c.id}>{c.title}</option>)}
+        {data.cases.map(c=>{
+          const conflict=c.route?.status==="conflict";
+          const stalls=conflict?0:c.drawing.rows.reduce((n,r)=>n+r.count,0);
+          return <option key={c.id} value={c.id}>{c.title} · {stalls} {stalls===1?"stall":"stalls"}{conflict?" conditional":""}</option>;
+        })}
       </select>
     </label>}
     <p><strong>{current?"Current use":status(item)}</strong> · {current?"Proposed rows and paths hidden":item.title}</p>
@@ -109,11 +150,11 @@ export default function ScenarioPlate(props:Props) {
             ["#ec876a","Keep clear"],...(photo.parcel?[["#e4c134","Approx. parcel"]]:[])].map(([color,text])=>
               <span key={text}><span aria-hidden="true" style={{display:"inline-block",width:12,height:10,background:color}}/> {text}</span>)}
         </div>}
-        {mode==="engineering"&&!current&&<>{item.drawing.rows.map((r,i)=><p className="layer-meta" key={i}>{r.area} · {r.count} at {r.angle}° · {aisleLabel(r,i)}</p>)}
+        {mode==="engineering"&&!current&&<>{item.drawing.rows.map((r,i)=><p className="layer-meta" key={i}>{checkLetter(r.area, r.area) ? checkLetter(r.area, r.area)+" · " : ""}{r.area} · {r.count} at {r.angle}° · {aisleLabel(r,i).replace(/^[A-Z0-9]+ · /, "")}</p>)}
           <p className="layer-meta">{item.route?.source} · Frame {photo.frameId} · Revision {item.route?.revision??data.revision}</p></>}
       </div>
       <div style={{minWidth:0}}>
-        {!current&&item.route&&<p>{item.route.note}</p>}
+        {!current&&item.route&&item.route.note!==item.test&&<p>{item.route.note}</p>}
         {!current&&!view.approach&&<p>No matching access path. Trace the entry, each aisle and the return before counting stalls.</p>}
         {detail&&<><strong>What to test</strong>
           {check.checks.map((c,i)=><div key={i} style={{marginBlock:6}}>
@@ -128,11 +169,9 @@ export default function ScenarioPlate(props:Props) {
     </div>
   </>;
   return <div style={{minWidth:0,overflowWrap:"anywhere"}}>
-    {props.mapMode ? <button type="button" className="text-link" onClick={()=>{
-      setMode("annotated");expand(true);dialog.current?.showModal();
-    }}>Full annotated view</button> : <div hidden={expanded}>{board(false)}</div>}
-    <dialog ref={dialog} onClose={()=>expand(false)} onCancel={event=>{event.preventDefault();dialog.current?.close();}} aria-label="Annotated site study" className="layout-viewer"
-      style={{width:"min(1160px,96vw)",maxHeight:"94dvh",overflowY:"auto",
+    {props.mapMode ? <button type="button" className="text-link" onClick={openViewer}>Full annotated view</button> : <div hidden={expanded}>{board(false)}</div>}
+    <dialog ref={dialog} onClose={()=>{expand(false); document.body.style.overflow="";}} onCancel={event=>{event.preventDefault(); if(window.history.state?.layoutViewer) window.history.back(); else dialog.current?.close();}} aria-label="Annotated site study" className="layout-viewer"
+      style={{width:"100vw",height:"100dvh",maxWidth:"100vw",maxHeight:"100dvh",margin:0,overflowY:"auto",
       boxSizing:"border-box",border:0,padding:"clamp(10px,2vw,24px)",color:"inherit",background:"var(--paper,#fff)",touchAction:"pinch-zoom"}}>
       {expanded&&board(true)}
     </dialog>

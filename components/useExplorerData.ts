@@ -187,6 +187,8 @@ export function useSelectedSiteDetail(
 ) {
   const [detail, setDetail] = useState<SiteProps | null>(null);
   const [figuresReady, setFiguresReady] = useState(!selected);
+  const [detailFailed, setDetailFailed] = useState(false);
+  const [detailAttempt, setDetailAttempt] = useState(0);
   const selectedSite = detail && detail.site_id === selected ? detail : selected ? findListedSite(selected) : null;
   const selectedSiteId = detailSiteId(selected || "", selectedDeal, Boolean(selectedSite));
   // Loading an optional map layer does not change the selected record.
@@ -199,7 +201,9 @@ export function useSelectedSiteDetail(
     }
     let cancel = false;
     setFiguresReady(false);
+    setDetailFailed(false);
     const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 12000);
     fetch(`/api/data/sites/${encodeURIComponent(selectedSiteId)}`, { cache: "no-store", signal: controller.signal }).then(async (response) => {
       if (cancel) return;
       if (response.ok) {
@@ -209,13 +213,17 @@ export function useSelectedSiteDetail(
       }
       setFiguresReady(true);
     }).catch(() => {
-      if (!cancel) setFiguresReady(true);
-    });
+      if (!cancel) {
+        setDetailFailed(true);
+        setFiguresReady(true);
+      }
+    }).finally(() => window.clearTimeout(timer));
     return () => {
       cancel = true;
       controller.abort();
+      window.clearTimeout(timer);
     };
-  }, [selected, selectedSiteId, siteCollection]);
+  }, [selected, selectedSiteId, siteCollection, detailAttempt]);
 
-  return { detail, selectedSite, figuresReady, setFiguresReady };
+  return { detail, selectedSite, figuresReady, setFiguresReady, detailFailed, retryDetail: () => setDetailAttempt(value => value + 1) };
 }

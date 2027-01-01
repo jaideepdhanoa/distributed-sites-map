@@ -12,6 +12,16 @@ import EmptyValue from "./EmptyValue";
 
 const roleLabel = { preferred: "Preferred", fallback: "Fallback", saved: "Saved working layout" } as const;
 
+function shortLine(text: string) {
+  const clean = text.replace(/\s+/g, " ").trim();
+  const first = clean.split(/(?<=[.!?])\s+/)[0] || clean;
+  return first.length > 88 ? first.slice(0, 85).trim() + "…" : first;
+}
+
+function moneyKey(value: string) {
+  return value.replace(/[^\d.-]/g, "");
+}
+
 export function LayoutCostTable({ layouts, depot }: { layouts?: DecisionLayouts; depot?: number | null }) {
   const rows = decisionLayoutRows(layouts);
   if (!rows.length) return null;
@@ -23,8 +33,9 @@ export function LayoutCostTable({ layouts, depot }: { layouts?: DecisionLayouts;
     <tbody>
       {rows.map(row => {
         const vs = row.base != null && depot != null ? (row.base < depot ? "Below" : "At or above") : "—";
+        const title = row.role === "saved" ? roleLabel.saved : roleLabel[row.role] + " · " + row.title;
         return <tr key={row.role + row.id}>
-          <th scope="row">{roleLabel[row.role]} · {row.title}</th>
+          <th scope="row">{title}</th>
           <td>{row.stalls}</td>
           <td>{row.base == null ? "Unpriced" : amounts(row.base, 2)}</td>
           <td>{row.high == null ? "Unpriced" : amounts(row.high, 2) + (row.higherEstimated ? " (+50% estimate)" : "")}</td>
@@ -39,13 +50,14 @@ function moneyOrMissing(value: string, hint: string) {
   return isEmptyPhrase(value) ? <EmptyValue hint={hint} /> : value;
 }
 
-export default function DecisionSummary({ deal, site, signedIn, tiles, pending, contact }: {
+export default function DecisionSummary({ deal, site, signedIn, tiles, pending, contact, compact = false }: {
   deal: DealProps;
   site?: SiteProps | null;
   signedIn: boolean;
   tiles: PnlTiles | null;
   pending: boolean;
   contact: { name: string; email: string; phone: string };
+  compact?: boolean;
 }) {
   const review = deal.opportunityReview?.primary;
   const cost = deal.charging ? pipelineCost(deal.charging) : { value: "", basis: "", amount: null };
@@ -55,25 +67,33 @@ export default function DecisionSummary({ deal, site, signedIn, tiles, pending, 
   const ask = askingView(deal);
   const askConflict = acquisitionPrice(deal).conflict;
   const cash = cashTile(deal);
-  const statementCash = tiles?.cash.text || "";
+  const statementCash = tiles?.cash.text || deal.statementCash?.text || "";
   const stated = signedIn && !cash.hidden ? normalizeMoneyText(cash.value) : "";
-  const earningsConflict = Boolean(stated && statementCash && !isEmptyPhrase(stated) && !isEmptyPhrase(statementCash) && stated.replace(/[^\d.-]/g, "") !== statementCash.replace(/[^\d.-]/g, ""));
-  const knownAsk = !isEmptyPhrase(ask.amount) ? ask.amount : "";
-  const why = preferred
-    ? `${preferred.stalls}-stall ${preferred.title} is the layout to test first${preferred.base != null && depot != null ? `, at ${amounts(preferred.base, 2)} per charge against the ${amounts(depot, 2)} depot` : ""}.`
-    : deal.charging?.workingLayout
-      ? `${deal.charging.workingLayout.stalls}-stall saved working layout is the current priced case.`
-      : "Review the layout, cost and remaining checks before deciding.";
-  const risk = deal.chips?.find(chip => chip.family === "biggest_gap")?.label
+  const costCash = deal.purchase?.inputs?.cash != null ? plainDollars(deal.purchase.inputs.cash)
+    : deal.charging?.workingLayout?.retainedCash != null ? plainDollars(deal.charging.workingLayout.retainedCash) : "";
+  const knownEarnings = [stated, statementCash, costCash].filter(value => value && !isEmptyPhrase(value));
+  const earningsConflict = new Set(knownEarnings.map(moneyKey).filter(Boolean)).size > 1;
+  const knownAsk = !isEmptyPhrase(ask.amount) && ask.amount !== "Current ask unknown" ? ask.amount : "";
+  const why = review?.rationale?.trim()
+    || (deal as DealProps & { summary_why?: string }).summary_why?.trim()
+    || (deal.business_type ? deal.business_type + " with a filed charging case." : "Review the remaining site evidence before deciding.");
+  const risk = shortLine(deal.chips?.find(chip => chip.family === "biggest_gap")?.label
     || deal.charging?.fitReview?.next
     || preferred?.condition
     || review?.next
-    || "Confirm the remaining site checks.";
-  const next = review?.next || deal.next_step || "";
+    || "Confirm the remaining site checks.");
+  const next = shortLine(review?.next || deal.next_step || "");
   const owner = review?.owner || "Decision owner unassigned";
   const due = review?.revisitOn || "";
   const maps = deal.address ? "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(deal.address) : "";
   const phone = contact.phone || site?.phone?.trim() || "";
+
+  if (compact) {
+    return <p className="decision-compact" data-testid="decision-summary">
+      {preferred ? preferred.stalls + " stalls · " + amounts(preferred.base, 2) + (preferred.high != null ? " / " + amounts(preferred.high, 2) : "") : cost.value || "Layout needed"}
+      {next ? " · " + next : ""}
+    </p>;
+  }
 
   return <section className="decision-summary" aria-label="Decision summary" data-testid="decision-summary">
     <p className="decision-why"><b>Why this site</b> {why}</p>
@@ -85,12 +105,12 @@ export default function DecisionSummary({ deal, site, signedIn, tiles, pending, 
         {preferred?.high != null ? " · " + amounts(preferred.high, 2) + " higher" : deal.charging?.workingLayout?.higherCost != null ? " · " + amounts(deal.charging.workingLayout.higherCost, 2) + " higher" : ""}
         {depot != null && <small>Depot benchmark {amounts(depot, 2)}</small>}
       </>}</dd></div>
-      <div><dt>Top risk</dt><dd>{risk}</dd></div>
-      <div className="decision-next"><dt>Next action</dt><dd>{next || <EmptyValue hint="Choose the next check" />}<small>{owner}{due ? " · due " + due : ""}</small></dd></div>
+      <div><dt>Top risk</dt><dd className="decision-line">{risk}</dd></div>
+      <div className="decision-next"><dt>Next action</dt><dd className="decision-line">{next || <EmptyValue hint="Choose the next check" />}<small>{owner}{due ? " · due " + due : ""}</small></dd></div>
       <div><dt>Ask</dt><dd>{!signedIn ? <EmptyValue /> : moneyOrMissing(knownAsk, "Check the listing")}{askConflict && <small>{ask.detail}</small>}{ask.label && !askConflict && <small>{ask.label}</small>}</dd></div>
       <div><dt>Earnings</dt><dd>
         {pending && !stated && !statementCash ? "Checking statement…" : stated && !isEmptyPhrase(stated) ? stated : statementCash && !isEmptyPhrase(statementCash) ? <>{statementCash}<small>Statement · unverified against the pipeline figure</small></> : <EmptyValue hint="Ask for earnings" />}
-        {earningsConflict && <small>Pipeline {stated} and statement {statementCash} disagree. Both stay on file with their sources.</small>}
+        {earningsConflict && <small>{[stated && "Pipeline " + stated, statementCash && "statement " + statementCash, costCash && "cost notes " + costCash].filter(Boolean).join(" and ")} disagree. Both stay on file with their sources.</small>}
         {deal.purchase?.inputs?.normalized != null && <small>Normalized {plainDollars(deal.purchase.inputs.normalized)}</small>}
       </dd></div>
       <div><dt>Contact</dt><dd className="contact-actions">

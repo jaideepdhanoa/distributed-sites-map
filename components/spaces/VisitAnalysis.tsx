@@ -121,7 +121,7 @@ function Inspect({data,item,image,mapMode,select,initialArea}:{data:Analysis;ite
     {item.zones && <p className="layer-meta">Filed alternative · Excluded from the shared stall count pending measurements and use rights.</p>}
     {frame && sketch ? <ScenarioPlate data={data} item={item} image={image} select={select} mapMode={mapMode} setFocus={setFocus} mode={mode} setMode={setMode}/> : <p>Layout needs a matched image and drawing.</p>}
     <p><strong>Field test</strong> · {item.test}</p>
-    {item.zones && item.drawing.condition!==item.test && <p>{item.drawing.condition}</p>}
+    {item.zones && item.drawing.condition!==item.test && item.drawing.condition!==item.route?.note && <p>{item.drawing.condition}</p>}
     {item.ledger?.hypothetical && <p>{item.ledger.cashBasis}</p>}
     {item.ledger ? <Cost key={item.id+JSON.stringify(item.ledger.inputs)} ledger={item.ledger} high={item.high}/> : data.canPrice && <p>{item.reason || "Cost pending a matching layout and verified commercial inputs."}</p>}
     <label>Inspect an area
@@ -159,7 +159,7 @@ export function MapEvidence({data,image,item,mode,area}:{data:Analysis;image?:Ae
 export default function VisitAnalysis({data,image}:{data:Analysis;image?:Aerial}) {
   const [id,select]=useState("");
   const cases=data.cases;
-  const item=cases.find(c=>c.id===id) ?? cases.find(c=>c.id===data.initial) ?? cases[0];
+  const item=cases.find(c=>c.id===id) ?? cases.find(c=>c.id===data.fieldTest?.first.id) ?? cases.find(c=>c.id===data.initial) ?? cases[0];
   return <div data-testid="area-review" style={{minWidth:0,overflowWrap:"anywhere"}}>
     {data.warnings.map(w=><p key={w}>{w}</p>)}
     {data.fieldTest && <section aria-label="Conditional layout comparisons">
@@ -198,7 +198,11 @@ export default function VisitAnalysis({data,image}:{data:Analysis;image?:Aerial}
       </table>
       <label>Inspect layout
         <select className="secondary" aria-label="Inspect layout" style={{width:"100%",minWidth:0}} value={item?.id ?? ""} onChange={e=>select(e.target.value)}>
-          {cases.map(c=><option key={c.id} value={c.id}>{c.title} · {count(c)} {count(c)===1?"stall":"stalls"}</option>)}
+          {cases.map(c=>{
+            const conflict=c.route?.status==="conflict";
+            const stalls=conflict?0:count(c);
+            return <option key={c.id} value={c.id}>{c.title} · {stalls} {stalls===1?"stall":"stalls"}{conflict?" conditional":""}</option>;
+          })}
         </select>
       </label>
     </>}

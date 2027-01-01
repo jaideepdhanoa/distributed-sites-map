@@ -930,6 +930,7 @@ select, .field input { border: 1px solid var(--line); background: white; border-
   color: var(--ink);
 }
 .stage-map { overflow: hidden; }
+.stage-map .maplibregl-canvas { display: block; }
 .map-empty {
   position: absolute;
   inset: 0;
@@ -1214,7 +1215,9 @@ button.paper-btn.ask-launch:hover, button.menu-item.ask-launch:hover { backgroun
 .list-scroll.is-scrolled .list-table td.is-pinned {
   box-shadow: 8px 0 12px -8px rgba(28, 25, 20, 0.28), inset -1px 0 0 var(--line);
 }
-.list-table thead th { position: sticky; top: 0; background: #faf7f1; z-index: 3; }
+.list-table thead th { position: sticky; top: 0; background: #faf7f1; z-index: 4; }
+.list-table td { overflow: hidden; }
+.pipeline-list .list-table { width: 100%; }
 .list-x > .list-table thead th { padding-block: 2px; vertical-align: middle; }
 .col-head { display: flex; align-items: center; gap: 4px; position: relative; min-height: 34px; padding-right: 6px; }
 .col-head .row-check { flex: none; }
@@ -4833,6 +4836,8 @@ button.mobile-search { white-space: nowrap; overflow: hidden; text-overflow: ell
 .map-skeleton-pin.far { left: 64%; top: 58%; }
 .clearance-fail { color: #9b2c2c; font-weight: 650; }
 .layout-viewer { touch-action: pinch-zoom; }
+.layout-viewer::backdrop { background: rgba(28, 25, 20, 0.55); }
+.layout-viewer img, .layout-viewer svg { max-width: 100%; height: auto; }
 .empty-value { color: var(--ink-3); }
 .empty-value small { display: block; font-weight: 450; }
 .drawer h3.section-title, h4.section-title {
@@ -4952,6 +4957,8 @@ button.mobile-search { white-space: nowrap; overflow: hidden; text-overflow: ell
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
+    position: relative;
+    z-index: 2;
   }
   .phone-view-row .funnel-switch.map-switch { flex: none; position: relative; z-index: 1; }
   .shell > .bar { overflow: visible; z-index: 45; }
@@ -4979,7 +4986,9 @@ button.mobile-search { white-space: nowrap; overflow: hidden; text-overflow: ell
     overflow-y: auto;
   }
   .stage-map { bottom: var(--phone-nav, calc(100px + env(safe-area-inset-bottom))); }
-  .shell, .shortlist-page, .space-review-page { padding-bottom: var(--phone-nav, calc(100px + env(safe-area-inset-bottom))); }
+  .shell, .shortlist-page, .space-review-page { padding-bottom: var(--phone-nav, calc(56px + env(safe-area-inset-bottom))); }
+  .shortlist-page { min-height: 100dvh; }
+  .app-chrome .workspace-jobs { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .shell.list-open:not(.drawer-open) .list-pane,
   .shell.table-open:not(.drawer-open) .list-pane { bottom: var(--phone-nav, 100px); }
   .shell.bar-collapsed .top, .shell.bar-collapsed .phone-view-row { display: none; }

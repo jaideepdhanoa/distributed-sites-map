@@ -1374,7 +1374,7 @@ export default function Explorer() {
   });
 
   const selectedDeal = dealBundle.allById.get(selected || "") ?? null;
-  const { detail, selectedSite, figuresReady, setFiguresReady } = useSelectedSiteDetail(selected, selectedDeal, data, (id) =>
+  const { detail, selectedSite, figuresReady, setFiguresReady, detailFailed, retryDetail } = useSelectedSiteDetail(selected, selectedDeal, data, (id) =>
     sites.find((site) => site.site_id === id)
     ?? offMarketFeatures.find((feature) => feature.properties.site_id === id)?.properties
     ?? catalog?.find((feature) => feature.properties.site_id === id)?.properties
@@ -2294,7 +2294,7 @@ export default function Explorer() {
         <WorkspaceJobs active={inReview ? "review" : myWork || loopsVisible || ndaVisible ? "work" : params.has("selectCompare") || compareIds.length ? "compare" : funnel === "universe" ? "universe" : null}
           canViewDepotCandidates={Boolean(me?.canViewAcquisition)}
           shortlistHref={me?.u ? `${acquisitionShortlist}&returnTo=${encodeURIComponent(`/?${params.toString()}`)}` : undefined} allMarkets={true}
-          openReviews={reviewQueueReady ? (inReview ? reviewList : feed).filter(item => item.status === "open").length : 0}
+          openReviews={reviewQueueReady ? feed.filter(item => item.status === "open").length : 0}
           onFunnel={mode => {
             setSelected(null);
             const comparing = compareIds.length > 0 || params.has("selectCompare");
@@ -2347,6 +2347,7 @@ export default function Explorer() {
         {powerFiltered && <div className="power-scope-chips" aria-label="Active power filters">{activeFilters.filter(f=>f.id==="property-power" || f.id==="utility-coverage").map(f=><button type="button" className="chip removable" key={f.id} onClick={f.clear} aria-label={"Remove " + f.label}>{f.label} ×</button>)}</div>}
         {unavailable.length > 0 && <div role="status" className="workspace-warning">Unavailable · {unavailable.join(", ")} <button type="button" className="text-link" onClick={retryWorkspace}>Retry</button></div>}
         {missingLinkedSite() ? <p className="note" role="status" data-testid="site-missing">Site not found <button type="button" className="text-link" onClick={() => { setSelected(null); write({ site: null, view: "list" }); }}>Back to listings</button></p> : null}
+        {detailFailed ? <p className="note" role="status" data-testid="site-retry">The site record is taking longer than usual. <button type="button" className="text-link" onClick={retryDetail}>Retry site record</button></p> : null}
         <section className="funnel-row" id="workspace-scope" aria-label="Market and stage">
           <div className="scope-sheet-title"><h2>Market and stage</h2>
             <button className="close" type="button" aria-label="Close steps" onClick={dismissScope}><span aria-hidden="true">×</span></button>
@@ -2372,7 +2373,7 @@ export default function Explorer() {
           <label className="city-pick only-mobile">
             <span className="sr">City</span>
             <select aria-label="City" value={selectedMarket} onChange={(event) => jump(event.target.value)} className="secondary">
-              <option value="all">All markets ({marketView.totals.All})</option>
+              <option value="all">All markets ({marketView.totals.All} mapped)</option>
               <option value="PHX">Phoenix ({marketView.totals.PHX})</option>
               <option value="LAS">Las Vegas ({marketView.totals.LAS})</option>
               <option value="MIA">Miami ({marketView.totals.MIA})</option>

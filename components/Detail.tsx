@@ -243,9 +243,9 @@ function SiteSnapshot({ site, deal, signedIn, tiles, pending }: {
     <dl>
       {signedIn && <div><dt>Asking price</dt><dd>{figure(ask, "Check the listing or ask the broker")}</dd></div>}
       {showIncome && <>
-        <div data-testid="overview-revenue"><dt>Stated revenue</dt><dd>{pending ? <PendingFigure/> : <><strong>{figure(tiles?.revenue.text || revenue?.text, "Ask for the annual statement")}</strong>
+        <div data-testid="overview-revenue"><dt>Stated revenue</dt><dd>{pending ? <PendingFigure/> : isEmptyPhrase(normalizeMoneyText(tiles?.revenue.text || revenue?.text || "")) ? <EmptyValue hint="Ask for the annual statement" /> : <><strong>{figure(tiles?.revenue.text || revenue?.text)}</strong>
           {revenueNote && <small>{revenueNote}</small>}</>}</dd></div>
-        <div data-testid="overview-cash"><dt>{cashTitle}</dt><dd>{pending ? <PendingFigure/> : <><strong>{figure(tiles?.cash.text || cash.value, "Ask for earnings")}</strong>
+        <div data-testid="overview-cash"><dt>{cashTitle}</dt><dd>{pending ? <PendingFigure/> : isEmptyPhrase(normalizeMoneyText(tiles?.cash.text || cash?.value || "")) ? <EmptyValue hint="Ask for earnings" /> : <><strong>{figure(tiles?.cash.text || cash?.value)}</strong>
           {cashNote && <small>{cashNote}</small>}</>}</dd></div>
       </>}
       <div><dt>Power evidence</dt><dd>{power || <EmptyValue hint="Add a utility reading" />}</dd></div>
@@ -256,10 +256,10 @@ function SiteSnapshot({ site, deal, signedIn, tiles, pending }: {
   </section>;
 }
 
-const correspondenceCache = new Map<string, { name: string; email: string } | null>();
+const correspondenceCache = new Map<string, { name: string; email: string; phone: string } | null>();
 
 function useCorrespondenceContact(siteId: string, enabled: boolean) {
-  const [contact, setContact] = useState<{ name: string; email: string } | null>(() => correspondenceCache.get(siteId) ?? null);
+  const [contact, setContact] = useState<{ name: string; email: string; phone: string } | null>(() => correspondenceCache.get(siteId) ?? null);
   const [settled, setSettled] = useState(() => !enabled || correspondenceCache.has(siteId));
   useEffect(() => {
     if (!enabled || !siteId) return undefined;
@@ -272,9 +272,10 @@ function useCorrespondenceContact(siteId: string, enabled: boolean) {
     setContact(null);
     let cancel = false;
     const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 12000);
     setSettled(false);
     fetch(`/api/data/comms?id=${encodeURIComponent(siteId)}`, { signal: controller.signal, cache: "no-store" })
-      .then(async (response) => (response.ok ? response.json() as Promise<{ rows?: { person?: string; summary?: string }[]; internal?: { person?: string; summary?: string }[] }> : null))
+      .then(async (response) => (response.ok ? response.json() as Promise<{ rows?: { person?: string; summary?: string; asks_made?: string; at?: string }[]; internal?: { person?: string; summary?: string }[] }> : null))
       .then((body) => {
         const next = contactFromComms([...(body?.rows || []), ...(body?.internal || [])]);
         correspondenceCache.set(siteId, next);
@@ -285,10 +286,12 @@ function useCorrespondenceContact(siteId: string, enabled: boolean) {
       })
       .catch(() => {
         if (!cancel) setSettled(true);
-      });
+      })
+      .finally(() => window.clearTimeout(timer));
     return () => {
       cancel = true;
       controller.abort();
+      window.clearTimeout(timer);
     };
   }, [siteId, enabled]);
   return { contact, settled };
@@ -301,7 +304,7 @@ function SummaryStrip({ deal, site, signedIn, pending, pnl }: { deal: DealProps;
   const next = deal.opportunityReview?.primary.next || deal.next_step || "";
   const phone = site?.phone?.trim() || "";
   const broker = shownBroker(deal);
-  const correspondence = useCorrespondenceContact(deal.deal_id, signedIn && !phone && !broker);
+  const correspondence = useCorrespondenceContact(deal.deal_id, signedIn);
   const normalized = deal.purchase?.inputs?.normalized;
   const statedEmpty = !signedIn || cash.hidden || isEmptyPhrase(cash.value);
   const statedLabel = /normal/i.test(deal.cash_flow_label || "") ? (deal.cash_flow_label || "Normalized EBITDA") : "Stated EBITDA";
@@ -310,9 +313,10 @@ function SummaryStrip({ deal, site, signedIn, pending, pnl }: { deal: DealProps;
   const earningsValue = statedEmpty && showNormalized ? plainDollars(normalized) : normalizeMoneyText(cash.value);
   const contactName = broker || correspondence.contact?.name || "";
   const contactEmail = correspondence.contact?.email || "";
+  const contactPhone = phone || correspondence.contact?.phone || "";
   void ask; void cash; void cost; void next; void normalized; void statedEmpty; void statedLabel; void showNormalized; void earningsLabel; void earningsValue;
   return <DecisionSummary deal={deal} site={site} signedIn={signedIn} tiles={pnl.tiles} pending={pending}
-    contact={{ name: contactName, email: contactEmail, phone }} />;
+    contact={{ name: contactName, email: contactEmail, phone: contactPhone }} />;
 }
 
 function visibleChips(deal: DealProps, signedIn: boolean): TagView[] {
@@ -616,6 +620,7 @@ export default function Detail({
         economics={<>{signedIn && linkedDeal?.charging && (linkedDeal.kind !== "pipeline" || site.land_only) && <MeritCard deal={linkedDeal}/>}<Economics pnl={pnl} deal={linkedDeal} site={site} signedIn={signedIn} /></>}
         overview={
           <>
+            {linkedDeal?.kind === "pipeline" ? <SummaryStrip deal={linkedDeal} site={site} signedIn={signedIn} pending={figuresPending} pnl={pnl} /> : null}
             <SitePhotos layout="frame" card={card} siteKey={site.site_id} />
             {acquisitionLinks}
             <RecordBrief power={power} target={{ kind: "site", id: site.site_id }} pnl={pnl} site={site} deal={linkedDeal} signedIn={signedIn}
@@ -920,7 +925,7 @@ export function DealDetail({
   );
   return (
     <RecordDrawer key={deal.deal_id} offers={offerAccess && signedIn && deal.kind==="pipeline" && deal.stage_group!=="dropped" && !!deal.charging} visits={signedIn && deal.kind==="pipeline"} id={deal.deal_id} name={deal.name} address={deal.address} context={[cityLabel(deal.city), deal.business_type || (deal.kind === "land" ? "Land" : "Pipeline site")].filter(Boolean).join(" · ")}
-      status={<DecisionChips deal={deal} waiting={waiting} extras={gap ? [gap] : []} testId="header-chips" />} banner={<>{deal.kind === "pipeline" ? <SummaryStrip deal={deal} site={universeSite} signedIn={signedIn} pending={figuresPending} pnl={pnl} /> : null}{banner}</>} sheet={sheet} onClose={onClose} onSwipe={onSwipe} signedIn={signedIn}
+      status={<DecisionChips deal={deal} waiting={waiting} extras={gap ? [gap] : []} testId="header-chips" />} banner={banner} sheet={sheet} onClose={onClose} onSwipe={onSwipe} signedIn={signedIn}
       tools={<>
         {locationFix ? <LocationFix id={deal.deal_id} mode={locationFix} address={deal.address || ""} lat={lat} lng={lng} /> : null}
         {outsideFilter ? <p className="note" data-testid="outside-filter">Outside the current filter</p> : null}
@@ -934,6 +939,7 @@ export function DealDetail({
         economics={<>{signedIn && deal.kind !== "pipeline" && deal.charging && <MeritCard deal={deal}/>}<Economics pnl={pnl} deal={deal} site={universeSite} signedIn={signedIn} /></>}
         overview={
           <>
+            {deal.kind === "pipeline" ? <SummaryStrip deal={deal} site={universeSite} signedIn={signedIn} pending={figuresPending} pnl={pnl} /> : null}
             {acquisitionLinks}
             <RecordBrief power={power} target={{ kind: "deal", id: deal.deal_id }} pnl={pnl} deal={deal} site={universeSite} signedIn={signedIn}
               snapshot={figuresReady ? <SiteSnapshot site={universeSite} deal={deal} signedIn={signedIn} tiles={pnl.tiles} pending={figuresPending} /> : <FigureSkeleton />} />

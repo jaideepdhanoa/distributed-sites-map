@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { decisionLayoutsFrom, headlineDecision } from "../../lib/charging/decisionLayouts";
 import { pipelineCost } from "../../lib/charging/pipelineCost";
+import { headlineFootprint } from "../../lib/charging/calibration";
 import type { ChargingSummary } from "../../lib/charging/summary";
 import type { VisitAnalysis } from "../../lib/spaces/visitAnalysis";
 import type { WorkingLayout } from "../../lib/charging/workingLayout";
@@ -16,8 +17,8 @@ const working = {
 
 const analysis = {
   cases: [
-    { id: "study:first", title: "Ten stall test", test: "Verify the west approach", drawing: { rows: [{ count: 10 }] }, ledger: { inputs: { stalls: 10, upgrade: 1000 } } },
-    { id: "study:smaller", title: "Nine stall fallback", test: "Keep the fallback aisle", drawing: { rows: [{ count: 9 }] }, ledger: { inputs: { stalls: 9, upgrade: 1000 } } },
+    { id: "study:first", title: "Ten stall test", test: "Verify the west approach", drawing: { rows: [{ count: 10 }] }, ledger: { inputs: { stalls: 10, upgrade: 1000 }, proxy: 20 }, high: 1500 },
+    { id: "study:smaller", title: "Nine stall fallback", test: "Keep the fallback aisle", drawing: { rows: [{ count: 9 }] }, ledger: { inputs: { stalls: 9, upgrade: 1000 }, proxy: 20 }, high: 1500 },
   ],
   fieldTest: {
     first: { id: "study:first", stalls: 10, base: 18.66, high: 19.87 },
@@ -34,4 +35,8 @@ test("the preferred field-test layout supplies the headline while the saved pair
   assert.equal(pipelineCost(charging).amount, 18.66);
   assert.match(pipelineCost(charging).basis, /Preferred layout/);
   assert.equal(pipelineCost({ workingLayout: working, result: { siteCost: 9 } } as ChargingSummary).amount, 22.18);
+  const head = headlineFootprint(charging);
+  assert.equal(head?.stalls, 10);
+  assert.equal(head?.higherUpgrade, 1500);
+  assert.notEqual(head?.higherUpgrade, head?.upgrade);
 });

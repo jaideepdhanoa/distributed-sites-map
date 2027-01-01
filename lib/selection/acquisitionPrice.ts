@@ -10,7 +10,7 @@ export type PriceFact = {
 type PriceSite = Partial<Pick<DealProps, "selectionResearch" | "opportunityReview" | "purchase" | "charging" |
   "asking_price_scope" | "asking_price_as_of" | "asking_price_previous" |
   "listing_removed" | "asking_price" | "asking_price_display" | "asking_price_source" | "listing_url" | "source_line" | "broker" | "firm">>
-  & {stage?:string | null; stage_group?:string | null};
+  & {stage?:string | null; stage_group?:string | null; brokerAsk?: { amount: number; source: string; date: string } | null};
 
 function planningKind(label: string): PriceKind {
   if (/illustrative|allocation|assum|hypothetical/i.test(label)) return "scenario";
@@ -77,6 +77,7 @@ export function acquisitionPrice(d: PriceSite) {
     : recordedScope === "property" && quoteDate && research?.quote == null && kind !== "withdrawn" ? "property"
     : research && research.quote == null ? "scenario" : kind;
   add(d.asking_price, recordedKind, recordedSource || "Pipeline asking price", "record", d.listing_url, quoteDate);
+  if (d.brokerAsk?.amount) add(d.brokerAsk.amount, "property", ["Broker-stated ask", d.brokerAsk.source].filter(Boolean).join(" · "), "research", null, d.brokerAsk.date);
   if (!superseded(d.purchase?.inputs?.ask, d.purchase?.inputs?.checked)) {
     add(d.purchase?.inputs?.ask, recordedKind, "Workbook asking price", "workbook", option?.evidence, d.purchase?.inputs?.checked);
   }
@@ -95,6 +96,16 @@ export function acquisitionPrice(d: PriceSite) {
 
 const money = (value: number) => value.toLocaleString("en-US",{style:"currency",currency:"USD",maximumFractionDigits:0});
 
+function sourceName(source: string | null) {
+  if (!source) return "";
+  try {
+    const host = new URL(source).hostname.replace(/^www\./, "");
+    return host || source;
+  } catch {
+    return source;
+  }
+}
+
 function factsHaveNoScope(d: PriceSite) {
   return Boolean(d.selectionResearch && d.selectionResearch.quote == null);
 }
@@ -108,10 +119,15 @@ export function askingView(d: PriceSite) {
   if (conflict) {
     const label = ["Conflicting quotes", modelNote].filter(Boolean).join(" · ");
     const amount = unique.map(f => money(f.value)).join(" / ");
-    const sourced = unique.map(f => [money(f.value), f.label, f.source ? "source on file" : "", f.date].filter(Boolean).join(" · ")).join(" / ");
+    const sourced = unique.map(f => [money(f.value), f.label, sourceName(f.source), f.date].filter(Boolean).join(" · ")).join(" / ");
     return {amount, label, text: amount + " · " + label, url: null, comparable, detail: sourced};
   }
   if (!primary) {
+    if (d.brokerAsk?.amount) {
+      const amount = money(d.brokerAsk.amount);
+      const label = ["Broker-stated ask", d.brokerAsk.source, d.brokerAsk.date, modelNote].filter(Boolean).join(" · ");
+      return {amount, label, text: amount + " · " + label, url:null, comparable, detail:label};
+    }
     const raw = factsHaveNoScope(d) ? null : d.asking_price_display?.trim();
     const amount = raw && raw !== "—" ? raw : "Current ask unknown";
     const text = [amount,modelNote].filter(Boolean).join(" · ");

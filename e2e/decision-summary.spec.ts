@@ -10,6 +10,8 @@ test("the site summary leads with the decision facts on desktop and phone", asyn
   await expect(card.getByTestId("decision-summary")).toContainText("Why this site");
   await expect(card.getByTestId("decision-summary")).toContainText("Next action");
   await expect(card.getByRole("link", { name: "Directions" })).toBeVisible();
+  await card.getByRole("tab", { name: "Layout", exact: true }).click();
+  await expect(card.getByTestId("decision-summary")).toBeHidden();
   if (info.project.name === "mobile") {
     const tabs = card.locator(".panel-tabs");
     const box = await tabs.evaluate((node) => ({ wrap: getComputedStyle(node).flexWrap, overflow: getComputedStyle(node).overflowX }));

@@ -29,7 +29,7 @@ export function headlineFootprint(c?: ChargingSummary): HeadlineFootprint | unde
   if (preferred?.ledger && preferred.base != null && cost.amount === preferred.base) {
     const upgrade = preferred.ledger.inputs.upgrade;
     return {model:"working", ledger:preferred.ledger, stalls:preferred.stalls, mixId:preferred.id, condition:preferred.condition,
-      upgrade, higherUpgrade:preferred.higherEstimated ? upgrade * 1.5 : upgrade,
+      upgrade, higherUpgrade:preferred.higherUtility ?? upgrade * 1.5,
       higherEstimated:preferred.higherEstimated, headline:preferred.base};
   }
   const working = c.workingLayout;

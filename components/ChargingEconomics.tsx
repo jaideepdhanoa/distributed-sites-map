@@ -46,12 +46,13 @@ export function ChargingEditor({site,revision,explain=false,screenId,basis:reque
   useEffect(()=>{
     const ac=new AbortController();
     setFailed(false);setPayload(null);
+    const timer=window.setTimeout(()=>ac.abort(),15000);
     fetch("/api/actions/charging?site="+encodeURIComponent(site)+(utilityCase?"&utilityCase="+encodeURIComponent(utilityCase):""),{cache:"no-store",signal:ac.signal}).then(async r=>{
       if(!r.ok)throw Error();const data=await r.json();if(!ac.signal.aborted)setPayload(data);
-    }).catch(()=>{if(!ac.signal.aborted)setFailed(true);});
-    return ()=>ac.abort();
+    }).catch(()=>{if(!ac.signal.aborted)setFailed(true);}).finally(()=>window.clearTimeout(timer));
+    return ()=>{window.clearTimeout(timer);ac.abort();};
   },[site,attempt,utilityCase]);
-  if(!payload)return <p role="status">{failed?<><span>Charging case unavailable. </span><button className="text-link" onClick={()=>retry(attempt+1)}>Retry</button></>:"Loading charging assumptions…"}</p>;
+  if(!payload)return <p role="status">{failed?<><span>The cost page is taking longer than usual. </span><button className="text-link" onClick={()=>retry(attempt+1)}>Retry</button></>:"Loading charging assumptions…"}</p>;
   if(revision && revision!=="new" && !payload.history?.some(row=>keyOf(row)===revision))return <p role="status">This saved revision is unavailable. <a className="text-link" href={explanationUrl(site)}>Open the current site case</a></p>;
   const saved=screenId?payload.screens?.find(row=>row.id===screenId):undefined;
   if(screenId && !saved)return <p role="status">This screening alternative is unavailable. <a className="text-link" href={explanationUrl(site)}>Current site calculation</a></p>;

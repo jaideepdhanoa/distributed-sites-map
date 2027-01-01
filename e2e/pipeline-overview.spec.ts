@@ -57,11 +57,12 @@ test("pipeline shows ranked opportunities, charging figures and a compact header
   const card=page.locator("aside.drawer");
   await expect(card.getByRole("heading",{name:"Wait for availability"})).toBeVisible();
   await expect(card.getByText("Deal stage",{exact:true})).toBeAttached();
-  await expect(card.getByText("An earlier listing was withdrawn.")).toBeHidden();
+  await expect(card.getByTestId("decision-summary")).toContainText("An earlier listing was withdrawn.");
+  await expect(card.getByRole("region", { name: "Opportunity register recommendation" }).getByText("An earlier listing was withdrawn.")).toHaveCount(0);
   await expect(card.getByText("Historical score",{exact:true})).toHaveCount(0);
   if (!phone) {
     await card.getByText("Review notes and sources").click();
-    await expect(card.getByText("An earlier listing was withdrawn.")).toBeVisible();
+    await expect(card.getByText("An earlier listing was withdrawn.", { exact: true })).toBeVisible();
   }
 });
 

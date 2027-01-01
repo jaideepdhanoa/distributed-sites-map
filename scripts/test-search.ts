@@ -33,6 +33,7 @@ for (const query of ["example soap and wheels", "9780", "Demonstration Way", "PI
   assert.equal(found.filter((hit) => hit.id === "PIPE-MIA-0080" || hit.id === "MIA-U747").length, 1, `${query} should return one working result`);
 }
 assert.equal(hits("example soap and wheels")[0]?.id, "PIPE-MIA-0080");
+assert.equal(hits("example soap").filter((hit) => /example soap/i.test(hit.title)).length, 1);
 const matthews = deals.filter((deal) => partyMatch("Example Agency", deal.broker, deal.firm)).map((deal) => deal.deal_id);
 for (const id of ["PIPE-MIA-0080", "PIPE-PHX-0007"]) {
   const deal = deals.find((item) => item.deal_id === id);

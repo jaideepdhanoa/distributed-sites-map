@@ -23,6 +23,9 @@ import { purchaseFile } from "@/lib/purchaseReviewLoad";
 import { selectedCases,sourceRevision } from "@/lib/charging/source";
 import { summarize } from "@/lib/charging/summary";
 import { loadDecisionLayouts } from "@/lib/charging/decisionLayoutsLoad";
+import { loadCommsSnapshot } from "@/lib/commsLoad";
+import { brokerAskFromComms } from "@/lib/visitDisplay";
+import { loadFinancialPanel } from "@/lib/financialsLoad";
 import { pipelineFit } from "@/lib/spaces/pipelineFit";
 import { checkSpaceFit } from "@/lib/spaces/fitCheck";
 import { canReadFinancials } from "@/lib/agent/access";
@@ -101,6 +104,8 @@ export async function loadMapDeals(role: ActionRole, includePurchase = true, rev
   }) : []);
   const universe=allowed ? readGeneratedOptional("sites.geojson") as {features:{properties:SiteProps}[]}|undefined : undefined;
   const powerLinks=universe && catalogPowerRecords(omitProtectedSites(universe.features).map(f=>f.properties),features.map(f=>f.properties as DealProps));
+  const comms = allowed ? loadCommsSnapshot() : null;
+  const commsById = new Map((comms?.rows || []).map(row => [row.comms_id, row]));
   const enriched = features.map(feature => {
     const raw = feature.properties as DealProps;
     const d = photoHolds.has(raw.deal_id) ? withDeferredPhotos(raw) : raw;
@@ -139,6 +144,15 @@ export async function loadMapDeals(role: ActionRole, includePurchase = true, rev
       record.suggested_drop = record.opportunityReview.primary.rationale;
     }
     if (Object.keys(operatingApproaches).length) record.operatingApproaches = operatingApproaches;
+    if (allowed && comms) {
+      const ids = comms.sites[d.deal_id] || [];
+      record.brokerAsk = brokerAskFromComms(ids.map(id => commsById.get(id)).filter((row): row is NonNullable<typeof row> => Boolean(row)));
+      if (statementCoverage === "present" && !record.stated_cash_flow && !record.stated_cash_flow_display) {
+        const panel = loadFinancialPanel(record, true);
+        const cash = panel?.headline?.text || panel?.figures.find(figure => /ebitda|sde|cash flow|earnings/i.test(figure.figure))?.text;
+        if (cash) record.statementCash = { text: cash, source: panel?.headline?.metric || "Financial statement" };
+      }
+    }
     return {...feature,properties:record};
   });
   // Live decisions can change while the published workbook snapshot stays the same.

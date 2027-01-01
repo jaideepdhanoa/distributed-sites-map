@@ -64,6 +64,22 @@ export function ChargingEditor({site,revision,explain=false,screenId,basis:reque
   // and named scenarios. A saved case or a case link from an older detailed-case URL opens on that scenario.
   // Only a site with nothing priced yet still falls through to the case editor, its evidence request or its screening view.
   const head=requestedBasis==="working" ? workingLayoutFootprint(working) : headlineFootprint(c);
+  // A named filed layout that is not priced stays on its own review status and Unknown costs.
+  if (requestedBasis==="working" && working && !head) {
+    const other = headlineFootprint(c);
+    const returnTo = new URLSearchParams(window.location.search).get("returnTo") ?? undefined;
+    return <section className="charging-editor" aria-label="Charging economics editor" id="cost">
+      <h2 className="charging-title">{payload.site.name||site}</h2>
+      <WorkingAcquisitionLayout site={site} working={working} returnTo={returnTo} inLedger preview/>
+      <dl className="short-case-costs">
+        <div><dt>Base / charge</dt><dd>{amounts(working.baseCost,2)}</dd></div>
+        <div><dt>Higher / charge</dt><dd>{amounts(working.higherCost,2)}</dd></div>
+      </dl>
+      <p role="status"><b>{working.status==="needs-review" ? "Needs review" : "Not yet priced"}</b>{working.reason ? " · "+working.reason : ""}</p>
+      <p>This filed layout is not yet priced.</p>
+      {other && other.mixId!==working.mixId && <p><ChargingLink site={site}>Open the preferred layout cost</ChargingLink> · different layout</p>}
+    </section>;
+  }
   const sharedOfferKey = pinnedLayout ?? (requestedBasis==="offer" ? c?.offerCase?.key : undefined);
   const sharedOffer = sharedOfferKey?.startsWith("working/");
   if (sharedOffer && (head?.model!=="working" || sharedOfferKey!=="working/"+head.mixId ||

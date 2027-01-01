@@ -665,3 +665,49 @@ test("shared acquisition economics open one cost ledger with operating assumptio
   await page.goto("/charging?site="+id+"&basis=working&layout=old-mix");
   await expect(page.getByRole("status")).toContainText("shared layout has changed");
 });
+
+test("an unpriced filed layout stays unpriced on its working-layout link", async ({page}) => {
+  const id = "PIPE-PHX-9997", mix = "example-filed", preferredMix = "example-preferred";
+  // Synthetic ledger: every amount is an example, not a site value.
+  const ledger:LedgerBasis = {mixId:preferredMix, terms:"purchase", condition:"Confirm the aisle.", space:"6 drawn stalls",
+    priceBasis:"Example terms", cashBasis:"No operating cash", proxy:15,
+    inputs:{stalls:6, volume:100, benchmark:2_000_000, referenceYears:10, referenceStalls:40, price:600000, years:20, rate:8, closing:2,
+      unitBuild:40000, upgrade:90000, tax:1, postCost:30000, perPost:12, fixed:5000, insurance:2000, ports:2, perCharger:500,
+      cash:0, conversion:0, displaced:0}};
+  const preferredBase = screenLedger(ledger).perCharge!, preferredHigh = screenLedger(ledger,{upgrade:135000}).perCharge!;
+  const working = {
+    mixId:mix, stalls:4, price:600000, baseUtility:90000, higherUtility:null,
+    retainedCash:0, conversionCost:0, annualDisplaced:0, condition:"Confirm the access conflict.",
+    source:"https://example.org/terms", asOf:"2026-11-01", status:"needs-review", drawingAvailable:true,
+    support:null, supportedStalls:null, baseCost:null, higherCost:null, higherEstimated:true, benchmark:null,
+    reason:"Confirm the access conflict.", parts:[{area:"Example court",stalls:4}], layoutRevision:"example-revision",
+  };
+  const preferred = {role:"preferred", id:preferredMix, title:"Six stall test", stalls:6, base:preferredBase, high:preferredHigh,
+    higherEstimated:true, higherUtility:null, condition:"Confirm the aisle.", ledger};
+  await page.route("**/api/actions/charging?site=*", route => route.fulfill({json:{
+    site:{deal_id:id, name:"Example site", charging:{workingLayout:working, decisionLayouts:{preferred}}},
+    source:"a".repeat(24), history:[], screens:[], canWrite:true}}));
+  const polygon = [[19,28],[26,28],[26,50],[19,50]];
+  await page.route("**/api/data/space-options?*", route => {
+    const params = new URL(route.request().url()).searchParams;
+    return route.fulfill({json:{drawing:params.get("mix") === mix ? {
+      mixId:mix, image:{id:"example", src:"/fixtures/shared-acquisition-parcel.svg", kind:"site-plan", source:"Example plan", date:"2026-11-01", width:200,height:180},
+      zones:[{kind:"parking",label:"Example court",points:[[10,15],[85,15],[85,68],[10,68]]}],
+      sketch:{stalls:[polygon,polygon.map(([x,y])=>[x+9,y]),polygon.map(([x,y])=>[x+18,y]),polygon.map(([x,y])=>[x+27,y])],aisles:[],approach:[]},
+    }:null}});
+  });
+  await page.goto("/charging?site="+id+"&view=explain&basis=working&layout="+mix+"#cost");
+  const shared = page.getByRole("region", {name:"Shared acquisition layout"});
+  await expect(shared.getByRole("link", {name:"Open the 4-stall drawing"})).toBeVisible();
+  await expect(shared).toContainText("Needs review");
+  await expect(shared).toContainText("Confirm the access conflict.");
+  await expect(page.getByText("Base / charge")).toBeVisible();
+  await expect(page.locator(".short-case-costs")).toContainText("Unknown");
+  await expect(page.getByRole("status").filter({hasText:"Needs review"})).toContainText("Confirm the access conflict.");
+  await expect(page.getByText("This filed layout is not yet priced.")).toBeVisible();
+  await expect(page.getByRole("link", {name:"Open the preferred layout cost"})).toBeVisible();
+  await expect(page.getByText("different layout")).toBeVisible();
+  await expect(page.locator("body")).not.toContainText(amounts(preferredBase,2));
+  await expect(page.locator("body")).not.toContainText(amounts(preferredHigh,2));
+  await expect(page.locator("#cost")).toHaveCount(1);
+});

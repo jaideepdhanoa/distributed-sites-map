@@ -45,3 +45,16 @@ test("the preferred field-test layout supplies the headline while the saved pair
   assert.equal(filed?.mixId, "saved-8");
   assert.notEqual(filed?.headline, head?.headline);
 });
+
+test("an unpriced filed layout has no cost footprint, even when another layout is priced", () => {
+  const unpriced = { ...working, mixId: "saved-4", stalls: 4, status: "needs-review", baseCost: null, higherCost: null,
+    ledger: undefined, reason: "Confirm the access conflict." } as WorkingLayout;
+  assert.equal(workingLayoutFootprint(unpriced), undefined);
+  const preferred = { role: "preferred" as const, id: "preferred-6", title: "Six stall test", stalls: 6, base: 18.5, high: 19.5,
+    higherEstimated: true, higherUtility: null, condition: "Confirm the aisle.",
+    ledger: { inputs: { stalls: 6, upgrade: 1000 }, proxy: 20 } };
+  const charging = { workingLayout: unpriced, decisionLayouts: { preferred }, result: { siteCost: 9 } } as ChargingSummary;
+  assert.equal(headlineFootprint(charging)?.headline, 18.5);
+  assert.equal(headlineFootprint(charging)?.mixId, "preferred-6");
+  assert.equal(workingLayoutFootprint(charging.workingLayout), undefined);
+});

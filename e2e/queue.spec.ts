@@ -51,6 +51,12 @@ async function hideDevOverlay(page: Page) {
   await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
 }
 
+async function openMyWork(page: Page, width: number) {
+  const nav = page.getByRole("navigation", { name: "Acquisition workspace" });
+  if (width < 768) await nav.getByRole("button", { name: "More", exact: true }).click();
+  await nav.getByRole("button", { name: "My work", exact: true }).or(nav.getByRole("menuitem", { name: "My work", exact: true })).click();
+}
+
 test("exit review returns to the page that opened it in one click", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const deal = {
@@ -820,8 +826,7 @@ for (const width of [1440, 390]) {
     expect((await request.post("/api/actions/suggestions/" + linked.id, { data: { status: "accepted" } })).ok()).toBe(true);
     await page.reload();
     await expect(gap).toContainText("Approved");
-    const workNav = page.getByRole("navigation",{name:"Acquisition workspace"});
-    await workNav.getByRole("button",{name:"My work",exact:true}).click();
+    await openMyWork(page, width);
     const personalWork = page.getByRole("region",{name:"My work"});
     await expect(personalWork.getByRole("button",{name:gapText,exact:true})).toBeVisible();
     await personalWork.getByRole("button",{name:/Team evidence gaps/}).click();
@@ -863,8 +868,7 @@ for (const width of [1440, 390]) {
     await expect(gap).toContainText("Evidence gap resolved");
     await gap.getByRole("button", { name: "Open evidence thread" }).click();
     await expect(thread).toContainText("Field check confirmed");
-    const jobs = page.getByRole("navigation",{name:"Acquisition workspace"});
-    await jobs.getByRole("button",{name:"My work",exact:true}).click();
+    await openMyWork(page, width);
     const hub = page.getByRole("region",{name:"My work"});
     await expect(hub).toBeVisible();
     await hub.getByRole("button",{name:/Team evidence gaps/}).click();

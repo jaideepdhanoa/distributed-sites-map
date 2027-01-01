@@ -337,36 +337,9 @@ function roundScoreFeature<T extends { properties?: Record<string, unknown> }>(f
   return { ...feature, properties: { ...props, score } };
 }
 
-/** Copy the workbook Biggest gap when the published snapshot blanked it. Read only. */
-async function overlayFiledGaps<T extends DealFile>(file: T): Promise<T> {
-  if (!actionsEnabled()) return file;
-  try {
-    const rows = await withSql((sql) => sql.query<{ site_id: string; sheet: unknown }>(`SELECT site_id, sheet FROM sites`));
-    const gaps = new Map<string, string>();
-    for (const row of rows.rows) {
-      const cells = parseSheet(typeof row.sheet === "string" ? row.sheet : JSON.stringify(row.sheet ?? {}));
-      const gap = scrubText(cells["Biggest gap"] || "").slice(0, 400);
-      if (gap) gaps.set(text(row.site_id), gap);
-    }
-    if (!gaps.size) return file;
-    return {
-      ...file,
-      features: (file.features || []).map((feature) => {
-        const props = feature.properties || {};
-        const gap = gaps.get(text(props.deal_id));
-        if (!gap || text(props.biggest_gap)) return feature;
-        return { ...feature, properties: { ...props, biggest_gap: gap } };
-      }),
-    };
-  } catch {
-    console.error(JSON.stringify({ event: "gap_read_fallback" }));
-    return file;
-  }
-}
-
 /** The deals file, with Neon site rows painted on when the site read flag is on. */
 export async function readDeals(): Promise<DealFile> {
-  const file = await overlayFiledGaps(await overlayDealSites(readGenerated("deals.geojson") as DealFile));
+  const file = await overlayDealSites(readGenerated("deals.geojson") as DealFile);
   return { ...file, features: (file.features || []).map(roundScoreFeature) };
 }
 
@@ -449,6 +422,35 @@ export function applyCommsRows(snapshot: CommsSnapshot, rows: CommsRecord[]): Co
     }
   }
   return { ...snapshot, rows, sites };
+}
+
+/** Sender address already stored on a comms record. Empty when the record has none. */
+export async function commsContactForSite(siteId: string): Promise<{ name: string; email: string; phone: string } | null> {
+  if (!actionsEnabled() || !siteId) return null;
+  try {
+    const result = await withSql((sql) =>
+      sql.query<{ payload: unknown }>(
+        `SELECT payload FROM comms_entries
+         WHERE upper(site_id) = upper($1)
+            OR EXISTS (
+              SELECT 1 FROM unnest(string_to_array(coalesce(payload->>'site_ids', ''), ';')) AS token
+              WHERE upper(btrim(token)) = upper($1)
+            )
+         ORDER BY coalesce(payload->>'at_iso', payload->>'at', '') DESC`,
+        [siteId],
+      ),
+    );
+    for (const row of result.rows) {
+      const payload = asObject(row.payload);
+      const email = firstAddress([payload.email, payload.contact_email, payload.from, payload.person, payload.summary].map((item) => text(item)).join(" "));
+      const phone = text(payload.phone) || text(payload.contact_phone);
+      const name = text(payload.person);
+      if (email || phone) return { name, email, phone };
+    }
+  } catch {
+    console.error(JSON.stringify({ event: "comms_contact_fallback" }));
+  }
+  return null;
 }
 
 export async function overlayComms(snapshot: CommsSnapshot, ids?: string[]): Promise<CommsSnapshot> {

@@ -4124,7 +4124,7 @@ button.mobile-search { white-space: nowrap; overflow: hidden; text-overflow: ell
   .phone-view-row .mobile-search { margin-left: auto; }
   .steps-open #workspace-scope { max-height: 50dvh; flex-wrap: nowrap; }
   .steps-open #workspace-scope > * { flex-shrink: 0; }
-  #workspace-scope .city-pick select { width: 100%; }
+  #workspace-scope .city-pick select { width: 100%; height: auto; min-height: 44px; white-space: normal; }
   .scope-sheet-title { position: sticky; top: 0; background: var(--cream-0); z-index: 2; }
 }
 .compare-tray[hidden] { display: none; }

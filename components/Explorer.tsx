@@ -2085,7 +2085,7 @@ export default function Explorer() {
     if (!count) return "";
     const named = reachHiddenDeals.filter((deal) => !market || inCountedMarket(deal.city, market));
     const name = named.length === 1 ? named[0].name || named[0].address || "" : "";
-    return " (+" + count + " outside reach)";
+    return " · " + count + " outside this reach" + (name ? " · " + name : "");
   };
   function universeCountSites() {
     const pool = catalogSites.length ? catalogSites : sites;
@@ -2394,7 +2394,7 @@ export default function Explorer() {
               <option value="all">All markets ({marketView.totals.All} active · {mappedActive} mapped{outsideReach(reachHidden)})</option>
               <option value="PHX">Phoenix ({marketView.totals.PHX})</option>
               <option value="LAS">Las Vegas ({marketView.totals.LAS})</option>
-              <option value="MIA">Miami ({marketView.totals.MIA}{outsideReach(marketOutside("MIA"), "MIA")})</option>
+              <option value="MIA">Miami {marketView.totals.MIA}{marketOutside("MIA") ? " · +" + marketOutside("MIA") + " outside reach" : ""}</option>
               {(selectedMarket === "other" || marketView.totals.Other > 0) && <option value="other">Other markets ({marketView.totals.Other})</option>}
             </select>
           </label>

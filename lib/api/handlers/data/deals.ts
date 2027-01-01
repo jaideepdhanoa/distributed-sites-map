@@ -36,8 +36,7 @@ import { overlayDeals } from "@/lib/nda";
 import { loadNdaSnapshot } from "@/lib/ndaLoad";
 import { withPricing } from "@/lib/pricingLoad";
 import { overlayHeldStages } from "@/lib/changes/heldStage";
-import { overlayComms, overlayDealStages, readDeals } from "@/lib/changes/read";
-import { brokerContactFromSheet } from "@/lib/brokerSheet";
+import { commsContactForSite, overlayComms, overlayDealStages, readDeals } from "@/lib/changes/read";
 import { overlayStageFile } from "@/lib/stageOverlayLoad";
 import { omitProtectedDeals, omitProtectedSites } from "@/lib/protectedSite";
 import { workbookSizeReview } from "@/lib/charging/fitEvidence";
@@ -151,10 +150,9 @@ export async function loadMapDeals(role: ActionRole, includePurchase = true, rev
       record.brokerAsks = brokerAsksFromComms(rows);
       record.brokerAsk = brokerAskFromComms(rows);
       record.brokerContact = contactFromComms(rows);
-      const contactName = record.brokerContact?.name || d.broker || "";
-      if (contactName && !record.brokerContact?.email) {
-        const sheetContact = await brokerContactFromSheet(contactName);
-        if (sheetContact) record.brokerContact = { name: contactName, email: sheetContact.email, phone: record.brokerContact?.phone || sheetContact.phone };
+      if (!record.brokerContact?.email) {
+        const stored = await commsContactForSite(d.deal_id);
+        if (stored) record.brokerContact = { name: record.brokerContact?.name || stored.name, email: stored.email, phone: record.brokerContact?.phone || stored.phone };
       }
       for (const input of record.opportunityReview?.planningInputs ?? []) {
         if (input.kind === "Price" && !input.asOf) {

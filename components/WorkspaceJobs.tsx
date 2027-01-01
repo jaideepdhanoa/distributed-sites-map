@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import type { FunnelMode } from "@/lib/funnelMode";
 import { reviewBadge } from "@/lib/counts";
-import { afterPhoneOverlay, closePhoneOverlay, openPhoneOverlay, watchPhoneOverlay } from "@/lib/phoneOverlayHistory";
+import { closePhoneOverlay, openPhoneOverlay, watchPhoneOverlay } from "@/lib/phoneOverlayHistory";
 
 type Props = {
   active: FunnelMode | "work" | "review" | "compare" | "shortlist" | null;
@@ -66,8 +66,8 @@ export default function WorkspaceJobs({active, shortlistHref, canViewDepotCandid
     <button type="button" className="chip workspace-more-phone" aria-expanded={more} onClick={() => setMore(value => !value)}>More</button>
     {more && <div className="workspace-more-menu" role="menu">
       {canViewDepotCandidates && <a className="menu-item" role="menuitem" href="/acquisition">Depot candidates</a>}
-      <button type="button" className="menu-item" role="menuitem" onClick={() => afterPhoneOverlay(() => { setMore(false); onCompare(); })}>Compare</button>
-      {onWork && <button type="button" className="menu-item" role="menuitem" onClick={() => afterPhoneOverlay(() => { setMore(false); onWork(); })}>My work</button>}
+      <button type="button" className="menu-item" role="menuitem" onClick={() => { setMore(false); onCompare(); }}>Compare</button>
+      {onWork && <button type="button" className="menu-item" role="menuitem" onClick={() => { setMore(false); onWork(); }}>My work</button>}
     </div>}
   </nav>;
 }

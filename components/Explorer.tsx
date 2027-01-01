@@ -30,7 +30,7 @@ import Wordmark from "./Wordmark";
 import SiteWorkspaceNav from "./SiteWorkspaceNav";
 import LinkedAcquisitions from "./LinkedAcquisitions";
 import WorkspaceJobs from "./WorkspaceJobs";
-import { afterPhoneOverlay, closePhoneOverlay, openPhoneOverlay, watchPhoneOverlay } from "@/lib/phoneOverlayHistory";
+import { afterPhoneOverlay, closePhoneOverlay, openPhoneOverlay, replacingPhoneOverlay, watchPhoneOverlay } from "@/lib/phoneOverlayHistory";
 import MapListSwitch, { type WorkspaceView } from "./MapListSwitch";
 import {  } from "@/lib/charging/fitEvidence";
 import { dealListRow, siteListRow, unscreenedListRow } from "@/lib/listRows";
@@ -733,7 +733,7 @@ export default function Explorer() {
       history = true;
     }
     const patch = next.site ? { q: null, ...next } : next;
-    afterPhoneOverlay(() => replaceSearch(typeof window === "undefined" ? live : currentSearch(), patch, history));
+    afterPhoneOverlay((replace) => replaceSearch(typeof window === "undefined" ? live : currentSearch(), patch, replace ? false : history));
   }
 
   function stopReview(next: Record<string, string | null> = {}) {
@@ -768,11 +768,15 @@ export default function Explorer() {
     const query = url.toString();
     const href = query ? `/?${query}` : "/";
     rememberSearch(href);
-    if (typeof window !== "undefined" && window.location.pathname + window.location.search === href && !history) return;
+    if (typeof window !== "undefined" && window.location.pathname + window.location.search === href && !history) {
+      if (replacingPhoneOverlay()) window.history.back();
+      return;
+    }
     // The comparison is client state. The homepage server component reads no query
     // parameters, and Next synchronizes these history changes with useSearchParams.
-    if ("compare" in next || "measure" in next || "fromWork" in next) {
-      if (history) window.history.pushState(null, "", href);
+    // Replacing a phone menu entry commits the URL before the next click.
+    if (replacingPhoneOverlay() || "compare" in next || "measure" in next || "fromWork" in next) {
+      if (history && !replacingPhoneOverlay()) window.history.pushState(null, "", href);
       else window.history.replaceState(null, "", href);
     } else if (history) router.push(href, { scroll: false });
     else router.replace(href, { scroll: false });
@@ -1472,6 +1476,7 @@ export default function Explorer() {
     setSelected(null);
     if (nextCity === "PHX" || nextCity === "LAS" || nextCity === "MIA" || nextCity === "all") rememberMarket(nextCity);
     write({ city: nextCity === "all" ? null : nextCity, site: null }, true);
+    setStepsOpen(false);
   }
 
   function openParty(name: string) {

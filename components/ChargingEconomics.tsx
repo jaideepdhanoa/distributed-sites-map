@@ -34,7 +34,7 @@ const keyOf=(r:SavedCase)=>r.id+":"+r.revision;
 export function ChargingSiteSection({deal}:{deal:DealProps}) {
   const c=deal.charging;
   if(!c)return null;
-  if (c.workingLayout) return <WorkingAcquisitionLayout site={deal.deal_id} working={c.workingLayout}/>;
+  if (c.workingLayout) return <><WorkingAcquisitionLayout site={deal.deal_id} working={c.workingLayout}/>{c.decisionLayouts?.preferred && <p>Preferred layout · {c.decisionLayouts.preferred.stalls} stalls · {c.decisionLayouts.preferred.base?.toFixed(2)} base / {c.decisionLayouts.preferred.high?.toFixed(2)} higher utility. The saved working layout stays labeled below.</p>}</>;
   const cost=pipelineCost(c),depot=displayedDepot(c),priced=pricedCaseContext(c);
   return <section className="charging-preview" aria-label="Charging economics"><strong>Charging economics</strong>
     <p>{chargingActionLabel(c.merit.action)}</p>

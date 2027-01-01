@@ -486,7 +486,7 @@ test("inspect an approach and switch layouts without mixing paths",async({page},
   await modal.screenshot({path:"review-shots/"+info.project.name+"-annotated-study.png",animations:"disabled"});
   await modal.getByRole("button",{name:"Current use"}).click();
   await expect(art.locator("polyline")).toHaveCount(0);
-  await modal.getByRole("button",{name:/4 · Short row/}).click();
+  await modal.getByLabel("Inspect layout").selectOption({label:"Short row"});
   await expect(modal.getByText("Path needed",{exact:true})).toBeVisible();
   await expect(art.locator("polyline")).toHaveCount(0);
   await modal.getByRole("button",{name:"Close",exact:true}).click();

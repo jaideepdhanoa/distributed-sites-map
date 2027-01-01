@@ -22,6 +22,7 @@ import { selectionResearch } from "@/lib/selection/researchLoad";
 import { purchaseFile } from "@/lib/purchaseReviewLoad";
 import { selectedCases,sourceRevision } from "@/lib/charging/source";
 import { summarize } from "@/lib/charging/summary";
+import { loadDecisionLayouts } from "@/lib/charging/decisionLayoutsLoad";
 import { pipelineFit } from "@/lib/spaces/pipelineFit";
 import { checkSpaceFit } from "@/lib/spaces/fitCheck";
 import { canReadFinancials } from "@/lib/agent/access";
@@ -130,6 +131,8 @@ export async function loadMapDeals(role: ActionRole, includePurchase = true, rev
     if (active && ["MIA","PHX","LAS"].includes(d.city) && !selection?.[d.deal_id]?.land) {
       if (workbookSizeIds.has(d.deal_id)) Object.assign(record, workbookSizeReview(record));
       record.charging=summarize(record,sourceRevision(record,purchase?.assumptions),saved?.get(d.deal_id),purchase?.assumptions,powerLinks?.siteFor(record));
+      const spaceSite = resolved.entries.find(site => site.id === d.deal_id);
+      record.charging.decisionLayouts = loadDecisionLayouts(record, row, chargingSpace, spaceSite, outlines.reviewsAvailable && resolved.observationsAvailable, purchase?.assumptions);
     }
     if (active) record.opportunityReview = acquisitionReview(record.opportunityReview, record);
     if (active && !/^dropped/i.test(d.stage || "") && record.opportunityReview?.primary.disposition === "Suggest drop") {

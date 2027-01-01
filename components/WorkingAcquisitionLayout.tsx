@@ -55,7 +55,7 @@ export function WorkingAcquisitionLayout({site, working, returnTo, header = fals
     {working.drawingAvailable && <a className="working-layout-thumb" href={drawingHref} aria-label={"Open the " + working.stalls + "-stall drawing"}>
       <ParcelDrawing key={site + working.mixId} site={site} mix={working.mixId} stalls={working.stalls} thumbnail/></a>}
     <div>
-      <h3>Shared acquisition layout</h3>
+      <h3>Saved working layout</h3>
       <p>{working.drawingAvailable ? <a className="text-link" href={drawingHref}>Open the {working.stalls}-stall drawing</a> : <b>{working.stalls}-stall drawing awaiting verification</b>}
         {" · "}{priced ? support : "Needs review"}</p>
       <p className="working-layout-condition" title={working.condition}>{working.condition}</p>
@@ -64,7 +64,7 @@ export function WorkingAcquisitionLayout({site, working, returnTo, header = fals
     </div>
   </section>;
   return <section className="record-charging working-acquisition-layout" aria-label="Shared acquisition layout">
-    <h3>{trial ? "Shared layout with trial assumptions" : "Shared acquisition layout"}</h3>
+    <h3>{trial ? "Saved layout with trial assumptions" : "Saved working layout"}</h3>
     <p>{working.drawingAvailable ? <a className="text-link" href={drawingHref}>Open the {working.stalls}-stall drawing</a> : <b>{working.stalls}-stall drawing awaiting verification</b>}
       {" · "}{priced ? support : "Needs review"}</p>
     {preview && working.drawingAvailable && <ParcelDrawing key={site + working.mixId} site={site} mix={working.mixId} stalls={working.stalls}/>}

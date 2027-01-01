@@ -97,8 +97,11 @@ export function useExplorerData(city: MarketId, needCatalog: boolean) {
         if (!cancel) setError("Your workspace could not be loaded.");
       }
     }
-    void load();
-    return () => { cancel = true; controller.abort(); };
+    const timer = window.setTimeout(() => {
+      if (!cancel) setError("The site list is taking longer than usual.");
+    }, 15000);
+    void load().finally(() => window.clearTimeout(timer));
+    return () => { cancel = true; controller.abort(); window.clearTimeout(timer); };
   }, [city, loadAttempt]);
 
   const catalogOn = useRef(false);

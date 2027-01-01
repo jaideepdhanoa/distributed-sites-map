@@ -127,7 +127,7 @@ test("the phone card opens profit and loss from Overview", async ({ page }) => {
   await expect(sheet).toBeHidden();
 });
 
-test("a phone site card leaves the record body room under the wrapped tabs", async ({ page }) => {
+test("a phone site card leaves the record body room under one scrolling tab row", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openAs(page, "contributor", "/?funnel=pipeline&city=PHX&site=PIPE-PHX-0001&sheet=full");
   const drawer = page.locator("aside.drawer");
@@ -138,7 +138,7 @@ test("a phone site card leaves the record body room under the wrapped tabs", asy
     tabs.evaluate((node) => node.getBoundingClientRect().height),
     body.evaluate((node) => node.clientHeight),
   ]);
-  expect(measure[0]).toBeGreaterThan(120);
+  expect(measure[0]).toBeLessThan(60);
   expect(measure[1]).toBeGreaterThan(280);
 });
 
@@ -759,7 +759,7 @@ for (const width of [1440, 390]) {
     await expect(drawer).toHaveAttribute("data-record", id);
     await expect(drawer.locator('[data-evidence="open-land"]')).toBeInViewport();
     await capture("evidence", drawer);
-    await drawer.getByRole("tab",{name:"Site fit"}).focus();
+    await drawer.getByRole("tab",{name:"Layout"}).focus();
     await page.keyboard.press("ArrowRight");
     const economics = drawer.getByRole("tab",{name:"Market"});
     await expect(economics).toBeFocused();
@@ -796,7 +796,7 @@ for (const width of [1440, 390]) {
     await capture("saved", tray);
     await expect(figure).toBeVisible();
     await figure.click();
-    await page.getByRole("tab", {name:"Overview",exact:true}).click();
+    await page.getByRole("tab", {name:"Summary",exact:true}).click();
     const brief = drawer.getByRole("region", { name: "Screening decision" });
     await expect(brief).toContainText(source);
     const gap = brief.getByRole("status");
@@ -810,7 +810,7 @@ for (const width of [1440, 390]) {
     await work.getByLabel("Due", { exact: true }).fill("2030-04-15");
     await work.getByRole("button", { name: "Submit for approval" }).click();
     await expect(work).toBeHidden();
-    await page.getByRole("tab", {name:"Overview",exact:true}).click();
+    await page.getByRole("tab", {name:"Summary",exact:true}).click();
     await expect(gap).toContainText("Awaiting approval");
     await expect(gap).toContainText("Contributor");
     await expect(gap).toContainText("2030-04-15");
@@ -852,7 +852,7 @@ for (const width of [1440, 390]) {
     const thread = drawer.locator('[data-note-id="' + gapId + '"]');
     await expect(thread).toContainText(gapText);
     expect(new URL(page.url()).searchParams.get("note")).toBe(gapId);
-    await drawer.getByRole("tab", {name:"Overview"}).click();
+    await drawer.getByRole("tab", {name:"Summary"}).click();
     await expect(brief.getByRole("time").first()).toBeAttached();
     await brief.locator("summary").filter({ hasText: "Earlier findings" }).click();
     await expect(brief).toContainText("Parcel boundary located.");
@@ -873,7 +873,7 @@ for (const width of [1440, 390]) {
     await hub.getByRole("button",{name:"Return to workspace"}).click();
     await expect(thread).toContainText("Field check confirmed");
 
-    await drawer.getByRole("tab", {name:"Overview"}).click();
+    await drawer.getByRole("tab", {name:"Summary"}).click();
     await expect(gap.getByRole("button", { name: "Propose gap action" })).toHaveCount(0);
   });
 }

@@ -234,7 +234,7 @@ async function checkCardEvidence(page:Page,id:string,city:string) {
   const panel = card.getByTestId("space-options").getByRole("region",{name:"Photo review",exact:true});
   await test.step("Open site fit on the requested record",async()=>{
     await expect(card).toHaveAttribute("data-record",id);
-    const tab = card.getByRole("tab",{name:"Site fit",exact:true});
+    const tab = card.getByRole("tab",{name:"Layout",exact:true});
     await tab.click();
     await expect(tab).toHaveAttribute("aria-selected","true");
     await expect(panel).toBeVisible();

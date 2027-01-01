@@ -2293,7 +2293,7 @@ export default function Explorer() {
         </div>
         <WorkspaceJobs active={inReview ? "review" : myWork || loopsVisible || ndaVisible ? "work" : params.has("selectCompare") || compareIds.length ? "compare" : funnel === "universe" ? "universe" : null}
           canViewDepotCandidates={Boolean(me?.canViewAcquisition)}
-          shortlistHref={me?.u ? `${acquisitionShortlist}${selectedMarket !== "all" ? `&market=${encodeURIComponent(selectedMarket)}` : ""}&returnTo=${encodeURIComponent(`/?${params.toString()}`)}` : undefined} allMarkets={inReview || allCities}
+          shortlistHref={me?.u ? `${acquisitionShortlist}&returnTo=${encodeURIComponent(`/?${params.toString()}`)}` : undefined} allMarkets={true}
           openReviews={reviewQueueReady ? (inReview ? reviewList : feed).filter(item => item.status === "open").length : 0}
           onFunnel={mode => {
             setSelected(null);
@@ -2318,7 +2318,8 @@ export default function Explorer() {
           onReview={me?.actionsEnabled ? () => {
             leavingReview.current = false;
             if (inReview && restoreOrigin(["compare", "selectCompare"])) return;
-            write({review:inReview ? null : "1", i:inReview ? null : "1", rsite:null, view:null, table:null, q:null, qmarket:inReview ? null : (selectedMarket === "all" ? "all" : selectedMarket), qstage:inReview ? null : "any", nda:null, loops:null});
+            if (!inReview && selected) { openInReview(selected); return; }
+            write({review:inReview ? null : "1", i:inReview ? null : "1", rsite:null, view:null, table:null, q:null, qmarket:inReview ? null : "all", qstage:inReview ? null : "any", nda:null, loops:null});
           } : undefined}
         />
         <div className="phone-view-row only-mobile">

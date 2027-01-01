@@ -43,14 +43,14 @@ export const PIPELINE_COLUMNS = [
   { id: "stage", label: "Stage" },
   { id: "asking", label: "Asking · source" },
   { id: "chargeCost", label: "Cost per charge" },
-  { id: "chip_waiting", label: "Waiting on" },
+  { id: "spaces", label: "Charging spaces" },
+  { id: "chip_gap", label: "Top risk" },
   { id: "chip_next", label: "Next action" },
+  { id: "chip_waiting", label: "Waiting on", optional: true },
   { id: "priority", label: "Review priority", optional: true },
-  { id: "spaces", label: "Charging spaces", optional: true },
   { id: "county", label: "County check", optional: true },
   { id: "chip_drop", label: "Drop reason", optional: true },
   { id: "chip_advance", label: "Advance reason", optional: true },
-  { id: "chip_gap", label: "Biggest gap", optional: true },
   { id: "chip_package", label: "Package", optional: true },
   { id: "chip_business", label: "Business check", optional: true },
   { id: "chip_listing", label: "Listing", optional: true },
@@ -70,7 +70,7 @@ export const PIPELINE_COLUMNS = [
   { id: "openLand", label: "Open land", optional: true },
   { id: "capacity", label: "Power", optional: true },
   { id: "traffic", label: "Traffic", optional: true },
-  { id: "cashFlow", label: "Cash flow", optional: true },
+  { id: "cashFlow", label: "EBITDA", optional: true },
   { id: "revenue", label: "Revenue", optional: true },
   { id: "askingRevenue", label: "Asking/revenue", optional: true },
   { id: "askingCash", label: "Asking/cash flow", optional: true },
@@ -635,8 +635,8 @@ export function cashFlowListLabel(deal: DealProps): { text: string; title: strin
   if (!cash.value || cash.value === "—" || cash.value === "Vacant land, no business" || cash.value === "Package figures not shown" || cash.value === "Not in package") {
     return { text: cash.value || "—", title: detail || cash.note };
   }
-  const kind = asText(deal.cash_flow_label).trim();
-  return { text: [cash.value, kind].filter(Boolean).join(" "), title: detail };
+  const kind = asText(deal.cash_flow_label).trim() || "EBITDA";
+  return { text: [cash.value, /cash flow/i.test(kind) ? "EBITDA" : kind].filter(Boolean).join(" "), title: detail };
 }
 
 export function cashTile(deal: DealProps) {

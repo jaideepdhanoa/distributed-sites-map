@@ -108,7 +108,8 @@ export function askingView(d: PriceSite) {
   if (conflict) {
     const label = ["Conflicting quotes", modelNote].filter(Boolean).join(" · ");
     const amount = unique.map(f => money(f.value)).join(" / ");
-    return {amount, label, text: amount + " · " + label, url: null, comparable, detail: unique.map(f => money(f.value) + " · " + f.label).join(" / ")};
+    const sourced = unique.map(f => [money(f.value), f.label, f.source ? "source on file" : "", f.date].filter(Boolean).join(" · ")).join(" / ");
+    return {amount, label, text: amount + " · " + label, url: null, comparable, detail: sourced};
   }
   if (!primary) {
     const raw = factsHaveNoScope(d) ? null : d.asking_price_display?.trim();

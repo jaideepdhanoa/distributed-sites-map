@@ -117,7 +117,7 @@ function Inspect({data,item,image,mapMode,select,initialArea}:{data:Analysis;ite
   const total=count(item);
   return <>
     <p><strong>{total} drawn</strong> · {item.supported==null?"Operating count unknown":item.supported+" supported"}
-      {total>(item.supported??0) && <> · {total-(item.supported??0)} conditional</>} · {item.rights} with documented rights</p>
+      {item.route?.status==="conflict" ? <> · 0 conditional</> : total>(item.supported??0) && <> · {total-(item.supported??0)} conditional</>} · {item.rights} with documented rights</p>
     {item.zones && <p className="layer-meta">Filed alternative · Excluded from the shared stall count pending measurements and use rights.</p>}
     {frame && sketch ? <ScenarioPlate data={data} item={item} image={image} select={select} mapMode={mapMode} setFocus={setFocus} mode={mode} setMode={setMode}/> : <p>Layout needs a matched image and drawing.</p>}
     <p><strong>Field test</strong> · {item.test}</p>
@@ -175,10 +175,32 @@ export default function VisitAnalysis({data,image}:{data:Analysis;image?:Aerial}
     </section>}
     {cases.length>0 && <>
       <p><strong>Compare layouts</strong>
-        {data.asOf && <> · Filed {data.asOf}</>} · Choose one at a time</p>
-      <select className="secondary" aria-label="Inspect layout" style={{width:"100%",minWidth:0}} value={item?.id ?? ""} onChange={e=>select(e.target.value)}>
-        {cases.map(c=><option key={c.id} value={c.id}>{c.title} · {count(c)} {count(c)===1?"stall":"stalls"}{c.ledger ?" · "+price(screenLedger(c.ledger).perCharge):""}</option>)}
-      </select>
+        {data.asOf && <> · Filed {data.asOf}</>}</p>
+      <table className="decision-cost-table" data-testid="layout-compare-table">
+        <caption>Layouts side by side</caption>
+        <thead><tr><th>Layout</th><th>Stalls</th><th>Base</th><th>Higher</th><th>Conflicts</th><th>Clearance</th></tr></thead>
+        <tbody>
+          {cases.map(c=>{
+            const conflict=c.route?.status==="conflict";
+            const stalls=conflict?0:count(c);
+            const base=c.ledger?screenLedger(c.ledger).perCharge:null;
+            const high=c.ledger&&c.high!=null?screenLedger(c.ledger,{upgrade:c.high}).perCharge:null;
+            return <tr key={c.id}>
+              <th scope="row"><button type="button" className="text-link" aria-pressed={item?.id===c.id} onClick={()=>select(c.id)}>{c.title}</button></th>
+              <td>{stalls}{conflict?" conditional":""}</td>
+              <td>{conflict?"Withheld":price(base)}</td>
+              <td>{conflict?"Withheld":price(high)}</td>
+              <td>{conflict?"Access conflict":c.route?.status==="partial"?"Partial route":"None named"}</td>
+              <td className={c.checks.some(check=>/short|fail|exceed/i.test(check))?"clearance-fail":undefined}>{c.checks[0]||"Check on site"}</td>
+            </tr>;
+          })}
+        </tbody>
+      </table>
+      <label>Inspect layout
+        <select className="secondary" aria-label="Inspect layout" style={{width:"100%",minWidth:0}} value={item?.id ?? ""} onChange={e=>select(e.target.value)}>
+          {cases.map(c=><option key={c.id} value={c.id}>{c.title} · {count(c)} {count(c)===1?"stall":"stalls"}</option>)}
+        </select>
+      </label>
     </>}
     {item ? <Inspect data={data} item={item} image={image} select={select}/>
       : <p>No validated drawing yet. Trace parking, unused land and convertible rows, then mark access and keep-clear areas.</p>}

@@ -6,6 +6,7 @@ import { amounts } from "./model";
 import type { LayoutCost, PreliminaryCost } from "./preliminary";
 import type { ChargingSummary } from "./summary";
 import type { WorkingLayout } from "./workingLayout";
+import { headlineDecision } from "./decisionLayouts";
 
 import { publishedCost } from "./costPerCharge";
 function printedCents(price:number){
@@ -36,6 +37,11 @@ export function costRange(layout: LayoutCost, stalls?:number) {
 
 /** The count displayed alongside a price comes from the case supplying that price. */
 export function displayedFit(fit?:PipelineFit, c?:ChargingSummary, estimate:PreliminaryCost|undefined=c?.preliminary):PipelineFit|undefined {
+  const preferred = headlineDecision(c?.decisionLayouts);
+  if (preferred && estimate === c?.preliminary) {
+    return {...fit, count:preferred.stalls, value:counted(preferred.stalls,"drawn stall","drawn stalls"),
+      basis:"Preferred layout · "+preferred.title+" · "+preferred.condition};
+  }
   const working = c?.workingLayout;
   if (working && estimate === c?.preliminary) {
     if (working.status === "needs-review" && !working.drawingAvailable)
@@ -75,13 +81,15 @@ export function displayedFit(fit?:PipelineFit, c?:ChargingSummary, estimate:Prel
 
 /** Summary links open the priced layout that supplied the headline. */
 export function screenBasis(c?:ChargingSummary) {
-  if(c?.workingLayout)return "working";
+  if(headlineDecision(c?.decisionLayouts) || c?.workingLayout)return "working";
   if (c?.groundPrices?.conditional && !c.grid) return "screen";
   if(c?.fitReview || c?.utility || c?.parcelGap || (c?.grid && (!c.selected || (c.preliminary && "reason" in c.preliminary))))return "utility";
   return c?.preliminary && "layouts" in c.preliminary ? "screen" : undefined;
 }
 
 export function displayedDepot(c:ChargingSummary) {
+  const preferred = headlineDecision(c.decisionLayouts);
+  if (preferred?.ledger?.proxy != null) return {amount:preferred.ledger.proxy,label:"Workbook depot proxy"};
   if(c.workingLayout)return {amount:c.workingLayout.benchmark,label:"Workbook depot proxy"};
   if(c.utility)return {amount:c.utility.target,label:"Workbook depot proxy"};
   const estimate=decisionEstimate(c.preliminary,c.decisionFootprint);
@@ -90,8 +98,16 @@ export function displayedDepot(c:ChargingSummary) {
     {amount:c.stale?null:c.result.depot,label:c.comparator==="local"?"Local depot":"Workbook depot proxy"};
 }
 
+export function preferredLayoutCost(preferred: NonNullable<ReturnType<typeof headlineDecision>>) {
+  if (preferred.base == null) return {value:"Preferred layout needs review", amount:null, basis:preferred.condition};
+  return {value:amounts(preferred.base,2), amount:preferred.base,
+    basis:["Preferred layout", counted(preferred.stalls,"stall","stalls"), preferred.title, preferred.condition].filter(Boolean).join(" · ")};
+}
+
 export function pipelineCost(charging?: ChargingSummary) {
   if (!charging) return { value: "No charging case", basis: "", amount: null };
+  const preferred = headlineDecision(charging.decisionLayouts);
+  if (preferred) return preferredLayoutCost(preferred);
   if (charging.workingLayout) return workingLayoutCost(charging.workingLayout);
   if(charging.parcelGap)return {value:"Parcel needed",basis:charging.parcelGap.next,amount:null};
   if (charging.fitReview && (charging.fitReview.status === "insufficient" || !charging.groundPrices?.conditional)) return {value:charging.fitReview.status === "insufficient" ? "Too little space" : "Stall count unverified", basis:charging.fitReview.next, amount:null};
@@ -155,6 +171,9 @@ export function pricedCaseContext(c?: ChargingSummary, purpose: "headline"|"offe
     const exact=row?.stalls===offer.stalls && row.condition===offer.condition && row.ledger.inputs.price===offer.modeledPrice;
     return context("offer","Acquisition offer",offer.stalls,exact ? row : undefined);
   }
+  const preferred = headlineDecision(c.decisionLayouts);
+  if (preferred) return {model:"working", label:"Preferred layout", stalls:preferred.stalls,
+    parts:[], workingLayout:c.workingLayout};
   if (c.workingLayout) return {model:"working", label:"Shared acquisition comparison", stalls:c.workingLayout.stalls,
     parts:c.workingLayout.parts, workingLayout:c.workingLayout};
   if (c.utility) {

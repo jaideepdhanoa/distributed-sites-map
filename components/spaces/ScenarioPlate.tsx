@@ -81,17 +81,24 @@ export default function ScenarioPlate(props:Props) {
     setFocus(check.checks[i]?.area??"");
   }
   const labels=mode==="engineering"&&!current?
-    [...check.labels,...sketch.aisles.map((r,i)=>({p:midpoint(r),text:aisleLabel(item.drawing.rows[i],i)}))]:check.labels;
+    [...check.labels,...sketch.aisles.map((r,i)=>({p:midpoint(r),text:(i+1)+" · "+aisleLabel(item.drawing.rows[i],i).replace(/^[A-Z0-9]+ · /, "")}))]:check.labels;
   const review={view,check:{...check,labels},pin,inspect,mode,selectZone:(name:string)=>{focus(null);setFocus(name);}};
   const board=(large:boolean)=><>
     <div style={{display:"flex",alignItems:"center",gap:6,flexWrap:"wrap"}}>
       {(!props.mapMode||large)&&<GuideModes mode={mode} onMode={m=>{focus(null);setMode(m);}}/>}
-      <button className="paper-btn" type="button" aria-pressed={current} onClick={()=>{focus(null);setCurrent(!current);}}>
-        {current?"Show proposal":"Current use"}</button>
+      <div className="segmented" role="group" aria-label="Current use or proposed layout">
+        <button type="button" className={current?"segmented on":"segmented"} aria-pressed={current} onClick={()=>{focus(null);setCurrent(true);}}>Current use</button>
+        <button type="button" className={!current?"segmented on":"segmented"} aria-pressed={!current} onClick={()=>{focus(null);setCurrent(false);}}>Proposed</button>
+      </div>
       {pin!=null&&<button className="paper-btn" type="button" onClick={()=>focus(null)}>Whole site</button>}
       {large?<button className="paper-btn" type="button" onClick={()=>dialog.current?.close()}>Close</button>:
         <button className="paper-btn" type="button" onClick={()=>{setMode("annotated");expand(true);dialog.current?.showModal();}}>Full annotated view</button>}
     </div>
+    {data.cases.length>1 && <label>Inspect layout
+      <select className="secondary" aria-label="Inspect layout" value={item.id} onChange={e=>{focus(null);setCurrent(false);select(e.target.value);}}>
+        {data.cases.map(c=><option key={c.id} value={c.id}>{c.title}</option>)}
+      </select>
+    </label>}
     <p><strong>{current?"Current use":status(item)}</strong> · {current?"Proposed rows and paths hidden":item.title}</p>
     <div style={{display:"grid",gridTemplateColumns:large&&detail?"repeat(auto-fit,minmax(min(100%,380px),1fr))":"minmax(0,1fr)",gap:12}}>
       <div style={{minWidth:0}}>
@@ -112,33 +119,21 @@ export default function ScenarioPlate(props:Props) {
           {check.checks.map((c,i)=><div key={i} style={{marginBlock:6}}>
             <button type="button" className="text-link" style={{textAlign:"left",whiteSpace:"normal",minHeight:40}} aria-pressed={pin===i} onClick={()=>inspect(i)}>
               {letter(i)} · {c.title}</button>
-            {(large||pin===i)&&<div>{c.text}</div>}
+            {(large||pin===i)&&<div className={/short|fail|exceed|too short/i.test(c.text+" "+c.title)?"clearance-fail":undefined}>{c.text}</div>}
           </div>)}
           <details className="disclosure"><summary className="disclosure">All drawing labels</summary>
             {labels.map((l,i)=><p key={i}>{l.text}</p>)}</details>
         </>}
       </div>
     </div>
-    {data.cases.length>1&&<div role="group" aria-label="Alternative layouts" style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,136px),1fr))",gap:8}}>
-      {data.cases.map(c=>{
-        const other=drawing(props,c);
-        if(!other)return null;
-        return <button key={c.id} type="button" className="paper-btn" aria-label={other.view.stalls.length+" · "+c.title} aria-pressed={item.id===c.id&&!current}
-          style={{display:"block",minWidth:0,whiteSpace:"normal",height:"auto",textAlign:"left",padding:6,borderRadius:8,
-            outline:item.id===c.id&&!current?"2px solid currentColor":undefined}}
-          onClick={()=>{focus(null);setCurrent(false);select(c.id);}}>
-          <StudyAerial mini photo={other.photo} review={{...review,view:other.view,check:other.check,pin:null}}/>
-          <strong>{other.view.stalls.length} · {c.title.replace(/^\d+\s*·\s*/,"")}</strong><br/>{status(c)}
-        </button>;
-      })}
-    </div>}
   </>;
   return <div style={{minWidth:0,overflowWrap:"anywhere"}}>
     {props.mapMode ? <button type="button" className="text-link" onClick={()=>{
       setMode("annotated");expand(true);dialog.current?.showModal();
     }}>Full annotated view</button> : <div hidden={expanded}>{board(false)}</div>}
-    <dialog ref={dialog} onClose={()=>expand(false)} aria-label="Annotated site study" style={{width:"min(1160px,96vw)",maxHeight:"94dvh",overflowY:"auto",
-      boxSizing:"border-box",border:0,padding:"clamp(10px,2vw,24px)",color:"inherit",background:"var(--paper,#fff)"}}>
+    <dialog ref={dialog} onClose={()=>expand(false)} onCancel={event=>{event.preventDefault();dialog.current?.close();}} aria-label="Annotated site study" className="layout-viewer"
+      style={{width:"min(1160px,96vw)",maxHeight:"94dvh",overflowY:"auto",
+      boxSizing:"border-box",border:0,padding:"clamp(10px,2vw,24px)",color:"inherit",background:"var(--paper,#fff)",touchAction:"pinch-zoom"}}>
       {expanded&&board(true)}
     </dialog>
   </div>;

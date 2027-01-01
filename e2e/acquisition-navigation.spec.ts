@@ -55,10 +55,8 @@ test("reach the all-market shortlist from home and keyboard search", async ({pag
   const nav=page.getByRole("navigation",{name:"Acquisition workspace"});
   await expect(page.getByRole("heading",{name:"Phoenix pipeline"})).toBeVisible();
   await nav.getByRole("link",{name:"Shortlist"}).click();
-  await expect(page).toHaveURL(url => url.pathname === "/selection-review" && url.searchParams.get("disposition") === "Shortlist" && url.searchParams.get("market") === "PHX");
+  await expect(page).toHaveURL(url => url.pathname === "/selection-review" && url.searchParams.get("disposition") === "Shortlist" && !url.searchParams.get("market"));
   await expect(page.getByRole("heading", {name:"Example service yard"})).toBeVisible();
-  await expect(page.getByRole("heading", {name:"Example repair shop"})).toHaveCount(0);
-  await page.getByRole("button", {name:"Show all markets"}).click();
   await expect(page.getByRole("heading", {name:"Example repair shop"})).toBeVisible();
   await page.goto(acquisitionShortlist+"&scope="+first);
   await expect(page.getByText("Limited to the sites from your pipeline list.",{exact:false})).toBeVisible();
@@ -110,7 +108,7 @@ test("read the action and open the bounded site-fit thumbnail",async({page},info
   await fixtures(page);
   await page.goto("/?city=PHX&funnel=pipeline&sheet=full&site="+first);
   const drawer=page.locator("aside.drawer");
-  await expect(drawer.getByRole("tab",{name:"Site fit"})).toBeInViewport();
+  await expect(drawer.getByRole("tab",{name:"Layout"})).toBeInViewport();
   const brief=drawer.locator(".acquisition-brief");
   await expect(brief).toContainText("Acquisition priority #1");
   await expect(brief).toContainText(visitPlan.decision);
@@ -123,7 +121,7 @@ test("read the action and open the bounded site-fit thumbnail",async({page},info
   await brief.screenshot({path:"review-shots/"+info.project.name+"-acquisition-brief.png"});
   await drawer.getByText("Parcel, space and charging evidence",{exact:true}).click();
   await expect(drawer.getByText(coverage.county,{exact:true})).toBeVisible();
-  await drawer.getByRole("tab",{name:"Site fit"}).click();
+  await drawer.getByRole("tab",{name:"Layout"}).click();
   const thumb=drawer.locator(".space-thumb");
   await expect(thumb).toBeVisible();
   const size=await thumb.evaluate(el=>[el.getBoundingClientRect().height,el.querySelector("svg")!.getBoundingClientRect().height]);
@@ -147,18 +145,18 @@ test("the record keeps its identity while each section shows its own evidence", 
   await fixtures(page);
   await page.goto("/?city=PHX&funnel=pipeline&sheet=full&site="+first);
   const card = page.locator("aside.site-record");
-  const overview = card.getByRole("tabpanel", {name:"Overview"});
+  const overview = card.getByRole("tabpanel", {name:"Summary"});
   await expect(overview.getByRole("heading", {name:"Acquisition priority #1"})).toBeVisible();
   await expect(overview.getByRole("region", {name:"Charging feasibility"})).toContainText("4–6 spaces");
   await expect(overview.getByRole("link", {name:"$7.25"})).toBeVisible();
   await expect(overview.getByTestId("overview-cash")).toContainText("2 of 12 months");
   await expect(overview.locator(".stage-actions, .market-evidence, .fin-entry, .space-options")).toHaveCount(0);
-  await expect(card.getByRole("tab", {name:"Overview"})).toHaveAttribute("aria-selected","true");
+  await expect(card.getByRole("tab", {name:"Summary"})).toHaveAttribute("aria-selected","true");
   await mkdir("review-shots", {recursive:true});
   await page.addStyleTag({content:"nextjs-portal { display:none !important; }"});
   await card.screenshot({path:`review-shots/${info.project.name}-site-record.png`, animations:"disabled"});
   const heading = card.getByRole("heading", {name:review.name,exact:true});
-  for (const tab of ["Site fit","Market","Financials","Diligence","Activity"]) {
+  for (const tab of ["Layout","Market","Financials","Diligence","Activity"]) {
     await card.getByRole("tab", {name:tab,exact:true}).click();
     const section = card.getByRole("tabpanel", {name:tab,exact:true});
     await expect(section).toBeVisible();
@@ -169,7 +167,7 @@ test("the record keeps its identity while each section shows its own evidence", 
   }
   await card.getByRole("tab", {name:"Activity"}).press("Home");
   await expect(overview).toBeVisible();
-  await expect(card.getByRole("tab", {name:"Overview"})).toBeFocused();
+  await expect(card.getByRole("tab", {name:"Summary"})).toBeFocused();
   await page.reload();
   await expect(heading).toBeVisible();
   await expect(overview).toBeVisible();
@@ -192,7 +190,7 @@ test("open the released map record and switch evidence sections", async ({page})
   expect(Boolean(record)).toBe(true);
   const working = record?.properties.charging?.workingLayout;
   await expect(card.getByRole("heading", {level:2}).first()).toBeInViewport();
-  const overview = card.getByRole("tabpanel", {name:"Overview"});
+  const overview = card.getByRole("tabpanel", {name:"Summary"});
   const economics = overview.getByRole("region", {name:working ? "Shared acquisition layout" : "Charging feasibility", exact:true});
   await expect(economics).toBeVisible();
   if (working) {
@@ -220,7 +218,7 @@ test("open the released map record and switch evidence sections", async ({page})
       await expect(economics.getByRole("status").filter({hasText:working.reason})).toBeVisible();
     }
   }
-  for (const name of ["Site fit","Market","Financials","Diligence","Activity","Overview"]) {
+  for (const name of ["Layout","Market","Financials","Diligence","Activity","Summary"]) {
     await card.getByRole("tab", {name,exact:true}).click();
     await expect(card.getByRole("tabpanel", {name,exact:true})).toBeVisible();
     expect(await card.getByRole("tabpanel").count()).toBe(1);

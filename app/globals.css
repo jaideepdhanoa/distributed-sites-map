@@ -4831,6 +4831,8 @@ button.mobile-search { white-space: nowrap; overflow: hidden; text-overflow: ell
   background: #1e4636;
 }
 .map-skeleton-pin.far { left: 64%; top: 58%; }
+.clearance-fail { color: #9b2c2c; font-weight: 650; }
+.layout-viewer { touch-action: pinch-zoom; }
 .empty-value { color: var(--ink-3); }
 .empty-value small { display: block; font-weight: 450; }
 .drawer h3.section-title, h4.section-title {
@@ -4889,7 +4891,7 @@ button.mobile-search { white-space: nowrap; overflow: hidden; text-overflow: ell
     bottom: 0;
     z-index: 40;
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 0;
     overflow: visible;
     padding: 2px 4px calc(4px + env(safe-area-inset-bottom));
@@ -4903,6 +4905,15 @@ button.mobile-search { white-space: nowrap; overflow: hidden; text-overflow: ell
     white-space: normal;
     text-align: center;
   }
+  .workspace-jobs .workspace-more-desktop { display: none; }
+  .workspace-jobs .workspace-more-phone { display: inline-flex; }
+  .workspace-more-menu { position: fixed; right: 8px; bottom: calc(56px + env(safe-area-inset-bottom)); z-index: 46; display: grid; gap: 4px; padding: 8px; background: #fffdf8; border: 1px solid #d6cebe; border-radius: 12px; }
+}
+@media (min-width: 768px) {
+  .workspace-jobs .workspace-more-phone, .workspace-more-menu { display: none; }
+  .workspace-jobs .workspace-more-desktop { display: contents; }
+}
+@media (max-width: 767px) {
   .shell > .bar { max-width: 100%; overflow-x: clip; }
   .shell > .bar {
     display: flex;

@@ -6,8 +6,8 @@ import { numberEvidence } from "@/lib/comparison";
 import { currentSearch, rememberSearch } from "@/lib/navSearch";
 
 const TABS = [
-  ["overview", "Overview"],
-  ["numbers", "Site fit"],
+  ["overview", "Summary"],
+  ["numbers", "Layout"],
   ["market-context", "Market"],
   ["purchase", "Financials"],
   ["visit", "Visit"],
@@ -141,7 +141,7 @@ export function chooseRecordTab(id: TabId) {
   else next.set("panel", id);
   const href = next.toString() ? `/?${next.toString()}` : "/";
   rememberSearch(href);
-  window.history.replaceState(null, "", href);
+  window.history.pushState(null, "", href);
 }
 
 export function RecordNavigation({financials=false,visits=false,offers=false}:{financials?:boolean;visits?:boolean;offers?:boolean} = {}) {

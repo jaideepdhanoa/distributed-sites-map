@@ -36,8 +36,9 @@ for (const width of [1360,390]) {
     await page.setViewportSize({width,height:850});
     await signIn(page.request,"acqreviewer");
     await page.goto("/");
-    const candidates = page.getByRole("link",{name:"Depot candidates",exact:true});
-    await expect(candidates).toBeInViewport();
+    if (width < 768) await page.getByRole("navigation",{name:"Acquisition workspace"}).getByRole("button",{name:"More",exact:true}).click();
+    const candidates = page.getByRole("link",{name:"Depot candidates",exact:true}).or(page.getByRole("menuitem",{name:"Depot candidates",exact:true}));
+    await expect(candidates).toBeVisible();
     await candidates.click();
     await expect(page).toHaveURL(url => url.pathname === "/acquisition");
     await expect(page.getByRole("heading",{name:"Site acquisition",exact:true})).toBeVisible();

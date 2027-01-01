@@ -35,10 +35,17 @@
 }
 .empty-value { color: var(--ink-3); font-weight: 550; }
 .empty-value small, .summary-strip small { display: block; font-weight: 450; color: var(--ink-3); }
+.decision-summary { padding: 0 var(--record-gutter) 12px; }
+.decision-why { margin: 0 0 8px; }
+.decision-cost-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-variant-numeric: tabular-nums; }
+.decision-cost-table caption { text-align: left; font-weight: 650; margin-bottom: 4px; }
+.decision-cost-table th, .decision-cost-table td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--record-rule); vertical-align: top; }
+.contact-actions span { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.decision-next dd { white-space: normal; }
 @media (max-width: 767px) {
   .summary-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px; padding-top: 4px; padding-bottom: 8px; }
   .site-record .record-title { max-height: 6.5rem; }
-  .site-record > .panel-tabs { flex-wrap: wrap; overflow: visible; }
+  .site-record > .panel-tabs { flex-wrap: nowrap; overflow-x: auto; }
 }
 .record-identity .card-chips { margin: 8px 0 0; }
 .record-identity .stage-decision { font-size: 12px; }
@@ -121,13 +128,13 @@
   .site-record .record-identity .close, .site-record .panel-tabs .chip { min-height: 44px; min-width: 44px; }
   .site-record .record-identity .close { min-width: 44px; }
   .site-record > .panel-tabs {
-    flex-wrap: wrap;
-    overflow: visible;
+    flex-wrap: nowrap;
+    overflow-x: auto;
     gap: 0 8px;
-    scrollbar-width: none;
+    scrollbar-width: thin;
   }
   .site-record .panel-tabs .chip {
-    flex: 1 1 30%;
+    flex: 0 0 auto;
     justify-content: center;
     white-space: nowrap;
     padding: 8px 6px;

@@ -27,6 +27,7 @@ import { nearestSheetSnap, stepSheet, type SheetSnap } from "@/lib/sheetSnap";
 import { cardPhotos, isPanoUrl, withCardFrontage } from "@/lib/photos";
 import { aerialTile } from "@/lib/aerial";
 import KeyStrip, { CapacityFacts, SitePacket } from "./KeyStrip";
+import DecisionSummary from "./DecisionSummary";
 import SiteVisit from "./SiteVisit";
 import dynamic from "next/dynamic";
 const LoiWorkspace = dynamic(() => import("./loi/Workspace"));
@@ -293,7 +294,7 @@ function useCorrespondenceContact(siteId: string, enabled: boolean) {
   return { contact, settled };
 }
 
-function SummaryStrip({ deal, site, signedIn, pending }: { deal: DealProps; site?: SiteProps | null; signedIn: boolean; pending: boolean }) {
+function SummaryStrip({ deal, site, signedIn, pending, pnl }: { deal: DealProps; site?: SiteProps | null; signedIn: boolean; pending: boolean; pnl: ReturnType<typeof usePnlTiles> }) {
   const ask = askingView(deal);
   const cash = cashTile(deal);
   const cost = deal.charging ? pipelineCost(deal.charging).value : "";
@@ -309,17 +310,9 @@ function SummaryStrip({ deal, site, signedIn, pending }: { deal: DealProps; site
   const earningsValue = statedEmpty && showNormalized ? plainDollars(normalized) : normalizeMoneyText(cash.value);
   const contactName = broker || correspondence.contact?.name || "";
   const contactEmail = correspondence.contact?.email || "";
-  return <dl className="summary-strip" aria-label="Site summary">
-    <div><dt>Stage</dt><dd><StageChip deal={deal} /></dd></div>
-    <div><dt>Ask</dt><dd>{!signedIn || isEmptyPhrase(ask.amount) ? <EmptyValue hint="Check the listing" /> : normalizeMoneyText(ask.amount)}</dd></div>
-    <div><dt>{earningsLabel}</dt><dd>{!signedIn ? <EmptyValue /> : pending && !showNormalized ? <PendingFigure /> : isEmptyPhrase(earningsValue) ? <EmptyValue hint="Ask for earnings" /> : <>
-      {earningsValue}
-      {!statedEmpty && showNormalized ? <small>Normalized {plainDollars(normalized)}</small> : null}
-    </>}</dd></div>
-    <div><dt>Per charge</dt><dd>{!signedIn || isEmptyPhrase(cost) ? <EmptyValue hint="Needs a layout" /> : cost}</dd></div>
-    <div><dt>Next</dt><dd>{next ? <span className="summary-next" title={next}>{next}</span> : <EmptyValue hint="Choose the next check" />}</dd></div>
-    <div><dt>Contact</dt><dd>{phone ? <a className="text-link" href={`tel:${phone}`}>{contactName || phone}</a> : contactEmail ? <a className="text-link" href={`mailto:${contactEmail}`}>{contactName || contactEmail}</a> : contactName ? <a className="text-link" href={`/?site=${encodeURIComponent(deal.deal_id)}&panel=activity&sheet=full`}>{contactName}</a> : !correspondence.settled ? <span className="skeleton" aria-busy="true"><span className="sr">Loading contact</span></span> : <EmptyValue hint="Add a contact on the property record" />}</dd></div>
-  </dl>;
+  void ask; void cash; void cost; void next; void normalized; void statedEmpty; void statedLabel; void showNormalized; void earningsLabel; void earningsValue;
+  return <DecisionSummary deal={deal} site={site} signedIn={signedIn} tiles={pnl.tiles} pending={pending}
+    contact={{ name: contactName, email: contactEmail, phone }} />;
 }
 
 function visibleChips(deal: DealProps, signedIn: boolean): TagView[] {
@@ -927,7 +920,7 @@ export function DealDetail({
   );
   return (
     <RecordDrawer key={deal.deal_id} offers={offerAccess && signedIn && deal.kind==="pipeline" && deal.stage_group!=="dropped" && !!deal.charging} visits={signedIn && deal.kind==="pipeline"} id={deal.deal_id} name={deal.name} address={deal.address} context={[cityLabel(deal.city), deal.business_type || (deal.kind === "land" ? "Land" : "Pipeline site")].filter(Boolean).join(" · ")}
-      status={<DecisionChips deal={deal} waiting={waiting} extras={gap ? [gap] : []} testId="header-chips" />} banner={<>{deal.kind === "pipeline" ? <SummaryStrip deal={deal} site={universeSite} signedIn={signedIn} pending={figuresPending} /> : null}{banner}</>} sheet={sheet} onClose={onClose} onSwipe={onSwipe} signedIn={signedIn}
+      status={<DecisionChips deal={deal} waiting={waiting} extras={gap ? [gap] : []} testId="header-chips" />} banner={<>{deal.kind === "pipeline" ? <SummaryStrip deal={deal} site={universeSite} signedIn={signedIn} pending={figuresPending} pnl={pnl} /> : null}{banner}</>} sheet={sheet} onClose={onClose} onSwipe={onSwipe} signedIn={signedIn}
       tools={<>
         {locationFix ? <LocationFix id={deal.deal_id} mode={locationFix} address={deal.address || ""} lat={lat} lng={lng} /> : null}
         {outsideFilter ? <p className="note" data-testid="outside-filter">Outside the current filter</p> : null}

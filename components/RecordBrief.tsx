@@ -10,6 +10,7 @@ import { PowerFollowUp } from "./PowerEvidence";
 import { useRouter } from "next/navigation";
 import { currentSearch, rememberSearch } from "@/lib/navSearch";
 import { displayedFit, pipelineCost } from "@/lib/charging/pipelineCost";
+import { LayoutCostTable } from "./DecisionSummary";
 import { chooseRecordTab } from "./PanelSections";
 import { ChargingLink } from "./ChargingLink";
 import { RecordRecommendation, RecommendationSources } from "./OpportunityReview";
@@ -111,6 +112,7 @@ export default function RecordBrief({ target, pnl, power, snapshot, ...input }: 
           {reason && reason !== status && <p>{reason}</p>}
           <dl>{siteCheck}{highlight}</dl>
         </section>}
+      {input.signedIn && input.deal?.charging?.decisionLayouts && <LayoutCostTable layouts={input.deal.charging.decisionLayouts} depot={input.deal.charging.workingLayout?.benchmark ?? input.deal.charging.screenDepot} />}
       {metrics}
       {snapshot}
       <h3 className="record-sources-heading">Evidence and sources</h3>

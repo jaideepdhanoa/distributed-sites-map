@@ -18,6 +18,8 @@ test("a filed site risk stays visible and a missing earnings figure is not treat
   assert.equal(decisionRisk({ stage_blocker: "—", biggest_gap: "Little spare area on the lot." } as never), "Little spare area on the lot.");
   assert.equal(decisionRisk({ stage_blocker: "We owe a reply", chips: [{ family: "biggest_gap", note: "Power service is unknown.", label: "Power" }] } as never), "Power service is unknown.");
   assert.equal(decisionRisk({ charging: { decisionLayouts: { preferred: { condition: "Test four individual middle openings." } } } } as never), "");
+  assert.equal(decisionRisk({ deal_id: "PIPE-EX-0001", biggest_gap: "Stays dropped: little spare area and about 21x 2025 EBITDA" } as never), "little spare area and about 21x 2025 EBITDA");
+  assert.equal(decisionRisk({ deal_id: "PIPE-EX-0002", biggest_gap: "Payable price is conditional: power service and upgrade scope unknown; Normalized EBITDA carries no labor cost." } as never), "Payable price is conditional: power service and upgrade scope unknown; Normalized EBITDA carries no labor cost.");
   assert.equal(earningsConflictNote([
     { label: "Pipeline", value: "$120,000" },
     { label: "statement", value: "$90,000" },

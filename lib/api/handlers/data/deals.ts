@@ -36,7 +36,8 @@ import { overlayDeals } from "@/lib/nda";
 import { loadNdaSnapshot } from "@/lib/ndaLoad";
 import { withPricing } from "@/lib/pricingLoad";
 import { overlayHeldStages } from "@/lib/changes/heldStage";
-import { overlayDealStages, readDeals } from "@/lib/changes/read";
+import { overlayComms, overlayDealStages, readDeals } from "@/lib/changes/read";
+import { brokerContactFromSheet } from "@/lib/brokerSheet";
 import { overlayStageFile } from "@/lib/stageOverlayLoad";
 import { omitProtectedDeals, omitProtectedSites } from "@/lib/protectedSite";
 import { workbookSizeReview } from "@/lib/charging/fitEvidence";
@@ -104,9 +105,9 @@ export async function loadMapDeals(role: ActionRole, includePurchase = true, rev
   }) : []);
   const universe=allowed ? readGeneratedOptional("sites.geojson") as {features:{properties:SiteProps}[]}|undefined : undefined;
   const powerLinks=universe && catalogPowerRecords(omitProtectedSites(universe.features).map(f=>f.properties),features.map(f=>f.properties as DealProps));
-  const comms = allowed ? loadCommsSnapshot() : null;
+  const comms = allowed ? await overlayComms(loadCommsSnapshot()) : null;
   const commsById = new Map((comms?.rows || []).map(row => [row.comms_id, row]));
-  const enriched = features.map(feature => {
+  const enriched = await Promise.all(features.map(async feature => {
     const raw = feature.properties as DealProps;
     const d = photoHolds.has(raw.deal_id) ? withDeferredPhotos(raw) : raw;
     const inputs = purchase?.sites[d.deal_id];
@@ -150,6 +151,11 @@ export async function loadMapDeals(role: ActionRole, includePurchase = true, rev
       record.brokerAsks = brokerAsksFromComms(rows);
       record.brokerAsk = brokerAskFromComms(rows);
       record.brokerContact = contactFromComms(rows);
+      const contactName = record.brokerContact?.name || d.broker || "";
+      if (contactName && !record.brokerContact?.email) {
+        const sheetContact = await brokerContactFromSheet(contactName);
+        if (sheetContact) record.brokerContact = { name: contactName, email: sheetContact.email, phone: record.brokerContact?.phone || sheetContact.phone };
+      }
       for (const input of record.opportunityReview?.planningInputs ?? []) {
         if (input.kind === "Price" && !input.asOf) {
           const dated = commsDateForAmount(rows, input.value);
@@ -168,7 +174,7 @@ export async function loadMapDeals(role: ActionRole, includePurchase = true, rev
       if (cash) record.statementCash = { text: cash, source: panel?.headline?.metric || figure?.metric || "Financial statement", period: figure?.periodLabel && !/^latest$/i.test(figure.periodLabel) ? figure.periodLabel : figure?.period || "" };
     }
     return {...feature,properties:record};
-  });
+  }));
   // Live decisions can change while the published workbook snapshot stays the same.
   return redactGmailPayload({ ...dropped, features: enriched });
 }

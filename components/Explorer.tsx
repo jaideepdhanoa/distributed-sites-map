@@ -2085,7 +2085,7 @@ export default function Explorer() {
     if (!count) return "";
     const named = reachHiddenDeals.filter((deal) => !market || inCountedMarket(deal.city, market));
     const name = named.length === 1 ? named[0].name || named[0].address || "" : "";
-    return " · " + count + " outside this reach" + (name ? " · " + name : "");
+    return " (+" + count + " outside reach)";
   };
   function universeCountSites() {
     const pool = catalogSites.length ? catalogSites : sites;

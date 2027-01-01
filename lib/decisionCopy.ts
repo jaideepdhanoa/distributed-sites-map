@@ -25,9 +25,14 @@ function filedText(value?: string | null) {
 
 const NEXT_ACTION_BLOCKER = /^(?:we owe a reply|awaiting (?:a )?reply|our-side diligence|nda execution|awaiting package)$/i;
 
+function riskText(value?: string | null) {
+  const text = filedText(value).replace(/^(?:stays dropped|dropped|out of scope)\s*:\s*/i, "").trim();
+  return text;
+}
+
 export function decisionRisk(deal: DealProps & { biggest_gap?: string }) {
   const chip = deal.chips?.find((item) => item.family === "biggest_gap");
-  const filed = [deal.biggest_gap, chip?.note].map(filedText).find(Boolean);
+  const filed = [deal.biggest_gap, chip?.note].map(riskText).find(Boolean);
   return filed || "";
 }
 

@@ -6,7 +6,7 @@ import { recommendation } from "@/lib/selection/opportunityDisplay";
 import { layoutGroundBasis } from "@/lib/spaces/groundFitDisplay";
 import { browserReviewLabel } from "./spaces/BrowserReviewLink";
 import { reviewedSpaceHref, workingDrawingHref } from "@/lib/spaces/reviewLink";
-import { listScreen, listSpace, hasListChanges, listCostFigures } from "@/lib/charging/listScreen";
+import { listScreen, listSpace, hasListChanges } from "@/lib/charging/listScreen";
 import { defaultListAssumptions, type ListAssumptions } from "@/lib/charging/preliminary";
 import { PipelineChargingDialog } from "./PipelineChargingDialog";
 import { ChargingLink } from "./ChargingLink";
@@ -107,9 +107,18 @@ function scoreInput(row: PipelineRow) {
   };
 }
 
-function stallCount(screen: ReturnType<typeof listScreen>) {
-  const stalls = screen.preferred?.stalls ?? screen.workingLayout?.stalls;
+function stallCount(screen: ReturnType<typeof listScreen>, deal?: DealProps) {
+  const layout = screen.estimate && "layouts" in screen.estimate ? screen.estimate.layouts[0] : undefined;
+  const stalls = screen.preferred?.stalls ?? screen.workingLayout?.stalls ?? layout?.stalls ?? deal?.chargingSpace?.count ?? null;
   return stalls ? stalls + (stalls === 1 ? " stall" : " stalls") : "";
+}
+
+function costLines(screen: ReturnType<typeof listScreen>, deal?: DealProps) {
+  const base = screen.preferred?.base ?? screen.workingLayout?.baseCost ?? screen.cost.amount;
+  const high = screen.preferred?.high ?? screen.workingLayout?.higherCost ?? null;
+  const stalls = stallCount(screen, deal);
+  const figure = base == null ? (screen.cost.value && screen.cost.value !== "—" ? screen.cost.value : "Unpriced") : "$" + base.toFixed(2);
+  return { line: [figure, stalls].filter(Boolean).join(" · "), higher: high == null ? "" : "$" + high.toFixed(2) + " higher" };
 }
 
 function phoneFacts(row: PipelineRow, signedIn: boolean): string[] {
@@ -360,6 +369,7 @@ export default function PipelineList({
     [sourceRows, assumptions, signedIn]);
   const unread = new Set(unreadIds || []);
   const [statementCash, setStatementCash] = useState<Record<string, string>>({});
+  const [statementPending, setStatementPending] = useState(false);
   useEffect(() => {
     if (!signedIn) return undefined;
     const missing = sourceRows.filter((row) => {
@@ -368,6 +378,7 @@ export default function PipelineList({
     }).slice(0, 12);
     if (!missing.length) return undefined;
     let cancel = false;
+    setStatementPending(true);
     Promise.all(missing.map(async (row) => {
       const response = await fetch("/api/data/financials/" + encodeURIComponent(row.deal.deal_id), { cache: "no-store" });
       if (!response.ok) return null;
@@ -382,7 +393,8 @@ export default function PipelineList({
       const next: Record<string, string> = {};
       for (const item of found) if (item) next[item[0]] = item[1];
       if (Object.keys(next).length) setStatementCash((current) => ({ ...current, ...next }));
-    }).catch(() => undefined);
+      setStatementPending(false);
+    }).catch(() => { if (!cancel) setStatementPending(false); });
     return () => { cancel = true; };
   }, [signedIn, sourceRows]);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -724,7 +736,7 @@ export default function PipelineList({
               action: signedIn && row.deal.opportunityReview ? cell(row, "priority", true) : undefined,
               measures: signedIn && row.deal.kind === "pipeline" ? [
                 ["Charging spaces", listSpace(row.deal.chargingSpace, row.deal.charging, row.screen?.estimate).value],
-                ["Cost per charge", row.screen ? listCostFigures(row.screen) : "Not on file"],
+                ["Cost per charge", row.screen ? [costLines(row.screen, row.deal).line, costLines(row.screen, row.deal).higher].filter(Boolean).join(" · ") : "Not on file"],
                 ["Top risk", decisionRisk(row.deal) || "No risk filed"],
                 ["Next action", decisionNext(row.deal) || "—"],
               ] : undefined,
@@ -741,14 +753,14 @@ export default function PipelineList({
                   <input className="check" type="checkbox" aria-label={`Select ${row.deal.name || id}, ${displayAddress(row.deal.address) || id}`} checked={pickedSet.has(id)} onChange={() => toggleRow(id)} />
                 </label>
               ),
-              secondaryAction:signedIn && row.deal.kind==="pipeline" && <>
+              secondaryAction:signedIn && row.deal.kind==="pipeline" && <span className="phone-card-actions">
                 {listTrial && (row.screen?.workingLayout || row.screen?.estimate) ? <button type="button" className="text-link" onClick={()=>setCostPanel(id)}>View edited calculation</button> : row.screen?.workingLayout || row.screen?.utility || row.deal.charging?.parcelGap || row.screen?.estimate ? <ChargingLink site={id}>Open cost per charge</ChargingLink>
                   : row.deal.charging && <ChargingLink site={id} revision={row.deal.charging.selected}>View charging case</ChargingLink>}
                 <details className="disclosure"><summary className="disclosure">Site links</summary><div className="pipeline-dialog-actions">
                 {row.screen?.workingLayout?.drawingAvailable && <a className="text-link" href={workingDrawingHref(id, row.screen.workingLayout.mixId, origin)}>Open shared acquisition drawing</a>}
                 {row.deal.kind === "pipeline" && <a className="text-link" href={reviewedSpaceHref(id, origin)} onClick={()=>rememberReviewPosition(listScroller(), id, picked)}>{row.deal.chargingSpace?.browserReview ? browserReviewLabel(row.deal.chargingSpace.browserReview) : "Review space evidence"}</a>}
                 {onFinancials && <button type="button" className="text-link" onClick={()=>onFinancials(id)}>Open financials</button>}</div></details>
-              </>,
+              </span>,
               onOpen: () => onOpen(id),
             };
           })} />
@@ -784,10 +796,11 @@ export default function PipelineList({
             }
             const screen = row.screen;
             if (!screen) return "—";
+            const cost = costLines(screen, row.deal);
             return <span className="pipeline-measure">
-              {listTrial && (screen.workingLayout || screen.estimate) ? <button type="button" className="text-link" onClick={ev=>{ev.stopPropagation();setCostPanel(id);}}>{listCostFigures(screen)}</button> : screen.workingLayout || screen.estimate ? <ChargingLink site={id}>{listCostFigures(screen)}</ChargingLink> : screen.utility || row.deal.charging?.parcelGap ? <ChargingLink site={id}>{screen.cost.value}</ChargingLink>
-                : row.deal.charging ? <ChargingLink site={id} revision={row.deal.charging.selected}>{screen.cost.value}</ChargingLink> : screen.cost.value}
-              {stallCount(screen) && <small>{stallCount(screen)}</small>}
+              {listTrial && (screen.workingLayout || screen.estimate) ? <button type="button" className="text-link" onClick={ev=>{ev.stopPropagation();setCostPanel(id);}}>{cost.line}</button> : screen.workingLayout || screen.estimate || screen.preferred ? <ChargingLink site={id}>{cost.line}</ChargingLink> : screen.utility || row.deal.charging?.parcelGap ? <ChargingLink site={id}>{cost.line}</ChargingLink>
+                : row.deal.charging ? <ChargingLink site={id} revision={row.deal.charging.selected}>{cost.line}</ChargingLink> : cost.line}
+              {cost.higher && <small>{cost.higher}</small>}
             </span>;
           }
           if (column === "openLand") return <NumberCell label={cell(row, "openLand", signedIn)} value={openLandMeasured(row.deal.open_land_sqft, row.deal.open_land_basis) ? row.deal.open_land_sqft : null} stats={strips.openLand} direction="higher" format={openLandText} />;
@@ -800,7 +813,8 @@ export default function PipelineList({
             if (signedIn && isQuickLube(row.deal.business_type)) return <NumberCell label="N/A" labelTitle="Wash cash flow does not apply." value={null} stats={strips.cash} direction="higher" format={fullMoney} />;
             if (!signedIn || cashTile(row.deal).hidden) return <span>{signedIn ? "" : "—"}</span>;
             const cashLabel = cashFlowListLabel(row.deal);
-            const shown = cashLabel.text && cashLabel.text !== "—" ? cashLabel.text : statementCash[row.deal.deal_id] || cashLabel.text;
+            const loaded = cashLabel.text && cashLabel.text !== "—" ? cashLabel.text : statementCash[row.deal.deal_id] || "";
+            const shown = loaded || (statementPending && (!cashLabel.text || cashLabel.text === "—") ? "Checking statement…" : cashLabel.text);
             const conflict = earningsConflictNote([
               { label: "Pipeline", value: row.deal.stated_cash_flow_display || "" },
               { label: "statement", value: row.deal.statementCash?.text || "" },

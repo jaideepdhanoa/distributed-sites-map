@@ -1279,6 +1279,9 @@ th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--lin
 .pipeline-list td:has(.cell-clamp) { white-space: normal; }
 .list-cards .phone-measure { display: block; white-space: normal; }
 .list-cards .text-link { display: inline-block; white-space: nowrap; }
+.list-cards li { flex-wrap: wrap; }
+.list-cards .phone-card-actions { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 4px 0 0 36px; }
+.pipeline-measure small { display: block; color: var(--ink-3); }
 th { position: sticky; top: 0; background: #faf7f1; cursor: pointer; }
 tr.on { background: #eef5f0; }
 tr { cursor: pointer; }
@@ -3495,12 +3498,13 @@ span.listing-link.muted { text-decoration: none; }
   .shell.sheet-full .map-float { display: none; }
   .map-tools {
     top: 188px;
-    right: 12px;
-    left: auto;
+    right: auto;
+    left: 8px;
     bottom: auto;
     width: max-content;
-    max-width: calc(100vw - 24px);
+    max-width: calc(100vw - 72px);
   }
+  .maplibregl-ctrl-top-right { top: 188px; right: 8px; }
   .map-chrome { width: max-content; max-width: 100%; }
   .map-tools-toggle { display: inline-flex; max-width: calc(100vw - 24px); }
   .pipeline-list .list-bar, .list-pane .list-bar { padding-right: 12px; }

@@ -40,10 +40,17 @@ function askAmount(text: string) {
   const patterns = [
     /(?:asking(?:\s+price)?|ask(?:ing)?|listed(?:\s+at)?|priced(?:\s+at)?|offer(?:ed)?(?:\s+at)?)\s*(?:is|of|at|to)?\s*\$\s?([\d,]+(?:\.\d+)?)\s*(million|m\b)?/i,
     /(?:price|priced)\s*(?:is|of|at|to|reduced to|now)?\s*\$\s?([\d,]+(?:\.\d+)?)\s*(million|m\b)?/i,
-    /\$\s?([\d,]+(?:\.\d+)?)\s*(million|m\b)?\s*(?:asking|ask|asking price)\b/i,
+    /\$\s?([\d,]+(?:\.\d+)?)\s*(million|m\b)?\s*(?:asking|ask|asking price|flyer price|price)\b/i,
   ];
   for (const sentence of text.split(/(?<=[.!?])\s+/)) {
     if (/\b(upgrade|utility|construction|build cost|power quote)\b/i.test(sentence) && !/\basking\b/i.test(sentence)) continue;
+    if (/\b(?:price|asking|ask|flyer|package)\b/i.test(sentence)) {
+      const loose = sentence.match(/\$\s?([\d,]+(?:\.\d+)?)\s*(million|m\b)\b/i);
+      if (loose) {
+        const raw = Number(loose[1].replace(/,/g, ""));
+        if (Number.isFinite(raw) && raw > 0) return raw * 1_000_000;
+      }
+    }
     for (const pattern of patterns) {
       const match = sentence.match(pattern);
       if (!match) continue;
@@ -77,13 +84,37 @@ function commsDate(row: { at?: string; at_iso?: string; at_text?: string; summar
   return namedDate(row.summary || "", (row.at || row.at_iso || "").slice(0, 4));
 }
 
-/** A broker-stated ask named beside asking language. Other dollar figures in the same note stay out. */
-export function brokerAskFromComms(rows: Array<VisitLine & { asks_made?: string; at?: string; at_iso?: string; at_text?: string }>): { amount: number; source: string; date: string } | null {
+type CommsAskRow = VisitLine & { asks_made?: string; at?: string; at_iso?: string; at_text?: string };
+
+/** Every distinct broker-stated ask named beside asking language. Other dollar figures stay out. */
+export function brokerAsksFromComms(rows: CommsAskRow[]): { amount: number; source: string; date: string }[] {
+  const found: { amount: number; source: string; date: string }[] = [];
   for (const row of rows) {
     const text = [row.summary, row.asks_made].filter(Boolean).join(" ");
     const amount = askAmount(text);
     if (amount == null || amount < 100_000) continue;
-    return { amount, source: [row.person, "broker email"].filter(Boolean).join(" · ") || "Broker email", date: commsDate(row) };
+    if (found.some((item) => item.amount === amount)) continue;
+    found.push({ amount, source: [row.person, "broker email"].filter(Boolean).join(" · ") || "Broker email", date: commsDate(row) });
   }
-  return null;
+  return found;
+}
+
+/** A broker-stated ask named beside asking language. Other dollar figures in the same note stay out. */
+export function brokerAskFromComms(rows: CommsAskRow[]): { amount: number; source: string; date: string } | null {
+  return brokerAsksFromComms(rows)[0] || null;
+}
+
+/** Date of the activity row that names this amount, when the quote itself has no date. */
+export function commsDateForAmount(rows: CommsAskRow[], amount: number): string {
+  const plain = String(Math.round(amount));
+  const grouped = Math.round(amount).toLocaleString("en-US");
+  const millions = amount >= 1_000_000 && amount % 100_000 === 0 ? String(amount / 1_000_000).replace(/\.0$/, "") : "";
+  for (const row of rows) {
+    const text = [row.summary, row.asks_made].filter(Boolean).join(" ");
+    const named = text.includes(plain) || text.includes(grouped) || (millions && new RegExp("\\$\\s?" + millions + "\\s*(?:million|m)\\b", "i").test(text));
+    if (!named) continue;
+    const date = commsDate(row);
+    if (date) return date;
+  }
+  return "";
 }

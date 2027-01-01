@@ -11,7 +11,7 @@ export type PriceFact = {
 type PriceSite = Partial<Pick<DealProps, "selectionResearch" | "opportunityReview" | "purchase" | "charging" |
   "asking_price_scope" | "asking_price_as_of" | "asking_price_previous" |
   "listing_removed" | "asking_price" | "asking_price_display" | "asking_price_source" | "listing_url" | "source_line" | "broker" | "firm">>
-  & {stage?:string | null; stage_group?:string | null; brokerAsk?: { amount: number; source: string; date: string } | null};
+  & {stage?:string | null; stage_group?:string | null; brokerAsk?: { amount: number; source: string; date: string } | null; brokerAsks?: { amount: number; source: string; date: string }[]};
 
 function planningKind(label: string): PriceKind {
   if (/illustrative|allocation|assum|hypothetical/i.test(label)) return "scenario";
@@ -78,7 +78,8 @@ export function acquisitionPrice(d: PriceSite) {
     : recordedScope === "property" && quoteDate && research?.quote == null && kind !== "withdrawn" ? "property"
     : research && research.quote == null ? "scenario" : kind;
   add(d.asking_price, recordedKind, recordedSource || "Pipeline asking price", "record", d.listing_url, quoteDate);
-  if (d.brokerAsk?.amount) add(d.brokerAsk.amount, "property", ["Broker-stated ask", d.brokerAsk.source].filter(Boolean).join(" · "), "research", null, d.brokerAsk.date);
+  const brokerAsks = d.brokerAsks?.length ? d.brokerAsks : d.brokerAsk?.amount ? [d.brokerAsk] : [];
+  for (const ask of brokerAsks) add(ask.amount, "property", ["Broker-stated ask", ask.source].filter(Boolean).join(" · "), "research", null, ask.date);
   if (!superseded(d.purchase?.inputs?.ask, d.purchase?.inputs?.checked)) {
     add(d.purchase?.inputs?.ask, recordedKind, "Workbook asking price", "workbook", option?.evidence, d.purchase?.inputs?.checked);
   }

@@ -1790,6 +1790,7 @@ DEAL_FIELDS = (
     "asking_price_display",
     "asking_price_source",
     "next_step",
+    "biggest_gap",
     "universe_id",
     "coord_status",
     "miles_to_depot",
@@ -2652,7 +2653,7 @@ def deal_text_problems(deal_id: str, props: dict) -> list[str]:
     problems = []
     broker = str(props.get("broker") or "")
     firm = str(props.get("firm") or "")
-    for key in ("next_step", "asking_price_source", "name", "address", "source_line", "figures_source"):
+    for key in ("next_step", "biggest_gap", "asking_price_source", "name", "address", "source_line", "figures_source"):
         text = props.get(key) or ""
         if not isinstance(text, str) or not text:
             continue
@@ -2660,7 +2661,7 @@ def deal_text_problems(deal_id: str, props: dict) -> list[str]:
             if _asking_source_trips(text, broker, firm):
                 problems.append(f"{deal_id} {key}: {text[:140]!r}")
             continue
-        if key in {"next_step", "source_line"} and (_DEAL_PRIVATE.search(text) or _DEAL_LEAK.search(text)):
+        if key in {"next_step", "biggest_gap", "source_line"} and (_DEAL_PRIVATE.search(text) or _DEAL_LEAK.search(text)):
             problems.append(f"{deal_id} {key}: {text[:140]!r}")
         if _NOTE_INTERNAL.search(text):
             problems.append(f"{deal_id} {key}: {text[:140]!r}")
@@ -2674,6 +2675,7 @@ def guard_deal_text(deal_id: str, props: dict) -> None:
     if not deal_text_problems(deal_id, props):
         return
     props["next_step"] = ""
+    props["biggest_gap"] = ""
     source = str(props.get("asking_price_source") or "")
     broker = str(props.get("broker") or "")
     firm = str(props.get("firm") or "")
@@ -2909,6 +2911,7 @@ def build_deal_layer(
                 "asking_price_display": money(price) if price else None,
                 "asking_price_source": scrub(source)[:160],
                 "next_step": clean_deal_note(row.get("Next step"))[:400],
+                "biggest_gap": clean_deal_note(row.get("Biggest gap"))[:400],
                 "universe_id": universe_id or "",
                 "coord_status": status,
                 "miles_to_depot": miles,

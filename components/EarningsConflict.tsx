@@ -17,7 +17,7 @@ export default function EarningsConflict({ deal, tiles, pending = false }: { dea
     { label: "Pipeline", value: stated && !isEmptyPhrase(stated) ? stated : "" },
     { label: "statement", value: statementCash && !isEmptyPhrase(statementCash) ? statementCash : "" },
     { label: "purchase notes", value: purchaseCash },
-    { label: "cost notes", value: retainedCash && retainedCash !== purchaseCash ? retainedCash : "" },
+    { label: "cost notes", value: retainedCash },
   ]);
   if (!note) return null;
   return <p className="layer-meta" data-testid="earnings-conflict">{note}</p>;

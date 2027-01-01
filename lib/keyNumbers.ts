@@ -96,7 +96,7 @@ export const PIPELINE_COLUMNS = [
  * Header chrome is the grip, the gaps, and the cell padding, about 66px.
  */
 export const COLUMN_MINIMUMS: Record<string, number> = {
-  site: 294,
+  site: 320,
   spaces: 194,
   chargeCost: 192,
   priority: 188,
@@ -134,8 +134,8 @@ export const COLUMN_MINIMUMS: Record<string, number> = {
   chip_waiting: 140,
   chip_drop: 152,
   chip_advance: 184,
-  chip_gap: 188,
-  chip_next: 188,
+  chip_gap: 220,
+  chip_next: 220,
   chip_package: 128,
   chip_business: 176,
   chip_listing: 120,

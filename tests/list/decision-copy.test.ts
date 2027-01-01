@@ -15,6 +15,8 @@ test("why this site keeps a place fact and drops a layout restatement", () => {
 
 test("a filed site risk stays visible and a missing earnings figure is not treated as zero", () => {
   assert.equal(decisionRisk({ stage_blocker: "Confirm the parcel and measurements." } as never), "Confirm the parcel and measurements.");
+  assert.equal(decisionRisk({ stage_blocker: "—", biggest_gap: "Little spare area on the lot." } as never), "Little spare area on the lot.");
+  assert.equal(decisionRisk({ stage_blocker: "We owe a reply", chips: [{ family: "biggest_gap", note: "Power service is unknown.", label: "Power" }] } as never), "Power service is unknown.");
   assert.equal(earningsConflictNote([
     { label: "Pipeline", value: "$120,000" },
     { label: "statement", value: "$90,000" },
@@ -26,6 +28,7 @@ test("a filed site risk stays visible and a missing earnings figure is not treat
 test("layout labels do not repeat the stall count and depot compares both cases", () => {
   assert.equal(layoutLabel(15, "15 · East 9 plus split middle"), "15 stalls · East 9 plus split middle");
   assert.equal(layoutLabel(20, "20 north and 11 middle"), "20 stalls · north and 11 middle");
+  assert.equal(layoutLabel(6, "6 in two frontage parking pockets"), "6 stalls · two frontage parking pockets");
   assert.equal(depotComparison(19.36, 20.79, 20.03, (value) => "$" + value.toFixed(2)), "Below base · At or above higher · $20.03");
   assert.equal(depotComparison(null, null, 20.03, (value) => "$" + value.toFixed(2)), "Unpriced");
   assert.equal(sourceDate(""), "date not recorded");
@@ -47,6 +50,7 @@ test("a broker ask needs asking language beside the amount", () => {
   assert.deepEqual(brokerAskFromComms([{ summary: "The price is $230,000.", person: "Listing desk", at: "Dec 16, 2026" }]), {
     amount: 230000, source: "Listing desk · broker email", date: "2026-12-16",
   });
+  assert.equal(brokerAskFromComms([{ summary: "Whether the $2.3M flyer price still stands.", person: "Listing desk", at: "2026-11-07" }])?.amount, 2300000);
   assert.equal(contactFromComms([{ summary: "Call 305-555-0142 or desk@example.org" }])?.phone, "305-555-0142");
 });
 

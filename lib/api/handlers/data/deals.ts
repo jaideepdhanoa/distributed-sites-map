@@ -24,7 +24,7 @@ import { selectedCases,sourceRevision } from "@/lib/charging/source";
 import { summarize } from "@/lib/charging/summary";
 import { loadDecisionLayouts } from "@/lib/charging/decisionLayoutsLoad";
 import { loadCommsSnapshot } from "@/lib/commsLoad";
-import { brokerAskFromComms } from "@/lib/visitDisplay";
+import { brokerAskFromComms, brokerAsksFromComms, commsDateForAmount } from "@/lib/visitDisplay";
 import { loadFinancialPanel } from "@/lib/financialsLoad";
 import { pipelineFit } from "@/lib/spaces/pipelineFit";
 import { checkSpaceFit } from "@/lib/spaces/fitCheck";
@@ -146,7 +146,19 @@ export async function loadMapDeals(role: ActionRole, includePurchase = true, rev
     if (Object.keys(operatingApproaches).length) record.operatingApproaches = operatingApproaches;
     if (allowed && comms) {
       const ids = comms.sites[d.deal_id] || [];
-      record.brokerAsk = brokerAskFromComms(ids.map(id => commsById.get(id)).filter((row): row is NonNullable<typeof row> => Boolean(row)));
+      const rows = ids.map(id => commsById.get(id)).filter((row): row is NonNullable<typeof row> => Boolean(row));
+      record.brokerAsks = brokerAsksFromComms(rows);
+      record.brokerAsk = brokerAskFromComms(rows);
+      for (const input of record.opportunityReview?.planningInputs ?? []) {
+        if (input.kind === "Price" && !input.asOf) {
+          const dated = commsDateForAmount(rows, input.value);
+          if (dated) input.asOf = dated;
+        }
+      }
+      if (record.asking_price != null && !record.asking_price_as_of) {
+        const dated = commsDateForAmount(rows, record.asking_price);
+        if (dated) record.asking_price_as_of = dated;
+      }
     }
     if (allowed && !record.stated_cash_flow && !record.stated_cash_flow_display) {
       const panel = loadFinancialPanel(record, true);

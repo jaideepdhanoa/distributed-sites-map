@@ -1,6 +1,7 @@
 import {useEffect, useRef, type ReactNode} from "react";
 import {ChevronLeft, ChevronRight} from "lucide-react";
 import {screenLedger} from "@/lib/charging/screenLedger";
+import {layoutLabel} from "@/lib/decisionCopy";
 import {filedApproach, namedSketch} from "@/lib/spaces/layoutAnnotations";
 import type {LayoutTrial} from "@/lib/spaces/layoutStudy";
 import type {MapSpaceSite} from "@/lib/spaces/mapCatalog";
@@ -16,7 +17,7 @@ type Choice={
   base?:number|null; high?:number|null;
 };
 const dollars=(n?:number|null)=>n!=null && Number.isFinite(n) ? "$"+n.toFixed(2) : "—";
-const title=(c:Choice)=>c.sketch ? c.sketch.stalls.length+" · "+c.title : c.title;
+const title=(c:Choice)=>c.sketch ? layoutLabel(c.sketch.stalls.length, c.title) : c.title;
 const status=(c:Choice)=>c.item?.route ? ({partial:"Partial route",test:"Route test",conflict:"Access conflict"})[c.item.route.status]
   : filedApproach(c.sketch).length ? "Proposed approach" : "No approach drawn";
 
@@ -110,7 +111,7 @@ export function LayoutStrip({choices,value,choose}:Props) {
       title={title(c)} aria-label={c.key==="none" ? "Current use" : c.label+" · "+title(c)} onClick={()=>choose(c.key)}>
       <span className={styles.caption}><b>{c.sketch?.stalls.length ?? "Now"}</b>{c.sketch?c.label:"Current use"}</span>
       <Mini choice={c}/>
-      <span className={styles.foot}>{c.base!=null ? dollars(c.base)+" / "+dollars(c.high) : c.sketch ? c.title : "Area outlines"}</span>
+      <span className={styles.foot}>{c.base!=null ? dollars(c.base)+" / "+dollars(c.high) : c.sketch ? layoutLabel(c.sketch.stalls.length, c.title) : "Area outlines"}</span>
     </button>)}
   </div>;
 }
@@ -122,7 +123,7 @@ export function LayoutFacts({choice:c,pin,onPin,visible,saved}:{choice:Choice;pi
   return <div className={styles.facts} aria-live="polite">
     <div className={styles.note} data-blocked={route?.status==="conflict"}>
       <small>{c.label} · {visible ? status(c) : "Overlays hidden"}</small>
-      <strong>{c.title}</strong>
+      <strong>{c.sketch ? layoutLabel(c.sketch.stalls.length, c.title) : c.title}</strong>
     </div>
     {(c.item?.zones || c.trial || saved) && <>
       <div className={styles.metrics+(saved?" mix-price":"")}>

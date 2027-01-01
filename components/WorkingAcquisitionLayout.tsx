@@ -80,7 +80,7 @@ export function WorkingAcquisitionLayout({site, working, returnTo, header = fals
         <dd>{working.higherCost == null ? "Unpriced" : amounts(working.higherCost, 2) + " / charge"}</dd></div>
     </dl>}
     {!compact && <p>{layoutNote(working)}</p>}
-    {compact && !priced && <p role="status">{working.reason && working.condition && working.reason.includes(working.condition) ? "Needs review" : working.reason}</p>}
+    {compact && !priced && <p role="status">{layoutNote(working) || "Needs review"}</p>}
     {inLedger ? <>
       <dl className="visit-metrics">
         <div><dt>Modeled purchase price</dt><dd>{amounts(working.price)}</dd></div>

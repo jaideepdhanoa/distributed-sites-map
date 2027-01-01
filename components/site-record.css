@@ -24,6 +24,7 @@
   border-bottom: 1px solid var(--record-rule);
 }
 .summary-strip div { min-width: 0; }
+.summary-strip .decision-risk, .summary-strip .decision-next { grid-column: 1 / -1; }
 .summary-strip dt { font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-3); }
 .summary-strip dd { margin: 2px 0 0; font-weight: 650; }
 .summary-next {

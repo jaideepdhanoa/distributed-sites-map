@@ -18,15 +18,21 @@ export function attractivenessLine(...candidates: Array<string | null | undefine
 }
 
 function filedText(value?: string | null) {
-  return (value || "").replace(/\s+/g, " ").trim();
+  const text = (value || "").replace(/\s+/g, " ").trim();
+  if (!text || text === "—" || text === "-" || /^not on file$/i.test(text)) return "";
+  return text;
 }
 
-export function decisionRisk(deal: DealProps) {
+const NEXT_ACTION_BLOCKER = /^(?:we owe a reply|awaiting (?:a )?reply|our-side diligence|nda execution|awaiting package)$/i;
+
+export function decisionRisk(deal: DealProps & { biggest_gap?: string }) {
   const chip = deal.chips?.find((item) => item.family === "biggest_gap");
+  const blocker = filedText(deal.stage_blocker);
   const filed = [
     chip?.note,
+    deal.biggest_gap,
     deal.charging?.fitReview?.next,
-    deal.stage_blocker,
+    NEXT_ACTION_BLOCKER.test(blocker) ? "" : blocker,
     deal.charging?.decisionLayouts?.preferred?.condition,
     chip?.label,
   ].map(filedText).find(Boolean);
@@ -56,7 +62,8 @@ export function layoutTitle(stalls: number, title: string) {
   const clean = title.replace(/\s+/g, " ").trim();
   const withoutCount = clean
     .replace(new RegExp("^" + stalls + "\\s*(?:stalls?)?\\s*[·.\\-:]\\s*", "i"), "")
-    .replace(new RegExp("^" + stalls + "\\s+", "i"), "");
+    .replace(new RegExp("^" + stalls + "\\s+", "i"), "")
+    .replace(/^in\s+/i, "");
   return withoutCount || clean;
 }
 

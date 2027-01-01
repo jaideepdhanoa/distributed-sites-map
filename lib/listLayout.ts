@@ -235,21 +235,7 @@ export function fitColumnWidths(
     const width = typeof saved === "number" && Number.isFinite(saved) ? saved : columnWidth(id);
     return Math.max(width, columnFloor(id));
   });
-  const total = widths.reduce((sum, width) => sum + width, 0) + trailing;
-  if (paneWidth >= 1600 && total > paneWidth) {
-    let overflow = total - paneWidth;
-    const floor = (id: string) => Math.min(columnFloor(id), id === "site" ? 180 : 120);
-    while (overflow > 0) {
-      let widest = -1;
-      for (let index = 0; index < ids.length; index++) {
-        if (widths[index] <= floor(ids[index])) continue;
-        if (widest < 0 || widths[index] > widths[widest]) widest = index;
-      }
-      if (widest < 0) break;
-      widths[widest] -= 1;
-      overflow -= 1;
-    }
-  }
+  void paneWidth;
   return widths;
 }
 

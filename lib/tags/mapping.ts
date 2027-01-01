@@ -333,6 +333,7 @@ export function dealRecord(deal: {
   stage_blocker?: string;
   stage_blocker_since?: string;
   next_step?: string;
+  biggest_gap?: string;
   package_status?: string;
   nda_status?: string;
   photo_status?: string;
@@ -358,6 +359,7 @@ export function dealRecord(deal: {
     blocker: deal.stage_blocker,
     blockerSince: deal.stage_blocker_since,
     nextStep: deal.next_step,
+    gapText: deal.biggest_gap,
     packageStatus: deal.package_status,
     ndaStatus: deal.nda_status,
     photoStatus: deal.photo_status,

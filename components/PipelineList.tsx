@@ -365,8 +365,11 @@ export default function PipelineList({
       const response = await fetch("/api/data/financials/" + encodeURIComponent(row.deal.deal_id), { cache: "no-store" });
       if (!response.ok) return null;
       const body = await response.json() as { pnl?: PnlStatement };
-      const tile = body.pnl ? statementTiles(body.pnl)?.cash.text : "";
-      return tile && tile !== "—" && !/not in/i.test(tile) ? [row.deal.deal_id, tile] as const : null;
+      const tile = body.pnl ? statementTiles(body.pnl)?.cash : null;
+      const period = tile?.note?.match(/[A-Z][a-z]{2}(?:–[A-Z][a-z]{2})?\s+\d{4}/)?.[0] || "";
+      const text = tile?.text || "";
+      const labeled = text && period ? text + " · " + period + " statement" : text;
+      return labeled && labeled !== "—" && !/not in/i.test(labeled) ? [row.deal.deal_id, labeled] as const : null;
     })).then((found) => {
       if (cancel) return;
       const next: Record<string, string> = {};

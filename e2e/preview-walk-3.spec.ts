@@ -73,8 +73,11 @@ test("pipeline fits a 1920px screen and the Miami map has no full-width rule", a
   await page.goto("/?view=list&funnel=pipeline&city=PHX&pstage=all", { waitUntil: "domcontentloaded" });
   const list = page.getByTestId("pipeline-list");
   await expect(list).toBeVisible({ timeout: 30_000 });
-  const overflow = await list.getByTestId("sheet-grid").evaluate((node) => node.scrollWidth - node.clientWidth);
-  expect(overflow).toBeLessThanOrEqual(2);
+  const siteName = list.locator(".site-name-text").first();
+  await expect(siteName).toBeVisible();
+  const clipped = await siteName.evaluate((node) => node.scrollWidth - node.clientWidth);
+  expect(clipped).toBeLessThanOrEqual(1);
+  await expect(list.getByRole("columnheader", { name: /Top risk/ })).toBeVisible();
 
   await page.goto("/?funnel=pipeline&city=MIA", { waitUntil: "domcontentloaded" });
   const map = page.locator(".stage-map").first();

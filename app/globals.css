@@ -3933,7 +3933,7 @@ button.mobile-search { white-space: nowrap; overflow: hidden; text-overflow: ell
 .figures-toggle { display: none; }
 .pipeline-list .list-bar { justify-content: flex-start; gap: 8px; padding: 4px 16px; }
 .pipeline-list .list-table .site-name-text, .phone-card-name { font-weight: 700; letter-spacing: -.012em; }
-.pipeline-list .site-address { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--ink-2); }
+.pipeline-list .site-address { display: block; overflow: visible; white-space: normal; text-overflow: unset; color: var(--ink-2); }
 .pipeline-list .stage-pill { box-shadow: none; }
 .pipeline-list .mobile-next-action { margin-top: 6px; }
 .comparison-table .comparison-section th:first-child {

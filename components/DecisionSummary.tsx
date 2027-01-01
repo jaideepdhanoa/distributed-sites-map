@@ -67,7 +67,7 @@ export default function DecisionSummary({ deal, site, signedIn, tiles, pending, 
     { label: "Pipeline", value: stated },
     { label: "statement", value: statementCash },
     { label: "purchase notes", value: purchaseCash },
-    { label: "cost notes", value: retainedCash && retainedCash !== purchaseCash ? retainedCash : "" },
+    { label: "cost notes", value: retainedCash },
   ]);
   const knownAsk = !isEmptyPhrase(ask.amount) && ask.amount !== "Current ask unknown" ? ask.amount : "";
   const why = attractivenessLine(review?.rationale, deal.decision_reason, (deal as DealProps & { summary_why?: string }).summary_why, site?.summary_why);
@@ -95,8 +95,8 @@ export default function DecisionSummary({ deal, site, signedIn, tiles, pending, 
         {preferred?.high != null ? " · " + amounts(preferred.high, 2) + " higher" : deal.charging?.workingLayout?.higherCost != null ? " · " + amounts(deal.charging.workingLayout.higherCost, 2) + " higher" : ""}
         {depot != null && <small>Depot benchmark {amounts(depot, 2)}</small>}
       </>}</dd></div>
-      <div><dt>Top risk</dt><dd className="decision-line">{risk || <EmptyValue hint="Check the site risks" />}</dd></div>
-      <div className="decision-next"><dt>Next action</dt><dd className="decision-line">{next || <EmptyValue hint="Choose the next check" />}<small>{owner}{due ? " · due " + due : ""}</small></dd></div>
+      <div className="decision-risk"><dt>Top risk</dt><dd className="decision-line">{risk || <EmptyValue hint="Check the site risks" />}</dd></div>
+      <div className="decision-next"><dt>Next action</dt><dd className="decision-line">{next && risk && next === risk ? "Same as top risk" : next || <EmptyValue hint="Choose the next check" />}<small>{owner}{due ? " · due " + due : ""}</small></dd></div>
       <div><dt>Ask</dt><dd>{!signedIn ? <EmptyValue /> : moneyOrMissing(knownAsk, "Check the listing")}{askConflict && <small>{ask.detail}</small>}{ask.label && !askConflict && <small>{ask.label}</small>}</dd></div>
       <div><dt>Earnings</dt><dd>
         {pending ? "Checking statement…" : stated && !isEmptyPhrase(stated) ? stated : statementCash && !isEmptyPhrase(statementCash) ? <>{statementCash}<small>{[deal.statementCash?.period, "Statement", "unverified against the pipeline figure"].filter(Boolean).join(" · ")}</small></> : <EmptyValue hint="Ask for earnings" />}

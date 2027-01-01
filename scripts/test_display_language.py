@@ -11,7 +11,6 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from scripts.build_data import (  # noqa: E402
-    clean_deal_gap,
     clean_deal_note,
     display_language_problems,
     scan_obj,
@@ -71,14 +70,6 @@ class DisplayLanguage(unittest.TestCase):
         self.assertNotIn("Package", kept)
         self.assertNotIn("Received", kept)
         self.assertNotRegex(kept, r"(?i)^not\b")
-
-    def test_a_filed_gap_keeps_the_sentence_after_a_status_prefix(self) -> None:
-        self.assertEqual(
-            clean_deal_gap("Stays dropped: little spare area and about 21x 2025 EBITDA"),
-            "little spare area and about 21x 2025 EBITDA",
-        )
-        stars = "Payable price is conditional: power service and upgrade scope unknown; Normalized EBITDA carries no labor cost."
-        self.assertEqual(clean_deal_gap(stars), stars)
 
     def test_removed_proximity_fields_still_fail(self) -> None:
         problems = display_language_problems({"sample": {"utility_proximity": "Strong"}})

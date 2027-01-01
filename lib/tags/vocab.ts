@@ -44,7 +44,7 @@ export const TAG_FAMILIES: TagFamily[] = [
     column: "chip_waiting",
     codes: [
       { code: "broker_reply", label: "Broker reply", tone: "brass", help: "Waiting on a reply from the broker." },
-      { code: "we_owe", label: "We owe a reply", tone: "brass", help: "A reply is owed from our side." },
+      { code: "we_owe", label: "Us/we owe a reply", tone: "brass", help: "A reply is owed from our side." },
       { code: "nda_execution", label: "NDA execution", tone: "brass", help: "The stage is waiting on the NDA." },
       { code: "our_diligence", label: "Our-side diligence", tone: "brass", help: "The stage is waiting on our own checks." },
       { code: "nothing", label: "None", tone: "pine", help: "Nothing is blocking the stage." },

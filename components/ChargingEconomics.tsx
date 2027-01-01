@@ -34,7 +34,7 @@ const keyOf=(r:SavedCase)=>r.id+":"+r.revision;
 export function ChargingSiteSection({deal}:{deal:DealProps}) {
   const c=deal.charging;
   if(!c)return null;
-  if (c.workingLayout) return <><WorkingAcquisitionLayout site={deal.deal_id} working={c.workingLayout} compact/>{c.decisionLayouts?.preferred && <p>Preferred layout · {c.decisionLayouts.preferred.stalls} stalls · {c.decisionLayouts.preferred.base?.toFixed(2)} base / {c.decisionLayouts.preferred.high?.toFixed(2)} higher utility. The saved working layout stays labeled in the cost table.</p>}</>;
+  if (c.workingLayout) return <WorkingAcquisitionLayout site={deal.deal_id} working={c.workingLayout}/>;
   const cost=pipelineCost(c),depot=displayedDepot(c),priced=pricedCaseContext(c);
   return <section className="charging-preview" aria-label="Charging economics"><strong>Charging economics</strong>
     <p>{chargingActionLabel(c.merit.action)}</p>
@@ -46,13 +46,12 @@ export function ChargingEditor({site,revision,explain=false,screenId,basis:reque
   useEffect(()=>{
     const ac=new AbortController();
     setFailed(false);setPayload(null);
-    const timer=window.setTimeout(()=>ac.abort(),15000);
     fetch("/api/actions/charging?site="+encodeURIComponent(site)+(utilityCase?"&utilityCase="+encodeURIComponent(utilityCase):""),{cache:"no-store",signal:ac.signal}).then(async r=>{
       if(!r.ok)throw Error();const data=await r.json();if(!ac.signal.aborted)setPayload(data);
-    }).catch(()=>{if(!ac.signal.aborted)setFailed(true);}).finally(()=>window.clearTimeout(timer));
-    return ()=>{window.clearTimeout(timer);ac.abort();};
+    }).catch(()=>{if(!ac.signal.aborted)setFailed(true);});
+    return ()=>ac.abort();
   },[site,attempt,utilityCase]);
-  if(!payload)return <p role="status">{failed?<><span>The cost page is taking longer than usual. </span><button className="text-link" onClick={()=>retry(attempt+1)}>Retry</button></>:"Loading charging assumptions…"}</p>;
+  if(!payload)return <p role="status">{failed?<><span>Charging case unavailable. </span><button className="text-link" onClick={()=>retry(attempt+1)}>Retry</button></>:"Loading charging assumptions…"}</p>;
   if(revision && revision!=="new" && !payload.history?.some(row=>keyOf(row)===revision))return <p role="status">This saved revision is unavailable. <a className="text-link" href={explanationUrl(site)}>Open the current site case</a></p>;
   const saved=screenId?payload.screens?.find(row=>row.id===screenId):undefined;
   if(screenId && !saved)return <p role="status">This screening alternative is unavailable. <a className="text-link" href={explanationUrl(site)}>Current site calculation</a></p>;

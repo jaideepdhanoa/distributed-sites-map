@@ -64,31 +64,17 @@ export function paletteGroups(query: string, deals: DealSource[], sites: SiteSou
     .filter((item: SearchHit) => !isProtectedId(item.id) && !linkedUniverse.has(item.id))
     .map((item) => hit(item.id, item.title || item.id, detailFor(item)));
   const seen = new Set(sitesGroup.map((item) => item.id));
-  const seenName = new Set(sitesGroup.map((item) => foldSearch(item.title)));
   for (const deal of deals) {
     if (sitesGroup.length >= 8) break;
     if (hiddenDeal(deal, options) || seen.has(deal.deal_id)) continue;
     if (!tokensMatch(needle, [deal.name, deal.address, citySearchText(deal.city), deal.business_type])) continue;
-    const title = String(deal.name || deal.deal_id);
-    if (seenName.has(foldSearch(title))) {
-      const index = sitesGroup.findIndex((item) => foldSearch(item.title) === foldSearch(title));
-      if (index >= 0) sitesGroup[index] = hit(deal.deal_id, title, siteResultDetail({
-        id: deal.deal_id,
-        address: deal.address,
-        city: deal.city,
-        stageGroup: deal.stage_group,
-      }));
-      seen.add(deal.deal_id);
-      continue;
-    }
-    sitesGroup.push(hit(deal.deal_id, title, siteResultDetail({
+    sitesGroup.push(hit(deal.deal_id, String(deal.name || deal.deal_id), siteResultDetail({
       id: deal.deal_id,
       address: deal.address,
       city: deal.city,
       stageGroup: deal.stage_group,
     })));
     seen.add(deal.deal_id);
-    seenName.add(foldSearch(title));
   }
   const brokers = new Map<string, PaletteHit>();
   for (const deal of deals) {

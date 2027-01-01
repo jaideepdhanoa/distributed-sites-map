@@ -131,8 +131,5 @@ test("auto service is a pipeline category, separate from car washes", () => {
   assert.ok(auto);
   assert.equal(collectSearchHits(auto.deal_id, deals, sites).some((hit) => hit.id === auto.deal_id), true);
   assert.equal(collectSearchHits(auto.deal_id, deals, sites, () => "universe", { auto: false }).some((hit) => hit.id === auto.deal_id), false);
-  const censusHits = collectSearchHits(census.site_id, deals, sites, () => "universe", { auto: false });
-  const linkedDeal = deals.find((deal) => deal.universe_id === census.site_id);
-  assert.equal(censusHits.some((hit) => hit.id === census.site_id || hit.id === linkedDeal?.deal_id), true);
-  assert.equal(censusHits.filter((hit) => hit.id === census.site_id || hit.id === linkedDeal?.deal_id).length, 1);
+  assert.equal(collectSearchHits(census.site_id, deals, sites, () => "universe", { auto: false }).some((hit) => hit.id === census.site_id), true);
 });

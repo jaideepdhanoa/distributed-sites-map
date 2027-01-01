@@ -95,7 +95,7 @@ test("a chip-set filter keeps rows whose code is selected", () => {
     code: (row) => row.code,
     choices: [{ code: "broker_reply", label: "Broker reply" }],
   }];
-  const rows = [{ code: "broker_reply", label: "Broker reply" }, { code: "we_owe", label: "We owe a reply" }];
+  const rows = [{ code: "broker_reply", label: "Broker reply" }, { code: "we_owe", label: "Us/we owe a reply" }];
   const kept = prepareRows(rows, columns, {
     order: ["chip_waiting"],
     widths: {},

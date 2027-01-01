@@ -16,7 +16,7 @@ import {
   type SheetColumn,
 } from "@/lib/listLayout";
 
-const WRAP_COLUMNS = new Set(["site", "stage", "asking", "listed", "grade", "traffic", "cashFlow", "chargeCost", "spaces", "chip_gap", "chip_next"]);
+const WRAP_COLUMNS = new Set(["site", "stage", "asking", "listed", "grade", "traffic", "cashFlow"]);
 
 const WINDOW_AT = 180;
 
@@ -69,23 +69,6 @@ export default function SheetGrid<Row>({
   const flex = new Set(flexIds ?? FLEX_COLUMN_IDS);
   const wrap = new Set(wrapIds ?? WRAP_COLUMNS);
   const fitted = fitColumnWidths(ids, layout.widths, paneWidth, trailingWidth, flex);
-  const used = fitted.reduce((sum, width) => sum + width, 0) + trailingWidth;
-  const spare = Math.max(0, paneWidth - used);
-  const grow = ids.filter((id) => flex.has(id) && layout.widths[id] == null);
-  if (spare > 0 && grow.length) {
-    const extra = Math.floor(spare / grow.length);
-    for (const id of grow) {
-      const index = ids.indexOf(id);
-      if (index >= 0) fitted[index] += extra;
-    }
-  }
-  const filled = fitted.reduce((sum, width) => sum + width, 0) + trailingWidth;
-  const leftover = Math.max(0, paneWidth - filled);
-  if (leftover > 0 && ids.length) {
-    const last = [...ids].reverse().find((id) => flex.has(id)) || ids[ids.length - 1];
-    const index = ids.indexOf(last);
-    if (index >= 0) fitted[index] += leftover;
-  }
   const widthById = new Map(ids.map((id, index) => [id, fitted[index] || columnWidth(id)]));
   const virtualizer = useVirtualizer({
     count: rows.length,

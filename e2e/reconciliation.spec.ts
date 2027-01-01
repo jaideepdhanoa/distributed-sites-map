@@ -34,8 +34,7 @@ async function mockWorkspace(page: Page) {
 test("Compare opens the filtered list and a filed link resolves outside that list", async ({page}, info) => {
   const detailRequests = await mockWorkspace(page);
   await page.goto("/?funnel=pipeline&city=all&view=list",{waitUntil:"commit"});
-  if (info.project.name === "mobile") await page.getByRole("navigation",{name:"Acquisition workspace"}).getByRole("button",{name:"More",exact:true}).click();
-  const compare = page.getByRole("button",{name:"Compare sites",exact:true}).or(page.getByRole("menuitem",{name:"Compare",exact:true}));
+  const compare = page.getByRole("button",{name:"Compare sites",exact:true});
   await expect(compare).toBeVisible();
   await compare.click();
   await expect(page.getByText(/Select 2 to 4 sites/)).toBeVisible();

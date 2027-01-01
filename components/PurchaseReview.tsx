@@ -13,7 +13,6 @@ import FinancialsEntry, { type usePnlTiles } from "./FinancialsEntry";
 import { ChargingSiteSection } from "./ChargingEconomics";
 import SelectionResearch from "./SelectionResearch";
 import FinancialsPanel from "./FinancialsPanel";
-import EarningsConflict from "./EarningsConflict";
 import ComparisonEvidence from "./actions/ComparisonEvidence";
 import { useActionStatus } from "./actions/panel";
 
@@ -83,7 +82,6 @@ export default function PurchaseReview({deal,pnl,power}:{deal:DealProps;pnl:Retu
   return <section className="purchase-review" aria-label="Purchase support" data-testid="purchase-review">
     {chargingSection}
     <div className="purchase-summary">
-    <EarningsConflict deal={deal} tiles={pnl.tiles} pending={!pnl.settled} />
     <header><p className="eyebrow">Site financials</p><h3 className="section-title">Can the business carry the purchase?</h3>
       <p className="purchase-basis">{evidence}{w?.checked && " · Checked "+w.checked}</p></header>
     <article className="purchase-lead">

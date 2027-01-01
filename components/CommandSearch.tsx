@@ -36,7 +36,7 @@ function mergeHits(remote: PaletteHit[], local: PaletteHit[]): PaletteHit[] {
 
 function filled(remote: Groups, local: Groups): Groups {
   return {
-    sites: mergeHits(remote.sites, local.sites).filter((item, index, rows) => rows.findIndex((other) => other.title.trim().toLowerCase() === item.title.trim().toLowerCase()) === index),
+    sites: mergeHits(remote.sites, local.sites),
     brokers: remote.brokers.length ? remote.brokers : local.brokers,
     conversations: remote.conversations.length ? remote.conversations : local.conversations,
   };

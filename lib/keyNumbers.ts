@@ -43,14 +43,14 @@ export const PIPELINE_COLUMNS = [
   { id: "stage", label: "Stage" },
   { id: "asking", label: "Asking · source" },
   { id: "chargeCost", label: "Cost per charge" },
-  { id: "spaces", label: "Charging spaces" },
-  { id: "chip_gap", label: "Top risk" },
+  { id: "chip_waiting", label: "Waiting on" },
   { id: "chip_next", label: "Next action" },
-  { id: "chip_waiting", label: "Waiting on", optional: true },
   { id: "priority", label: "Review priority", optional: true },
+  { id: "spaces", label: "Charging spaces", optional: true },
   { id: "county", label: "County check", optional: true },
   { id: "chip_drop", label: "Drop reason", optional: true },
   { id: "chip_advance", label: "Advance reason", optional: true },
+  { id: "chip_gap", label: "Biggest gap", optional: true },
   { id: "chip_package", label: "Package", optional: true },
   { id: "chip_business", label: "Business check", optional: true },
   { id: "chip_listing", label: "Listing", optional: true },
@@ -70,7 +70,7 @@ export const PIPELINE_COLUMNS = [
   { id: "openLand", label: "Open land", optional: true },
   { id: "capacity", label: "Power", optional: true },
   { id: "traffic", label: "Traffic", optional: true },
-  { id: "cashFlow", label: "EBITDA", optional: true },
+  { id: "cashFlow", label: "Cash flow", optional: true },
   { id: "revenue", label: "Revenue", optional: true },
   { id: "askingRevenue", label: "Asking/revenue", optional: true },
   { id: "askingCash", label: "Asking/cash flow", optional: true },
@@ -96,7 +96,7 @@ export const PIPELINE_COLUMNS = [
  * Header chrome is the grip, the gaps, and the cell padding, about 66px.
  */
 export const COLUMN_MINIMUMS: Record<string, number> = {
-  site: 320,
+  site: 294,
   spaces: 194,
   chargeCost: 192,
   priority: 188,
@@ -113,7 +113,7 @@ export const COLUMN_MINIMUMS: Record<string, number> = {
   openLand: 144,
   spare: 144,
   grade: 130,
-  traffic: 148,
+  traffic: 120,
   cashFlow: 140,
   revenue: 140,
   askingRevenue: 176,
@@ -134,8 +134,8 @@ export const COLUMN_MINIMUMS: Record<string, number> = {
   chip_waiting: 140,
   chip_drop: 152,
   chip_advance: 184,
-  chip_gap: 220,
-  chip_next: 220,
+  chip_gap: 152,
+  chip_next: 148,
   chip_package: 128,
   chip_business: 176,
   chip_listing: 120,
@@ -148,7 +148,7 @@ export const COLUMN_MINIMUMS: Record<string, number> = {
   chip_zoning: 160,
   chip_title: 144,
   chip_environmental: 220,
-  capacity: 168,
+  capacity: 130,
 };
 
 export type PipelineColumnId = (typeof PIPELINE_COLUMNS)[number]["id"];
@@ -635,18 +635,13 @@ export function cashFlowListLabel(deal: DealProps): { text: string; title: strin
   if (!cash.value || cash.value === "—" || cash.value === "Vacant land, no business" || cash.value === "Package figures not shown" || cash.value === "Not in package") {
     return { text: cash.value || "—", title: detail || cash.note };
   }
-  const kind = asText(deal.cash_flow_label).trim() || "EBITDA";
-  const period = deal.statementCash?.period && !(deal.stated_cash_flow_display || deal.stated_cash_flow != null) ? deal.statementCash.period : "";
-  return { text: [cash.value, /cash flow/i.test(kind) ? "EBITDA" : kind, period].filter(Boolean).join(" "), title: detail };
+  const kind = asText(deal.cash_flow_label).trim();
+  return { text: [cash.value, kind].filter(Boolean).join(" "), title: detail };
 }
 
 export function cashTile(deal: DealProps) {
   if (!showsFinancials(deal)) {
     return { value: "", note: "", basis: "", extra: "", hidden: true };
-  }
-  if (deal.statementCash?.text && !(deal.stated_cash_flow_display || deal.stated_cash_flow != null)) {
-    const period = deal.statementCash.period ? deal.statementCash.period + " · " : "";
-    return { value: deal.statementCash.text, note: period + deal.statementCash.source + " · period figure · unverified against the pipeline figure", basis: "", extra: "", hidden: false };
   }
   if (deal.stated_cash_flow_display || deal.stated_cash_flow != null) {
     const line = packageLine(deal);

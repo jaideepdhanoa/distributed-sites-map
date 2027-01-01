@@ -22,10 +22,6 @@ import { selectionResearch } from "@/lib/selection/researchLoad";
 import { purchaseFile } from "@/lib/purchaseReviewLoad";
 import { selectedCases,sourceRevision } from "@/lib/charging/source";
 import { summarize } from "@/lib/charging/summary";
-import { loadDecisionLayouts } from "@/lib/charging/decisionLayoutsLoad";
-import { loadCommsSnapshot } from "@/lib/commsLoad";
-import { brokerAskFromComms, brokerAsksFromComms, commsDateForAmount, contactFromComms } from "@/lib/visitDisplay";
-import { loadFinancialPanel } from "@/lib/financialsLoad";
 import { pipelineFit } from "@/lib/spaces/pipelineFit";
 import { checkSpaceFit } from "@/lib/spaces/fitCheck";
 import { canReadFinancials } from "@/lib/agent/access";
@@ -36,7 +32,7 @@ import { overlayDeals } from "@/lib/nda";
 import { loadNdaSnapshot } from "@/lib/ndaLoad";
 import { withPricing } from "@/lib/pricingLoad";
 import { overlayHeldStages } from "@/lib/changes/heldStage";
-import { commsContactForSite, overlayComms, overlayDealStages, readDeals } from "@/lib/changes/read";
+import { overlayDealStages, readDeals } from "@/lib/changes/read";
 import { overlayStageFile } from "@/lib/stageOverlayLoad";
 import { omitProtectedDeals, omitProtectedSites } from "@/lib/protectedSite";
 import { workbookSizeReview } from "@/lib/charging/fitEvidence";
@@ -104,9 +100,7 @@ export async function loadMapDeals(role: ActionRole, includePurchase = true, rev
   }) : []);
   const universe=allowed ? readGeneratedOptional("sites.geojson") as {features:{properties:SiteProps}[]}|undefined : undefined;
   const powerLinks=universe && catalogPowerRecords(omitProtectedSites(universe.features).map(f=>f.properties),features.map(f=>f.properties as DealProps));
-  const comms = allowed ? await overlayComms(loadCommsSnapshot()) : null;
-  const commsById = new Map((comms?.rows || []).map(row => [row.comms_id, row]));
-  const enriched = await Promise.all(features.map(async feature => {
+  const enriched = features.map(feature => {
     const raw = feature.properties as DealProps;
     const d = photoHolds.has(raw.deal_id) ? withDeferredPhotos(raw) : raw;
     const inputs = purchase?.sites[d.deal_id];
@@ -136,43 +130,14 @@ export async function loadMapDeals(role: ActionRole, includePurchase = true, rev
     if (active && ["MIA","PHX","LAS"].includes(d.city) && !selection?.[d.deal_id]?.land) {
       if (workbookSizeIds.has(d.deal_id)) Object.assign(record, workbookSizeReview(record));
       record.charging=summarize(record,sourceRevision(record,purchase?.assumptions),saved?.get(d.deal_id),purchase?.assumptions,powerLinks?.siteFor(record));
-      const spaceSite = resolved.entries.find(site => site.id === d.deal_id);
-      record.charging.decisionLayouts = loadDecisionLayouts(record, row, chargingSpace, spaceSite, outlines.reviewsAvailable && resolved.observationsAvailable, purchase?.assumptions);
     }
     if (active) record.opportunityReview = acquisitionReview(record.opportunityReview, record);
     if (active && !/^dropped/i.test(d.stage || "") && record.opportunityReview?.primary.disposition === "Suggest drop") {
       record.suggested_drop = record.opportunityReview.primary.rationale;
     }
     if (Object.keys(operatingApproaches).length) record.operatingApproaches = operatingApproaches;
-    if (allowed && comms) {
-      const ids = comms.sites[d.deal_id] || [];
-      const rows = ids.map(id => commsById.get(id)).filter((row): row is NonNullable<typeof row> => Boolean(row));
-      record.brokerAsks = brokerAsksFromComms(rows);
-      record.brokerAsk = brokerAskFromComms(rows);
-      record.brokerContact = contactFromComms(rows);
-      if (!record.brokerContact?.email) {
-        const stored = await commsContactForSite(d.deal_id);
-        if (stored) record.brokerContact = { name: record.brokerContact?.name || stored.name, email: stored.email, phone: record.brokerContact?.phone || stored.phone };
-      }
-      for (const input of record.opportunityReview?.planningInputs ?? []) {
-        if (input.kind === "Price" && !input.asOf) {
-          const dated = commsDateForAmount(rows, input.value);
-          if (dated) input.asOf = dated;
-        }
-      }
-      if (record.asking_price != null && !record.asking_price_as_of) {
-        const dated = commsDateForAmount(rows, record.asking_price);
-        if (dated) record.asking_price_as_of = dated;
-      }
-    }
-    if (allowed && !record.stated_cash_flow && !record.stated_cash_flow_display) {
-      const panel = loadFinancialPanel(record, true);
-      const figure = panel?.figures.find(item => /ebitda|sde|cash flow|earnings/i.test(item.figure + " " + item.metric) && item.text);
-      const cash = panel?.headline?.text || figure?.text;
-      if (cash) record.statementCash = { text: cash, source: panel?.headline?.metric || figure?.metric || "Financial statement", period: figure?.periodLabel && !/^latest$/i.test(figure.periodLabel) ? figure.periodLabel : figure?.period || "" };
-    }
     return {...feature,properties:record};
-  }));
+  });
   // Live decisions can change while the published workbook snapshot stays the same.
   return redactGmailPayload({ ...dropped, features: enriched });
 }

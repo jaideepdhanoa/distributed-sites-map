@@ -143,9 +143,8 @@ export function siteReadings(deal?: DealProps | null): SiteReadings {
   const depot = charging ? displayedDepot(charging).amount : null;
   const layout = headlineLayout(charging);
   // A priced shared layout sets the headline, so its higher utility figure (filed, or the +50% estimate) sets the pin range.
-  const preferred = charging?.decisionLayouts?.preferred;
   const working = charging?.workingLayout?.status === "priced" && charging.workingLayout.baseCost === cost.amount ? charging.workingLayout : undefined;
-  const higher = preferred?.base === cost.amount ? preferred.high : working ? working.higherCost : charging?.utility ? charging.utility.highPrice : layout?.downside?.perCharge ?? null;
+  const higher = working ? working.higherCost : charging?.utility ? charging.utility.highPrice : layout?.downside?.perCharge ?? null;
   const planning = Boolean(charging?.utility && !firmUtility.has(charging.utility.basis));
   const spaces: SitePin = stalls.count == null ? { ...blankPin(stalls.value, stalls.reason), band: "Needs measurement" } : (() => {
     const band = spaceBand(stalls.count);

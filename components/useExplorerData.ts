@@ -97,11 +97,8 @@ export function useExplorerData(city: MarketId, needCatalog: boolean) {
         if (!cancel) setError("Your workspace could not be loaded.");
       }
     }
-    const timer = window.setTimeout(() => {
-      if (!cancel) setError("The site list is taking longer than usual.");
-    }, 15000);
-    void load().finally(() => window.clearTimeout(timer));
-    return () => { cancel = true; controller.abort(); window.clearTimeout(timer); };
+    void load();
+    return () => { cancel = true; controller.abort(); };
   }, [city, loadAttempt]);
 
   const catalogOn = useRef(false);
@@ -187,8 +184,6 @@ export function useSelectedSiteDetail(
 ) {
   const [detail, setDetail] = useState<SiteProps | null>(null);
   const [figuresReady, setFiguresReady] = useState(!selected);
-  const [detailFailed, setDetailFailed] = useState(false);
-  const [detailAttempt, setDetailAttempt] = useState(0);
   const selectedSite = detail && detail.site_id === selected ? detail : selected ? findListedSite(selected) : null;
   const selectedSiteId = detailSiteId(selected || "", selectedDeal, Boolean(selectedSite));
   // Loading an optional map layer does not change the selected record.
@@ -201,31 +196,23 @@ export function useSelectedSiteDetail(
     }
     let cancel = false;
     setFiguresReady(false);
-    setDetailFailed(false);
     const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 12000);
     fetch(`/api/data/sites/${encodeURIComponent(selectedSiteId)}`, { cache: "no-store", signal: controller.signal }).then(async (response) => {
       if (cancel) return;
       if (response.ok) {
         const site = (await response.json()) as SiteProps;
         if (cancel) return;
         setDetail(presentSite(site));
-      } else if (!cancel) {
-        setDetailFailed(true);
       }
       setFiguresReady(true);
     }).catch(() => {
-      if (!cancel) {
-        setDetailFailed(true);
-        setFiguresReady(true);
-      }
-    }).finally(() => window.clearTimeout(timer));
+      if (!cancel) setFiguresReady(true);
+    });
     return () => {
       cancel = true;
       controller.abort();
-      window.clearTimeout(timer);
     };
-  }, [selected, selectedSiteId, siteCollection, detailAttempt]);
+  }, [selected, selectedSiteId, siteCollection]);
 
-  return { detail, selectedSite, figuresReady, setFiguresReady, detailFailed, retryDetail: () => setDetailAttempt(value => value + 1) };
+  return { detail, selectedSite, figuresReady, setFiguresReady };
 }

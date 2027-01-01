@@ -29,8 +29,7 @@ export function loadFinancialPanel(deal: DealProps, signedIn: boolean): Financia
   const closed = panelFromDeal({ ...deal, financials_open: false });
   if (!signedIn || !deal.deal_id) return closed;
   try {
-    const sites = financialFile()?.sites;
-    const stored = sites?.[deal.deal_id] || (deal.universe_id ? sites?.[deal.universe_id] : undefined);
+    const stored = financialFile()?.sites?.[deal.deal_id];
     if (!stored) return panelFromDeal(deal);
     return panelFromStored(stored, true) || panelFromDeal(deal);
   } catch {

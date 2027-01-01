@@ -65,8 +65,7 @@ function SiteVisitRecord({siteId,recordActions=true}:Props) {
   return <div className="visit-card">
     {row && current && <>
       <h3>{row.name} · Site visit</h3>
-      <p><strong className={"visit-state "+current.status}>{activity.note ? "Visit recorded in the activity log" : visitLabels[current.status]}{current.rank!=null && " · #"+current.rank+" in market"}</strong></p>
-      {activity.note && <p>{activity.note}</p>}
+      <p><strong className={"visit-state "+current.status}>{visitLabels[current.status]}{current.rank!=null && " · #"+current.rank+" in market"}</strong></p>
       <p><b>Next check</b> · {current.nextCheck}</p>
       <VisitChecks row={row} recommendation={current}/>
     </>}

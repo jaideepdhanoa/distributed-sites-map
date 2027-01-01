@@ -748,7 +748,7 @@ export default function Explorer() {
 
   function chooseWorkspaceView(view: WorkspaceView) {
     if (view === "list") setSelected(null);
-    stopReview(view === "list" ? { view: "list", site: null } : { view: null });
+    stopReview(view === "list" ? { view: "list", site: null } : {});
   }
 
   function replaceSearch(base: string, next: Record<string, string | null>, history = false) {
@@ -951,17 +951,6 @@ export default function Explorer() {
       window.removeEventListener("sites-open-command", openCommand);
     };
   }, []);
-
-  useEffect(() => {
-    if (!moreOpen) return undefined;
-    function closeMore(event: PointerEvent) {
-      const target = event.target as HTMLElement | null;
-      if (target?.closest(".more-wrap")) return;
-      setMoreOpen(false);
-    }
-    window.addEventListener("pointerdown", closeMore);
-    return () => window.removeEventListener("pointerdown", closeMore);
-  }, [moreOpen]);
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -1385,7 +1374,7 @@ export default function Explorer() {
   });
 
   const selectedDeal = dealBundle.allById.get(selected || "") ?? null;
-  const { detail, selectedSite, figuresReady, setFiguresReady, detailFailed, retryDetail } = useSelectedSiteDetail(selected, selectedDeal, data, (id) =>
+  const { detail, selectedSite, figuresReady, setFiguresReady } = useSelectedSiteDetail(selected, selectedDeal, data, (id) =>
     sites.find((site) => site.site_id === id)
     ?? offMarketFeatures.find((feature) => feature.properties.site_id === id)?.properties
     ?? catalog?.find((feature) => feature.properties.site_id === id)?.properties
@@ -2082,22 +2071,6 @@ export default function Explorer() {
     return showDroppedRows && deal.stage_group === "dropped";
   }
   const pipelineViewDeals = dealRows.filter(pipelineViewDeal);
-  const pipelineActiveDeals = dealRows.filter((deal) => {
-    if (isProtectedId(deal.deal_id)) return false;
-    if (deal.kind !== "pipeline" && deal.kind !== "land") return false;
-    if (!dealAllowed(deal)) return false;
-    if (!deal.stage || deal.stage_group === "dropped" || /dropped|off[ -]?market/i.test(deal.stage)) return false;
-    return true;
-  });
-  const mappedActive = funnel === "pipeline" ? pipelineActiveDeals.filter((deal) => dealPoint(deal)).length : mappedCount;
-  const reachHiddenDeals = funnel === "pipeline" ? pipelineActiveDeals.filter((deal) => !inReach(deal, reach)) : [];
-  const reachHidden = reachHiddenDeals.length;
-  const outsideReach = (count: number, market?: string) => {
-    if (!count) return "";
-    const named = reachHiddenDeals.filter((deal) => !market || inCountedMarket(deal.city, market));
-    const name = named.length === 1 ? named[0].name || named[0].address || "" : "";
-    return " · " + count + " outside this reach";
-  };
   function universeCountSites() {
     const pool = catalogSites.length ? catalogSites : sites;
     const step: StageId = allStages || universeWide ? "universe" : stage;
@@ -2116,9 +2089,7 @@ export default function Explorer() {
     }
     return [...byId.values()];
   }
-  const marketCountDeals = funnel === "pipeline" ? pipelineActiveDeals.filter((deal) => inReach(deal, reach)) : universeCountSites();
-  const marketView = shownMarketCounts(marketCountDeals, selectedMarket);
-  const marketOutside = (market: string) => funnel === "pipeline" ? pipelineActiveDeals.filter((deal) => inCountedMarket(deal.city, market) && !inReach(deal, reach)).length : 0;
+  const marketView = shownMarketCounts(funnel === "pipeline" ? pipelineViewDeals : universeCountSites(), selectedMarket);
   const activeStepLabel = funnel === "pipeline"
     ? outsideGroup ? "Outside service area" : allPipes || pipelineWide ? "All deals" : PIPE_STEPS.find(item => item.id === pipeStage)?.label || "Desk screen"
     : allStages || universeWide ? "All sites" : STEPS.find(item => item.id === stage)?.label || "Open land";
@@ -2322,8 +2293,8 @@ export default function Explorer() {
         </div>
         <WorkspaceJobs active={inReview ? "review" : myWork || loopsVisible || ndaVisible ? "work" : params.has("selectCompare") || compareIds.length ? "compare" : funnel === "universe" ? "universe" : null}
           canViewDepotCandidates={Boolean(me?.canViewAcquisition)}
-          shortlistHref={me?.u ? `${acquisitionShortlist}&returnTo=${encodeURIComponent(`/?${params.toString()}`)}` : undefined} allMarkets={true}
-          openReviews={reviewQueueReady ? feed.filter(item => item.status === "open").length : 0}
+          shortlistHref={me?.u ? `${acquisitionShortlist}${selectedMarket !== "all" ? `&market=${encodeURIComponent(selectedMarket)}` : ""}&returnTo=${encodeURIComponent(`/?${params.toString()}`)}` : undefined} allMarkets={inReview || allCities}
+          openReviews={reviewQueueReady ? (inReview ? reviewList : feed).filter(item => item.status === "open").length : 0}
           onFunnel={mode => {
             setSelected(null);
             const comparing = compareIds.length > 0 || params.has("selectCompare");
@@ -2347,8 +2318,7 @@ export default function Explorer() {
           onReview={me?.actionsEnabled ? () => {
             leavingReview.current = false;
             if (inReview && restoreOrigin(["compare", "selectCompare"])) return;
-            if (!inReview && selected) { openInReview(selected); return; }
-            write({review:inReview ? null : "1", i:inReview ? null : "1", rsite:null, view:null, table:null, q:null, qmarket:inReview ? null : "all", qstage:inReview ? null : "any", nda:null, loops:null});
+            write({review:inReview ? null : "1", i:inReview ? null : "1", rsite:null, view:null, table:null, q:null, qmarket:inReview ? null : (selectedMarket === "all" ? "all" : selectedMarket), qstage:inReview ? null : "any", nda:null, loops:null});
           } : undefined}
         />
         <div className="phone-view-row only-mobile">
@@ -2376,7 +2346,6 @@ export default function Explorer() {
         {powerFiltered && <div className="power-scope-chips" aria-label="Active power filters">{activeFilters.filter(f=>f.id==="property-power" || f.id==="utility-coverage").map(f=><button type="button" className="chip removable" key={f.id} onClick={f.clear} aria-label={"Remove " + f.label}>{f.label} ×</button>)}</div>}
         {unavailable.length > 0 && <div role="status" className="workspace-warning">Unavailable · {unavailable.join(", ")} <button type="button" className="text-link" onClick={retryWorkspace}>Retry</button></div>}
         {missingLinkedSite() ? <p className="note" role="status" data-testid="site-missing">Site not found <button type="button" className="text-link" onClick={() => { setSelected(null); write({ site: null, view: "list" }); }}>Back to listings</button></p> : null}
-        {detailFailed ? <p className="note" role="status" data-testid="site-retry">The site record is taking longer than usual. <button type="button" className="text-link" onClick={retryDetail}>Retry site record</button></p> : null}
         <section className="funnel-row" id="workspace-scope" aria-label="Market and stage">
           <div className="scope-sheet-title"><h2>Market and stage</h2>
             <button className="close" type="button" aria-label="Close steps" onClick={dismissScope}><span aria-hidden="true">×</span></button>
@@ -2386,18 +2355,12 @@ export default function Explorer() {
               const totals = marketView.totals;
               return (
                 <>
-                  <button type="button" className={selectedMarket === "all" ? "chip on" : "chip"} data-testid="market-all" onClick={() => jump("all")}>All {totals.All.toLocaleString("en-US")} active · {mappedActive.toLocaleString("en-US")} mapped{outsideReach(reachHidden)}</button>
-                  {CITIES.map((item) => {
-                    const outside = marketOutside(item);
-                    const named = reachHiddenDeals.filter((deal) => inCountedMarket(deal.city, item));
-                    const outsideName = named.length === 1 ? named[0].name || named[0].address || "" : "";
-                    return (
+                  <button type="button" className={selectedMarket === "all" ? "chip on" : "chip"} data-testid="market-all" onClick={() => jump("all")}>All {totals.All.toLocaleString("en-US")}</button>
+                  {CITIES.map((item) => (
                     <button key={item} className={selectedMarket === item ? "chip on" : "chip"} type="button" data-testid={`market-${item}`} onClick={() => jump(item)}>
-                      {item === "PHX" ? "Phoenix" : item === "LAS" ? "Las Vegas" : "Miami"} {totals[item].toLocaleString("en-US")}{outsideReach(outside, item)}
-                      {outsideName ? <small>{outsideName}</small> : null}
+                      {item === "PHX" ? "Phoenix" : item === "LAS" ? "Las Vegas" : "Miami"} {totals[item].toLocaleString("en-US")}
                     </button>
-                    );
-                  })}
+                  ))}
                   {totals.Other > 0 ? (
                     <button type="button" className={selectedMarket === "other" ? "chip on" : "chip"} data-testid="market-other" onClick={() => jump("other")}>Other {totals.Other.toLocaleString("en-US")}</button>
                   ) : null}
@@ -2408,10 +2371,10 @@ export default function Explorer() {
           <label className="city-pick only-mobile">
             <span className="sr">City</span>
             <select aria-label="City" value={selectedMarket} onChange={(event) => jump(event.target.value)} className="secondary">
-              <option value="all">All markets ({marketView.totals.All} active · {mappedActive} mapped{outsideReach(reachHidden)})</option>
+              <option value="all">All markets ({marketView.totals.All})</option>
               <option value="PHX">Phoenix ({marketView.totals.PHX})</option>
               <option value="LAS">Las Vegas ({marketView.totals.LAS})</option>
-              <option value="MIA">Miami {marketView.totals.MIA}{marketOutside("MIA") ? " · +" + marketOutside("MIA") + " outside reach" : ""}{(() => { const named = reachHiddenDeals.filter((deal) => inCountedMarket(deal.city, "MIA")); const name = named.length === 1 ? named[0].name || named[0].address || "" : ""; return name ? " · " + name : ""; })()}</option>
+              <option value="MIA">Miami ({marketView.totals.MIA})</option>
               {(selectedMarket === "other" || marketView.totals.Other > 0) && <option value="other">Other markets ({marketView.totals.Other})</option>}
             </select>
           </label>
@@ -3218,7 +3181,6 @@ export default function Explorer() {
                   {showPipeline && <li><i className="pin-sample circle" />Pipeline deal</li>}
                 </>}
                 {showAreas && <li><i className="swatch current-area" />Service areas</li>}
-                {showAreas && <li><i className="swatch later-area" />Extended service area</li>}
                 {showDepots && <li><i className="pin-sample depot" />Depot</li>}
                 {showRings && <li><i className="pin-sample line" />Depot rings</li>}
                 {showSpaces && me && <>
@@ -3299,7 +3261,7 @@ export default function Explorer() {
             onOpenSite={selectedDeal.universe_id ? () => choose(selectedDeal.universe_id) : undefined}
             onOpenParty={openParty}
             onClose={workDetail ? returnToWork : inspecting ? returnComparison : reviewBack ? () => window.location.assign(reviewBack) : () => { setSelected(null); write({ site: null, workItem:null, ndafrom: null, panel: null, note: null, msg: null }); }}
-            banner={<>{(workDetail && <button type="button" className="text-link" onClick={returnToWork}>Back to My work</button>) || comparisonBack || reviewBackLink || changeBanner || (params.get("ndafrom") ? <button type="button" className="text-link" data-testid="nda-return" onClick={() => { setSelected(null); write({ nda: params.get("ndafrom"), site: null, ndafrom: null }); }}>Back to NDA</button> : null)}{detailFailed ? <p className="note" role="status" data-testid="site-retry">The site record is taking longer than usual. <button type="button" className="text-link" onClick={retryDetail}>Retry site record</button></p> : null}</>}
+            banner={(workDetail && <button type="button" className="text-link" onClick={returnToWork}>Back to My work</button>) || comparisonBack || reviewBackLink || changeBanner || (params.get("ndafrom") ? <button type="button" className="text-link" data-testid="nda-return" onClick={() => { setSelected(null); write({ nda: params.get("ndafrom"), site: null, ndafrom: null }); }}>Back to NDA</button> : undefined)}
             onCompare={(on) => setCompared(selectedDeal.deal_id, on)}
             onOpenReview={me?.actionsEnabled ? () => openInReview(selectedDeal.deal_id) : undefined}
             compared={compareIds.includes(selectedDeal.deal_id)}
@@ -3352,7 +3314,7 @@ export default function Explorer() {
             onOpenReview={me?.actionsEnabled ? () => openInReview(selectedSite.site_id) : undefined}
             sameOwner={sites.filter((site) => site.site_id !== selectedSite.site_id && site.owner && site.owner === selectedSite.owner).slice(0, 6)}
             onClose={workDetail ? returnToWork : inspecting ? returnComparison : reviewBack ? () => window.location.assign(reviewBack) : () => { setSelected(null); write({ site: null, workItem:null, ndafrom: null, panel: null, note: null, msg: null }); }}
-            banner={<>{(workDetail && <button type="button" className="text-link" onClick={returnToWork}>Back to My work</button>) || comparisonBack || reviewBackLink || changeBanner || (params.get("ndafrom") ? <button type="button" className="text-link" data-testid="nda-return" onClick={() => { setSelected(null); write({ nda: params.get("ndafrom"), site: null, ndafrom: null }); }}>Back to NDA</button> : null)}{detailFailed ? <p className="note" role="status" data-testid="site-retry">The site record is taking longer than usual. <button type="button" className="text-link" onClick={retryDetail}>Retry site record</button></p> : null}</>}
+            banner={(workDetail && <button type="button" className="text-link" onClick={returnToWork}>Back to My work</button>) || comparisonBack || reviewBackLink || changeBanner || (params.get("ndafrom") ? <button type="button" className="text-link" data-testid="nda-return" onClick={() => { setSelected(null); write({ nda: params.get("ndafrom"), site: null, ndafrom: null }); }}>Back to NDA</button> : undefined)}
             sheet={sheet}
             extras={<RecordActions kind="site" id={selectedSite.site_id} />}
             onOpenNda={(id) => write({ nda: id })}

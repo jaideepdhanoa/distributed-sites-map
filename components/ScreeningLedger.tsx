@@ -158,10 +158,9 @@ export function ScreeningLedger({bases,initialIndex,excluded,saveContext,initial
   }
   const linesByPriority=(["property","upgrade","construction","conversion","cash","displaced","staffing","upkeep","tax"] as const).flatMap(key=>lines.filter(l=>l.key===key));
   return <div className="screen-ledger">
-    <div className="screen-result" aria-live="polite"><div><span>{initial?"Saved alternative":custom?"Site trial":"Starting estimate"} · {v.stalls} drawn stalls</span>
+    <div className="screen-result" aria-live="polite"><div><span>{initial?"Saved alternative":custom?"Site trial":"Starting estimate"} · {v.stalls} operating stalls</span>
       <strong>{priced?amounts(r.perCharge,2):r.sessions>0?"Allocate remaining costs":"No completed charges"}{priced && <small> / charge</small>}</strong></div>
       <p>{amounts(r.annualCost)} annual net cost ÷ {count(r.sessions)} annual charges{priced && base.perCharge!=null && custom?" · "+delta(displayedPriceDelta(r.perCharge!,base.perCharge))+" vs starting estimate":""}</p>
-      {!initial && higher && higher.perCharge!=null && higher.perCharge!==r.perCharge && <p>Higher utility {amounts(higher.perCharge,2)} / charge</p>}
       <small>Electricity and utility demand charges excluded</small></div>
     {!!basis.allocationNeeded?.length && <p>Enter the amounts for the retained areas: {basis.allocationNeeded.map(k=>ledgerFields[k]).join(", ")}.</p>}
     {v.stalls>20 && <p>Verify construction and utility costs for this larger layout.</p>}
@@ -186,7 +185,7 @@ export function ScreeningLedger({bases,initialIndex,excluded,saveContext,initial
           setAreas(old=>({...old,[index]:next}));
           setLocals(old=>({...old,[index]:next.length?{stalls:remaining.inputs.stalls}:{}}));clearStatus();
         }}/>{part.area} · {part.stalls}</label>)}</fieldset>}
-      {!omitted.length && <div className="ledger-control"><LedgerNumber label="Drawn stalls" caption="Stalls" unit="count" scale={{base:Math.max(layoutCount,...bases.map(b=>b.inputs.stalls)),factor:1,fallback:12,limit:200}} value={v.stalls} valid={n=>validChange("stalls",n)} onValue={n=>change("stalls",n)}/>
+      {!omitted.length && <div className="ledger-control"><LedgerNumber label="Operating stalls" caption="Stalls" unit="count" scale={{base:Math.max(layoutCount,...bases.map(b=>b.inputs.stalls)),factor:1,fallback:12,limit:200}} value={v.stalls} valid={n=>validChange("stalls",n)} onValue={n=>change("stalls",n)}/>
         <div className="ledger-presets" role="group" aria-label="Stall count scenarios">
           {stallTrials.map(t=><button type="button" key={t.step} className="paper-btn" disabled={!t.valid} onClick={()=>change("stalls",t.stalls)}>{t.step<0?"−1 stall":"+1 stall"}{t.impact!=null && <small>{delta(t.impact)}/charge</small>}</button>)}
           <button type="button" className="paper-btn" onClick={()=>change("stalls",layoutCount)}>Restore {layoutCount} stalls</button></div></div>}

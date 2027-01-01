@@ -25,7 +25,7 @@ for (const panel of panels) {
       await page.goto(`/?city=${panel.market}&funnel=pipeline&pstage=${panel.stage}&site=${panel.id}${sheet}`);
       const overview = page.getByRole("region", { name: "Site at a glance" });
       await expect(overview).toContainText(format.format(panel.price));
-      await page.getByRole("tab", { name: "Layout" }).click();
+      await page.getByRole("tab", { name: "Site fit" }).click();
       await page.waitForSelector("[data-testid=key-strip] strong");
       const strip = page.getByTestId("key-strip");
       await strip.getByText("Supporting market and financial figures", {exact:true}).click();

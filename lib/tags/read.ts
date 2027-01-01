@@ -45,10 +45,7 @@ function storedView(row: StoredTag): TagView | null {
 /** Database chips replace the derived chip for the same family. Derived chips fill the rest. */
 export function mergeChips(derived: TagView[], stored: TagView[]): TagView[] {
   const byFamily = new Map(derived.map((chip) => [chip.family, chip]));
-  for (const chip of stored) {
-    const prior = byFamily.get(chip.family);
-    byFamily.set(chip.family, chip.note || !prior?.note ? chip : { ...chip, note: prior.note });
-  }
+  for (const chip of stored) byFamily.set(chip.family, chip);
   return [...byFamily.values()];
 }
 

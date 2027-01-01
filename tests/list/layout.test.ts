@@ -122,7 +122,7 @@ test("a narrow pane scrolls instead of shrinking a column below its header", () 
   assert.ok(widePane.reduce((sum, width) => sum + width, 0) + TRAILING_COLUMN_WIDTH > 1280);
   assert.equal(columnFloor("openLand"), 144);
   assert.equal(columnFloor("grade"), 130);
-  assert.equal(columnFloor("traffic"), 148);
+  assert.equal(columnFloor("traffic"), 120);
   assert.equal(columnFloor("chip_advance"), 184);
   const pipeline = ["site", "stage", "county", "score", "asking", "openLand", "capacity", "traffic", "cashFlow"];
   const narrow = fitColumnWidths(pipeline, {}, 1280, TRAILING_COLUMN_WIDTH);
@@ -139,7 +139,8 @@ test("a narrow pane scrolls instead of shrinking a column below its header", () 
   pipeline.forEach((id, index) => assert.ok(crushed[index] >= columnFloor(id), id));
   const wide = fitColumnWidths(pipeline, { site: 420, cashFlow: 400 }, 1920, TRAILING_COLUMN_WIDTH);
   assert.equal(wide[0], 420);
-  assert.ok(wide.every((width, index) => width >= columnFloor(pipeline[index])));
+  assert.equal(wide[pipeline.indexOf("cashFlow")], 400);
+  assert.equal(wide[pipeline.indexOf("asking")], columnFloor("asking"));
   const loaded = sanitizeLayout({ widths: { site: 48, stage: 90 }, order: ["site", "stage"], touched: true, pinned: ["stage"] }, ["site", "stage", "chip_waiting"]);
   assert.ok((loaded.widths.site || 0) >= columnFloor("site"));
   assert.equal(loaded.pinned[0], "site");

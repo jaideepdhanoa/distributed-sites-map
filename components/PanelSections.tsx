@@ -6,8 +6,8 @@ import { numberEvidence } from "@/lib/comparison";
 import { currentSearch, rememberSearch } from "@/lib/navSearch";
 
 const TABS = [
-  ["overview", "Summary"],
-  ["numbers", "Layout"],
+  ["overview", "Overview"],
+  ["numbers", "Site fit"],
   ["market-context", "Market"],
   ["purchase", "Financials"],
   ["visit", "Visit"],
@@ -141,7 +141,7 @@ export function chooseRecordTab(id: TabId) {
   else next.set("panel", id);
   const href = next.toString() ? `/?${next.toString()}` : "/";
   rememberSearch(href);
-  window.history.pushState(null, "", href);
+  window.history.replaceState(null, "", href);
 }
 
 export function RecordNavigation({financials=false,visits=false,offers=false}:{financials?:boolean;visits?:boolean;offers?:boolean} = {}) {
@@ -156,12 +156,8 @@ export function RecordNavigation({financials=false,visits=false,offers=false}:{f
     if (!list || !selected) return;
     const edge = selected.getBoundingClientRect();
     const frame = list.getBoundingClientRect();
-    if (edge.right > frame.right) list.scrollLeft += edge.right - frame.right + 8;
-    if (edge.left < frame.left) list.scrollLeft -= frame.left - edge.left + 8;
-    selected.scrollIntoView({ inline: "nearest", block: "nearest" });
-    const observer = new ResizeObserver(() => selected.scrollIntoView({ inline: "nearest", block: "nearest" }));
-    observer.observe(list);
-    return () => observer.disconnect();
+    if (edge.right > frame.right) list.scrollLeft += edge.right - frame.right;
+    if (edge.left < frame.left) list.scrollLeft += edge.left - frame.left;
   }, [tab]);
 
   return (

@@ -170,10 +170,10 @@ export default function MainMapSpaces({
   const headline = charging?.fitReview ? undefined : headlineLayout(estimate, charging?.utility?.key,charging?.decisionFootprint);
   const recommended = headline?.mixId;
   const working = charging?.workingLayout;
-  const preferred = charging?.decisionLayouts?.preferred?.id ?? working?.mixId ?? recommended ?? (charging?.selected && !charging.stale ? charging.selectedMix : undefined);
+  const preferred = working?.mixId ?? recommended ?? (charging?.selected && !charging.stale ? charging.selectedMix : undefined);
   const namedIndex=cases.findIndex(c=>c.mixId===namedCase || c.name===namedCase);
-  const preferredIndex = cases.findIndex(c => c.mixId === preferred || c.name === preferred);
-  const defaultIndex = namedCase ? namedIndex : Math.max(0, preferredIndex);
+  const preferredIndex = cases.findIndex(c => c.mixId === preferred && (!working || working.drawingAvailable && c.rows.reduce((n, row) => n + row.count, 0) === working.stalls));
+  const defaultIndex = namedCase ? namedIndex : working ? preferredIndex : Math.max(0, preferredIndex);
   const caseIndex = study === "default" ? defaultIndex : Number(study);
   const contextCase = (combining || filter === "all" || inspected) && Number.isInteger(caseIndex) ? cases[caseIndex] : undefined;
   const selectedCase = !area && !combining ? contextCase : undefined;
@@ -269,7 +269,8 @@ export default function MainMapSpaces({
   const native=layouts.find(l=>l.key===String(caseIndex));
   const first=layouts.find(l=>l.key===(review?.fieldTest?.first.id ?? review?.initial) &&
     l.item?.zones && l.item.route && l.item.route.status!=="conflict");
-  const initial=!namedCase && !exclusions.length && !site?.inspectionPaused && !uncertain ? first : undefined;
+  const initial=!namedCase && !exclusions.length && !site?.inspectionPaused && !uncertain &&
+    (!showingWorking || !filedApproach(native?.sketch).length || native?.item?.route?.status==="conflict") ? first : undefined;
   const chosen=preview?.scope===scope ? layouts.find(l=>l.key===preview.key) : initial;
   const current=omitted.length ? undefined : chosen ?? native;
   const previewing=!!(current && (current.item?.zones || current.trial || current.key==="none"));

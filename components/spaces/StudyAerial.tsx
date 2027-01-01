@@ -39,7 +39,7 @@ export function StudyAerial({photo,review,mini=false}:{photo:Photo;review:Review
   const left=Math.max(0,Math.min(100-w/zoom,(anchor?.[0]??(l+w/2))-w/zoom/2));
   const top=Math.max(0,Math.min(100-h/zoom,(anchor?.[1]??(t+h/2))-h/zoom/2));
   const sx=photo.width/100,sy=photo.height/100,W=w*sx/zoom,H=h*sy/zoom;
-  const unit=Math.max(Math.min(W,H)/(mini?140:395), mini?0.7:1.15),project=([x,y]:Point):Point=>[(x-left)*sx,(y-top)*sy];
+  const unit=Math.min(W,H)/(mini?140:395),project=([x,y]:Point):Point=>[(x-left)*sx,(y-top)*sy];
   const polygon=(points:readonly Point[])=>points.map(p=>project(p).join(",")).join(" ");
   const busy:Box[]=[];
   const accent=view.blocked?"#ff9779":mint;
@@ -87,14 +87,14 @@ export function StudyAerial({photo,review,mini=false}:{photo:Photo;review:Review
   const labels=mini?[]:check.labels.slice(0,detail?30:4).map(({text,p},i)=>{
     const [cx,cy]=project(p),width=(Math.min(text.length,29)*7.4+15)*unit;
     if(cx<0||cy<0||cx>W||cy>H)return null;
-    const pos=place(cx,cy,width/2+2*unit,14*unit,busy,unit,W,H) ?? [Math.min(W-width/2, Math.max(width/2, cx)), Math.min(H-16*unit, Math.max(16*unit, cy-22*unit))];
+    const pos=place(cx,cy,width/2+unit,12*unit,busy,unit,W,H);
+    if(!pos)return null;
     const [x,y]=pos;
-    busy.push([x,y,width/2+2*unit,14*unit]);
     return <g key={i}><line x1={cx} y1={cy} x2={x} y2={y} stroke="white" strokeWidth={unit}/>
-      <rect x={x-width/2} y={y-12*unit} width={width} height={24*unit} rx={3*unit} fill={ink}/>
-      <text x={x} y={y+5*unit} fontSize={Math.max(12, 13*unit)} fill="white">{text.length>29?text.slice(0,28)+"…":text}</text></g>;
+      <rect x={x-width/2} y={y-10*unit} width={width} height={20*unit} rx={3*unit} fill={ink}/>
+      <text x={x} y={y+4*unit} fontSize={11*unit} textLength={width-13*unit} lengthAdjust="spacingAndGlyphs" fill="white">{text.length>29?text.slice(0,28)+"…":text}</text></g>;
   });
-  return <span className="study-aerial" style={{display:"block",minWidth:0,touchAction:"pinch-zoom"}}><svg style={{display:"block",width:"100%",height:"auto",background:ink,touchAction:"pinch-zoom"}}
+  return <span style={{display:"block",minWidth:0}}><svg style={{display:"block",width:"100%",height:"auto",background:ink}}
     viewBox={"0 0 "+W+" "+H} role={mini?"img":"group"} aria-label={view.title}
     fontFamily="system-ui, sans-serif" fontWeight="bold" textAnchor="middle">
     <image href={photo.src} onError={()=>setBroken(photo.src)} x={-left*sx} y={-top*sy} width={photo.width} height={photo.height} opacity={.79}/>

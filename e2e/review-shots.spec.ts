@@ -166,7 +166,7 @@ test("save review screenshots from the local build", async ({ page }, info) => {
   const more = step.getByRole("button", { name: "Show full note" });
   if (await more.count()) await more.click();
   await expect(step).toContainText("POS/car counts");
-  await page.getByRole("tab", {name:"Summary",exact:true}).click();
+  await page.getByRole("tab", {name:"Overview",exact:true}).click();
   await page.locator("aside.drawer").getByText("Property, contacts and sources",{exact:true}).click();
   await expect(stars).toContainText("Last contact Nov 6");
   await page.locator(".drawer-scroll").evaluate((node) => { node.scrollTop = 0; });

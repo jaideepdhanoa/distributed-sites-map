@@ -101,7 +101,7 @@ test("released selection review joins uniquely and serves active rows", async ({
   const cards=page.locator(".shortlist-results > li");
   const conditional=shortlisted.filter(row=>row.review?.shortlistConcern).length;
   const detail=conditional ? ` (${conditional} conditional)` : "";
-  await expect(page.getByText(`All markets · ${shortlisted.length} shortlisted${detail} · ${pipeline.length} active pipeline sites · ${pipeline.filter(row => row.mapped).length} mapped`,{exact:true})).toBeVisible();
+  await expect(page.getByText(`All markets · ${shortlisted.length} shortlisted${detail} · ${pipeline.length} active pipeline sites`,{exact:true})).toBeVisible();
   await expect(cards).toHaveCount(shortlisted.length);
   await expect(cards.getByText("Conditional shortlist",{exact:true})).toHaveCount(conditional);
   expect(shortlisted.every(row=>!row.pendingDrop || Boolean(row.review?.shortlistConcern))).toBe(true);

@@ -38,11 +38,7 @@ test("pipeline shows ranked opportunities, charging figures and a compact header
   await expect(rows.first()).toContainText("Broker flyer");
   await expect(rows.last()).toContainText("Last advertised");
   if (phone) await expect(rows.last()).toContainText("Wait for availability");
-  if (!phone) await expect(rows.first()).toContainText("Confirm the asking price and when");
-  if (!phone) {
-    await expect(list.getByRole("columnheader", { name: /Top risk/ })).toBeVisible();
-    await expect(list.getByRole("columnheader", { name: /Next action/ })).toBeVisible();
-  }
+  await expect(rows.first()).not.toContainText("Confirm the asking price and when");
   if (!phone) {
     const header = list.locator("thead");
     expect((await header.boundingBox())!.height).toBeLessThanOrEqual(44);
@@ -61,12 +57,11 @@ test("pipeline shows ranked opportunities, charging figures and a compact header
   const card=page.locator("aside.drawer");
   await expect(card.getByRole("heading",{name:"Wait for availability"})).toBeVisible();
   await expect(card.getByText("Deal stage",{exact:true})).toBeAttached();
-  await expect(card.getByTestId("decision-summary")).toContainText("An earlier listing was withdrawn.");
-  await expect(card.getByRole("region", { name: "Opportunity register recommendation" }).getByText("An earlier listing was withdrawn.")).toHaveCount(0);
+  await expect(card.getByText("An earlier listing was withdrawn.")).toBeHidden();
   await expect(card.getByText("Historical score",{exact:true})).toHaveCount(0);
   if (!phone) {
     await card.getByText("Review notes and sources").click();
-    await expect(card.getByText("An earlier listing was withdrawn.", { exact: true })).toBeVisible();
+    await expect(card.getByText("An earlier listing was withdrawn.")).toBeVisible();
   }
 });
 
@@ -151,14 +146,15 @@ test("a large conditional layout stays compact and opens its site case", async (
   if (phone) await list.getByRole("button",{name:"Figures",exact:true}).click();
   const row=list.locator("[data-site-row]").first();
   if (phone) await expect(row).toContainText("26 spaces");
-  await expect(row).toContainText("$11.00 · 26 stalls");
+  await expect(row).toContainText("$11.00 base · $12.00 higher utility");
+  await expect(row).toContainText("Validate build cost");
   await expect(row).not.toContainText(validation);
-  await expect(row).toContainText(primary.next);
-  if (!phone) expect((await row.boundingBox())!.height).toBeLessThan(180);
+  await expect(row).not.toContainText(primary.next);
+  if (!phone) expect((await row.boundingBox())!.height).toBeLessThan(115);
   await mkdir("review-shots",{recursive:true});
   await page.screenshot({path:`review-shots/${info.project.name}-pipeline-scan.png`,animations:"disabled"});
   // With the list assumptions unedited, the figure opens the detailed site case at its headline in one click.
-  const cost=row.getByRole("link",{name:phone?"Open cost per charge":"$11.00 · 26 stalls"});
+  const cost=row.getByRole("link",{name:phone?"Open cost per charge":"$11.00 base · $12.00 higher utility"});
   const href=new URL((await cost.getAttribute("href"))!,page.url());
   expect(href.pathname).toBe("/charging");
   expect(href.searchParams.get("site")).toBe("PIPE-PHX-9876");

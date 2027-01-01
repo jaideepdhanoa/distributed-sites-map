@@ -134,7 +134,6 @@ function paintDeal<T extends DealFile["features"] extends (infer Feature)[] | un
       land_acres: acres,
       apn: cells["APN or folio"] || cells.APN || row.apn,
       next_step: displayNote(cells["Next step"] || row.notes, text(props.next_step)),
-      ...(cells["Biggest gap"] || props.biggest_gap ? { biggest_gap: scrubText(cells["Biggest gap"] || text(props.biggest_gap)).slice(0, 400) } : {}),
       universe_id: row.universe_id,
       miles_to_depot: numberOrNull(row.miles_to_depot),
       service_area_class: row.service_area_class || props.service_area_class,
@@ -422,35 +421,6 @@ export function applyCommsRows(snapshot: CommsSnapshot, rows: CommsRecord[]): Co
     }
   }
   return { ...snapshot, rows, sites };
-}
-
-/** Sender address already stored on a comms record. Empty when the record has none. */
-export async function commsContactForSite(siteId: string): Promise<{ name: string; email: string; phone: string } | null> {
-  if (!actionsEnabled() || !siteId) return null;
-  try {
-    const result = await withSql((sql) =>
-      sql.query<{ payload: unknown }>(
-        `SELECT payload FROM comms_entries
-         WHERE upper(site_id) = upper($1)
-            OR EXISTS (
-              SELECT 1 FROM unnest(string_to_array(coalesce(payload->>'site_ids', ''), ';')) AS token
-              WHERE upper(btrim(token)) = upper($1)
-            )
-         ORDER BY coalesce(payload->>'at_iso', payload->>'at', '') DESC`,
-        [siteId],
-      ),
-    );
-    for (const row of result.rows) {
-      const payload = asObject(row.payload);
-      const email = firstAddress([payload.email, payload.contact_email, payload.from, payload.person, payload.summary].map((item) => text(item)).join(" "));
-      const phone = text(payload.phone) || text(payload.contact_phone);
-      const name = text(payload.person);
-      if (email || phone) return { name, email, phone };
-    }
-  } catch {
-    console.error(JSON.stringify({ event: "comms_contact_fallback" }));
-  }
-  return null;
 }
 
 export async function overlayComms(snapshot: CommsSnapshot, ids?: string[]): Promise<CommsSnapshot> {

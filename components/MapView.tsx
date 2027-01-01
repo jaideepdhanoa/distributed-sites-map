@@ -23,16 +23,6 @@ import type { MapArea } from "@/lib/geoFilter";
 import type { DealFeature, GeoFeature, SiteFeature, UnscreenedFeature } from "@/lib/types";
 import type { GroundBox } from "@/lib/spaces/measure";
 import type { MapOutline } from "./spaces/SpaceOptions";
-
-function MapLoadWatch({ onTimeout }: { onTimeout: () => void }) {
-  const latest = useRef(onTimeout);
-  latest.current = onTimeout;
-  useEffect(() => {
-    const timer = window.setTimeout(() => latest.current(), 12000);
-    return () => window.clearTimeout(timer);
-  }, []);
-  return <p className="map-load-note">Loading the map. The site record stays available.</p>;
-}
 import { worldPoint } from "@/lib/spaces/options";
 import { navigateSpaces } from "@/lib/spaces/navigation";
 import { clearPanelPadding } from "@/lib/mapPanelPadding";
@@ -381,7 +371,6 @@ export default function MapView(props: Props) {
   measureDoneRef.current = measureDone;
   const [readout, setReadout] = useState("");
   const [mapGeneration, setMapGeneration] = useState(0);
-  const [mapRetry, setMapRetry] = useState(0);
   const [mapFailed, setMapFailed] = useState("");
   const [basemapReady, setBasemapReady] = useState(false);
   const points = useRef<[number, number][]>([]);
@@ -1456,7 +1445,7 @@ export default function MapView(props: Props) {
     };
     // Recreate the map when the basemap changes. Later effects push data in.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.basemap, mapRetry]);
+  }, [props.basemap]);
 
   const reviewFocusRef = useRef(props.reviewFocus);
   reviewFocusRef.current = props.reviewFocus;
@@ -2307,7 +2296,6 @@ export default function MapView(props: Props) {
       {!mapFailed && !basemapReady ? (
         <div className="map-skeleton" role="status" data-testid="map-skeleton">
           <span className="sr">Loading map</span>
-          <MapLoadWatch onTimeout={() => { setMapFailed("The map is taking longer than usual."); }} />
         </div>
       ) : null}
       {mapGeneration && mapRef.current ? (
@@ -2337,7 +2325,6 @@ export default function MapView(props: Props) {
       {mapFailed ? (
         <div className="map-empty" role="status" data-testid="map-error">
           <p>{mapFailed}</p>
-          <button type="button" className="paper-btn" data-testid="map-retry" onClick={() => { setMapFailed(""); setBasemapReady(false); setMapRetry(value => value + 1); }}>Retry map</button>
           {props.onShowList ? <button type="button" className="paper-btn" data-testid="map-switch-list" onClick={props.onShowList}>Switch to list</button> : null}
         </div>
       ) : null}

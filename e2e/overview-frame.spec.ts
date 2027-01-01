@@ -69,7 +69,7 @@ test("overview leads with a photo or street view and leaves the site-fit grids i
   await mkdir("/opt/cursor/artifacts", { recursive: true });
   await page.goto(`/?city=PHX&funnel=pipeline&sheet=full&site=${photoId}`, { waitUntil: "domcontentloaded" });
   const card = page.locator("aside.site-record");
-  const overview = card.getByRole("tabpanel", { name: "Summary" });
+  const overview = card.getByRole("tabpanel", { name: "Overview" });
   const picture = overview.getByRole("region", { name: "Site picture" });
   await expect(picture).toBeVisible();
   await expect(picture.getByRole("tab", { name: /^Photos/ })).toHaveAttribute("aria-selected", "true");
@@ -159,7 +159,7 @@ test("overview leads with a photo or street view and leaves the site-fit grids i
   expect(stageTone).toBe("rgb(239, 233, 220)");
   await streetDialog.getByRole("button", { name: "Close Street View" }).click();
 
-  await card.getByRole("tab", { name: "Layout", exact: true }).click();
+  await card.getByRole("tab", { name: "Site fit", exact: true }).click();
   const imagery = card.locator("details.record-imagery");
   await expect(imagery).not.toHaveAttribute("open", "");
   await imagery.locator("summary").click();
@@ -171,7 +171,7 @@ test("overview leads with a photo or street view and leaves the site-fit grids i
   await expect(grids.getByRole("tab", { name: "Aerial" })).toBeVisible();
 
   await page.goto(`/?city=PHX&funnel=pipeline&sheet=full&site=${bareId}`, { waitUntil: "domcontentloaded" });
-  const bare = card.getByRole("tabpanel", { name: "Summary" }).getByRole("region", { name: "Site picture" });
+  const bare = card.getByRole("tabpanel", { name: "Overview" }).getByRole("region", { name: "Site picture" });
   await expect(bare.getByRole("tab", { name: "Street View" })).toHaveAttribute("aria-selected", "true");
   await expect(bare.getByRole("tab", { name: "Aerial" })).toHaveCount(0);
   await expect(bare.getByRole("tab", { name: /^Photos/ })).toHaveCount(0);
@@ -195,7 +195,7 @@ test("overview leads with a photo or street view and leaves the site-fit grids i
   }));
   await expect(card.getByRole("region", { name: "Opportunity register recommendation" })).toContainText("Acquisition priority #1");
   if (phone) {
-    const placed = await card.getByRole("tabpanel", { name: "Summary" }).evaluate((panel) => {
+    const placed = await card.getByRole("tabpanel", { name: "Overview" }).evaluate((panel) => {
       const frame = panel.querySelector(".hero-frame")?.getBoundingClientRect();
       const sheet = panel.closest(".drawer")?.getBoundingClientRect();
       const brief = panel.querySelector("[aria-label='Opportunity register recommendation']")?.getBoundingClientRect();
@@ -210,13 +210,13 @@ test("overview leads with a photo or street view and leaves the site-fit grids i
     await card.screenshot({ path: "review-shots/overview-phone-390-street.png", animations: "disabled" });
   }
   await card.screenshot({ path: `/opt/cursor/artifacts/overview-${phone ? "phone" : "desktop"}-street.png`, animations: "disabled" });
-  await card.getByRole("tab", { name: "Layout", exact: true }).click();
+  await card.getByRole("tab", { name: "Site fit", exact: true }).click();
   await card.locator("details.record-imagery summary").click();
   await expect(page.getByTestId("site-photos").getByRole("tab", { name: "Aerial" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByTestId("street-view-frame")).toHaveCount(0);
 
   await page.goto(`/?city=PHX&funnel=pipeline&sheet=full&site=${blankId}`, { waitUntil: "domcontentloaded" });
-  const blank = card.getByRole("tabpanel", { name: "Summary" }).getByRole("region", { name: "Site picture" });
+  const blank = card.getByRole("tabpanel", { name: "Overview" }).getByRole("region", { name: "Site picture" });
   await expect(blank.getByText("No site photos yet")).toBeVisible();
   await expect(blank.locator("img")).toHaveCount(0);
   await expect(blank.getByTestId("overview-street-frame")).toHaveCount(0);

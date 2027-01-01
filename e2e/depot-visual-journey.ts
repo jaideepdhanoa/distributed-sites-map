@@ -54,9 +54,8 @@ test.describe("synthetic depot visual journey", () => {
         await page.screenshot({ path: join(folder, view.name + "-" + name + ".png"), animations: "disabled" });
       };
       await page.goto("/");
-      if (view.width < 768) await page.getByRole("navigation", { name: "Acquisition workspace" }).getByRole("button", { name: "More", exact: true }).click();
-      const entry = page.getByRole("navigation", { name: "Acquisition workspace" }).getByRole("link", { name: "Depot candidates", exact: true }).or(page.getByRole("menuitem", { name: "Depot candidates", exact: true }));
-      await expect(entry).toBeVisible();
+      const entry = page.getByRole("navigation", { name: "Acquisition workspace" }).getByRole("link", { name: "Depot candidates", exact: true });
+      await expect(entry).toBeInViewport();
       await page.waitForFunction(() => {
         const siteMap = (window as Window & { __sitesMap?: SiteMap }).__sitesMap;
         const retry = document.querySelector(".map-retry");

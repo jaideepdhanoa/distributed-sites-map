@@ -280,7 +280,7 @@ test("explain a preliminary range with a conditional aisle on desktop and phone"
   const wrappedRows=await choices.evaluateAll(nodes=>new Set(nodes.map(el=>el.getBoundingClientRect().top)).size);
   expect(wrappedRows).toBe(info.project.name==="mobile"?5:3);
   await layout.getByRole("button",{name:/Secondary parking arrangement 5/}).click();
-  await expect(panel.locator(".screen-result")).toContainText("6 drawn stalls");
+  await expect(panel.locator(".screen-result")).toContainText("6 operating stalls");
   expect(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
 });
 
@@ -332,7 +332,7 @@ test("open released charging ranges from the Phoenix list",async({page},info)=>{
   }
   const layout=estimate.layouts[0];
   const base=amounts(layout.base.perCharge,2), higher=amounts(layout.downside.perCharge,2);
-  await expect(rows.nth(index)).toContainText(base);
+  await expect(rows.nth(index)).toContainText(base+" base · "+higher+" higher utility");
   await page.goto("/charging?site="+encodeURIComponent(sampled.deal_id)+"&view=explain&basis=screen");
   const panel=page.getByRole("region",{name:"Preliminary site cost"});
   await expect(panel.locator(".screen-result")).toContainText(base);

@@ -52,6 +52,7 @@ export type CommsLine = {
   firm: string;
   channel: string;
   summary: string;
+  email?: string;
   approximate: boolean;
   citedEventIds: string[];
   messageId: string;
@@ -215,6 +216,7 @@ export function toCommsLine(row: Partial<CommsRecord>): CommsLine {
     firm: text(row.firm),
     channel: text(row.channel),
     summary: stripGmailIds(clipSummary(text(row.summary))),
+    email: text(row.email),
     approximate: stamp.approximate,
     href: gmailHref(text(row.link), messageId, threadId),
     citedEventIds: eventIds(text(row.source)),

@@ -107,7 +107,7 @@ test("a deal with a site folder shows it next to the map and listing links", asy
   const siteFolder = page.getByTestId("site-folder-link");
   await expect(siteFolder).toBeVisible();
   await expect(siteFolder).toHaveAttribute("href", fixtureFolder);
-  await page.getByRole("tab", {name:"Site fit",exact:true}).click();
+  await page.getByRole("tab", {name:"Layout",exact:true}).click();
   await expect(imagery).not.toHaveAttribute("open", "");
   await imagery.locator("summary").click();
   await expect(page.getByTestId("site-photos")).toBeVisible();

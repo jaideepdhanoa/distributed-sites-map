@@ -8,6 +8,7 @@ import { counted, displayedFit, pipelineCost, costRange, displayedPriceDelta, wo
 import { defaultListAssumptions, preliminaryCost, type ListAssumptions, type PreliminaryCost } from "./preliminary";
 import { utilityPair, siteWorkAssumption } from "./screenLedger";
 import type { WorkingLayout } from "./workingLayout";
+import type { DecisionLayoutCase } from "./decisionLayouts";
 
 export function listSpace(physical?: PipelineFit, charging?:DealProps["charging"], estimate?:PreliminaryCost) {
   const fit=displayedFit(physical,charging,estimate);
@@ -24,8 +25,13 @@ export function listScreen(d: DealProps, assumptions = defaultListAssumptions) {
   const c = d.charging;
   const original = pipelineCost(c);
   const originalGroup = original.amount == null ? "pending" : "priced";
-  const result = (cost:typeof original, group:string, estimate?:PreliminaryCost, proxy?:number|null, utility?:NonNullable<DealProps["charging"]>["utility"], workingLayout?:WorkingLayout) =>
-    ({cost, group, estimate, proxy, utility, workingLayout});
+  const result = (cost:typeof original, group:string, estimate?:PreliminaryCost, proxy?:number|null, utility?:NonNullable<DealProps["charging"]>["utility"], workingLayout?:WorkingLayout, preferred?:DecisionLayoutCase) =>
+    ({cost, group, estimate, proxy, utility, workingLayout, preferred});
+  const preferred = c?.decisionLayouts?.preferred;
+  if (preferred?.base != null && !hasListChanges(assumptions)) {
+    const cost = pipelineCost(c);
+    return result(cost, "conditional", undefined, preferred.ledger?.proxy ?? c?.workingLayout?.benchmark ?? null, undefined, c?.workingLayout, preferred);
+  }
   if (c?.workingLayout) {
     const working = workingListTrial(c.workingLayout, assumptions);
     const group = working.status === "needs-review" ? "pending" : working.support === "supported" ? "priced" : "conditional";
@@ -70,16 +76,22 @@ function workingListTrial(working: WorkingLayout, assumptions: ListAssumptions):
 
 /** Label each price in compact list rows and mobile cards. */
 export function listCostFigures(screen:ReturnType<typeof listScreen>) {
+  const preferred = screen.preferred;
+  if (preferred?.base != null) return amounts(preferred.base,2) + " base · " +
+    (preferred.high == null ? "higher utility unpriced" : amounts(preferred.high,2) + (preferred.higherEstimated ? " higher utility (+50% estimate)" : " higher utility")) +
+    " · preferred " + preferred.stalls + "-stall layout";
   const working = screen.workingLayout;
   if (working?.baseCost != null) return amounts(working.baseCost,2) + " base · " +
     (working.higherCost == null ? "higher utility unpriced" : amounts(working.higherCost,2) + (working.higherEstimated ? " higher utility (+50% estimate)" : " higher utility"));
   const layout = screen.estimate && "layouts" in screen.estimate ? screen.estimate.layouts[0] : undefined;
   if(screen.utility)return screen.cost.value;
+  if (screen.cost.amount == null) return screen.cost.value && screen.cost.value !== "—" ? screen.cost.value : "Unpriced";
   return layout ? amounts(layout.base.perCharge,2)+" base · "+amounts(layout.downside.perCharge,2)+" higher utility" : screen.cost.value;
 }
 
 /** Brief qualifiers for scanning. The calculation keeps the complete evidence and conditions. */
 export function listCostLabel(screen: ReturnType<typeof listScreen>, charging?: DealProps["charging"]) {
+  if (screen.preferred) return screen.cost.basis;
   if (screen.workingLayout) return screen.cost.basis;
   const layout = screen.estimate && "layouts" in screen.estimate ? screen.estimate.layouts[0] : undefined;
   if(screen.utility)return (screen.utility.groundBasis === "conditional" ? "Conditional fit · " : screen.utility.assumed ? "Assumed footprint · " : "")+(screen.utility.groundBasis === "conditional" || screen.utility.qualifying || !screen.utility.drawn || screen.utility.target==null?"":"Above depot cost · ")+"Utility estimated"+(screen.utility.basis?.includes(siteWorkAssumption)?" · "+siteWorkAssumption:"");
@@ -101,7 +113,7 @@ export function hasListChanges(a:ListAssumptions) {
 }
 
 export function proxyReading(screen: ReturnType<typeof listScreen>) {
-  const base = screen.workingLayout?.baseCost ?? screen.utility?.price ?? (screen.estimate && "layouts" in screen.estimate ? screen.estimate.layouts[0].base.perCharge : null);
+  const base = screen.preferred?.base ?? screen.workingLayout?.baseCost ?? screen.utility?.price ?? (screen.estimate && "layouts" in screen.estimate ? screen.estimate.layouts[0].base.perCharge : null);
   if (screen.proxy == null || base == null) return "";
   const gap = displayedPriceDelta(base,screen.proxy);
   const basis = screen.utility ? "central utility" : "base utility";

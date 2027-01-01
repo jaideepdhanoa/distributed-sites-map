@@ -37,6 +37,9 @@ export async function chargingSiteFor(id:string,role:ActionRole) {
   site.stage=stage;
   const a=purchaseFile()?.assumptions;
   site.charging=summarize(site,sourceRevision(site,a),(await selectedCases()).get(id),a);
+  const { loadDecisionLayouts } = await import("@/lib/charging/decisionLayoutsLoad");
+  const { layoutAssessment } = await import("@/lib/spaces/assessmentLoad");
+  site.charging.decisionLayouts = loadDecisionLayouts(site, layoutAssessment(id)?.row, site.chargingSpace, undefined, true, a);
   site.opportunityReview = acquisitionReview(site.opportunityReview, site);
   return site;
 }

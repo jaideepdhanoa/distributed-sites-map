@@ -6,6 +6,8 @@ import type {SavedCase} from "@/lib/charging/model";
 import {savedChanges,type SavedScreen} from "@/lib/charging/screenLedger";
 import type {DealProps} from "@/lib/types";
 import {ScreeningLedger} from "./ScreeningLedger";
+import {LayoutCostTable} from "./DecisionSummary";
+import EarningsConflict from "./EarningsConflict";
 
 const canonical=(x:unknown)=>JSON.stringify(x,(_,v)=>v && typeof v==="object" && !Array.isArray(v)?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a<b?-1:a>b?1:0)):v);
 const caseKey=(r:SavedCase)=>"case:"+r.id+":"+r.revision;
@@ -57,11 +59,13 @@ export function CostLedgerPage({site,payload,head,initialKey,children}:{
   const scenarios=screens.length+cases.length>0;
   return <section className="charging-editor" aria-label="Charging economics editor">
     <h2 className="charging-title">{payload.site.name||site}</h2>
+    <EarningsConflict deal={payload.site} />
     {scenarios && <label>Saved scenarios<select className="secondary" value={key} onChange={e=>choose(e.target.value)}>
       <option value="">Starting estimate</option>
       {screens.map(row=><option key={row.id} value={"screen:"+row.id}>{row.name} · {when(row.at)}</option>)}
       {cases.map(row=><option key={caseKey(row)} value={caseKey(row)}>{row.name} · v{row.revision}</option>)}</select></label>}
     {view.note && <p className="layer-meta">{view.note}</p>}
+    {payload.site.charging?.decisionLayouts && <LayoutCostTable layouts={payload.site.charging.decisionLayouts} depot={head.ledger.proxy} />}
     <section id="cost" tabIndex={-1} aria-label="Calculation and sensitivity">
       <details className="disclosure" open>
         <summary className="disclosure">Calculation and sensitivity</summary>

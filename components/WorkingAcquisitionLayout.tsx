@@ -7,6 +7,7 @@ import OptionAerial from "./spaces/OptionAerial";
 import { amounts } from "@/lib/charging/model";
 import type { ChargingSummary } from "@/lib/charging/summary";
 import { workingDrawingHref } from "@/lib/spaces/reviewLink";
+import { savedLayoutNote } from "@/lib/decisionCopy";
 import { ChargingLink } from "./ChargingLink";
 
 type WorkingLayout = NonNullable<ChargingSummary["workingLayout"]>;
@@ -39,7 +40,11 @@ export function higherUtilityLabel(working: WorkingLayout) {
   return working.higherUtility == null ? "+50% estimate · " + amounts(working.baseUtility * 1.5) : amounts(working.higherUtility);
 }
 
-export function WorkingAcquisitionLayout({site, working, returnTo, header = false, inLedger = false, preview = false, trial = false}: {
+function layoutNote(working: WorkingLayout) {
+  return savedLayoutNote(working.condition, working.reason, working.status === "priced");
+}
+
+export function WorkingAcquisitionLayout({site, working, returnTo, header = false, inLedger = false, preview = false, trial = false, compact = false}: {
   site: string;
   working: WorkingLayout;
   returnTo?: string;
@@ -47,6 +52,7 @@ export function WorkingAcquisitionLayout({site, working, returnTo, header = fals
   inLedger?: boolean;
   preview?: boolean;
   trial?: boolean;
+  compact?: boolean;
 }) {
   const priced = working.status === "priced";
   const support = working.support === "supported" ? "Supported fit" : working.support === "conditional" ? "Conditional fit" : "Drawn fit";
@@ -55,16 +61,15 @@ export function WorkingAcquisitionLayout({site, working, returnTo, header = fals
     {working.drawingAvailable && <a className="working-layout-thumb" href={drawingHref} aria-label={"Open the " + working.stalls + "-stall drawing"}>
       <ParcelDrawing key={site + working.mixId} site={site} mix={working.mixId} stalls={working.stalls} thumbnail/></a>}
     <div>
-      <h3>Shared acquisition layout</h3>
+      <h3>Saved working layout</h3>
       <p>{working.drawingAvailable ? <a className="text-link" href={drawingHref}>Open the {working.stalls}-stall drawing</a> : <b>{working.stalls}-stall drawing awaiting verification</b>}
         {" · "}{priced ? support : "Needs review"}</p>
-      <p className="working-layout-condition" title={working.condition}>{working.condition}</p>
-      {!priced && <p role="status">{working.reason}</p>}
+      {!compact && <p className="working-layout-condition" title={working.condition}>{layoutNote(working)}</p>}
       <p className="layer-meta"><a className="text-link" href={working.source} target="_blank" rel="noreferrer">Acquisition assumptions ↗</a> · <time dateTime={working.asOf}>{working.asOf}</time></p>
     </div>
   </section>;
   return <section className="record-charging working-acquisition-layout" aria-label="Shared acquisition layout">
-    <h3>{trial ? "Shared layout with trial assumptions" : "Shared acquisition layout"}</h3>
+    <h3>{trial ? "Saved layout with trial assumptions" : "Saved working layout"}</h3>
     <p>{working.drawingAvailable ? <a className="text-link" href={drawingHref}>Open the {working.stalls}-stall drawing</a> : <b>{working.stalls}-stall drawing awaiting verification</b>}
       {" · "}{priced ? support : "Needs review"}</p>
     {preview && working.drawingAvailable && <ParcelDrawing key={site + working.mixId} site={site} mix={working.mixId} stalls={working.stalls}/>}
@@ -74,8 +79,8 @@ export function WorkingAcquisitionLayout({site, working, returnTo, header = fals
       <div><dt>Higher utility · {higherUtilityLabel(working)}</dt>
         <dd>{working.higherCost == null ? "Unpriced" : amounts(working.higherCost, 2) + " / charge"}</dd></div>
     </dl>}
-    <p>{working.condition}</p>
-    {!priced && <p role="status">{working.reason}</p>}
+    {!compact && <p>{layoutNote(working)}</p>}
+    {compact && !priced && <p role="status">{layoutNote(working) || "Needs review"}</p>}
     {inLedger ? <>
       <dl className="visit-metrics">
         <div><dt>Modeled purchase price</dt><dd>{amounts(working.price)}</dd></div>

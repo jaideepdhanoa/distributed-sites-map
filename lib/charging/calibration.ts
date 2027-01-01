@@ -25,6 +25,13 @@ export function headlineFootprint(c?: ChargingSummary): HeadlineFootprint | unde
   if (!c) return;
   const cost = pipelineCost(c);
   if (cost.amount == null) return;
+  const preferred = c.decisionLayouts?.preferred;
+  if (preferred?.ledger && preferred.base != null && cost.amount === preferred.base) {
+    const upgrade = preferred.ledger.inputs.upgrade;
+    return {model:"working", ledger:preferred.ledger, stalls:preferred.stalls, mixId:preferred.id, condition:preferred.condition,
+      upgrade, higherUpgrade:preferred.higherUtility ?? upgrade * 1.5,
+      higherEstimated:preferred.higherEstimated, headline:preferred.base};
+  }
   const working = c.workingLayout;
   if (working) {
     if (working.status !== "priced" || !working.ledger || working.baseCost == null) return;

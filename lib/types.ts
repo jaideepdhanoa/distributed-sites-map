@@ -184,6 +184,10 @@ export type DealProps = {
   chargingSpace?: import("./spaces/pipelineFit").PipelineFit;
   charging?: import("./charging/summary").ChargingSummary;
   statementCoverage?: "present" | "empty" | "unavailable";
+  brokerAsk?: { amount: number; source: string; date: string } | null;
+  brokerContact?: { name: string; email: string; phone: string } | null;
+  brokerAsks?: { amount: number; source: string; date: string }[];
+  statementCash?: { text: string; source: string; period?: string } | null;
   screening?: import("./selection/screen").ScreenSummary;
   opportunityReview?: import("./selection/opportunity").OpportunitySite;
   selectionResearch?: import("./selection/research").SelectionResearch;
@@ -232,6 +236,8 @@ export type DealProps = {
   asking_price_as_of?: string;
   asking_price_previous?: string;
   next_step: string;
+  /** Filed biggest gap. Signed-in cards use this when the chip note is blank. */
+  biggest_gap?: string;
   universe_id: string;
   coord_status: string;
   miles_to_depot: number | null;

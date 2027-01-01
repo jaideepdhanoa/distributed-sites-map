@@ -250,7 +250,7 @@ const dealColumns: LegacyColumnDef<DealProps>[] = [
   {
     id: "cash_flow",
     accessorFn: (row) => row.figures_status === "withheld" ? "Package figures not shown" : (row.stated_cash_flow_display || ""),
-    header: "Cash flow",
+    header: "EBITDA",
   },
   { accessorKey: "miles_to_depot", header: "Depot" },
   { accessorKey: "checked_live", header: "Checked" },

@@ -219,7 +219,7 @@ test("the sample site overview uses the same P&L as the Financials card", async 
   const linked = page.locator(mobile ? ".pnl-phone-line[data-linked=true] button" : ".pnl-desktop td[data-linked=true]").first();
   await expect(linked).toContainText("$520,000");
   await page.getByRole("button", {name:"Close profit and loss"}).click();
-  await page.getByRole("tab", {name:"Site fit",exact:true}).click();
+  await page.getByRole("tab", {name:"Layout",exact:true}).click();
   const numbersList = page.locator("#panel-numbers .kv");
   await expect(numbersList).toContainText("$1,000,000");
   await expect(numbersList).toContainText("$520,000");
@@ -278,7 +278,7 @@ test("screen power evidence and trace acquisition pricing", async ({page}) => {
   await action.click();
   await expect(page.getByRole("dialog")).toContainText("No open follow-up");
   await page.getByRole("button",{name:"Close evidence request"}).click();
-  await page.getByRole("tab",{name:"Site fit"}).click();
+  await page.getByRole("tab",{name:"Layout"}).click();
   await expect(page.locator(".power-evidence")).toContainText("On-site capacity unconfirmed");
   await expect(page.locator(".power-evidence")).toContainText("2.1 MW");
   await page.getByRole("tab",{name:"Financials"}).click();

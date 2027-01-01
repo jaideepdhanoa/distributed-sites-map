@@ -1,6 +1,7 @@
 import { spaceMapColors } from "../lib/spaces/mapColors";
 import {mapChargingRangeMatches} from "../scripts/map-charging-range.cjs";
 import {headlineFootprint} from "../lib/charging/calibration";
+import {listScreen} from "../lib/charging/listScreen";
 import {preliminaryCost} from "../lib/charging/preliminary";
 import type {DealProps} from "../lib/types";
 import type {PurchaseAssumptions} from "../lib/purchaseReview";
@@ -314,13 +315,16 @@ test("open released charging ranges from the Phoenix list",async({page},info)=>{
   const estimate=sampled.charging!.preliminary!;
   if (!("layouts" in estimate)) throw Error("Expected a priced layout");
   const index=ids.indexOf(sampled.deal_id);
+  const screen=listScreen(sampled);
+  const listed=screen.preferred?.base ?? screen.workingLayout?.baseCost ?? screen.cost.amount;
+  // The Phoenix list leads with the preferred or saved layout cost.
+  expect(listed).not.toBeNull();
+  expect((await rows.nth(index).innerText()).includes("$" + listed!.toFixed(2))).toBe(true);
   const utility=sampled.charging?.utility;
   if (utility) {
     const layout=estimate.layouts[Number(utility.key)];
     expect(Boolean(layout)).toBe(true);
-    const base=amounts(utility.price,2), higher=amounts(utility.highPrice,2);
-    // Compare privately so assertion messages do not publish site prices.
-    expect((await rows.nth(index).innerText()).includes(base)).toBe(true);
+    const higher=amounts(utility.highPrice,2);
     await page.goto("/charging?site="+encodeURIComponent(sampled.deal_id)+"&view=explain&basis=utility");
     const panel=page.getByRole("region",{name:"Charging layout comparison"});
     await expect(panel).toBeVisible();
@@ -332,7 +336,6 @@ test("open released charging ranges from the Phoenix list",async({page},info)=>{
   }
   const layout=estimate.layouts[0];
   const base=amounts(layout.base.perCharge,2), higher=amounts(layout.downside.perCharge,2);
-  await expect(rows.nth(index)).toContainText(base);
   await page.goto("/charging?site="+encodeURIComponent(sampled.deal_id)+"&view=explain&basis=screen");
   const panel=page.getByRole("region",{name:"Preliminary site cost"});
   await expect(panel.locator(".screen-result")).toContainText(base);

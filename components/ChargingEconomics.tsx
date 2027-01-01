@@ -24,7 +24,7 @@ import {ChargingExplanation} from "./ChargingExplanation";
 import { changeValue, explanationUrl, planning, reviseSource, sourceValue, trialValue, workingEconomicsHref } from "@/lib/charging/evidence";
 
 import {listScreen} from "@/lib/charging/listScreen";
-import {calibratedCase,headlineFootprint,higherUtilityCase,onHeadlineFootprint,stallFollowers} from "@/lib/charging/calibration";
+import {calibratedCase,headlineFootprint,higherUtilityCase,onHeadlineFootprint,stallFollowers,workingLayoutFootprint} from "@/lib/charging/calibration";
 import {readListTrial} from "@/lib/charging/listTrial";
 import type {SavedScreen} from "@/lib/charging/screenLedger";
 
@@ -63,7 +63,7 @@ export function ChargingEditor({site,revision,explain=false,screenId,basis:reque
   // One page answers every cost link: the cost ledger, expanded at #cost, with the operating assumptions, the higher utility estimate
   // and named scenarios. A saved case or a case link from an older detailed-case URL opens on that scenario.
   // Only a site with nothing priced yet still falls through to the case editor, its evidence request or its screening view.
-  const head=headlineFootprint(c);
+  const head=requestedBasis==="working" ? workingLayoutFootprint(working) : headlineFootprint(c);
   const sharedOfferKey = pinnedLayout ?? (requestedBasis==="offer" ? c?.offerCase?.key : undefined);
   const sharedOffer = sharedOfferKey?.startsWith("working/");
   if (sharedOffer && (head?.model!=="working" || sharedOfferKey!=="working/"+head.mixId ||

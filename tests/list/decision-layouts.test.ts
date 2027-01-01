@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { decisionLayoutsFrom, headlineDecision } from "../../lib/charging/decisionLayouts";
 import { pipelineCost } from "../../lib/charging/pipelineCost";
-import { headlineFootprint } from "../../lib/charging/calibration";
+import { headlineFootprint, workingLayoutFootprint } from "../../lib/charging/calibration";
 import type { ChargingSummary } from "../../lib/charging/summary";
 import type { VisitAnalysis } from "../../lib/spaces/visitAnalysis";
 import type { WorkingLayout } from "../../lib/charging/workingLayout";
@@ -13,6 +13,7 @@ const working = {
   support: "conditional", supportedStalls: 0, benchmark: 20.03, parts: [], layoutRevision: "a",
   order: 1, price: 1, baseUtility: 1, higherUtility: 2, retainedCash: 0, conversionCost: 0, annualDisplaced: 0,
   asOf: "2026-12-01", source: "https://example.com/review",
+  ledger: { inputs: { stalls: 8, upgrade: 1 }, proxy: 20 },
 } as WorkingLayout;
 
 const analysis = {
@@ -39,4 +40,8 @@ test("the preferred field-test layout supplies the headline while the saved pair
   assert.equal(head?.stalls, 10);
   assert.equal(head?.higherUpgrade, 1500);
   assert.notEqual(head?.higherUpgrade, head?.upgrade);
+  const filed = workingLayoutFootprint(working);
+  assert.equal(filed?.headline, 22.18);
+  assert.equal(filed?.mixId, "saved-8");
+  assert.notEqual(filed?.headline, head?.headline);
 });

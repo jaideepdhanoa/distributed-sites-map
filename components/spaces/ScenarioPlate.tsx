@@ -136,7 +136,7 @@ export default function ScenarioPlate(props:Props) {
         {data.cases.map(c=>{
           const conflict=c.route?.status==="conflict";
           const stalls=conflict?0:c.drawing.rows.reduce((n,r)=>n+r.count,0);
-          return <option key={c.id} value={c.id}>{c.title} · {stalls} {stalls===1?"stall":"stalls"}{conflict?" conditional":""}</option>;
+          return <option key={c.id} value={c.id}>{c.title.replace(new RegExp("^" + (stalls || 0) + "\\s*(?:stalls?)?\\s*[·.\\-:]\\s*", "i"), "")} · {stalls} {stalls===1?"stall":"stalls"}{conflict?" conditional":""}</option>;
         })}
       </select>
     </label>}

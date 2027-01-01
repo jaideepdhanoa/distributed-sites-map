@@ -7,6 +7,7 @@ import type { LayoutCost, PreliminaryCost } from "./preliminary";
 import type { ChargingSummary } from "./summary";
 import type { WorkingLayout } from "./workingLayout";
 import { headlineDecision } from "./decisionLayouts";
+import { layoutLabel } from "../decisionCopy";
 
 import { publishedCost } from "./costPerCharge";
 function printedCents(price:number){
@@ -40,7 +41,7 @@ export function displayedFit(fit?:PipelineFit, c?:ChargingSummary, estimate:Prel
   const preferred = headlineDecision(c?.decisionLayouts);
   if (preferred && estimate === c?.preliminary) {
     return {...fit, count:preferred.stalls, value:counted(preferred.stalls,"drawn stall","drawn stalls"),
-      basis:"Preferred layout · "+preferred.title+" · "+preferred.condition};
+      basis:"Preferred layout · "+layoutLabel(preferred.stalls, preferred.title)+" · "+preferred.condition};
   }
   const working = c?.workingLayout;
   if (working && estimate === c?.preliminary) {
@@ -101,7 +102,7 @@ export function displayedDepot(c:ChargingSummary) {
 export function preferredLayoutCost(preferred: NonNullable<ReturnType<typeof headlineDecision>>) {
   if (preferred.base == null) return {value:"Preferred layout needs review", amount:null, basis:preferred.condition};
   return {value:amounts(preferred.base,2), amount:preferred.base,
-    basis:["Preferred layout", counted(preferred.stalls,"stall","stalls"), preferred.title, preferred.condition].filter(Boolean).join(" · ")};
+    basis:["Preferred layout", layoutLabel(preferred.stalls, preferred.title), preferred.condition].filter(Boolean).join(" · ")};
 }
 
 export function pipelineCost(charging?: ChargingSummary) {

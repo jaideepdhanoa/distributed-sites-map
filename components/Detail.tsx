@@ -316,7 +316,7 @@ function SummaryStrip({ deal, site, signedIn, pending, pnl }: { deal: DealProps;
   const contactPhone = phone || correspondence.contact?.phone || "";
   void ask; void cash; void cost; void next; void normalized; void statedEmpty; void statedLabel; void showNormalized; void earningsLabel; void earningsValue;
   return <DecisionSummary deal={deal} site={site} signedIn={signedIn} tiles={pnl.tiles} pending={pending}
-    contact={{ name: contactName, email: contactEmail, phone: contactPhone }} />;
+    contact={{ name: contactName, email: contactEmail, phone: contactPhone }} contactPending={signedIn && !correspondence.settled} />;
 }
 
 function visibleChips(deal: DealProps, signedIn: boolean): TagView[] {

@@ -6,6 +6,7 @@ import { type Aerial, type Zone, kinds, outlineDimensions } from "@/lib/spaces/o
 import { rowClearance, sketchCase, type RowSpec } from "@/lib/spaces/parcelLayout";
 import { screenLedger, validChange, type Changes, type LedgerBasis } from "@/lib/charging/screenLedger";
 import ScenarioPlate from "./ScenarioPlate";
+import { layoutTitle } from "@/lib/decisionCopy";
 import type { GuideMode } from "@/lib/spaces/layoutAnnotations";
 
 type Layout=Analysis["cases"][number];
@@ -186,7 +187,7 @@ export default function VisitAnalysis({data,image}:{data:Analysis;image?:Aerial}
             const base=c.ledger?screenLedger(c.ledger).perCharge:null;
             const high=c.ledger&&c.high!=null?screenLedger(c.ledger,{upgrade:c.high}).perCharge:null;
             return <tr key={c.id}>
-              <th scope="row"><button type="button" className="text-link" aria-pressed={item?.id===c.id} onClick={()=>select(c.id)}>{c.title}</button></th>
+              <th scope="row"><button type="button" className="text-link" aria-pressed={item?.id===c.id} onClick={()=>select(c.id)}>{layoutTitle(stalls || count(c), c.title)}</button></th>
               <td>{stalls}{conflict?" conditional":""}</td>
               <td>{conflict?"Withheld":price(base)}</td>
               <td>{conflict?"Withheld":price(high)}</td>
@@ -201,7 +202,7 @@ export default function VisitAnalysis({data,image}:{data:Analysis;image?:Aerial}
           {cases.map(c=>{
             const conflict=c.route?.status==="conflict";
             const stalls=conflict?0:count(c);
-            return <option key={c.id} value={c.id}>{c.title} · {stalls} {stalls===1?"stall":"stalls"}{conflict?" conditional":""}</option>;
+            return <option key={c.id} value={c.id}>{layoutTitle(stalls || count(c), c.title)} · {stalls} {stalls===1?"stall":"stalls"}{conflict?" conditional":""}</option>;
           })}
         </select>
       </label>

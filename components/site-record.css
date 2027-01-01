@@ -63,7 +63,7 @@
 .record-identity .card-chips { margin: 8px 0 0; }
 .record-identity .stage-decision { font-size: 12px; }
 .site-record > .panel-tabs {
-  flex: none; display: flex; flex-wrap: nowrap; gap: 12px; margin: 0;
+  flex: none; display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 0;
   padding: 0 var(--record-gutter) 0 var(--record-gutter); padding-inline-end: calc(var(--record-gutter) + 12px); overflow-x: auto; scrollbar-width: thin;
   border-bottom: 1px solid var(--record-rule); background: var(--paper-card);
 }

@@ -5,17 +5,13 @@ import { decisionLayoutRows, type DecisionLayouts } from "@/lib/charging/decisio
 import { displayedDepot, pipelineCost } from "@/lib/charging/pipelineCost";
 import { acquisitionPrice, askingView } from "@/lib/selection/acquisitionPrice";
 import { cashTile } from "@/lib/keyNumbers";
-import { attractivenessLine, decisionNext, decisionRisk, depotComparison, layoutLabel } from "@/lib/decisionCopy";
+import { attractivenessLine, decisionNext, decisionRisk, depotComparison, earningsConflictNote, layoutLabel } from "@/lib/decisionCopy";
 import { isEmptyPhrase, normalizeMoneyText, plainDollars } from "@/lib/displayMoney";
 import type { DealProps, SiteProps } from "@/lib/types";
 import type { PnlTiles } from "./FinancialsEntry";
 import EmptyValue from "./EmptyValue";
 
 const roleLabel = { preferred: "Preferred", fallback: "Fallback", saved: "Saved working layout" } as const;
-
-function moneyKey(value: string) {
-  return value.replace(/[^\d.-]/g, "");
-}
 
 export function LayoutCostTable({ layouts, depot }: { layouts?: DecisionLayouts; depot?: number | null }) {
   const rows = decisionLayoutRows(layouts);
@@ -45,13 +41,14 @@ function moneyOrMissing(value: string, hint: string) {
   return isEmptyPhrase(value) ? <EmptyValue hint={hint} /> : value;
 }
 
-export default function DecisionSummary({ deal, site, signedIn, tiles, pending, contact, compact = false }: {
+export default function DecisionSummary({ deal, site, signedIn, tiles, pending, contact, contactPending = false, compact = false }: {
   deal: DealProps;
   site?: SiteProps | null;
   signedIn: boolean;
   tiles: PnlTiles | null;
   pending: boolean;
   contact: { name: string; email: string; phone: string };
+  contactPending?: boolean;
   compact?: boolean;
 }) {
   const review = deal.opportunityReview?.primary;
@@ -66,11 +63,15 @@ export default function DecisionSummary({ deal, site, signedIn, tiles, pending, 
   const stated = signedIn && !cash.hidden && deal.stated_cash_flow_display ? normalizeMoneyText(deal.stated_cash_flow_display) : signedIn && !cash.hidden && deal.stated_cash_flow != null ? normalizeMoneyText(cash.value) : "";
   const purchaseCash = deal.purchase?.inputs?.cash != null ? plainDollars(deal.purchase.inputs.cash) : "";
   const retainedCash = deal.charging?.workingLayout?.retainedCash != null ? plainDollars(deal.charging.workingLayout.retainedCash) : "";
-  const knownEarnings = [stated, statementCash, purchaseCash, retainedCash].filter(value => value && !isEmptyPhrase(value));
-  const earningsConflict = !pending && new Set(knownEarnings.map(moneyKey).filter(Boolean)).size > 1;
+  const earningsNote = pending ? "" : earningsConflictNote([
+    { label: "Pipeline", value: stated },
+    { label: "statement", value: statementCash },
+    { label: "purchase notes", value: purchaseCash },
+    { label: "cost notes", value: retainedCash && retainedCash !== purchaseCash ? retainedCash : "" },
+  ]);
   const knownAsk = !isEmptyPhrase(ask.amount) && ask.amount !== "Current ask unknown" ? ask.amount : "";
   const why = attractivenessLine(review?.rationale, deal.decision_reason, (deal as DealProps & { summary_why?: string }).summary_why, site?.summary_why);
-  const risk = decisionRisk(deal) || "Confirm the remaining site checks.";
+  const risk = decisionRisk(deal);
   const next = decisionNext(deal);
   const owner = review?.owner || "Decision owner unassigned";
   const due = review?.revisitOn || "";
@@ -94,17 +95,17 @@ export default function DecisionSummary({ deal, site, signedIn, tiles, pending, 
         {preferred?.high != null ? " · " + amounts(preferred.high, 2) + " higher" : deal.charging?.workingLayout?.higherCost != null ? " · " + amounts(deal.charging.workingLayout.higherCost, 2) + " higher" : ""}
         {depot != null && <small>Depot benchmark {amounts(depot, 2)}</small>}
       </>}</dd></div>
-      <div><dt>Top risk</dt><dd className="decision-line">{risk}</dd></div>
+      <div><dt>Top risk</dt><dd className="decision-line">{risk || <EmptyValue hint="Check the site risks" />}</dd></div>
       <div className="decision-next"><dt>Next action</dt><dd className="decision-line">{next || <EmptyValue hint="Choose the next check" />}<small>{owner}{due ? " · due " + due : ""}</small></dd></div>
       <div><dt>Ask</dt><dd>{!signedIn ? <EmptyValue /> : moneyOrMissing(knownAsk, "Check the listing")}{askConflict && <small>{ask.detail}</small>}{ask.label && !askConflict && <small>{ask.label}</small>}</dd></div>
       <div><dt>Earnings</dt><dd>
         {pending ? "Checking statement…" : stated && !isEmptyPhrase(stated) ? stated : statementCash && !isEmptyPhrase(statementCash) ? <>{statementCash}<small>{[deal.statementCash?.period, "Statement", "unverified against the pipeline figure"].filter(Boolean).join(" · ")}</small></> : <EmptyValue hint="Ask for earnings" />}
-        {earningsConflict && <small>{[stated && "Pipeline " + stated, statementCash && "statement " + statementCash, purchaseCash && "purchase notes " + purchaseCash, retainedCash && retainedCash !== purchaseCash && "cost notes " + retainedCash].filter(Boolean).join(" and ")} disagree. Both stay on file with their sources.</small>}
+        {earningsNote && <small>{earningsNote}</small>}
         {deal.purchase?.inputs?.normalized != null && <small>Normalized {plainDollars(deal.purchase.inputs.normalized)}</small>}
       </dd></div>
       <div><dt>Contact</dt><dd className="contact-actions">
         {contact.name || phone || contact.email || "No contact on file"}
-        {!phone && !contact.email && <small>No phone or email on file</small>}
+        {!phone && !contact.email && (contactPending ? <small>Checking contact…</small> : <small>No phone or email on file</small>)}
         <span>
           {phone && <a className="paper-btn" href={"tel:" + phone}>Call</a>}
           {contact.email && <a className="paper-btn" href={"mailto:" + contact.email}>Email</a>}

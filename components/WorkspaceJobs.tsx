@@ -38,7 +38,11 @@ export default function WorkspaceJobs({active, shortlistHref, canViewDepotCandid
     Review{badge.count > 0 && <span className="count-badge" title="Open items in this review queue" data-testid="queue-count">{badge.count}</span>}
     {badge.label && badge.count > 0 && <span className="split" data-testid="review-scope">{badge.label}</span>}
   </button>;
-  return <nav className="workspace-jobs" aria-label="Acquisition workspace">
+  return <nav className="workspace-jobs" aria-label="Acquisition workspace" onClick={(event) => {
+    const target = event.target as HTMLElement | null;
+    if (target?.closest(".workspace-more-phone") || target?.closest(".workspace-more-menu")) return;
+    setMore(false);
+  }}>
     {(["universe","pipeline"] as const).map(mode => (
       <button key={mode} type="button" className={active === mode ? "chip on" : "chip"} aria-current={active === mode ? "page" : undefined}
         title={mode === "universe" ? "Find properties and compare locations" : "Acquisition pipeline"}

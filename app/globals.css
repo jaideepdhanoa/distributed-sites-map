@@ -1274,6 +1274,8 @@ th:hover .col-tools, th:focus-within .col-tools, .col-tools.has-active { opacity
 .list-cards .site-address { font-size: var(--type-cap); color: var(--ink-3); font-weight: 450; }
 table { width: 100%; border-collapse: collapse; font-size: var(--type-body); }
 th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.decision-cost-table th, .decision-cost-table td { white-space: normal; overflow-wrap: anywhere; max-width: 18rem; }
+.cell-clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; }
 th { position: sticky; top: 0; background: #faf7f1; cursor: pointer; }
 tr.on { background: #eef5f0; }
 tr { cursor: pointer; }
@@ -3804,6 +3806,7 @@ button.paper-btn.on,
     max-width: calc(100% - 16px);
     z-index: 4;
   }
+  .shell:has(.phone-peek) .map-corner { bottom: 96px; }
   .shell.drawer-open .map-corner { bottom: calc(var(--sheet-h, 45vh) + 8px); }
   .shell:has(.layers.open) .map-corner {
     position: fixed;
@@ -4170,6 +4173,7 @@ button.mobile-search { white-space: nowrap; overflow: hidden; text-overflow: ell
 
 /* Job navigation stays in the same place across the acquisition workspace. */
 .bar .workspace-jobs { display:flex; align-items:stretch; width:100%; gap:18px; padding:0 16px; background:#173e33; color:#fffdf7; }
+.workspace-jobs .workspace-more-desktop { display: flex; align-items: stretch; gap: 18px; }
 .workspace-jobs .chip, .workspace-jobs .review-launch { position:relative; display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:38px; height:auto; margin:0; border:0; border-radius:0; padding:0 5px; background:transparent; color:#e7ece7; box-shadow:none; font-weight:550; }
 .workspace-jobs .chip.on, .workspace-jobs .review-launch.on, .workspace-jobs button:hover { color:white; background:transparent; box-shadow:inset 0 -3px #dfb986; }
 .workspace-jobs a.chip { text-decoration:none; white-space:nowrap; }

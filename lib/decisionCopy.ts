@@ -1,34 +1,67 @@
 import type { DealProps } from "./types";
 
 const LAYOUT_RESTATEMENT = /per charge|\$\s?\d|stalls?|utility|saved (?:working )?layout|higher power|base\s*\/|conditional fit/i;
-const PLACE_FACT = /location|corridor|frontage|acre|parcel|operator|lease|traffic|highway|corner lot|lot size|open land|tenant|owner/i;
+const SCREENING_ONLY = /^(?:not screened yet\.?|county check confirmed\b.*)$/i;
+const MEASUREMENT_ONLY = /\b\d+(?:\.\d+)?\s*(?:ac|acre|acres|sq\.?\s*ft)\b/i;
 
-/** A filed reason the site is attractive. Layout and cost restatements are left out. */
+/** A filed reason the site is attractive. Layout, cost, and screening restatements are left out. */
 export function attractivenessLine(...candidates: Array<string | null | undefined>) {
   for (const candidate of candidates) {
     const text = (candidate || "").replace(/\s+/g, " ").trim();
-    if (!text) continue;
+    if (!text || SCREENING_ONLY.test(text)) continue;
     const layoutHits = text.match(new RegExp(LAYOUT_RESTATEMENT, "gi"))?.length ?? 0;
-    if (layoutHits >= 2 && !PLACE_FACT.test(text)) continue;
-    if (layoutHits >= 1 && /per charge/i.test(text) && !PLACE_FACT.test(text)) continue;
+    if (layoutHits >= 1) continue;
+    if (MEASUREMENT_ONLY.test(text) && text.length < 80) continue;
     return text;
   }
   return "";
 }
 
+function filedText(value?: string | null) {
+  return (value || "").replace(/\s+/g, " ").trim();
+}
+
 export function decisionRisk(deal: DealProps) {
   const chip = deal.chips?.find((item) => item.family === "biggest_gap");
-  return (chip?.note || deal.charging?.fitReview?.next || chip?.label || "").replace(/\s+/g, " ").trim();
+  const filed = [
+    chip?.note,
+    deal.charging?.fitReview?.next,
+    deal.stage_blocker,
+    deal.charging?.decisionLayouts?.preferred?.condition,
+    chip?.label,
+  ].map(filedText).find(Boolean);
+  return filed || "";
+}
+
+export function earningsConflictNote(figures: Array<{ label: string; value: string }>) {
+  const known = figures.filter((item) => {
+    const value = item.value.replace(/\s+/g, " ").trim();
+    if (!value) return false;
+    const amount = Number(value.replace(/[^\d.-]/g, ""));
+    return Number.isFinite(amount) && amount !== 0;
+  });
+  const distinct = new Set(known.map((item) => item.value.replace(/[^\d.-]/g, "")));
+  if (distinct.size < 2) return "";
+  const parts = known.map((item) => item.label + " " + item.value);
+  const joined = parts.length === 2 ? parts.join(" and ") : parts.join("; ");
+  const stay = parts.length === 2 ? "Both stay on file with their sources." : "Each stays on file with its source.";
+  return joined + " disagree. " + stay;
 }
 
 export function decisionNext(deal: DealProps) {
   return (deal.opportunityReview?.primary.next || deal.next_step || "").replace(/\s+/g, " ").trim();
 }
 
-export function layoutLabel(stalls: number, title: string) {
+export function layoutTitle(stalls: number, title: string) {
   const clean = title.replace(/\s+/g, " ").trim();
-  const withoutCount = clean.replace(new RegExp("^" + stalls + "\\s*(?:stalls?)?\\s*[·.\\-:]\\s*", "i"), "");
-  return stalls + " stalls · " + (withoutCount || clean);
+  const withoutCount = clean
+    .replace(new RegExp("^" + stalls + "\\s*(?:stalls?)?\\s*[·.\\-:]\\s*", "i"), "")
+    .replace(new RegExp("^" + stalls + "\\s+", "i"), "");
+  return withoutCount || clean;
+}
+
+export function layoutLabel(stalls: number, title: string) {
+  return stalls + " stalls · " + layoutTitle(stalls, title);
 }
 
 export function depotComparison(base: number | null, high: number | null, depot: number | null, money: (value: number) => string) {
@@ -44,10 +77,20 @@ export function sourceDate(date?: string | null) {
 }
 
 /** Show a saved-layout note once when the review reason already repeats the condition. */
+function collapseRepeats(text: string) {
+  const seen = new Set<string>();
+  return text.split(/(?<=[.!?])\s+/).filter((part) => {
+    const key = part.replace(/\s+/g, " ").trim().toLowerCase();
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).join(" ");
+}
+
 export function savedLayoutNote(condition: string, reason: string, priced: boolean) {
   const note = condition.trim();
   const review = reason.trim();
-  if (priced) return note;
-  if (review && note && review.includes(note)) return review;
-  return [note, review].filter(Boolean).join(" ");
+  if (priced) return collapseRepeats(note);
+  if (review && note && review.toLowerCase().includes(note.toLowerCase())) return collapseRepeats(review);
+  return collapseRepeats([note, review].filter(Boolean).join(" "));
 }

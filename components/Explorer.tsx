@@ -2071,7 +2071,15 @@ export default function Explorer() {
     return showDroppedRows && deal.stage_group === "dropped";
   }
   const pipelineViewDeals = dealRows.filter(pipelineViewDeal);
-  const mappedActive = funnel === "pipeline" ? pipelineViewDeals.filter((deal) => dealPoint(deal)).length : mappedCount;
+  const pipelineActiveDeals = dealRows.filter((deal) => {
+    if (isProtectedId(deal.deal_id)) return false;
+    if (deal.kind !== "pipeline" && deal.kind !== "land") return false;
+    if (!dealAllowed(deal)) return false;
+    if (!deal.stage || deal.stage_group === "dropped" || /dropped|off[ -]?market/i.test(deal.stage)) return false;
+    return true;
+  });
+  const mappedActive = funnel === "pipeline" ? pipelineActiveDeals.filter((deal) => dealPoint(deal)).length : mappedCount;
+  const reachHidden = funnel === "pipeline" ? pipelineActiveDeals.filter((deal) => !inReach(deal, reach)).length : 0;
   function universeCountSites() {
     const pool = catalogSites.length ? catalogSites : sites;
     const step: StageId = allStages || universeWide ? "universe" : stage;
@@ -2090,7 +2098,7 @@ export default function Explorer() {
     }
     return [...byId.values()];
   }
-  const marketView = shownMarketCounts(funnel === "pipeline" ? pipelineViewDeals : universeCountSites(), selectedMarket);
+  const marketView = shownMarketCounts(funnel === "pipeline" ? pipelineActiveDeals : universeCountSites(), selectedMarket);
   const activeStepLabel = funnel === "pipeline"
     ? outsideGroup ? "Outside service area" : allPipes || pipelineWide ? "All deals" : PIPE_STEPS.find(item => item.id === pipeStage)?.label || "Desk screen"
     : allStages || universeWide ? "All sites" : STEPS.find(item => item.id === stage)?.label || "Open land";
@@ -2358,7 +2366,7 @@ export default function Explorer() {
               const totals = marketView.totals;
               return (
                 <>
-                  <button type="button" className={selectedMarket === "all" ? "chip on" : "chip"} data-testid="market-all" onClick={() => jump("all")}>All {totals.All.toLocaleString("en-US")} active · {mappedActive.toLocaleString("en-US")} mapped</button>
+                  <button type="button" className={selectedMarket === "all" ? "chip on" : "chip"} data-testid="market-all" onClick={() => jump("all")}>All {totals.All.toLocaleString("en-US")} active · {mappedActive.toLocaleString("en-US")} mapped{reachHidden ? " · " + reachHidden + " outside this reach" : ""}</button>
                   {CITIES.map((item) => (
                     <button key={item} className={selectedMarket === item ? "chip on" : "chip"} type="button" data-testid={`market-${item}`} onClick={() => jump(item)}>
                       {item === "PHX" ? "Phoenix" : item === "LAS" ? "Las Vegas" : "Miami"} {totals[item].toLocaleString("en-US")}
@@ -2374,7 +2382,7 @@ export default function Explorer() {
           <label className="city-pick only-mobile">
             <span className="sr">City</span>
             <select aria-label="City" value={selectedMarket} onChange={(event) => jump(event.target.value)} className="secondary">
-              <option value="all">All markets ({marketView.totals.All} active · {mappedActive} mapped)</option>
+              <option value="all">All markets ({marketView.totals.All} active · {mappedActive} mapped{reachHidden ? " · " + reachHidden + " outside this reach" : ""})</option>
               <option value="PHX">Phoenix ({marketView.totals.PHX})</option>
               <option value="LAS">Las Vegas ({marketView.totals.LAS})</option>
               <option value="MIA">Miami ({marketView.totals.MIA})</option>

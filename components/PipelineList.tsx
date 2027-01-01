@@ -15,6 +15,8 @@ import { useSearchParams } from "next/navigation";
 import { reviewLink, rememberReviewPosition, restoreReviewPosition, setReviewFilter } from "@/lib/reviewNavigation";
 import { FinanceFilters, financeMatch } from "./FinancialPortfolio";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { statementTiles } from "@/lib/pnl/cue";
+import type { PnlStatement } from "@/lib/pnl/statement";
 import { createPortal } from "react-dom";
 import type { DealProps } from "@/lib/types";
 import { inMapArea, type MapArea } from "@/lib/geoFilter";
@@ -192,7 +194,12 @@ function cell(row: PipelineRow, id: PipelineColumnId, signedIn: boolean) {
   if (family) {
     if (!signedIn && family.signedIn) return "—";
     if (id === "chip_gap") return decisionRisk(deal) || "—";
-    if (id === "chip_next") return decisionNext(deal) || "—";
+    if (id === "chip_next") {
+      const next = decisionNext(deal);
+      const risk = decisionRisk(deal);
+      if (next && risk && next === risk) return "Same as top risk";
+      return next || "—";
+    }
     return dealChips(deal, signedIn).find((chip) => chip.family === family.family)?.label || "—";
   }
   return checkedShort(deal.checked_live) || "—";
@@ -345,6 +352,29 @@ export default function PipelineList({
   const rows = useMemo(() => signedIn ? sourceRows.map(row => ({ ...row, screen:listScreen(row.deal, assumptions) })) : sourceRows,
     [sourceRows, assumptions, signedIn]);
   const unread = new Set(unreadIds || []);
+  const [statementCash, setStatementCash] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!signedIn) return undefined;
+    const missing = sourceRows.filter((row) => {
+      const cash = cashTile(row.deal);
+      return !cash.hidden && (!cash.value || cash.value === "—") && row.deal.statementCoverage === "present";
+    }).slice(0, 12);
+    if (!missing.length) return undefined;
+    let cancel = false;
+    Promise.all(missing.map(async (row) => {
+      const response = await fetch("/api/data/financials/" + encodeURIComponent(row.deal.deal_id), { cache: "no-store" });
+      if (!response.ok) return null;
+      const body = await response.json() as { pnl?: PnlStatement };
+      const tile = body.pnl ? statementTiles(body.pnl)?.cash.text : "";
+      return tile && tile !== "—" && !/not in/i.test(tile) ? [row.deal.deal_id, tile] as const : null;
+    })).then((found) => {
+      if (cancel) return;
+      const next: Record<string, string> = {};
+      for (const item of found) if (item) next[item[0]] = item[1];
+      if (Object.keys(next).length) setStatementCash((current) => ({ ...current, ...next }));
+    }).catch(() => undefined);
+    return () => { cancel = true; };
+  }, [signedIn, sourceRows]);
   const [moreOpen, setMoreOpen] = useState(false);
   const allowed = useMemo(() => allowedIds(PIPELINE_COLUMNS.map((column) => column.id), signedIn), [signedIn]);
   const fallback = useMemo(() => {
@@ -759,7 +789,8 @@ export default function PipelineList({
             if (signedIn && isQuickLube(row.deal.business_type)) return <NumberCell label="N/A" labelTitle="Wash cash flow does not apply." value={null} stats={strips.cash} direction="higher" format={fullMoney} />;
             if (!signedIn || cashTile(row.deal).hidden) return <span>{signedIn ? "" : "—"}</span>;
             const cashLabel = cashFlowListLabel(row.deal);
-            return <NumberCell label={cashLabel.text} labelTitle={cashLabel.title} value={row.deal.stated_cash_flow} stats={strips.cash} direction="higher" markNegative format={fullMoney} />;
+            const shown = cashLabel.text && cashLabel.text !== "—" ? cashLabel.text : statementCash[row.deal.deal_id] || cashLabel.text;
+            return <NumberCell label={shown} labelTitle={cashLabel.title} value={row.deal.stated_cash_flow} stats={strips.cash} direction="higher" markNegative format={fullMoney} />;
           }
           if (column === "revenue") return <NumberCell label={cell(row, "revenue", signedIn)} badge={signedIn && row.deal.stated_revenue != null ? basisBadge(row.deal.revenue_basis) : ""} value={signedIn ? row.deal.stated_revenue : null} stats={strips.revenue} direction="higher" format={fullMoney} labelTitle={row.deal.revenue_period || undefined} />;
           if (column === "askingRevenue") return <NumberCell label={cell(row, "askingRevenue", signedIn)} badge={signedIn && row.deal.revenue_multiple != null ? basisBadge(row.deal.revenue_multiple_basis) : ""} value={signedIn ? row.deal.revenue_multiple : null} stats={strips.askingRevenue} direction="lower" format={multipleText} labelTitle={row.deal.revenue_multiple_basis || undefined} />;
@@ -771,8 +802,10 @@ export default function PipelineList({
           const family = columnFamily(column);
           if (family) {
             if (column === "chip_gap" || column === "chip_next") {
-              const line = column === "chip_gap" ? decisionRisk(row.deal) : decisionNext(row.deal);
-              return line || "—";
+              const risk = decisionRisk(row.deal);
+              const next = decisionNext(row.deal);
+              const line = column === "chip_gap" ? risk : next && risk && next === risk ? "Same as top risk" : next;
+              return line ? <span className="cell-clamp" title={column === "chip_next" && next ? next : line}>{line}</span> : "—";
             }
             const chip = dealChips(row.deal, signedIn).find((item) => item.family === family.family);
             if (chip && (signedIn || !family.signedIn)) return <TagChip chip={chip} compact />;

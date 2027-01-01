@@ -8,6 +8,7 @@ for (const width of [1440, 390]) {
     await page.goto(SITE, { waitUntil: "domcontentloaded" });
     const card = page.locator("aside.site-record");
     await expect(card.getByTestId("decision-summary")).toBeVisible({ timeout: 30_000 });
+    await expect(card.getByText("Checking contact…")).toHaveCount(0);
     await expect(card.getByText("No phone or email on file")).toBeVisible();
 
     const summaryNotes = await card.locator(".working-acquisition-layout p").allTextContents();

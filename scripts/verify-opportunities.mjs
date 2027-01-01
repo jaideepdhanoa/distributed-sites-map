@@ -20,7 +20,7 @@ async function verifyOpportunities() {
     const parcels = existsSync(parcelsPath) ? JSON.parse(readFileSync(parcelsPath, "utf8")) : undefined;
     const layoutPath = "data/generated/space-layouts.json";
     const layouts = existsSync(layoutPath) ? JSON.parse(readFileSync(layoutPath,"utf8")) : undefined;
-    const read = await signedInReleaseReader("https://distributedsites.com", {
+    const read = await signedInReleaseReader(process.env.E2E_BASE_URL || "https://distributedsites.com", {
       username: process.env.E2E_USERNAME, password: process.env.E2E_PASSWORD,
     }, 45000, 90000);
     let verified = false;

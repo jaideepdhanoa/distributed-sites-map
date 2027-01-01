@@ -36,7 +36,7 @@ import { overlayDeals } from "@/lib/nda";
 import { loadNdaSnapshot } from "@/lib/ndaLoad";
 import { withPricing } from "@/lib/pricingLoad";
 import { overlayHeldStages } from "@/lib/changes/heldStage";
-import { commsContactForSite, overlayComms, overlayDealStages, readDeals } from "@/lib/changes/read";
+import { commsContactsForSites, overlayComms, overlayDealStages, readDeals } from "@/lib/changes/read";
 import { overlayStageFile } from "@/lib/stageOverlayLoad";
 import { omitProtectedDeals, omitProtectedSites } from "@/lib/protectedSite";
 import { workbookSizeReview } from "@/lib/charging/fitEvidence";
@@ -106,7 +106,12 @@ export async function loadMapDeals(role: ActionRole, includePurchase = true, rev
   const powerLinks=universe && catalogPowerRecords(omitProtectedSites(universe.features).map(f=>f.properties),features.map(f=>f.properties as DealProps));
   const comms = allowed ? await overlayComms(loadCommsSnapshot()) : null;
   const commsById = new Map((comms?.rows || []).map(row => [row.comms_id, row]));
-  const enriched = await Promise.all(features.map(async feature => {
+  const contactIds = allowed ? features.flatMap(feature => {
+    const id = (feature.properties as DealProps | undefined)?.deal_id;
+    return id ? [id] : [];
+  }) : [];
+  const storedContacts = allowed ? await commsContactsForSites(contactIds) : new Map();
+  const enriched = features.map(feature => {
     const raw = feature.properties as DealProps;
     const d = photoHolds.has(raw.deal_id) ? withDeferredPhotos(raw) : raw;
     const inputs = purchase?.sites[d.deal_id];
@@ -133,6 +138,21 @@ export async function loadMapDeals(role: ActionRole, includePurchase = true, rev
     const pendingDrop = active && pendingDrops ? pendingDropReason !== undefined : undefined;
     const record:DealProps={...d,...pausedOperating,pipelineTrack:track,pendingDrop,pendingDropReason,chargingSpace,chargingHold:chargingHold(selection?.[d.deal_id]),screening,statementCoverage,opportunityReview:reviewAtStage(reviews?.[d.deal_id], d.stage, d.decision_reason || d.chips?.find(c => c.family === "drop_reason")?.label),selectionResearch:research?.get(d.deal_id),...(inputs && purchase ? {purchase:{inputs,assumptions:purchase.assumptions,
       layout:layouts.get(d.deal_id)}} : {})};
+    if (allowed && comms) {
+      const ids = comms.sites[d.deal_id] || [];
+      const rows = ids.map(id => commsById.get(id)).filter((row): row is NonNullable<typeof row> => Boolean(row));
+      record.brokerAsks = brokerAsksFromComms(rows);
+      record.brokerAsk = brokerAskFromComms(rows);
+      record.brokerContact = contactFromComms(rows);
+      if (!record.brokerContact?.email) {
+        const stored = storedContacts.get(d.deal_id.toUpperCase());
+        if (stored) record.brokerContact = { name: record.brokerContact?.name || stored.name, email: stored.email, phone: record.brokerContact?.phone || stored.phone };
+      }
+      if (record.asking_price != null && !record.asking_price_as_of) {
+        const dated = commsDateForAmount(rows, record.asking_price);
+        if (dated) record.asking_price_as_of = dated;
+      }
+    }
     if (active && ["MIA","PHX","LAS"].includes(d.city) && !selection?.[d.deal_id]?.land) {
       if (workbookSizeIds.has(d.deal_id)) Object.assign(record, workbookSizeReview(record));
       record.charging=summarize(record,sourceRevision(record,purchase?.assumptions),saved?.get(d.deal_id),purchase?.assumptions,powerLinks?.siteFor(record));
@@ -144,27 +164,6 @@ export async function loadMapDeals(role: ActionRole, includePurchase = true, rev
       record.suggested_drop = record.opportunityReview.primary.rationale;
     }
     if (Object.keys(operatingApproaches).length) record.operatingApproaches = operatingApproaches;
-    if (allowed && comms) {
-      const ids = comms.sites[d.deal_id] || [];
-      const rows = ids.map(id => commsById.get(id)).filter((row): row is NonNullable<typeof row> => Boolean(row));
-      record.brokerAsks = brokerAsksFromComms(rows);
-      record.brokerAsk = brokerAskFromComms(rows);
-      record.brokerContact = contactFromComms(rows);
-      if (!record.brokerContact?.email) {
-        const stored = await commsContactForSite(d.deal_id);
-        if (stored) record.brokerContact = { name: record.brokerContact?.name || stored.name, email: stored.email, phone: record.brokerContact?.phone || stored.phone };
-      }
-      for (const input of record.opportunityReview?.planningInputs ?? []) {
-        if (input.kind === "Price" && !input.asOf) {
-          const dated = commsDateForAmount(rows, input.value);
-          if (dated) input.asOf = dated;
-        }
-      }
-      if (record.asking_price != null && !record.asking_price_as_of) {
-        const dated = commsDateForAmount(rows, record.asking_price);
-        if (dated) record.asking_price_as_of = dated;
-      }
-    }
     if (allowed && !record.stated_cash_flow && !record.stated_cash_flow_display) {
       const panel = loadFinancialPanel(record, true);
       const figure = panel?.figures.find(item => /ebitda|sde|cash flow|earnings/i.test(item.figure + " " + item.metric) && item.text);
@@ -172,7 +171,7 @@ export async function loadMapDeals(role: ActionRole, includePurchase = true, rev
       if (cash) record.statementCash = { text: cash, source: panel?.headline?.metric || figure?.metric || "Financial statement", period: figure?.periodLabel && !/^latest$/i.test(figure.periodLabel) ? figure.periodLabel : figure?.period || "" };
     }
     return {...feature,properties:record};
-  }));
+  });
   // Live decisions can change while the published workbook snapshot stays the same.
   return redactGmailPayload({ ...dropped, features: enriched });
 }

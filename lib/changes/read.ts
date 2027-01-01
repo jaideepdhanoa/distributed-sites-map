@@ -424,33 +424,57 @@ export function applyCommsRows(snapshot: CommsSnapshot, rows: CommsRecord[]): Co
   return { ...snapshot, rows, sites };
 }
 
+type CommsContact = { name: string; email: string; phone: string };
+
+function contactFromPayload(payload: Record<string, unknown>): CommsContact | null {
+  const email = firstAddress([payload.email, payload.contact_email, payload.from, payload.person, payload.summary].map((item) => text(item)).join(" "));
+  const phone = text(payload.phone) || text(payload.contact_phone);
+  const name = text(payload.person);
+  if (!email && !phone) return null;
+  return { name, email, phone };
+}
+
+function siteIdsFromPayload(siteId: string, payload: Record<string, unknown>): string[] {
+  const ids = [siteId, ...text(payload.site_ids).split(";")].map((id) => id.trim().toUpperCase()).filter(Boolean);
+  return [...new Set(ids)];
+}
+
 /** Sender address already stored on a comms record. Empty when the record has none. */
-export async function commsContactForSite(siteId: string): Promise<{ name: string; email: string; phone: string } | null> {
-  if (!actionsEnabled() || !siteId) return null;
+export async function commsContactForSite(siteId: string): Promise<CommsContact | null> {
+  const contacts = await commsContactsForSites(siteId ? [siteId] : []);
+  return contacts.get(siteId.trim().toUpperCase()) ?? null;
+}
+
+/** One comms_entries read for every requested site. Newest stored contact wins. */
+export async function commsContactsForSites(siteIds: string[]): Promise<Map<string, CommsContact>> {
+  const wanted = [...new Set(siteIds.map((id) => id.trim().toUpperCase()).filter(Boolean))];
+  const contacts = new Map<string, CommsContact>();
+  if (!actionsEnabled() || !wanted.length) return contacts;
   try {
     const result = await withSql((sql) =>
-      sql.query<{ payload: unknown }>(
-        `SELECT payload FROM comms_entries
-         WHERE upper(site_id) = upper($1)
+      sql.query<{ site_id: string; payload: unknown }>(
+        `SELECT site_id, payload FROM comms_entries
+         WHERE upper(site_id) = ANY($1::text[])
             OR EXISTS (
               SELECT 1 FROM unnest(string_to_array(coalesce(payload->>'site_ids', ''), ';')) AS token
-              WHERE upper(btrim(token)) = upper($1)
+              WHERE upper(btrim(token)) = ANY($1::text[])
             )
          ORDER BY coalesce(payload->>'at_iso', payload->>'at', '') DESC`,
-        [siteId],
+        [wanted],
       ),
     );
     for (const row of result.rows) {
       const payload = asObject(row.payload);
-      const email = firstAddress([payload.email, payload.contact_email, payload.from, payload.person, payload.summary].map((item) => text(item)).join(" "));
-      const phone = text(payload.phone) || text(payload.contact_phone);
-      const name = text(payload.person);
-      if (email || phone) return { name, email, phone };
+      const contact = contactFromPayload(payload);
+      if (!contact) continue;
+      for (const id of siteIdsFromPayload(row.site_id, payload)) {
+        if (wanted.includes(id) && !contacts.has(id)) contacts.set(id, contact);
+      }
     }
   } catch {
     console.error(JSON.stringify({ event: "comms_contact_fallback" }));
   }
-  return null;
+  return contacts;
 }
 
 export async function overlayComms(snapshot: CommsSnapshot, ids?: string[]): Promise<CommsSnapshot> {

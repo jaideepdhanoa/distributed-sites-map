@@ -37,7 +37,7 @@ export function sharedAcquisitionTable(rows: readonly SelectionRow[], url: URL) 
   const data = sharedAcquisitionRows(rows,url.searchParams).map(({row,filed,working,name,status,reason}) => {
     const priced = working?.status === "priced" ? working : undefined;
     return [filed.order,row.id,row.city,name,siteDeepLink(row.id),
-      working?.drawingAvailable ? new URL(workingDrawingHref(row.id,filed.mixId),url.origin).href : null,
+      working?.drawingAvailable ? new URL(workingDrawingHref(row.id,filed.mixId,undefined,working.layoutRevision),url.origin).href : null,
       filed.mixId,filed.stalls,working?.drawingAvailable ? filed.stalls : null,working?.support,status,filed.price,filed.baseUtility,filed.higherUtility,
       cents(priced?.baseCost),cents(priced?.higherCost),higherCostBasis(priced),cents(priced?.benchmark),filed.retainedCash,filed.conversionCost,filed.annualDisplaced,
       filed.condition,reason,filed.asOf,working?.layoutRevision,working?.parts.map(p => p.area+" ("+p.stalls+")").join(" · "),

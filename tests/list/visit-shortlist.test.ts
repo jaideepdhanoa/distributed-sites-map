@@ -90,7 +90,7 @@ test("visit cards and CSV distinguish an actual recommended layout from the larg
 });
 
 test("visit CSV labels the shared higher cost as filed or the +50% estimate",()=>{
-  const shared = {order:1, mixId:"m", status:"priced", drawingAvailable:false, stalls:9, price:2300000, baseCost:19.25, higherCost:20.5912, higherEstimated:false};
+  const shared = {order:1, mixId:"m", status:"priced", drawingAvailable:true, layoutRevision:"v4", stalls:9, price:2300000, baseCost:19.25, higherCost:20.5912, higherEstimated:false};
   const filed = {id:"PIPE-PHX-9200", name:"Filed higher", mapped:true, city:"PHX", financeVisible:true, charging:{workingLayout:shared}} as unknown as SelectionRow;
   const estimated = {id:"PIPE-MIA-9201", name:"Estimated higher", mapped:true, city:"MIA", financeVisible:true,
     charging:{workingLayout:{...shared, higherCost:17.2123, higherEstimated:true}}} as unknown as SelectionRow;
@@ -108,6 +108,9 @@ test("visit CSV labels the shared higher cost as filed or the +50% estimate",()=
   assert.equal(header[at("Shared higher cost basis") + 1], "Shared case status");
   const rows = lines.slice(1).map(cells);
   const byId = Object.fromEntries(rows.map(r => [r[at("Site ID")], r]));
+  const link = new URL(byId[filed.id][at("Shared drawing URL")]);
+  assert.equal(link.searchParams.get("spaceRevision"), "v4");
+  assert.equal(link.searchParams.get("mix"), shared.mixId);
   assert.equal(byId[filed.id][at("Shared higher cost per charge")], "20.59");
   assert.equal(byId[filed.id][at("Shared higher cost basis")], "Filed");
   assert.equal(byId[estimated.id][at("Shared higher cost per charge")], "17.21");

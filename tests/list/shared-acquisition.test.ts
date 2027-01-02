@@ -30,6 +30,7 @@ test("shared review and export use the same current drawing, terms, reviewed ord
   assert.equal(drawing.searchParams.get("spaceSite"),site.id);
   assert.equal(drawing.searchParams.get("mix"),"court A+B");
   assert.equal(drawing.searchParams.get("city"),site.city);
+  assert.equal(drawing.searchParams.get("spaceRevision"),"v3");
   assert.equal(priced["Drawn stalls"],7);
   assert.equal(priced["Base cost per charge"],14.32);
   assert.equal(priced["Supported stalls"],0);

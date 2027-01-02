@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 import { catalogPowerRecords } from "@/lib/powerLinkIndex";
 import type { DealProps, SiteProps } from "@/lib/types";
 import { actionsEnabled, withSql } from "@/lib/actions/db";
-import { createHash } from "node:crypto";
+import { drawingRevision } from "@/lib/spaces/drawingRevision";
 import { resolveSpaceAssessments } from "@/lib/spaces/portfolioLoad";
 import { photoReviewDeferred } from "@/lib/spaces/groundLocation";
 import { withDeferredPhotos } from "@/lib/photos";
@@ -98,8 +98,7 @@ export async function loadMapDeals(role: ActionRole, includePurchase = true, rev
   const selection = readGeneratedOptional("selection-inputs.json") as Record<string,Inputs> | undefined;
   const layouts = new Map(outlines?.reviewsAvailable ? outlines.sites.map(site => {
     const zones = site.zones.filter(zone => zone.kind !== "clear");
-    const revision = createHash("sha256").update(JSON.stringify([site.revision, site.frame.id,
-      site.frame, site.zones])).digest("hex").slice(0,12);
+    const revision = site.layoutRevision ?? drawingRevision(site);
     return [site.id, { revision, zones: zones.map(zone => zone.label), stalls:zones.map(zone=>{const fit=checkSpaceFit(zone,site.frame);return ["interior","footprint","measure"].includes(fit.check)?null:fit.inside?.[0]??null;}) }] as const;
   }) : []);
   const universe=allowed ? readGeneratedOptional("sites.geojson") as {features:{properties:SiteProps}[]}|undefined : undefined;

@@ -32,7 +32,7 @@ import { outlineId } from "@/lib/spaces/outlineAnchor";
 import { reviewBody } from "@/lib/spaces/optionReview";
 import { MissingSpaceSite } from "./MissingSpaceSite";
 import { clearPreview, resolvePreview, selectPreview } from "@/lib/spaces/mapView";
-import { mapDetail, type MapSpaceSite, type SpaceCatalog } from "@/lib/spaces/mapCatalog";
+import { mapDetail, mapDrawingRevision, type MapSpaceSite, type SpaceCatalog } from "@/lib/spaces/mapCatalog";
 import OptionReview, { useOptionReviews, useSaveReview } from "./OptionReview";
 import { checkSpaceFit, fitChecks, type FitCheck } from "@/lib/spaces/fitCheck";
 import MapSpaceFit from "./MapSpaceFit";
@@ -146,6 +146,7 @@ export default function MainMapSpaces({
   const save = useSaveReview(id);
   const history = useOptionReviews(open && id ? id : "");
   const site = open ? catalog?.sites.find((s) => s.id === id) : undefined;
+  const drawingRevision = site && mapDrawingRevision(site);
   const zones = useMemo(() => (site ? candidates(site) : []), [site]);
   const linked = site?.zones.find(z => outlineId(z) === area);
   const requested = params.get("spaceLayout") as Option | null;
@@ -174,7 +175,7 @@ export default function MainMapSpaces({
     setLocalMix({site:id,from:query,name,omitted});
     const url=new URL(window.location.href);
     clearPreview(url.searchParams);
-    if (site) url.searchParams.set("spaceRevision",site.revision);
+    if (drawingRevision) url.searchParams.set("spaceRevision",drawingRevision);
     url.searchParams.set("mix",name);
     url.searchParams.delete("omit");
     for(const label of omitted) url.searchParams.append("omit",label);
@@ -224,7 +225,7 @@ export default function MainMapSpaces({
   const siteCost = pipelineCost(charging);
   const utilityLayoutsForSite = useMemo(() => charging?.grid ? utilityLayouts(estimate) : [], [charging, estimate]);
   const costCase=combining ? personal?.matchedCase : matchingCase || selectedCase;
-  const savedRevision=!!working?.layoutRevision && working.layoutRevision===site?.revision;
+  const savedRevision=!!working?.layoutRevision && working.layoutRevision===drawingRevision;
   const showingWorking = Boolean(savedRevision && working?.drawingAvailable && selectedCase?.mixId === working.mixId && selectedCase.rows.reduce((n, row) => n + row.count, 0) === working.stalls && !omitted.length);
   const priceMatches=costCase && estimate && "layouts" in estimate ? estimate.layouts.filter(l =>
     combining ? !!l.mixId && l.mixId === costCase.mixId && l.stalls === personal?.stalls && l.ledger.terms === charging?.term
@@ -283,15 +284,15 @@ export default function MainMapSpaces({
   const allBlocked=!!site?.studyOnly && layouts.length>0 && layouts.every(c=>c.item?.route?.status==="conflict");
   const [checksFor,setChecksFor]=useState("");
   const [focus,setFocus]=useState<{key:string;pin?:number;area?:string}>();
-  const scope=JSON.stringify([id,site?.revision,query]);
+  const scope=JSON.stringify([id,drawingRevision,query]);
   const native=layouts.find(l=>l.key===String(caseIndex));
   const first=layouts.find(l=>l.key===(review?.fieldTest?.first.id ?? review?.initial) &&
     l.item?.zones && l.item.route && l.item.route.status!=="conflict");
   const hasPreview=whole && !pending && (params.has("spacePreview") || !!legacyStudy);
-  const requestedView=hasPreview && site && !exclusions.length ? resolvePreview(params,layouts,site.revision) : undefined;
+  const requestedView=hasPreview && drawingRevision && !exclusions.length ? resolvePreview(params,layouts,drawingRevision) : undefined;
   const invalidView=!!(ready && whole && ((hasPreview && !requestedView) || (site?.studyOnly &&
     (namedCase || params.has("combine"))) || (namedCase && (namedIndex<0 ||
-    (!pending && params.has("spaceRevision") && params.get("spaceRevision")!==site?.revision)))));
+    (!pending && params.has("spaceRevision") && params.get("spaceRevision")!==drawingRevision)))));
   const initial=site?.studyOnly ? first ?? layouts.find(l=>l.item?.zones && l.key===review?.initial) ?? layouts.find(l=>l.item?.zones) :
     !namedCase && !exclusions.length && !site?.inspectionPaused && !uncertain ? first : undefined;
   const current=omitted.length || invalidView ? undefined : hasPreview ? requestedView : initial ?? native;
@@ -319,12 +320,12 @@ export default function MainMapSpaces({
     if (candidate) writeMix(candidate.mixId ?? candidate.name,[]);
     else {
       const choice=layouts.find(c=>c.key===key);
-      if (!choice || !site) return;
+      if (!choice || !site || !drawingRevision) return;
       changeView(p=>{
         if (invalidView || site.studyOnly) {
           p.delete("mix"); p.delete("combine"); p.delete("part");
         }
-        selectPreview(p,choice,site.revision);
+        selectPreview(p,choice,drawingRevision);
       });
     }
     inspector.current?.scrollTo(0,0);

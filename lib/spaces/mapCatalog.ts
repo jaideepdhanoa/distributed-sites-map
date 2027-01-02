@@ -17,12 +17,20 @@ export type MapSpaceSite = {
   market: string;
   pipelineTrack?:import("../selection/pipelineTrack").PipelineTrack;
   cohort: Assessment["cohort"];
+  /** Source assessment version for imagery, notes and traced routes. */
   revision: string;
+  /** Version of the resolved drawing including reviewed outline edits. */
+  layoutRevision?: string;
   frame: Pick<Aerial, "id" | "bounds" | "kind" | "source" | "date" | "width" | "height" | "metersPerPixel">;
   center: Point | null;
   assessed?: {stalls:number; maximum:number; drawnMaximum?:number; combinations:number};
   zones: MapZone[];
 };
+/** Standalone studies and earlier catalogs have only an assessment revision. */
+export function mapDrawingRevision(site: Pick<MapSpaceSite, "layoutRevision" | "revision">) {
+  return site.layoutRevision ?? site.revision;
+}
+
 export type SpaceCatalog = {
   sites: MapSpaceSite[];
   reviewsAvailable: boolean;

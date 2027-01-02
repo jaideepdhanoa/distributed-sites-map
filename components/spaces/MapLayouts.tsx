@@ -6,7 +6,7 @@ import type {WorkingLayout} from "@/lib/charging/workingLayout";
 import {layoutLabel} from "@/lib/decisionCopy";
 import {filedApproach, namedSketch} from "@/lib/spaces/layoutAnnotations";
 import type {LayoutTrial} from "@/lib/spaces/layoutStudy";
-import type {MapSpaceSite} from "@/lib/spaces/mapCatalog";
+import {mapDrawingRevision, type MapSpaceSite} from "@/lib/spaces/mapCatalog";
 import type {Aerial, Point} from "@/lib/spaces/options";
 import {sketchCase, type ParcelCase} from "@/lib/spaces/parcelLayout";
 import type {VisitAnalysis} from "@/lib/spaces/visitAnalysis";
@@ -60,7 +60,7 @@ export function mapLayouts(site:MapSpaceSite,frame:Aerial,cases:ParcelCase[],dat
   }
   cases.forEach((c,i)=>{
     const match=data?.cases.find(v=>!v.zones && v.id===c.mixId && JSON.stringify(v.drawing.rows)===JSON.stringify(c.rows));
-    add(String(i),shared?.drawingAvailable && shared.layoutRevision===site.revision && c.mixId===shared.mixId &&
+    add(String(i),shared?.drawingAvailable && shared.layoutRevision===mapDrawingRevision(site) && c.mixId===shared.mixId &&
       c.rows.reduce((n,r)=>n+r.count,0)===shared.stalls ? "Shared" : c.system ? "Modeled" : "Filed","Site layouts",c.name,c,match);
   });
   for (const trial of trials.slice(1)) add("trial:"+trial.id,"What if","Geometry tests",trial.label,trial.layout,undefined,trial);

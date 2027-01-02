@@ -142,7 +142,7 @@ export function visitExport(items:readonly VisitListItem[], visits:Record<string
       maximum?.condition,maximum?.stalls,maximum?.support,maximum?.supportedStalls,maximum?.conditionalStalls,maximum?.areas.join(" · "),checks.join(" · "),
       maximum?.terms,maximum?.price,maximum?.priceBasis,maximum?.priceDate,maximum?.baseUtility,maximum?.highUtility,maximum?.baseCost,maximum?.highCost,
       maximum?.cashBasis,maximum?.conversionCost,maximum?.displacedIncome,maximum?.sourceUrl,maximum?.footprintId,maximum?.key,
-      shared?.order,shared?.mixId,shared?.drawingAvailable ? new URL(workingDrawingHref(row.id,shared.mixId),origin).href : null,
+      shared?.order,shared?.mixId,shared?.drawingAvailable ? new URL(workingDrawingHref(row.id,shared.mixId,undefined,shared.layoutRevision),origin).href : null,
       shared?.price,shared?.stalls,publishedCost(shared?.baseCost),publishedCost(shared?.higherCost),higherCostBasis(shared),shared?.status,
       screen?.stale?"stale":screen?.state ?? "No layout",reference?.key,screen?.stalls,...findings,
       row.visitEvidence?.asOf,trial?.loadKw,trial?.posts,trial?.base,trial?.high,

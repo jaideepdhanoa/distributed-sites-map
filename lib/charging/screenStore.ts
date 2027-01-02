@@ -3,6 +3,10 @@ import { z } from "zod";
 import type { Sql } from "../actions/db";
 import { InputError } from "../actions/text";
 import {validListTrial} from "./listTrial";
+import type { DealProps } from "../types";
+import { headlineFootprint } from "./calibration";
+import { headlineLedger } from "./ledgerScenario";
+import { verifyWorkingPair } from "./workingLayout";
 import type { PreliminaryCost,ListAssumptions } from "./preliminary";
 import { ledgerFields, remainingBasis, screenLedger, validChange, type LedgerBasis, type LedgerKey, type SavedScreen } from "./screenLedger";
 
@@ -18,18 +22,31 @@ export async function screenHistory(sql:Sql,site:string) {
   return (await sql.query<SavedScreen>("SELECT "+projection+" FROM charging_case_revisions WHERE site_id=$1 AND model_version=$2 ORDER BY saved_at DESC",[site,screenVersion])).rows;
 }
 
-/** `headline` is the ledger behind the site's displayed cost per charge. Its page also adjusts the operating volume. */
-export async function saveScreen(sql:Sql,site:string,author:string,request:z.infer<typeof screenSaveSchema>,estimate:PreliminaryCost|undefined,headline?:LedgerBasis) {
-  const matches=(ledger:LedgerBasis)=>isDeepStrictEqual(JSON.parse(JSON.stringify(ledger)),request.basis);
+const matchesBasis=(ledger:LedgerBasis,basis:unknown)=>isDeepStrictEqual(JSON.parse(JSON.stringify(ledger)),basis);
+
+/** Only a server-priced ledger may carry an operating-volume scenario. A saved drawing may differ from the preferred trial. */
+export function scenarioLedger(site:DealProps,basis:unknown) {
+  const working=site.charging?.workingLayout;
+  if (working?.ledger && matchesBasis(working.ledger,basis)) {
+    return working.status==="priced" && working.layoutRevision===(site.chargingSpace?.revision ?? null) && verifyWorkingPair(working)
+      ? working.ledger : undefined;
+  }
+  const head=headlineFootprint(site.charging);
+  const ledger=head && headlineLedger(head);
+  return ledger && matchesBasis(ledger,basis) ? ledger : undefined;
+}
+
+export async function saveScreen(sql:Sql,site:string,author:string,request:z.infer<typeof screenSaveSchema>,estimate:PreliminaryCost|undefined,scenario?:LedgerBasis) {
+  const matches=(ledger:LedgerBasis)=>matchesBasis(ledger,request.basis);
   const basis=(estimate && "layouts" in estimate && estimate.layouts.find(layout=>matches(layout.ledger))?.ledger) ||
-    (headline && matches(headline) ? headline : undefined);
+    (scenario && matches(scenario) ? scenario : undefined);
   if (!basis) throw new InputError("The screening inputs changed. Reload the ledger before saving.",409);
   if (basis.terms==="lease" && (request.changes.cash!=null || request.changes.displaced!=null))
     throw new InputError("Retained seller cash is outside this lease screen.",400);
   const omitted=request.omitted;
   if (omitted?.length && (!basis.parts || omitted.some(area=>!basis.parts!.some(p=>p.area===area)) ||
     !basis.parts.some(p=>!omitted.includes(p.area)))) throw new InputError("Review the selected layout areas.",400);
-  if (["benchmark","referenceYears","referenceStalls"].some(k=>k in request.changes) || ("volume" in request.changes && !(headline && matches(headline))))
+  if (["benchmark","referenceYears","referenceStalls"].some(k=>k in request.changes) || ("volume" in request.changes && !(scenario && matches(scenario))))
     throw new InputError("Utilization is shared across site configurations.",400);
   const resolved=remainingBasis(basis,omitted??[],estimate && "layouts" in estimate?estimate.layouts.map(l=>l.ledger):[]);
   if(omitted?.length && request.changes.stalls!==resolved.inputs.stalls)

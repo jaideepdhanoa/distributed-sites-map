@@ -21,10 +21,11 @@ import type { DealProps } from "@/lib/types";
 
 import {ChargingLink} from "./ChargingLink";
 import {ChargingExplanation} from "./ChargingExplanation";
-import { changeValue, explanationUrl, planning, reviseSource, sourceValue, trialValue, workingEconomicsHref } from "@/lib/charging/evidence";
+import { verifyWorkingPair } from "@/lib/charging/workingLayout";
+import { changeValue, explanationUrl, matchesWorkingLink, planning, reviseSource, sourceValue, trialValue, workingEconomicsHref } from "@/lib/charging/evidence";
 
 import {listScreen} from "@/lib/charging/listScreen";
-import {calibratedCase,headlineFootprint,higherUtilityCase,onHeadlineFootprint,stallFollowers} from "@/lib/charging/calibration";
+import {calibratedCase,headlineFootprint,higherUtilityCase,onHeadlineFootprint,stallFollowers,workingLayoutFootprint} from "@/lib/charging/calibration";
 import {readListTrial} from "@/lib/charging/listTrial";
 import type {SavedScreen} from "@/lib/charging/screenLedger";
 
@@ -34,19 +35,22 @@ const keyOf=(r:SavedCase)=>r.id+":"+r.revision;
 export function ChargingSiteSection({deal}:{deal:DealProps}) {
   const c=deal.charging;
   if(!c)return null;
-  if (c.workingLayout) return <><WorkingAcquisitionLayout site={deal.deal_id} working={c.workingLayout} compact/>{c.decisionLayouts?.preferred && <p>Preferred layout · {c.decisionLayouts.preferred.stalls} stalls · {c.decisionLayouts.preferred.base?.toFixed(2)} base / {c.decisionLayouts.preferred.high?.toFixed(2)} higher utility. The saved working layout stays labeled in the cost table.</p>}</>;
+  const preferred=c.decisionLayouts?.preferred;
+  if (c.workingLayout) return <><WorkingAcquisitionLayout site={deal.deal_id} working={c.workingLayout} compact/>
+    {preferred && <p>Preferred layout · provisional field test · {preferred.stalls} stalls · {preferred.base==null ? "Unpriced" :
+      <ChargingLink site={deal.deal_id}>{amounts(preferred.base,2)} base / {amounts(preferred.high,2)} higher utility</ChargingLink>}</p>}</>;
   const cost=pipelineCost(c),depot=displayedDepot(c),priced=pricedCaseContext(c);
   return <section className="charging-preview" aria-label="Charging economics"><strong>Charging economics</strong>
     <p>{chargingActionLabel(c.merit.action)}</p>
     <p>{cost.amount!=null ? <ChargingLink site={deal.deal_id}>{cost.value+" per charge"}</ChargingLink> : cost.value} · {amounts(depot.amount,2)} {depot.label}</p>
     {priced && <small>{pricedCaseLabel(priced)}</small>}<small>{cost.basis}</small><p>{c.merit.next}</p>{!c.selected && <p className="layer-meta">{filedScreenLabel(c.screen)}</p>}<ChargingLink site={deal.deal_id}/></section>;
 }
-export function ChargingEditor({site,revision,explain=false,screenId,basis:requestedBasis,layoutName,omitted,utilityCase,offerLayoutKey:pinnedLayout,offerSource,offerRates,visitRow,visitSource}:{site:string;visitRow?:string|null;visitSource?:string|null;offerRates?:string|null;offerLayoutKey?:string|null;offerSource?:string|null;utilityCase?:string|null;revision?:string|null;explain?:boolean;screenId?:string|null;basis?:string|null;layoutName?:string|null;omitted?:string[]}) {
+export function ChargingEditor({site,revision,explain=false,screenId,basis:requestedBasis,layoutName,workingRevision,omitted,utilityCase,offerLayoutKey:pinnedLayout,offerSource,offerRates,visitRow,visitSource}:{site:string;visitRow?:string|null;visitSource?:string|null;offerRates?:string|null;offerLayoutKey?:string|null;offerSource?:string|null;utilityCase?:string|null;revision?:string|null;explain?:boolean;screenId?:string|null;basis?:string|null;layoutName?:string|null;workingRevision?:string|null;omitted?:string[]}) {
   const [payload,setPayload]=useState<Payload|null>(null),[failed,setFailed]=useState(false),[attempt,retry]=useState(0);
   useEffect(()=>{
     const ac=new AbortController();
     setFailed(false);setPayload(null);
-    const timer=window.setTimeout(()=>ac.abort(),15000);
+    const timer=window.setTimeout(()=>{setFailed(true);ac.abort();},15000);
     fetch("/api/actions/charging?site="+encodeURIComponent(site)+(utilityCase?"&utilityCase="+encodeURIComponent(utilityCase):""),{cache:"no-store",signal:ac.signal}).then(async r=>{
       if(!r.ok)throw Error();const data=await r.json();if(!ac.signal.aborted)setPayload(data);
     }).catch(()=>{if(!ac.signal.aborted)setFailed(true);}).finally(()=>window.clearTimeout(timer));
@@ -58,28 +62,47 @@ export function ChargingEditor({site,revision,explain=false,screenId,basis:reque
   if(screenId && !saved)return <p role="status">This screening alternative is unavailable. <a className="text-link" href={explanationUrl(site)}>Current site calculation</a></p>;
   const c=payload.site.charging;
   const working = c?.workingLayout;
-  if (requestedBasis === "working" && (!working || (layoutName && layoutName !== working.mixId)))
+  const sharedOfferKey = pinnedLayout ?? (requestedBasis==="offer" ? c?.offerCase?.key : undefined);
+  const sharedOffer = sharedOfferKey?.startsWith("working/");
+  const useWorking = requestedBasis==="working" || sharedOffer;
+  if (useWorking && (!working || !matchesWorkingLink(working,layoutName,workingRevision,payload.site.chargingSpace?.revision) ||
+    !verifyWorkingPair(working)))
     return <p role="status">This shared layout has changed. <ChargingLink site={site}>Open current site economics</ChargingLink></p>;
   // One page answers every cost link: the cost ledger, expanded at #cost, with the operating assumptions, the higher utility estimate
   // and named scenarios. A saved case or a case link from an older detailed-case URL opens on that scenario.
   // Only a site with nothing priced yet still falls through to the case editor, its evidence request or its screening view.
-  const head=headlineFootprint(c);
-  const sharedOfferKey = pinnedLayout ?? (requestedBasis==="offer" ? c?.offerCase?.key : undefined);
-  const sharedOffer = sharedOfferKey?.startsWith("working/");
+  const head=useWorking ? workingLayoutFootprint(working) : headlineFootprint(c);
+  // A named filed layout that is not priced stays on its own review status and Unknown costs.
+  if (requestedBasis==="working" && working && !head) {
+    const other = headlineFootprint(c);
+    const returnTo = new URLSearchParams(window.location.search).get("returnTo") ?? undefined;
+    return <section className="charging-editor" aria-label="Charging economics editor" id="cost">
+      <h2 className="charging-title">{payload.site.name||site}</h2>
+      <WorkingAcquisitionLayout site={site} working={working} returnTo={returnTo} inLedger preview/>
+      <dl className="short-case-costs">
+        <div><dt>Base / charge</dt><dd>{amounts(working.baseCost,2)}</dd></div>
+        <div><dt>Higher / charge</dt><dd>{amounts(working.higherCost,2)}</dd></div>
+      </dl>
+      <p role="status"><b>{working.status==="needs-review" ? "Needs review" : "Not yet priced"}</b>{working.reason ? " · "+working.reason : ""}</p>
+      <p>This filed layout is not yet priced.</p>
+      {other && other.mixId!==working.mixId && <p><ChargingLink site={site}>Open the preferred layout cost</ChargingLink> · different layout</p>}
+    </section>;
+  }
   if (sharedOffer && (head?.model!=="working" || sharedOfferKey!=="working/"+head.mixId ||
     c?.offerCase?.key!==sharedOfferKey || (pinnedLayout && (!offerSource || offerSource!==c.sourceRevision)) ||
     (layoutName && layoutName!==head.mixId) || saved || revision || utilityCase || visitRow))
     return <p role="status">The shortlist terms for this layout have changed. <ChargingLink site={site}>Open current site economics</ChargingLink></p>;
   if (head && (sharedOffer || ((!requestedBasis || requestedBasis==="detail" || requestedBasis==="working") && !utilityCase && !visitRow && !pinnedLayout &&
-    (!layoutName || requestedBasis==="working") && (!saved || (requestedBasis==="detail" && onHeadlineLedger(saved,head)))))) {
-    const returnTo = working ? workingEconomicsHref(site, working.mixId, new URLSearchParams(window.location.search).get("returnTo") ?? undefined) : undefined;
-    return <CostLedgerPage site={site} payload={payload} head={head} initialKey={saved ? "screen:"+saved.id : revision && revision!=="new" ? "case:"+revision : ""}>
+    (!layoutName || requestedBasis==="working") && (!saved || ((requestedBasis==="detail" || requestedBasis==="working") && onHeadlineLedger(saved,head)))))) {
+    const returnTo = new URLSearchParams(window.location.search).get("returnTo") ?? undefined;
+    const workingHref = working ? workingEconomicsHref(site, working.mixId, returnTo, working.layoutRevision) : undefined;
+    return <CostLedgerPage site={site} payload={payload} head={head} workingHref={workingHref} returnTo={returnTo} initialKey={saved ? "screen:"+saved.id : revision && revision!=="new" ? "case:"+revision : ""}>
       <div className="charging-screen-link"><ChargingLink site={site} basis={c?.grid ? "utility" : "screen"}>Compare other modeled layouts</ChargingLink></div>
-      {working && <WorkingAcquisitionLayout site={site} working={working} returnTo={returnTo} inLedger preview/>}
+      {working && <WorkingAcquisitionLayout site={site} working={working} returnTo={workingHref} inLedger preview/>}
     </CostLedgerPage>;
   }
-  const caseDefault = explain && requestedBasis === "working";
-  if (caseDefault) return <Editor key={site+":"+attempt} data={payload} revision={revision} explain updateHistory={history=>setPayload({...payload,history})} reload={()=>retry(attempt+1)}/>;
+  if (requestedBasis==="working" && working)
+    return <p role="status">These assumptions do not match the saved layout. <ChargingLink site={site} basis="working" workingMix={working.mixId} workingRevision={working.layoutRevision}>Open saved layout costs</ChargingLink></p>;
   const currentOffer=requestedBasis==="offer";
   const basis=currentOffer ? (c?.utility ? "utility" : "screen") : requestedBasis;
   const offerLayoutKey=currentOffer ? c?.offerCase?.key : pinnedLayout;

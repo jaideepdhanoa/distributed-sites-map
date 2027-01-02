@@ -1,3 +1,4 @@
+import { clearPreview } from "./mapView";
 import { rememberSearch } from "../navSearch";
 import type { Option } from "./options";
 
@@ -5,6 +6,8 @@ export function navigateSpaces(open: boolean, site?: string, area?: string, layo
   const url = new URL(window.location.href);
   const enteringFromMap = open && !url.searchParams.has("spaces");
   const sameSite = open && site && site === url.searchParams.get("spaceSite");
+  clearPreview(url.searchParams);
+  if (!sameSite) url.searchParams.delete("spaceMode");
   // Inspecting another area of this site keeps the selected drawing and its exclusions.
   if (!sameSite) {
     url.searchParams.delete("mix");

@@ -1,9 +1,14 @@
 import { outlineId } from "./outlineAnchor";
 import { readReview } from "./optionReview";
+import type { VisitAnalysis } from "./visitAnalysis";
 import type { Aerial, Assessment, Point, Zone } from "./options";
 
 export type MapZone = Zone & { edited: boolean };
 export type MapSpaceSite = {
+  /** A separate drawing can be viewed without creating a shared outline or fit. */
+  studyOnly?: true;
+  studyBaseImage?: string | null;
+  fieldStudy?: { layouts: number; maximum: number | null };
   inspectionPaused?:boolean;
   browserReview?:import("./browserGround").BrowserGroundSummary;
   photoChecks?:import("./photoChecks").PhotoCheck[];
@@ -18,7 +23,34 @@ export type MapSpaceSite = {
   assessed?: {stalls:number; maximum:number; drawnMaximum?:number; combinations:number};
   zones: MapZone[];
 };
-export type SpaceCatalog = { sites: MapSpaceSite[]; reviewsAvailable: boolean };
+export type SpaceCatalog = {
+  sites: MapSpaceSite[];
+  reviewsAvailable: boolean;
+  gaps?: Record<string, { name: string; reason: string }>;
+};
+
+/** Recheck both source anchors when a detail response arrives after the catalog.
+ * The isolated frame exists in this viewer only. Never hand it to the editor. */
+export function mapDetail(site: MapSpaceSite, row?: Assessment, analysis?: VisitAnalysis):
+  { row: Assessment; analysis?: VisitAnalysis } | undefined {
+  if (!row || row.revision !== site.revision) return;
+  if (!site.studyOnly) return row.image?.id === site.frame.id ? { row, analysis } : undefined;
+  if (!analysis?.studyImage || analysis.studyImage.id !== site.frame.id ||
+      analysis.revision !== row.revision || analysis.frameId !== row.image?.id ||
+      site.studyBaseImage !== (row.image?.id ?? null)) return;
+
+  const cases = analysis.cases.filter(item => item.zones);
+  if (!cases.length) return;
+  const initial = cases.find(item => item.id === analysis.initial) ??
+    cases.find(item => item.route?.status !== "conflict") ?? cases[0];
+  return {
+    row: {
+      revision: row.revision, cohort: row.cohort, segment: row.segment, summary: row.summary,
+      status: "hold", baseline: "unconfirmed", recorded: null, zones: [], image: analysis.studyImage,
+    },
+    analysis: { ...analysis, initial: initial.id, cases, native: [], frameId: analysis.studyImage.id },
+  };
+}
 export type OutlineNote = { target_id: string; body: string };
 
 /** Notes arrive newest first. A replacement source starts with its own geometry. */

@@ -112,3 +112,23 @@
   .working-layout-thumb { width:88px; height:66px; }
   .calc-item-head { min-height:44px; }
 }
+
+/* Keep prices and short column headings intact. On phones each layout has a row of comparable prices. */
+.charging-page .decision-cost-table { width:100%; font-variant-numeric:tabular-nums; }
+.charging-page .decision-cost-table caption { text-align:left; font-weight:600; padding-bottom:.4rem; }
+.charging-page .decision-cost-table :is(th,td) { overflow-wrap:normal; word-break:normal; }
+.charging-page .decision-cost-table th[scope="row"] { overflow-wrap:anywhere; }
+@media(max-width:680px){
+  .charging-page .decision-cost-table,
+  .charging-page .decision-cost-table :is(caption,tbody) { display:block; }
+  .charging-page .decision-cost-table thead { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden; }
+  .charging-page .decision-cost-table tbody tr { display:grid; grid-template-columns:1fr 1.3fr 3fr; border-bottom:1px solid var(--line); }
+  .charging-page .decision-cost-table tbody :is(th,td) { padding:.35rem .4rem; border:0; max-width:none; }
+  .charging-page .decision-cost-table :is(th[scope="row"],td:last-child) { grid-column:1 / -1; }
+  .charging-page .decision-cost-table td::before { display:block; color:var(--ink-3); font-size:.8rem; }
+  .charging-page .decision-cost-table td:nth-child(2)::before { content:"Stalls" / ""; }
+  .charging-page .decision-cost-table td:nth-child(3)::before { content:"Base" / ""; }
+  .charging-page .decision-cost-table td:nth-child(4)::before { content:"Higher utility" / ""; }
+  .charging-page .decision-cost-table td:last-child { font-size:.8rem; color:var(--ink-3); padding-top:0; }
+  .charging-page .decision-cost-table td:last-child::before { content:"Vs depot · " / ""; display:inline; }
+}

@@ -3,7 +3,8 @@ import test from "node:test";
 import { resolveWorkingLayout } from "../../lib/charging/workingLayout";
 import { evaluate } from "../../lib/loi/economics";
 import { fromSite } from "../../lib/loi/fromSite";
-import { parseProposal } from "../../lib/loi/proposal";
+import { packetHtml } from "../../lib/loi/packet";
+import { newProposal, parseProposal, toReport } from "../../lib/loi/proposal";
 import type { PurchaseAssumptions } from "../../lib/purchaseReview";
 import type { DealProps } from "../../lib/types";
 
@@ -58,6 +59,38 @@ test("a blocked shared drawing never seeds a proposal from another screen",()=>{
   assert.equal(option.base.conversion,null);
   assert.equal(option.base.upgrade,null);
   assert.deepEqual(option.stress,{});
+});
+
+test("offer drafts ignore competing field tests and withhold inputs after drawing drift",()=>{
+  const {working}=draft(input.higherUtility,input.conversionCost);
+  const preferred={role:"preferred",id:"study:alternative",title:"Other drawing",condition:"Alternate apron",
+    stalls:6,base:8,high:9,higherEstimated:false,higherUtility:40000,
+    ledger:{...working.ledger, inputs:{...working.ledger!.inputs,stalls:6,upgrade:31000}}};
+  const create=(revision:string,includeWorking=true)=>{
+    const charging={result:{siteCost:null},workingLayout:includeWorking?{...working,layoutRevision:"filed"}:undefined,decisionLayouts:{preferred}};
+    const site={charging, chargingSpace:{revision}} as unknown as DealProps;
+    return parseProposal(fromSite(site,input.asOf)).options[0];
+  };
+  const current=create("filed");
+  assert.equal(current.layout,input.condition);
+  assert.equal(current.base.stalls,input.stalls);
+  assert.equal(current.base.upgrade,input.baseUtility);
+  assert.equal(current.stress.upgrade,input.higherUtility);
+  assert.ok(current.powerSource.includes(input.asOf));
+  const report=toReport(newProposal(input.asOf,current),{site:"sample",name:"Example",address:""},"1","Draft");
+  for(const kind of ["memo","slides"] as const){
+    const html=packetHtml(report,kind);
+    assert.match(html,/Filed acquisition layout · sample-apron · Drawing filed · 2026-01-01/);
+    assert.doesNotMatch(html,/Alternate apron|study:alternative/);
+  }
+  assert.doesNotMatch(packetHtml(report,"seller"),/sample-apron|Drawing filed/);
+  assert.equal(current.base.price,null);
+  assert.equal(current.limit,null);
+  for(const option of [create("changed"),create("filed",false)]){
+    assert.equal(option.base.stalls,null);
+    assert.equal(option.base.upgrade,null);
+    assert.deepEqual(option.stress,{});
+  }
 });
 
 test("a utility screen keeps its own budgets and distinguishes unrecorded works from a filed zero",()=>{

@@ -70,6 +70,7 @@ test("released shared acquisition review reconciles each published drawing and i
       expect(ledgerUrl.searchParams.get("site")).toBe(item.row.id);
       expect(ledgerUrl.searchParams.get("basis")).toBe("working");
       expect(ledgerUrl.searchParams.get("layout")).toBe(filed.mixId);
+      expect(ledgerUrl.searchParams.get("layoutRevision")).toBe(working?.layoutRevision ?? null);
       expect(ledgerUrl.hash).toBe("#cost");
       if (working?.status === "priced") await expect(card.locator(".shortlist-metrics dd a").first()).toHaveAttribute("href", ledgerHref!);
 

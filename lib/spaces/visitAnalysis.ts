@@ -19,6 +19,8 @@ type Scenario = {
   ledger?:LedgerBasis; high?:number; reason?:string;
 };
 type Source = {
+  /** The catalog already computed native layouts. Keep their anchors for study validation. */
+  includeNative?: boolean;
   areas?:InspectionArea[];
   routes?:RouteTrial[]|null; row?:Assessment; edited?:Zone[]; current:boolean; study?:VisitStudy|null; fit?:PipelineFit;
   browser:BrowserGroundReview|null; checks:PhotoCheck[];
@@ -43,7 +45,7 @@ function purchaseTest(finance:Source["finance"], study:VisitStudy, count:number,
 
 /** Runs for every eligible site. A trial owns one frame and one set of mutually
  * exclusive rows. It is never passed to the portfolio solver as additive space. */
-export function visitAnalysis({areas=[],row,edited,current,study,routes,fit,browser,checks,finance}:Source) {
+export function visitAnalysis({includeNative=true,areas=[],row,edited,current,study,routes,fit,browser,checks,finance}:Source) {
   const views=browser?.status==="inspected" ? browser.views.map(view=>({
     ...view,key:browserViewKey(view),historical:isHistoricalCapture(view.captureDate ?? undefined),
   })) : [];
@@ -102,7 +104,7 @@ export function visitAnalysis({areas=[],row,edited,current,study,routes,fit,brow
         rights:layoutRights(drawing.rows,trial.zones).documented,supported:null,checks:[trial.summary],...price});
     }
   }
-  if (row?.image && current && row.status==="reviewed") {
+  if (includeNative && row?.image && current && row.status==="reviewed") {
     const working=finance && resolveWorkingLayout(finance.site,finance.assumptions);
     const prices=finance && preliminaryCost(finance.site,finance.assumptions);
     for (const drawing of assessedCases(native,row.image,row)) {
@@ -128,7 +130,7 @@ export function visitAnalysis({areas=[],row,edited,current,study,routes,fit,brow
         high:active ? active.higherUtility ?? active.baseUtility*1.5 : priced?.downside.upgrade,reason});
     }
   }
-  if (routes?.some(t=>!cases.some(c=>c.route===t))) warnings.push("An access test no longer matches the layout. Recheck the path.");
+  if (routes?.some(t=>(includeNative || t.mixId.startsWith("study:")) && !cases.some(c=>c.route===t))) warnings.push("An access test no longer matches the layout. Recheck the path.");
   // The reviewer files mutually exclusive studies in test order. Compare only
   // linked drawings with a current path and both budgets. Never change a user's
   // map choice or turn a sensitivity into an operating decision.

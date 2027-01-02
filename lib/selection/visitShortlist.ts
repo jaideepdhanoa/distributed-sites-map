@@ -113,10 +113,18 @@ export function visitExport(items:readonly VisitListItem[], visits:Record<string
     const link=siteDeepLink(row.id);
     const unavailable="Visit records unavailable";
     const shared=row.financeVisible ? workingForExport(row) : undefined;
-    if (layout && shared && (!layout.working || shared.status!=="priced" || layout.footprintId!==shared.mixId ||
-        layout.stalls!==shared.stalls || layout.price!==shared.price ||
-        publishedCost(layout.baseCost)!==publishedCost(shared.baseCost) ||
-        publishedCost(layout.highCost)!==publishedCost(shared.higherCost)))
+    // A held visit can still publish a largest drawing or trial. Verify every filed
+    // alternative even when there is no recommended lead.
+    const staleShared = r.alternatives.some(a => a.working && (
+      !shared || shared.status!=="priced" || r.siteId!==row.id ||
+      r.layoutRevision!==shared.layoutRevision || r.sourceRevision!==(row.charging?.sourceRevision ?? null) ||
+      a.terms!=="purchase" || a.footprintId!==shared.mixId || a.stalls!==shared.stalls || a.price!==shared.price ||
+      a.priceDate!==shared.asOf || a.sourceUrl!==shared.source ||
+      a.baseUtility!==shared.baseUtility || a.highUtility!==(shared.higherUtility ?? shared.baseUtility*1.5) ||
+      a.conversionCost!==shared.conversionCost || a.displacedIncome!==shared.annualDisplaced ||
+      a.retainedCash!==shared.retainedCash || publishedCost(a.baseCost)!==publishedCost(shared.baseCost) ||
+      publishedCost(a.highCost)!==publishedCost(shared.higherCost)));
+    if (staleShared || (layout && shared && !layout.working))
       throw Error("Refresh the visit shortlist against the current working layout before export.");
     const screen=r.screen, trial=screen?.trials[0];
     const reference=r.alternatives.find(a=>a.screen && a.screen.scopeKey===screen?.scopeKey);

@@ -65,8 +65,8 @@ export default function SpaceMapKey({ site, source, overlays, guide, onGuide, mo
     ["focused", "Outlined area selected for inspection."],
   ];
   if (approach) entries.unshift(["approach", conflict
-    ? "The proposed path has an access conflict. Recheck it before use."
-    : "The dashed line traces the proposed path. Verify turns and the exit on site."]);
+    ? "Orange marks a blocked path. Check access before pricing."
+    : "Follow the arrows from the circle to the square. The trace ends there. Check turns and the exit on site."]);
   if (overlays && studyParcel) entries.push(["studyParcel", "Yellow outline from the field study. Confirm the property line."]);
   if (!source) {
     entries.push(["parcel", "Thin outline of a mapped property parcel."], ["count", "Number of study areas at this site when zoomed out."]);

@@ -1,7 +1,7 @@
 "use client";
 
 import { amounts } from "@/lib/charging/model";
-import { decisionLayoutRows, type DecisionLayouts } from "@/lib/charging/decisionLayouts";
+import { decisionLayoutRows, headlineDecision, type DecisionLayouts } from "@/lib/charging/decisionLayouts";
 import { displayedDepot, pipelineCost } from "@/lib/charging/pipelineCost";
 import { acquisitionPrice, askingView } from "@/lib/selection/acquisitionPrice";
 import { cashTile } from "@/lib/keyNumbers";
@@ -11,7 +11,7 @@ import type { DealProps, SiteProps } from "@/lib/types";
 import type { PnlTiles } from "./FinancialsEntry";
 import EmptyValue from "./EmptyValue";
 
-const roleLabel = { preferred: "Preferred", fallback: "Fallback", saved: "Saved working layout" } as const;
+const roleLabel = { preferred: "Preferred trial", fallback: "Fallback trial", saved: "Saved working layout" } as const;
 
 function statementPeriod(period?: string, note?: string) {
   const filed = (period || "").trim();
@@ -30,7 +30,7 @@ export function LayoutCostTable({ layouts, depot }: { layouts?: DecisionLayouts;
     </thead>
     <tbody>
       {rows.map(row => {
-        const vs = depotComparison(row.base, row.high, depot ?? null, (value) => amounts(value, 2));
+        const vs = depotComparison(row.base, row.high, row.ledger?.proxy ?? depot ?? null, (value) => amounts(value, 2));
         const title = row.role === "saved" ? roleLabel.saved : roleLabel[row.role] + " · " + layoutLabel(row.stalls, row.title);
         return <tr key={row.role + row.id}>
           <th scope="row">{title}</th>
@@ -61,7 +61,14 @@ export default function DecisionSummary({ deal, site, signedIn, tiles, pending, 
   const review = deal.opportunityReview?.primary;
   const cost = deal.charging ? pipelineCost(deal.charging) : { value: "", basis: "", amount: null };
   const depot = deal.charging ? displayedDepot(deal.charging).amount : null;
-  const preferred = deal.charging?.decisionLayouts?.preferred;
+  const preferred = headlineDecision(deal.charging?.decisionLayouts);
+  const working = deal.charging?.workingLayout;
+  const lead = preferred ?? working;
+  const leadLabel = preferred ? roleLabel.preferred : working ? roleLabel.saved : "";
+  const higher = preferred ? preferred.high : working?.higherCost;
+  const estimated = preferred ? preferred.higherEstimated : working?.higherEstimated;
+  const higherLabel = higher != null ? amounts(higher, 2) + " higher" + (estimated ? " (+50% estimate)" : "")
+    : preferred || working ? "Higher unpriced" : "";
   const fallback = deal.charging?.decisionLayouts?.fallback;
   const ask = askingView(deal);
   const askConflict = acquisitionPrice(deal).conflict;
@@ -87,20 +94,21 @@ export default function DecisionSummary({ deal, site, signedIn, tiles, pending, 
   const phone = contact.phone || site?.phone?.trim() || "";
 
   if (compact) {
+    const price = cost.amount == null ? cost.value || "Layout needed" : amounts(cost.amount, 2) + " base";
     return <p className="decision-compact" data-testid="decision-summary">
-      {preferred ? preferred.stalls + " stalls · " + amounts(preferred.base, 2) + (preferred.high != null ? " / " + amounts(preferred.high, 2) : "") : cost.value || "Layout needed"}
-      {next ? " · " + next : ""}
+      {[signedIn && leadLabel, signedIn && lead && lead.stalls + " stalls", signedIn && price,
+        signedIn && cost.amount != null && higherLabel, next].filter(Boolean).join(" · ")}
     </p>;
   }
 
   return <section className="decision-summary" aria-label="Decision summary" data-testid="decision-summary">
     {why ? <p className="decision-why"><b>Why this site</b> {why}</p> : null}
     <dl className="summary-strip">
-      <div><dt>Preferred layout</dt><dd>{preferred ? layoutLabel(preferred.stalls, preferred.title) : deal.charging?.workingLayout ? deal.charging.workingLayout.stalls + " stalls · saved working layout" : <EmptyValue hint="Needs a layout" />}</dd></div>
-      <div><dt>Fallback</dt><dd>{fallback ? layoutLabel(fallback.stalls, fallback.title) : "None filed"}</dd></div>
+      <div><dt>{leadLabel || "Preferred layout"}</dt><dd>{preferred ? layoutLabel(preferred.stalls, preferred.title) : working ? working.stalls + " stalls" : <EmptyValue hint="Needs a layout" />}</dd></div>
+      <div><dt>{fallback ? roleLabel.fallback : "Fallback"}</dt><dd>{fallback ? layoutLabel(fallback.stalls, fallback.title) : "None filed"}</dd></div>
       <div><dt>Cost per charge</dt><dd>{!signedIn || cost.amount == null ? <EmptyValue hint="Needs a layout" /> : <>
         {amounts(cost.amount, 2)} base
-        {preferred?.high != null ? " · " + amounts(preferred.high, 2) + " higher" : deal.charging?.workingLayout?.higherCost != null ? " · " + amounts(deal.charging.workingLayout.higherCost, 2) + " higher" : ""}
+        {higherLabel && " · " + higherLabel}
         {depot != null && <small>Depot benchmark {amounts(depot, 2)}</small>}
       </>}</dd></div>
       <div className="decision-risk"><dt>Top risk</dt><dd className="decision-line">{riskLine}</dd></div>

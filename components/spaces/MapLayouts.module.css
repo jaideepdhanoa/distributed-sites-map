@@ -26,10 +26,10 @@
   scrollbar-width: thin;
 }
 .strip .card:global(.paper-btn) {
-  flex: 0 0 142px;
-  width: 142px;
+  flex: 0 0 156px;
+  width: 156px;
   display: grid;
-  grid-template-rows: 24px 58px 24px;
+  grid-template-rows: 23px 47px 21px 21px;
   grid-template-columns: minmax(0,1fr);
   gap: 0;
   border-radius: 6px;
@@ -82,4 +82,39 @@
   .note { padding: 6px 9px; }
   .metrics { margin-top: 6px; }
   :global(.space-map-open):has(.strip) :global(.space-map-source) { padding-bottom: 43dvh; }
+}
+
+.name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; padding: 2px 5px 0; font-size: 12px; }
+.compare { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; margin-bottom: 8px; }
+.compare.compare :global(.paper-btn) {
+  display: grid; gap: 2px; justify-items: start; justify-content: start; min-width: 0;
+  padding: 7px; height: auto; min-height: 52px; white-space: normal; line-height: 1.35;
+  font-size: 13px; text-align: left; border: 1px solid #becbc3; border-radius: 8px;
+}
+.compare.compare :global(.paper-btn)[aria-pressed=true] { background: #def1e9; border-color: #007568; box-shadow: inset 0 0 0 1px #007568; }
+.compare span { font-size: 12px; font-variant-numeric: tabular-nums; }
+.facts small, .tests small { display: block; }
+.facts .next { margin: 7px 0 0; line-height: 1.35; font-size: 13px; }
+.tests .checksButton { width: 100%; min-height: 44px; margin-bottom: 4px; }
+.tests { margin-top: 6px; padding-top: 5px; }
+@media (max-width: 759px) {
+  .compare { margin-bottom: 5px; }
+  .compare.compare :global(.paper-btn) { padding: 6px; }
+}
+
+.decision { position: sticky; top: -16px; padding: 10px 0 1px; margin-top: -10px; z-index: 2; background: #faf9f2; }
+.decision + .facts { scroll-margin-top: 215px; }
+.phone { display: none; }
+:global(.space-map-inspector):has(.decision) { scroll-padding-top: 216px; }
+@media (min-width: 760px) and (max-height: 570px) {
+  .decision { position: static; }
+  :global(.space-map-inspector):has(.decision) { scroll-padding-top: 0; }
+}
+@media (max-width: 759px) {
+  .decision { position: static; }
+  :global(.space-map-inspector):has(.decision) { scroll-padding-top: 0; }
+  .phone { display: block; clear: both; padding: 0 0 8px; }
+  .phone small { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+  :global(.space-map-inspector)[data-compact=true]:has(.phone) { left: 6px; }
+  :global(.space-map-open):has(.phone) :global(.space-map-source) { padding-bottom: 152px; }
 }

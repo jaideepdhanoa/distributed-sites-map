@@ -3,6 +3,7 @@ import { initialCase, type Evidence, type Inputs, type Key } from "./model";
 import { pipelineCost } from "./pipelineCost";
 import type { LedgerBasis, LedgerInputs } from "./screenLedger";
 import type { ChargingSummary } from "./summary";
+import type { WorkingLayout } from "./workingLayout";
 import type { DealProps } from "../types";
 
 /** Source label for engineering defaults that reproduce the workbook ledger. */
@@ -20,6 +21,14 @@ export type HeadlineFootprint = {
   upgrade: number; higherUpgrade: number; higherEstimated: boolean; headline: number;
 };
 
+/** The filed working layout's own ledger, used when a link names that layout. */
+export function workingLayoutFootprint(working?: WorkingLayout): HeadlineFootprint | undefined {
+  if (!working || working.status !== "priced" || !working.ledger || working.baseCost == null) return;
+  return {model:"working", ledger:working.ledger, stalls:working.stalls, mixId:working.mixId, condition:working.condition,
+    upgrade:working.baseUtility, higherUpgrade:working.higherUtility ?? working.baseUtility * 1.5,
+    higherEstimated:working.higherUtility == null, headline:working.baseCost};
+}
+
 /** The ledger, footprint and utility allowance behind today's displayed site cost per charge. */
 export function headlineFootprint(c?: ChargingSummary): HeadlineFootprint | undefined {
   if (!c) return;
@@ -32,13 +41,8 @@ export function headlineFootprint(c?: ChargingSummary): HeadlineFootprint | unde
       upgrade, higherUpgrade:preferred.higherUtility ?? upgrade * 1.5,
       higherEstimated:preferred.higherEstimated, headline:preferred.base};
   }
-  const working = c.workingLayout;
-  if (working) {
-    if (working.status !== "priced" || !working.ledger || working.baseCost == null) return;
-    return {model:"working", ledger:working.ledger, stalls:working.stalls, mixId:working.mixId, condition:working.condition,
-      upgrade:working.baseUtility, higherUpgrade:working.higherUtility ?? working.baseUtility * 1.5,
-      higherEstimated:working.higherUtility == null, headline:working.baseCost};
-  }
+  const working = workingLayoutFootprint(c.workingLayout);
+  if (c.workingLayout) return working;
   const estimate = c.preliminary && "layouts" in c.preliminary ? c.preliminary : undefined;
   const u = c.utility;
   if (u && cost.amount === u.price) {
@@ -72,8 +76,7 @@ export function calibratedThroughput(v: LedgerInputs, stalls: number, charger: n
 
 /** Start the detailed operating case on the same footprint, terms and costs as the headline ledger.
  * Every value is editable. Engineering inputs without site evidence are labeled as workbook calibration. */
-export function calibratedCase(d: DealProps): Inputs | undefined {
-  const head = headlineFootprint(d.charging);
+export function calibratedCase(d: DealProps, head = headlineFootprint(d.charging)): Inputs | undefined {
   if (!head) return;
   const base = initialCase(d);
   const v = head.ledger.inputs, stalls = head.stalls, lease = head.ledger.terms === "lease";

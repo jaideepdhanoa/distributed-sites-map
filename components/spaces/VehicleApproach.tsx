@@ -67,6 +67,15 @@ export function VehicleApproach({lines,route,parcel,project,unit=1,map=false,gui
           <path d={"M"+points(path)} stroke={pathInk} strokeWidth={6*unit} aria-hidden="true"/>
           <polyline points={points(path)} stroke={accent} strokeWidth={3*unit} strokeDasharray={8*unit+" "+4*unit}/>
         </g>}
+        {guide && index===0 && path.length>1 && <g data-testid="route-endpoints">
+          <circle cx={path[0][0]} cy={path[0][1]} r={5*unit} stroke={pathInk} strokeWidth={2*unit} fill={accent}>
+            <title>Start of proposed approach</title>
+          </circle>
+          <rect x={path[path.length-1][0]-5*unit} y={path[path.length-1][1]-5*unit} width={10*unit} height={10*unit}
+            stroke={pathInk} strokeWidth={2*unit} fill={blocked ? conflictColor : "white"}>
+            <title>{blocked ? "Blocked path" : "End of trace · Verify exit"}</title>
+          </rect>
+        </g>}
         {guide && directions(path,unit).map(({x,y,angle},i)=>
           <path key={i} d="M-7 -7 L8 0 L-7 7 L-4 0 Z" transform={"translate("+x+" "+y+") rotate("+angle+") scale("+unit+")"}
             fill={accent} stroke={pathInk} strokeWidth={1.6} strokeLinejoin="round">

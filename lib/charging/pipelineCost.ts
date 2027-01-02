@@ -41,7 +41,7 @@ export function displayedFit(fit?:PipelineFit, c?:ChargingSummary, estimate:Prel
   const preferred = headlineDecision(c?.decisionLayouts);
   if (preferred && estimate === c?.preliminary) {
     return {...fit, count:preferred.stalls, value:counted(preferred.stalls,"drawn stall","drawn stalls"),
-      basis:"Preferred layout · "+layoutLabel(preferred.stalls, preferred.title)+" · "+preferred.condition};
+      basis:"Preferred layout · Provisional field test · "+layoutLabel(preferred.stalls, preferred.title)+" · "+preferred.condition};
   }
   const working = c?.workingLayout;
   if (working && estimate === c?.preliminary) {
@@ -102,7 +102,7 @@ export function displayedDepot(c:ChargingSummary) {
 export function preferredLayoutCost(preferred: NonNullable<ReturnType<typeof headlineDecision>>) {
   if (preferred.base == null) return {value:"Preferred layout needs review", amount:null, basis:preferred.condition};
   return {value:amounts(preferred.base,2), amount:preferred.base,
-    basis:["Preferred layout", layoutLabel(preferred.stalls, preferred.title), preferred.condition].filter(Boolean).join(" · ")};
+    basis:["Preferred layout", "Provisional field test", layoutLabel(preferred.stalls, preferred.title), preferred.condition].filter(Boolean).join(" · ")};
 }
 
 export function pipelineCost(charging?: ChargingSummary) {
@@ -173,8 +173,8 @@ export function pricedCaseContext(c?: ChargingSummary, purpose: "headline"|"offe
     return context("offer","Acquisition offer",offer.stalls,exact ? row : undefined);
   }
   const preferred = headlineDecision(c.decisionLayouts);
-  if (preferred) return {model:"working", label:"Preferred layout", stalls:preferred.stalls,
-    parts:[], workingLayout:c.workingLayout};
+  // A preferred trial cannot inherit the saved mix’s footprint or field support.
+  if (preferred) return context("working", "Preferred layout · Provisional field test", preferred.stalls);
   if (c.workingLayout) return {model:"working", label:"Shared acquisition comparison", stalls:c.workingLayout.stalls,
     parts:c.workingLayout.parts, workingLayout:c.workingLayout};
   if (c.utility) {

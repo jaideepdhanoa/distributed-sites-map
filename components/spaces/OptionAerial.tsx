@@ -17,7 +17,7 @@ export default function OptionAerial({ image, zones, sketch, route:trial, parcel
   const project=([x,y]:Point):Point=>[x*image.width/100,y*image.height/100];
   const points=focus?.flatMap(z=>z.points);
   if (points?.length && parcel) points.push(...parcel);
-  if (points?.length && sketch) points.push(...lines.flat(), ...(route?.band ?? []), ...(route?.obstacles?.flat() ?? []),
+  if (points?.length && sketch) points.push(...lines.flat(), ...(route?.checks.map(check=>check.p) ?? []), ...(route?.band ?? []), ...(route?.obstacles?.flat() ?? []),
     ...sketch.aisles.flat(),...sketch.stalls.flat());
   let box=[0,0,image.width,image.height];
   if(points?.length) {

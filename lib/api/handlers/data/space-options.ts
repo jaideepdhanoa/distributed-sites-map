@@ -8,6 +8,7 @@ import { groundScreenInventory, readGroundScreenReceipts } from "@/lib/spaces/au
 import { isSession, privateHeaders, requireUser } from "@/lib/guard";
 import { mapCatalog } from "@/lib/spaces/mapCatalogLoad";
 import { visitAnalysis } from "@/lib/spaces/visitAnalysis";
+import { withMapStudies } from "@/lib/spaces/mapStudies";
 import { purchaseFile } from "@/lib/purchaseReviewLoad";
 import { opportunityRegister } from "@/lib/selection/opportunityLoad";
 import { reviewAtStage } from "@/lib/selection/opportunity";
@@ -85,7 +86,12 @@ export async function GET(request: Request) {
     const rows: [string, Assessment][] = entries.flatMap(site => site.assessment ? [[site.id,site.assessment.row]] : []);
     const features = entries.map(site => ({geometry:site.geometry,properties:{deal_id:site.id, name:site.name,stage:site.stage}}));
     const catalog = await mapCatalog(features,rows,view === "map",observationsAvailable);
-    if (view === "map") return json({...catalog,sites:catalog.sites.map(site => ({...site,browserReview:browserReviews.get(site.id)}))});
+    if (view === "map") {
+      const map = withMapStudies(catalog, entries, {
+        current: observationsAvailable, studyFor: filedStudy, routesFor: filedRoutes,
+      });
+      return json({...map,sites:map.sites.map(site => ({...site,browserReview:browserReviews.get(site.id)}))});
+    }
     const tracking = await readReviewTracking(entries.map(site => site.id)).catch(() => null);
     const byId = new Map(catalog.sites.map(site => [site.id,site]));
     const eligibleGroundSources = new Map(entries.map(site => [site.id,groundImages(site.source?.photos ?? []).length]));

@@ -12,7 +12,7 @@ const num=(n:number)=>n.toLocaleString("en-US",{maximumFractionDigits:2});
 const count=(n:number)=>Math.round(n).toLocaleString("en-US");
 const delta=(n:number)=>(n>0?"+":"")+amounts(n,2);
 const localFields=new Set<LedgerKey>(["stalls","conversion","cash","displaced"]);
-type SaveContext={site:string;source:string;canWrite:boolean;listTrial?:ListAssumptions};
+type SaveContext={site:string;source:string;canWrite:boolean;scenarioHref?:string;listTrial?:ListAssumptions};
 type Line={key:keyof ReturnType<typeof screenLedger>["costs"];label:string;fact:string;fields:LedgerKey[];test:Changes;testLabel:string};
 function selectFields(changes:Changes,local:boolean):Changes{
   return Object.fromEntries(Object.entries(changes).filter(([k])=>localFields.has(k as LedgerKey)===local));
@@ -103,11 +103,12 @@ export function ScreeningLedger({bases,initialIndex,excluded,saveContext,initial
     return "Workbook assumption";
   }
   function savedLink(id:string){
-    const query=new URLSearchParams(window.location.search);
-    query.delete("case");query.delete("basis");query.set("site",saveContext!.site);query.set("view","explain");query.set("screen",id);
-    // A scenario reopens on the cost page. A screening alternative reopens on the layout comparison.
-    if(scenario)query.set("basis","detail");
-    return "?"+query.toString();
+    const query=new URL(saveContext?.scenarioHref ?? window.location.href,window.location.origin).searchParams;
+    query.delete("case");query.set("site",saveContext!.site);query.set("view","explain");query.set("screen",id);
+    // A saved-layout scenario reopens on its own drawing even if the preferred cost changes.
+    if(!scenario)query.delete("basis");
+    else if(!saveContext?.scenarioHref)query.set("basis","detail");
+    return "?"+query.toString()+(scenario?"#cost":"");
   }
   const currentParts=basis.parts?.filter(p=>!omitted.includes(p.area));
   const layoutCount=currentParts?.length?currentParts.reduce((n,p)=>n+p.stalls,0):basis.inputs.stalls;

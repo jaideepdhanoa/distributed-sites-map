@@ -2,6 +2,7 @@ import { decisionEstimate } from "./headlineLayout";
 import { layoutGroundBasis } from "../spaces/groundFitDisplay";
 import { costPerCompletedCharge } from "./costPerCharge";
 import type { DealProps } from "../types";
+import { workingDrawingHref } from "../spaces/reviewLink";
 import type { PipelineFit } from "../spaces/pipelineFit";
 import { amounts } from "./model";
 import { counted, displayedFit, pipelineCost, costRange, displayedPriceDelta, workingLayoutCost } from "./pipelineCost";
@@ -26,7 +27,8 @@ export function listScreen(d: DealProps, assumptions = defaultListAssumptions) {
   const original = pipelineCost(c);
   const originalGroup = original.amount == null ? "pending" : "priced";
   const result = (cost:typeof original, group:string, estimate?:PreliminaryCost, proxy?:number|null, utility?:NonNullable<DealProps["charging"]>["utility"], workingLayout?:WorkingLayout, preferred?:DecisionLayoutCase) =>
-    ({cost, group, estimate, proxy, utility, workingLayout, preferred});
+    ({cost, group, estimate, proxy, utility, workingLayout, preferred,
+      ...(workingLayout && workingLayout !== c?.workingLayout ? {listTrial:true} : {})});
   const preferred = c?.decisionLayouts?.preferred;
   if (preferred?.base != null && !hasListChanges(assumptions)) {
     const cost = pipelineCost(c);
@@ -74,12 +76,62 @@ function workingListTrial(working: WorkingLayout, assumptions: ListAssumptions):
     higherCost:high.perCharge, higherEstimated:higherUtility == null};
 }
 
+/** A provisional field test cannot borrow the saved layout’s documented support. */
+export function listAtDepotParity(screen?: ReturnType<typeof listScreen>) {
+  if (!screen || screen.preferred) return false;
+  if (screen.utility) return screen.utility.qualifying > 0;
+  if (screen.cost.amount == null || screen.proxy == null || screen.cost.amount > screen.proxy) return false;
+  if (screen.workingLayout) return screen.workingLayout.support === "supported";
+  const layout = screen.estimate && "layouts" in screen.estimate ? screen.estimate.layouts[0] : undefined;
+  return !!layout && !layout.ledger.hypothetical && layoutGroundBasis(layout) !== "conditional";
+}
+
+/** Edited list assumptions price the saved footprint, even if a different trial led the list. */
+export function listScreenSpace(deal: DealProps, screen?: ReturnType<typeof listScreen>) {
+  const c = deal.charging;
+  const source = screen?.workingLayout && !screen.preferred && c?.decisionLayouts?.preferred
+    ? {...c, decisionLayouts:undefined} : c;
+  return listSpace(deal.chargingSpace, source, screen?.estimate);
+}
+
+export function listDrawingHref(deal: DealProps, screen: ReturnType<typeof listScreen> | undefined, origin: string) {
+  const site = deal.deal_id;
+  if (screen?.preferred) {
+    const revision = deal.chargingSpace?.revision;
+    if (!revision) return null;
+    const params = new URLSearchParams({spaces:"1", spaceSite:site, spacePreview:screen.preferred.id,
+      spaceRevision:revision, returnTo:origin});
+    const market = /^PIPE-([A-Z]{3})-/.exec(site)?.[1];
+    if (market) { params.set("city", market); params.set("funnel", "pipeline"); }
+    return "/?" + params;
+  }
+  const saved = screen?.workingLayout;
+  return saved?.drawingAvailable ? workingDrawingHref(site, saved.mixId, origin, saved.layoutRevision) : null;
+}
+
+/** A missing higher budget belongs to the same case as the base price. */
+export function listCostLines(screen: ReturnType<typeof listScreen>, deal: DealProps) {
+  const {preferred, workingLayout:working, cost} = screen;
+  const layout = screen.estimate && "layouts" in screen.estimate ? screen.estimate.layouts[0] : undefined;
+  const stalls = preferred?.stalls ?? working?.stalls ?? layout?.stalls ?? deal.chargingSpace?.count;
+  const role = preferred ? "Preferred trial" : screen.listTrial ? "List trial" : working ? "Saved layout" : "";
+  const figure = cost.amount != null ? amounts(cost.amount, 2) : cost.value && cost.value !== "—" ? cost.value : "Unpriced";
+  const high = preferred ? preferred.high : working?.higherCost;
+  const estimated = preferred ? preferred.higherEstimated : working?.higherEstimated;
+  const higher = !role || cost.amount == null ? "" : high == null ? "Higher unpriced" :
+    amounts(high, 2) + " higher" + (estimated ? " (+50% estimate)" : "");
+  return {
+    line:[figure, stalls ? counted(stalls, "stall", "stalls") : ""].filter(Boolean).join(" · "),
+    higher:[role, higher].filter(Boolean).join(" · "),
+  };
+}
+
 /** Label each price in compact list rows and mobile cards. */
 export function listCostFigures(screen:ReturnType<typeof listScreen>) {
   const preferred = screen.preferred;
   if (preferred?.base != null) return amounts(preferred.base,2) + " base · " +
     (preferred.high == null ? "higher utility unpriced" : amounts(preferred.high,2) + (preferred.higherEstimated ? " higher utility (+50% estimate)" : " higher utility")) +
-    " · preferred " + preferred.stalls + "-stall layout";
+    " · preferred " + preferred.stalls + "-stall layout (provisional)";
   const working = screen.workingLayout;
   if (working?.baseCost != null) return amounts(working.baseCost,2) + " base · " +
     (working.higherCost == null ? "higher utility unpriced" : amounts(working.higherCost,2) + (working.higherEstimated ? " higher utility (+50% estimate)" : " higher utility"));

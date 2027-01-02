@@ -1,5 +1,6 @@
 import type { DealProps } from "../types";
-import { headlineFootprint, higherUtilityCase } from "../charging/calibration";
+import { workingForExport } from "../charging/workingLayout";
+import { headlineFootprint, higherUtilityCase, workingLayoutFootprint } from "../charging/calibration";
 import { acquisitionPrice } from "../selection/acquisitionPrice";
 import { newOption, newProposal, safeLink, type Quote } from "./proposal";
 import type { Economics } from "./economics";
@@ -7,10 +8,11 @@ import type { Economics } from "./economics";
 /** Only seed a new draft. Its opening price and authority always require separate inputs. */
 export function fromSite(deal: DealProps, date:string) {
   const summary=deal.charging;
-  const working=summary?.workingLayout;
+  const working=workingForExport(deal);
   // An independently priced working drawing takes precedence. A held drawing
   // cannot fall through to a cheaper screen, even if the mix ID matches.
-  const current=summary?.stale && !working ? undefined : headlineFootprint(summary);
+  const current=working ? workingLayoutFootprint(working) :
+    !summary || summary.stale ? undefined : headlineFootprint({...summary, decisionLayouts:undefined});
   const matchesSelection=!summary?.selectedMix || (current?.mixId===summary.selectedMix &&
     current.stalls===summary.selectedStalls && current.ledger.terms===summary.term);
   const head=working || matchesSelection ? current : undefined;
@@ -31,7 +33,9 @@ export function fromSite(deal: DealProps, date:string) {
   if(ledger && !ledger.hypothetical && (working?.drawingAvailable || grid?.drawn))o.fit="Drawn";
   if(ledger?.terms==="purchase")o.cashBasis=ledger.cashBasis;
   if(head){
-    o.powerSource=grid?.basis ?? (working ? "Filed acquisition layout" : "Workbook") + " · " + higherUtilityCase(head,null).label;
+    const sourceLabel=working ? ["Filed acquisition layout",working.mixId,
+      working.layoutRevision && "Drawing "+working.layoutRevision,working.asOf].filter(Boolean).join(" · ") : "Workbook";
+    o.powerSource=grid?.basis ?? sourceLabel + " · " + higherUtilityCase(head,null).label;
     o.stress.upgrade=head.higherUpgrade;
     o.loadKw=grid?.peak??null;
   }

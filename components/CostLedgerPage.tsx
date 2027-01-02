@@ -6,6 +6,7 @@ import type {SavedCase} from "@/lib/charging/model";
 import {savedChanges,type SavedScreen} from "@/lib/charging/screenLedger";
 import type {DealProps} from "@/lib/types";
 import {ScreeningLedger} from "./ScreeningLedger";
+import {ChargingLink} from "./ChargingLink";
 import {LayoutCostTable} from "./DecisionSummary";
 import EarningsConflict from "./EarningsConflict";
 
@@ -19,15 +20,20 @@ export function onHeadlineLedger(row:SavedScreen,head:HeadlineFootprint){
 }
 
 /** The one cost page: the site's cost ledger with its operating assumptions, higher utility estimate and named scenarios. */
-export function CostLedgerPage({site,payload,head,initialKey,children}:{
-  site:string;head:HeadlineFootprint;initialKey:string;children?:ReactNode;
+export function CostLedgerPage({site,payload,head,initialKey,children,workingHref,returnTo}:{
+  site:string;head:HeadlineFootprint;initialKey:string;children?:ReactNode;workingHref?:string;returnTo?:string;
   payload:{site:DealProps;source:string;history:SavedCase[]|null;screens?:SavedScreen[];canWrite:boolean};
 }){
   const [key,setKey]=useState(initialKey);
   const ledger=useMemo(()=>headlineLedger(head),[head]);
   const screens=useMemo(()=>(payload.screens??[]).filter(row=>onHeadlineLedger(row,head)),[payload.screens,head]);
   const cases=payload.history??[];
-  const seed=useMemo(()=>calibratedCase(payload.site),[payload.site]);
+  const seed=useMemo(()=>calibratedCase(payload.site,head),[payload.site,head]);
+  const working=payload.site.charging?.workingLayout;
+  const preferred=payload.site.charging?.decisionLayouts?.preferred;
+  const isWorking=head.ledger===working?.ledger;
+  const isPreferred=head.ledger===preferred?.ledger;
+  const scenarioHref=isWorking ? workingHref : undefined;
   // A link to #cost lands on the ledger once it has rendered.
   useEffect(()=>{if(window.location.hash==="#cost")document.getElementById("cost")?.scrollIntoView({block:"start"});},[]);
   const view=useMemo(()=>{
@@ -49,10 +55,10 @@ export function CostLedgerPage({site,payload,head,initialKey,children}:{
   },[key,screens,cases,head,ledger,seed]);
   function choose(next:string){
     setKey(next);
-    const url=new URL(window.location.href);
+    const url=new URL(scenarioHref ?? window.location.href,window.location.origin);
     url.searchParams.delete("case");url.searchParams.delete("screen");
     if(next.startsWith("case:"))url.searchParams.set("case",next.slice(5));
-    if(next.startsWith("screen:")){url.searchParams.set("screen",next.slice(7));url.searchParams.set("basis","detail");}
+    if(next.startsWith("screen:")){url.searchParams.set("screen",next.slice(7));if(!scenarioHref)url.searchParams.set("basis","detail");}
     window.history.replaceState(window.history.state,"",url);
   }
   const higher=ledgerHigher(head);
@@ -67,11 +73,18 @@ export function CostLedgerPage({site,payload,head,initialKey,children}:{
     {view.note && <p className="layer-meta">{view.note}</p>}
     {payload.site.charging?.decisionLayouts && <LayoutCostTable layouts={payload.site.charging.decisionLayouts} depot={head.ledger.proxy} />}
     <section id="cost" tabIndex={-1} aria-label="Calculation and sensitivity">
+      {(isWorking || isPreferred) && <p className="layer-meta" data-testid="ledger-basis" data-mix={head.mixId}>
+        <b>{isWorking ? "Saved working layout" : "Preferred layout · provisional field test"}</b> · {head.stalls} stalls
+        {isPreferred && working && <>{' · '}<ChargingLink site={site} basis="working" workingMix={working.mixId} workingRevision={working.layoutRevision} returnTo={returnTo}>
+          Open saved layout ({working.stalls} stalls)</ChargingLink></>}
+        {isWorking && preferred?.ledger && preferred.base!=null && <>{' · '}<ChargingLink site={site} returnTo={returnTo}>
+          Open provisional field test ({preferred.stalls} stalls)</ChargingLink></>}
+      </p>}
       <details className="disclosure" open>
         <summary className="disclosure">Calculation and sensitivity</summary>
         <ScreeningLedger key={key||"start"} bases={view.bases} initialIndex={0} excluded={view.excluded} initial={view.initial} startChanges={view.start}
           higherUtility={higher.higherUtility} higherLabel={higher.label} operating={calibrationLabel} scenario
-          saveContext={{site,source:payload.source,canWrite:payload.canWrite}}/>
+          saveContext={{site,source:payload.source,canWrite:payload.canWrite,scenarioHref}}/>
       </details>
     </section>
     {children}

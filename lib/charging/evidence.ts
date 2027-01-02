@@ -1,4 +1,5 @@
 import type {Evidence,Inputs,Key} from "./model";
+import type {WorkingLayout} from "./workingLayout";
 
 export const planning:Evidence={status:"assumed",source:"Scenario estimate",date:""};
 export function sourceValue(input:Inputs,key:Key){
@@ -34,8 +35,20 @@ export function explanationUrl(site:string,revision?:string|null,returnTo?:strin
 }
 
 /** A shared cost link must reopen the footprint named when the figures were shared. */
-export function workingEconomicsHref(site:string,mixId:string,returnTo?:string) {
-  return explanationUrl(site,undefined,returnTo) + "&" + new URLSearchParams({basis:"working",layout:mixId}) + "#cost";
+export function workingEconomicsHref(site:string,mixId:string,returnTo?:string,workingRevision?:string|null) {
+  const params = new URLSearchParams({basis:"working",layout:mixId});
+  if (workingRevision) params.set("layoutRevision",workingRevision);
+  return explanationUrl(site,undefined,returnTo) + "&" + params + "#cost";
+}
+
+/** Older links may omit the revision. An explicit identity must still match the current drawing. */
+export function matchesWorkingLink(
+  working: Pick<WorkingLayout,"mixId"|"layoutRevision"> | undefined,
+  mix?: string | null, revision?: string | null, currentRevision?: string | null,
+) {
+  return !!working && (mix == null || mix === working.mixId) &&
+    (revision == null || revision === working.layoutRevision) &&
+    (currentRevision == null || currentRevision === working.layoutRevision);
 }
 
 export function reviseSource(input:Inputs,key:Key,value:number|null,evidence:Evidence):Inputs{

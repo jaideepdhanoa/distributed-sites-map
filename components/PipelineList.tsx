@@ -3,10 +3,9 @@
 import { acquisitionPrice, askingView } from "@/lib/selection/acquisitionPrice";
 import { compareAttention, matchingOption } from "@/lib/selection/opportunity";
 import { recommendation } from "@/lib/selection/opportunityDisplay";
-import { layoutGroundBasis } from "@/lib/spaces/groundFitDisplay";
 import { browserReviewLabel } from "./spaces/BrowserReviewLink";
 import { reviewedSpaceHref, workingDrawingHref } from "@/lib/spaces/reviewLink";
-import { listScreen, listSpace, hasListChanges } from "@/lib/charging/listScreen";
+import { listAtDepotParity, listCostLines, listDrawingHref, listScreen, listScreenSpace, hasListChanges } from "@/lib/charging/listScreen";
 import { defaultListAssumptions, type ListAssumptions } from "@/lib/charging/preliminary";
 import { PipelineChargingDialog } from "./PipelineChargingDialog";
 import { ChargingLink } from "./ChargingLink";
@@ -107,18 +106,12 @@ function scoreInput(row: PipelineRow) {
   };
 }
 
-function stallCount(screen: ReturnType<typeof listScreen>, deal?: DealProps) {
-  const layout = screen.estimate && "layouts" in screen.estimate ? screen.estimate.layouts[0] : undefined;
-  const stalls = screen.preferred?.stalls ?? screen.workingLayout?.stalls ?? layout?.stalls ?? deal?.chargingSpace?.count ?? null;
-  return stalls ? stalls + (stalls === 1 ? " stall" : " stalls") : "";
-}
-
-function costLines(screen: ReturnType<typeof listScreen>, deal?: DealProps) {
-  const base = screen.preferred?.base ?? screen.workingLayout?.baseCost ?? screen.cost.amount;
-  const high = screen.preferred?.high ?? screen.workingLayout?.higherCost ?? null;
-  const stalls = stallCount(screen, deal);
-  const figure = base == null ? (screen.cost.value && screen.cost.value !== "—" ? screen.cost.value : "Unpriced") : "$" + base.toFixed(2);
-  return { line: [figure, stalls].filter(Boolean).join(" · "), higher: high == null ? "" : "$" + high.toFixed(2) + " higher" };
+function ListChargingLink({row, children}: {row: PipelineRow; children:string}) {
+  const {deal, screen} = row;
+  const saved = !screen?.preferred && screen?.workingLayout;
+  return saved ? <ChargingLink site={deal.deal_id} basis="working" workingMix={saved.mixId}
+    workingRevision={saved.layoutRevision}>{children}</ChargingLink>
+    : <ChargingLink site={deal.deal_id}>{children}</ChargingLink>;
 }
 
 function phoneFacts(row: PipelineRow, signedIn: boolean): string[] {
@@ -146,7 +139,7 @@ function cell(row: PipelineRow, id: PipelineColumnId, signedIn: boolean) {
   }
   if (id === "spaces" || id === "chargeCost") {
     if (!signedIn || deal.kind === "land") return "";
-    const fact = id === "spaces" ? listSpace(deal.chargingSpace,deal.charging,row.screen?.estimate) : (row.screen ?? listScreen(deal)).cost;
+    const fact = id === "spaces" ? listScreenSpace(row.deal, row.screen) : (row.screen ?? listScreen(deal)).cost;
     return fact ? [fact.value, fact.basis].filter(Boolean).join(" · ") : "No layout estimate";
   }
   if (id === "merit") return signedIn ? deal.charging?.merit.action ?? deal.screening?.priority ?? "—" : "";
@@ -238,7 +231,7 @@ function stageFilterCode(deal: DealProps): string {
 
 function sortValue(row: PipelineRow, id: PipelineColumnId, signedIn: boolean) {
   const deal = row.deal;
-  if (id === "spaces") return signedIn ? listSpace(deal.chargingSpace,deal.charging,row.screen?.estimate).count : null;
+  if (id === "spaces") return signedIn ? listScreenSpace(row.deal, row.screen).count : null;
   if (id === "chargeCost") return signedIn ? (row.screen ?? listScreen(deal)).cost.amount : null;
   if (id === "merit") return deal.charging?.merit.order ?? null;
   if (id === "asking") return signedIn ? acquisitionPrice(deal).comparable : null;
@@ -462,8 +455,7 @@ export default function PipelineList({
   }, [activeLayout, mapArea, rows, sheetColumns, visible,signedIn,financeOpen,finEvidence,finCarry]);
   const coverage = params.get("chargeCoverage") || "";
   const matches = (row:PipelineRow, key:string) => row.deal.kind === "pipeline" &&
-    (key === "parity" ? row.screen?.workingLayout ? row.screen.workingLayout.support === "supported" && row.screen.cost.amount != null && row.screen.proxy != null && row.screen.cost.amount <= row.screen.proxy : row.screen?.utility ? row.screen.utility.qualifying>0 : !!row.screen?.estimate && "layouts" in row.screen.estimate && !row.screen.estimate.layouts[0].ledger.hypothetical && layoutGroundBasis(row.screen.estimate.layouts[0]) !== "conditional" &&
-      row.screen.cost.amount != null && row.screen.proxy != null && row.screen.cost.amount <= row.screen.proxy : row.screen?.group === key || listSpace(row.deal.chargingSpace,row.deal.charging,row.screen?.estimate).group === key);
+    (key === "parity" ? listAtDepotParity(row.screen) : row.screen?.group === key || listScreenSpace(row.deal, row.screen).group === key);
   const ordered = signedIn && Object.hasOwn(coverageLabels,coverage) ? scopedRows.filter(row=>matches(row, coverage)) : scopedRows;
   // Edited list assumptions are a list-wide trial; only then does a number open the trial calculation instead of the site case.
   const listTrial = hasListChanges(assumptions);
@@ -724,6 +716,8 @@ export default function PipelineList({
           <PhoneCards commonStage={commonStage} rows={ordered.map((row) => {
             const id = row.deal.deal_id;
             const address = displayAddress(row.deal.address);
+            const cost = row.screen && listCostLines(row.screen, row.deal);
+            const drawing = row.screen?.preferred && listDrawingHref(row.deal, row.screen, origin);
             return {
               id,
               name: String(cell(row, "site", signedIn)),
@@ -735,8 +729,8 @@ export default function PipelineList({
               actionLabel: signedIn && row.deal.opportunityReview ? "Review priority" : undefined,
               action: signedIn && row.deal.opportunityReview ? cell(row, "priority", true) : undefined,
               measures: signedIn && row.deal.kind === "pipeline" ? [
-                ["Charging spaces", listSpace(row.deal.chargingSpace, row.deal.charging, row.screen?.estimate).value],
-                ["Cost per charge", row.screen ? [costLines(row.screen, row.deal).line, costLines(row.screen, row.deal).higher].filter(Boolean).join(" · ") : "Not on file"],
+                ["Charging spaces", listScreenSpace(row.deal, row.screen).value],
+                ["Cost per charge", cost ? [cost.line, cost.higher].filter(Boolean).join(" · ") : "Not on file"],
                 ["Top risk", decisionRisk(row.deal) || "No risk filed"],
                 ["Next action", decisionNext(row.deal) || "—"],
               ] : undefined,
@@ -754,10 +748,11 @@ export default function PipelineList({
                 </label>
               ),
               secondaryAction:signedIn && row.deal.kind==="pipeline" && <span className="phone-card-actions">
-                {listTrial && (row.screen?.workingLayout || row.screen?.estimate) ? <button type="button" className="text-link" onClick={()=>setCostPanel(id)}>View edited calculation</button> : row.screen?.workingLayout || row.screen?.utility || row.deal.charging?.parcelGap || row.screen?.estimate ? <ChargingLink site={id}>Open cost per charge</ChargingLink>
+                {listTrial && (row.screen?.workingLayout || row.screen?.estimate) ? <button type="button" className="text-link" onClick={()=>setCostPanel(id)}>View edited calculation</button> : row.screen?.preferred || row.screen?.workingLayout || row.screen?.utility || row.deal.charging?.parcelGap || row.screen?.estimate ? <ListChargingLink row={row}>Open cost per charge</ListChargingLink>
                   : row.deal.charging && <ChargingLink site={id} revision={row.deal.charging.selected}>View charging case</ChargingLink>}
                 <details className="disclosure"><summary className="disclosure">Site links</summary><div className="pipeline-dialog-actions">
-                {row.screen?.workingLayout?.drawingAvailable && <a className="text-link" href={workingDrawingHref(id, row.screen.workingLayout.mixId, origin)}>Open shared acquisition drawing</a>}
+                {drawing && <a className="text-link" href={drawing} onClick={()=>rememberReviewPosition(listScroller(), id, picked)}>Open preferred trial drawing</a>}
+                {row.screen?.workingLayout?.drawingAvailable && <a className="text-link" href={workingDrawingHref(id, row.screen.workingLayout.mixId, origin, row.screen.workingLayout.layoutRevision)}>Open shared acquisition drawing</a>}
                 {row.deal.kind === "pipeline" && <a className="text-link" href={reviewedSpaceHref(id, origin)} onClick={()=>rememberReviewPosition(listScroller(), id, picked)}>{row.deal.chargingSpace?.browserReview ? browserReviewLabel(row.deal.chargingSpace.browserReview) : "Review space evidence"}</a>}
                 {onFinancials && <button type="button" className="text-link" onClick={()=>onFinancials(id)}>Open financials</button>}</div></details>
               </span>,
@@ -786,19 +781,18 @@ export default function PipelineList({
           if (column === "spaces" || column === "chargeCost") {
             if (!signedIn || row.deal.kind === "land") return "—";
             if (column === "spaces") {
-              const space = listSpace(row.deal.chargingSpace, row.deal.charging, row.screen?.estimate);
-              const working = row.screen?.workingLayout;
-              const drawing = working?.drawingAvailable ? workingDrawingHref(id, working.mixId, origin) : null;
+              const space = listScreenSpace(row.deal, row.screen);
+              const drawing = listDrawingHref(row.deal, row.screen, origin);
               return <span className="pipeline-measure"><a className="text-link" title={space.basis} href={drawing ?? reviewedSpaceHref(id, origin)}
-                aria-label={space.value + (drawing ? " · Open shared acquisition drawing for " : " · Review space evidence for ") + (row.deal.name || id)}
+                aria-label={space.value + (drawing && row.screen?.preferred ? " · Open preferred trial drawing for " : drawing ? " · Open shared acquisition drawing for " : " · Review space evidence for ") + (row.deal.name || id)}
                 onClick={event=>{event.stopPropagation();rememberReviewPosition(listScroller(), id, picked);}}>{space.value}</a>
                 {row.deal.chargingSpace?.browserReview && <small>{browserReviewLabel(row.deal.chargingSpace.browserReview)}</small>}</span>;
             }
             const screen = row.screen;
             if (!screen) return "—";
-            const cost = costLines(screen, row.deal);
+            const cost = listCostLines(screen, row.deal);
             return <span className="pipeline-measure">
-              {listTrial && (screen.workingLayout || screen.estimate) ? <button type="button" className="text-link" onClick={ev=>{ev.stopPropagation();setCostPanel(id);}}>{cost.line}</button> : screen.workingLayout || screen.estimate || screen.preferred ? <ChargingLink site={id}>{cost.line}</ChargingLink> : screen.utility || row.deal.charging?.parcelGap ? <ChargingLink site={id}>{cost.line}</ChargingLink>
+              {listTrial && (screen.workingLayout || screen.estimate) ? <button type="button" className="text-link" onClick={ev=>{ev.stopPropagation();setCostPanel(id);}}>{cost.line}</button> : screen.workingLayout || screen.estimate || screen.preferred || screen.utility || row.deal.charging?.parcelGap ? <ListChargingLink row={row}>{cost.line}</ListChargingLink>
                 : row.deal.charging ? <ChargingLink site={id} revision={row.deal.charging.selected}>{cost.line}</ChargingLink> : cost.line}
               {cost.higher && <small>{cost.higher}</small>}
             </span>;

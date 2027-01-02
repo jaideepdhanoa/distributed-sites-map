@@ -5,7 +5,8 @@ import { currentUtilityRates } from "@/lib/charging/utility";
 import { chargingActionLabel } from "@/lib/charging/merit";
 import { AcquisitionOfferTerms, compactMoney as compact, offerStatus } from "./AcquisitionOfferTerms";
 import type { AcquisitionOfferCase } from "@/lib/charging/acquisitionOffer";
-import { explanationUrl } from "@/lib/charging/evidence";
+import { workingForExport } from "@/lib/charging/workingLayout";
+import { explanationUrl, workingEconomicsHref } from "@/lib/charging/evidence";
 import { DiligenceLayout } from "./DiligenceLayout";
 import SiteCoverageReview from "./SiteCoverageReview";
 import type { SelectionRow } from "@/lib/selection/screen";
@@ -49,12 +50,13 @@ function OfferComparison({offer,href}:{offer:AcquisitionOfferCase;href:string}) 
 export default function ShortlistCard({ row, review, option, origin }:Props) {
   const plan = option.route === review.primary.route ? review.visitPlan : undefined;
   const charging = row.charging;
-  const shared = row.financeVisible ? charging?.workingLayout : undefined;
+  const shared = row.financeVisible ? workingForExport(row) : undefined;
   const cost = pipelineCost(charging);
   const fit = displayedFit(row.chargingSpace,charging);
   const alternatives = [review.primary, ...review.alternatives].filter(other => other.route !== option.route);
   const offer = charging?.offerCase;
-  const priced = pricedCaseContext(charging,offer ? "offer" : "headline");
+  const priced = pricedCaseContext(shared && charging ? {...charging, workingLayout:shared, decisionLayouts:undefined} : charging,
+    offer ? "offer" : "headline");
   const layout = priced?.layout;
   const u = priced?.model==="utility" || priced?.model==="offer" ? charging?.utility : undefined;
   const point = offer?.tier === "lower-utility" && offer.low ? offer.low : offer?.central;
@@ -71,8 +73,9 @@ export default function ShortlistCard({ row, review, option, origin }:Props) {
     params.set("layout",layout.mixId || layout.condition);
   }
   const ledgerUrl = explanationUrl(row.id,undefined,origin)+"&"+params;
-  // Every headline cost opens the detailed site case at its headline; offers keep their own ledger.
-  const caseUrl = explanationUrl(row.id,undefined,origin)+"#cost";
+  // Shared prices must reopen the filed mix even when the headline is a field test.
+  const caseUrl = shared ? workingEconomicsHref(row.id,shared.mixId,origin,shared.layoutRevision)
+    : explanationUrl(row.id,undefined,origin)+"#cost";
   return <article aria-labelledby={"title-"+row.id} className="shortlist-card">
     <header className={"shortlist-summary"+(offer ? " shortlist-with-offer" : "")}>
       <div className="shortlist-identity"><h2 id={"title-"+row.id}>{recordUrl ? <a href={recordUrl}>{row.name}</a> : row.name}</h2>
@@ -95,7 +98,7 @@ export default function ShortlistCard({ row, review, option, origin }:Props) {
       </dl>}
     </header>
     {shared && <p className="shortlist-open-review"><b>{shared.status==="priced" ? shared.support+" fit" : "Needs review"}</b> · {shared.reason}{" · "}
-      {shared.drawingAvailable && <><a className="text-link" href={workingDrawingHref(row.id,shared.mixId,origin)}>Open parcel drawing</a>{" · "}</>}
+      {shared.drawingAvailable && <><a className="text-link" href={workingDrawingHref(row.id,shared.mixId,origin,shared.layoutRevision)}>Open parcel drawing</a>{" · "}</>}
       <a className="text-link" href={caseUrl}>Shared cost assumptions</a></p>}
     {!shared && fit?.groundFit && <p className="shortlist-open-review">Site-wide stall evidence · <a className="text-link" href={reviewedSpaceHref(row.id, origin)}>{fit.value}</a> · {fit.basis}</p>}
     <PhotoFitChecks checks={row.chargingSpace?.photoChecks}/>

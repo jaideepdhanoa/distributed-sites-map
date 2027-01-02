@@ -1,3 +1,4 @@
+import { drawingRevision } from "./drawingRevision";
 import { inspectionPaused } from "./inspectionPause";
 import { currentPhotoChecks } from "./photoChecks";
 import { pipelineFit } from "./pipelineFit";
@@ -78,6 +79,7 @@ export async function mapCatalog(deals: Deal[], rows = assessedLayouts(), withCo
       const fit=pipelineFit(entry,row,reviewsAvailable && observationsAvailable,row.recorded);
       entry.assessed={...entry.assessed,stalls:fit.groundFit?.low ?? fit.count ?? 0,maximum:fit.groundFit?.high ?? entry.assessed.maximum};
     }
+    if (reviewsAvailable) entry.layoutRevision = drawingRevision(entry);
     sites.push(entry);
   }
   return { sites, reviewsAvailable };

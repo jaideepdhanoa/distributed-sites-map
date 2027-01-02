@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { displayedFit, pipelineCost, pricedCaseContext, screenBasis } from "../../lib/charging/pipelineCost";
-import { listScreen, listCostFigures } from "../../lib/charging/listScreen";
+import { displayedFit, pipelineCost, pricedCaseContext, pricedCaseLabel, screenBasis } from "../../lib/charging/pipelineCost";
+import { listScreen, listCostFigures, listAtDepotParity, listCostLines, listDrawingHref, listScreenSpace } from "../../lib/charging/listScreen";
 import { defaultListAssumptions } from "../../lib/charging/preliminary";
 import { screenLedger } from "../../lib/charging/screenLedger";
 import { publishedCost } from "../../lib/charging/costPerCharge";
@@ -100,6 +100,58 @@ test("decimal half cents publish consistently without changing ranking precision
   assert.equal(publishedCost(NaN),null);
 });
 
+test("a preferred field test keeps its price, evidence and revision apart from the saved drawing", () => {
+  const row = currentRow();
+  const charging = row.charging!;
+  const working = charging.workingLayout!;
+  const deal = {...site, deal_id:"PIPE-ABC-0000", charging};
+  charging.decisionLayouts = {preferred:{
+    role:"preferred", id:"study:alternate/6", title:"Alternate apron", stalls:6,
+    base:18.275, high:null, higherEstimated:false, higherUtility:null, condition:"Verify access",
+  }};
+  const screen = listScreen(deal);
+  assert.equal(listScreenSpace(deal, screen).count, 6);
+  assert.deepEqual(listCostLines(screen, deal), {line:"$18.28 · 6 stalls", higher:"Preferred trial · Higher unpriced"});
+  const context = pricedCaseContext(charging);
+  assert.equal(context?.workingLayout, undefined);
+  assert.match(pricedCaseLabel(context), /Provisional field test/);
+  assert.doesNotMatch(pricedCaseLabel(context), /Conditional layout|Field-supported layout/);
+
+  const origin = "/?view=list&city=ABC";
+  const preview = new URL(listDrawingHref(deal, screen, origin)!, "https://example.org").searchParams;
+  assert.equal(preview.get("spaceSite"), deal.deal_id);
+  assert.equal(preview.get("spaces"), "1");
+  assert.equal(preview.get("spacePreview"), "study:alternate/6");
+  assert.equal(preview.get("spaceRevision"), site.chargingSpace!.revision);
+  assert.equal(preview.has("mix"), false);
+  assert.equal(preview.get("returnTo"), origin);
+  assert.equal(listDrawingHref({...deal, chargingSpace:undefined}, screen, origin), null);
+
+  const supported = {...working, support:"supported" as const};
+  const eligible = {...screen, workingLayout:supported, proxy:100};
+  assert.equal(listAtDepotParity(eligible), false);
+  assert.equal(listAtDepotParity(listScreen({...deal, charging:{...charging, workingLayout:supported,
+    decisionLayouts:undefined}})), true);
+
+  const trial = listScreen(deal, {...defaultListAssumptions, upgrade:10000});
+  assert.equal(listScreenSpace(deal, trial).count, working.stalls);
+  assert.match(listCostLines(trial, deal).higher, /List trial.*\+50% estimate/);
+  const edited = new URL(listDrawingHref(deal, trial, origin)!, "https://example.org").searchParams;
+  assert.equal(edited.get("mix"), working.mixId);
+  assert.equal(edited.get("spaceRevision"), working.layoutRevision);
+  assert.equal(edited.has("spacePreview"), false);
+
+  const [lead] = visitAlternatives(row);
+  assert.equal(lead.footprintId, working.mixId);
+  const {header, rows} = sharedAcquisitionTable([row], new URL("https://example.org"));
+  for (const [index, value] of [working.baseCost, working.higherCost].entries()) {
+    const column = index === 0 ? "Base cost per charge" : "Higher cost per charge";
+    assert.equal(rows[0][header.indexOf(column)], Number(publishedCost(value)));
+  }
+  delete charging.decisionLayouts;
+  assert.match(listCostLines(listScreen(deal), deal).higher, /^Saved layout/);
+});
+
 test("list, visit, sensitivity and shared export use one filed pair despite competing budgets and equally sized layouts",()=>{
   const row=currentRow(), working=row.charging!.workingLayout!;
   assert.ok(verifyWorkingPair(working));
@@ -172,6 +224,23 @@ test("only an explicit zero removes the planning allowance from both budgets",()
   for (const key of ["base","downside"] as const) {
     assert.equal(missing[key].annualCost-zero[key].annualCost,27500);
     assert.equal(custom[key].annualCost-zero[key].annualCost,121);
+  }
+});
+
+test("visit CSV checks dated evidence, terms and revisions even with no recommended lead",()=>{
+  const row=currentRow();
+  const [current]=recommendVisits([row]);
+  const [working]=current.alternatives;
+  assert.equal(working.working,true);
+  for(const status of ["recommended","hold"] as const){
+    const visit={...current,status};
+    const exportRow=(recommendation:typeof visit)=>visitExport([{row,recommendation}],undefined,"https://example.org");
+    assert.doesNotThrow(()=>exportRow(visit));
+    for(const change of [{siteId:"other"}, {layoutRevision:"old"}, {sourceRevision:"old"}])
+      assert.throws(()=>exportRow({...visit,...change}),/Refresh/);
+    for(const change of [{priceDate:"2025-01-01"}, {sourceUrl:"https://example.org/other"},
+      {terms:"lease" as const}, {highUtility:1}, {retainedCash:1}, {conversionCost:0}])
+      assert.throws(()=>exportRow({...visit,alternatives:[{...working,...change}]}),/Refresh/);
   }
 });
 

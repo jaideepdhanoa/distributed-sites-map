@@ -1,4 +1,5 @@
-import { explanationUrl } from "@/lib/charging/evidence";
+import { workingForExport } from "@/lib/charging/workingLayout";
+import { explanationUrl, workingEconomicsHref } from "@/lib/charging/evidence";
 import { amounts } from "@/lib/charging/model";
 import { currentUtilityRates } from "@/lib/charging/utility";
 import { pipelineCost, pricedCaseContext, pricedCaseLabel } from "@/lib/charging/pipelineCost";
@@ -89,7 +90,8 @@ function NativeLayouts({recommendation:r,origin,utility}:{recommendation:VisitRe
       {option.utilityBasis && <p><b>Utility basis</b> · {option.utilityBasis}</p>}
       {option.validation && <p><b>To validate</b> · {option.validation}</p>}
       {option.screen && option.screen.scopeKey!==r.screen?.scopeKey && <StallTrials screen={option.screen}/>}
-      {option.screenIndex!=null && r.sourceRevision && <p><a className="text-link" href={explanationUrl(r.siteId,undefined,origin)+"&"+new URLSearchParams({
+      {option.working && <p><a className="text-link" href={workingEconomicsHref(r.siteId,option.footprintId,origin,r.layoutRevision)}>Inspect saved layout costs</a></p>}
+      {!option.working && option.screenIndex!=null && r.sourceRevision && <p><a className="text-link" href={explanationUrl(r.siteId,undefined,origin)+"&"+new URLSearchParams({
         basis:utility ? "utility" : "screen",layout:option.footprintId,visitRow:String(option.screenIndex),visitSource:r.sourceRevision,
         ...(utility ? {utilityRates:currentUtilityRates.version} : {}),
       })}>Inspect this layout in the cost model</a></p>}
@@ -104,7 +106,8 @@ export function VisitAssessment({row,recommendation:r,origin,showNextCheck=true,
   const cost=pipelineCost(row.charging),siteCase=pricedCaseContext(row.charging);
   const {lead,maximum,checks}=visitLayoutSummary({row,recommendation:r});
   const area=visitAreaEvidence(row.visitFacts);
-  const shared=row.financeVisible ? row.charging?.workingLayout : undefined;
+  const shared=row.financeVisible ? workingForExport(row) : undefined;
+  const sharedUrl=shared && workingEconomicsHref(row.id,shared.mixId,origin,shared.layoutRevision);
   return <>
     {r.reasons.length>0 && <div className="visit-rationale"><h3>Why this site</h3><ul>{r.reasons.map(reason=><li key={reason}>{reason}</li>)}</ul></div>}
     {showNextCheck && <p><b>Next check</b> · {r.nextCheck}</p>}
@@ -121,9 +124,9 @@ export function VisitAssessment({row,recommendation:r,origin,showNextCheck=true,
       <div><dt>Broker contact</dt><dd>{row.visitContact || "Unconfirmed"}</dd></div></dl>
     <section><h3>Charging economics</h3>
       {shared && <div><b>Shared acquisition layout</b> · {shared.stalls} {shared.drawingAvailable ? "drawn" : "filed"} stalls
-        {shared.status==="priced" ? <> · {shared.support} fit · Base {shared.baseCost == null ? money(null,2) : <a className="text-link" href={explanationUrl(row.id,undefined,origin)+"#cost"}>{money(shared.baseCost,2)}</a>} / charge · Higher {money(shared.higherCost,2)} / charge{shared.higherEstimated && " (+50% utility estimate)"}</> : " · "+shared.reason}
-        <p>{shared.drawingAvailable && <><a className="text-link" href={workingDrawingHref(row.id,shared.mixId,origin)}>Open shared drawing</a>{" · "}</>}
-          <a className="text-link" href={explanationUrl(row.id,undefined,origin)+"#cost"}>Shared purchase assumptions</a></p>
+        {shared.status==="priced" ? <> · {shared.support} fit · Base {shared.baseCost == null ? money(null,2) : <a className="text-link" href={sharedUrl}>{money(shared.baseCost,2)}</a>} / charge · Higher {money(shared.higherCost,2)} / charge{shared.higherEstimated && " (+50% utility estimate)"}</> : " · "+shared.reason}
+        <p>{shared.drawingAvailable && <><a className="text-link" href={workingDrawingHref(row.id,shared.mixId,origin,shared.layoutRevision)}>Open shared drawing</a>{" · "}</>}
+          <a className="text-link" href={sharedUrl}>Shared purchase assumptions</a></p>
       </div>}
       {lead && <p><b>{lead===maximum ? "Recommended visit layout · largest measured" : "Recommended visit layout"}</b> · {lead.stalls} {lead.stalls===1?"stall":"stalls"} · {supportLabels[lead.support]}
         {" · Base "+money(lead.baseCost,2)+" / charge · Higher utility "+money(lead.highCost,2)+" / charge"}</p>}

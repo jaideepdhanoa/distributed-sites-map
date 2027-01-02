@@ -70,6 +70,7 @@ test("released shared acquisition review reconciles each published drawing and i
       expect(ledgerUrl.searchParams.get("site")).toBe(item.row.id);
       expect(ledgerUrl.searchParams.get("basis")).toBe("working");
       expect(ledgerUrl.searchParams.get("layout")).toBe(filed.mixId);
+      expect(ledgerUrl.searchParams.get("layoutRevision")).toBe(working?.layoutRevision ?? null);
       expect(ledgerUrl.hash).toBe("#cost");
       if (working?.status === "priced") await expect(card.locator(".shortlist-metrics dd a").first()).toHaveAttribute("href", ledgerHref!);
 
@@ -78,6 +79,7 @@ test("released shared acquisition review reconciles each published drawing and i
         const mapUrl = new URL((await mapLink.getAttribute("href"))!, page.url());
         expect(mapUrl.searchParams.get("spaceSite")).toBe(item.row.id);
         expect(mapUrl.searchParams.get("mix")).toBe(filed.mixId);
+        expect(mapUrl.searchParams.get("spaceRevision")).toBe(working.layoutRevision ?? null);
         const matches = item.row.chargingSpace?.layouts?.filter(layout => layout.mixId === filed.mixId) ?? [];
         expect(matches).toHaveLength(1);
         expect(matches[0].stalls).toBe(filed.stalls);
@@ -111,7 +113,9 @@ test("released shared acquisition review reconciles each published drawing and i
         if (working.higherUtility == null) await expect(page.locator("#cost")).toContainText("+50% estimate");
         await expect(page.getByRole("link", {name:"Open detailed operating case"})).toHaveCount(0);
       } else {
-        await expect(ledger.getByRole("status").filter({hasText:working.reason})).toBeVisible();
+        const cost = page.locator("#cost");
+        await expect(cost.getByRole("status").filter({hasText:working.reason})).toBeVisible();
+        await expect(cost.locator(".short-case-costs dd")).toHaveText([amounts(null,2),amounts(null,2)]);
       }
     });
     if (!working.drawingAvailable) continue;
@@ -136,6 +140,7 @@ test("released shared acquisition review reconciles each published drawing and i
       expect(url.searchParams.get("site")).toBe(item.row.id);
       expect(url.searchParams.get("basis")).toBe("working");
       expect(url.searchParams.get("layout")).toBe(filed.mixId);
+      expect(url.searchParams.get("layoutRevision")).toBe(working.layoutRevision ?? null);
       expect(url.hash).toBe("#cost");
       expect(new URL(url.searchParams.get("returnTo")!, page.url()).searchParams.get("mix")).toBe(filed.mixId);
       if (working.status === "priced") await expect(map.locator(".mix-price a")).toHaveAttribute("href", href);

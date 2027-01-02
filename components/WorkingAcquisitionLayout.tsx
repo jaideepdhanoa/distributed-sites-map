@@ -56,7 +56,7 @@ export function WorkingAcquisitionLayout({site, working, returnTo, header = fals
 }) {
   const priced = working.status === "priced";
   const support = working.support === "supported" ? "Supported fit" : working.support === "conditional" ? "Conditional fit" : "Drawn fit";
-  const drawingHref = workingDrawingHref(site, working.mixId, returnTo);
+  const drawingHref = workingDrawingHref(site, working.mixId, returnTo, working.layoutRevision);
   if (header) return <section className="record-charging working-acquisition-layout working-layout-header" aria-label="Shared acquisition layout">
     {working.drawingAvailable && <a className="working-layout-thumb" href={drawingHref} aria-label={"Open the " + working.stalls + "-stall drawing"}>
       <ParcelDrawing key={site + working.mixId} site={site} mix={working.mixId} stalls={working.stalls} thumbnail/></a>}
@@ -75,7 +75,7 @@ export function WorkingAcquisitionLayout({site, working, returnTo, header = fals
     {preview && working.drawingAvailable && <ParcelDrawing key={site + working.mixId} site={site} mix={working.mixId} stalls={working.stalls}/>}
     {priced && <dl className="short-case-costs">
       <div><dt>Base utility · {amounts(working.baseUtility)}</dt><dd>{trial || inLedger ? amounts(working.baseCost, 2) + " / charge" :
-        <ChargingLink site={site} returnTo={returnTo}>{amounts(working.baseCost, 2) + " / charge"}</ChargingLink>}</dd></div>
+        <ChargingLink site={site} basis="working" workingMix={working.mixId} workingRevision={working.layoutRevision} returnTo={returnTo}>{amounts(working.baseCost, 2) + " / charge"}</ChargingLink>}</dd></div>
       <div><dt>Higher utility · {higherUtilityLabel(working)}</dt>
         <dd>{working.higherCost == null ? "Unpriced" : amounts(working.higherCost, 2) + " / charge"}</dd></div>
     </dl>}
@@ -90,6 +90,6 @@ export function WorkingAcquisitionLayout({site, working, returnTo, header = fals
         <div><dt>Depot benchmark per charge</dt><dd>{amounts(working.benchmark, 2)}</dd></div>
       </dl>
       <p><a className="text-link" href={working.source} target="_blank" rel="noreferrer">Acquisition assumptions ↗</a> · <time dateTime={working.asOf}>{working.asOf}</time></p>
-    </> : <ChargingLink site={site} returnTo={returnTo}>{trial ? "Open the original shared case" : "Open cost per charge"}</ChargingLink>}
+    </> : <ChargingLink site={site} basis="working" workingMix={working.mixId} workingRevision={working.layoutRevision} returnTo={returnTo}>{trial ? "Open the original shared case" : "Open cost per charge"}</ChargingLink>}
   </section>;
 }

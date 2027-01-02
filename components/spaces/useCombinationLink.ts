@@ -1,3 +1,4 @@
+import { clearPreview } from "@/lib/spaces/mapView";
 import { useEffect, useMemo, useState } from "react";
 import { rememberSearch } from "@/lib/navSearch";
 
@@ -18,6 +19,7 @@ export function useCombinationLink(site: string, query: string) {
   function write(next: string[] | null, startingMix?: string) {
     const url = new URL(window.location.href);
     url.searchParams.delete("part");
+    clearPreview(url.searchParams);
     if (next) {
       url.searchParams.set("combine", "1");
       for (const part of next) url.searchParams.append("part", part);

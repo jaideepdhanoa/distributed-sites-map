@@ -122,3 +122,24 @@ test("a blocked alternative cannot mask a different drawing with the same stall 
   assert.equal(detail?.analysis?.initial, "study:east");
   assert.equal(detail?.analysis?.cases[0].route?.status, "conflict");
 });
+
+test("all blocked studies stay inspectable without creating a recommendation or a price", () => {
+  const alternatives=Array.from("ABCDEFGH",id=>({...study.alternatives[0],id,title:"Option "+id}));
+  const filed={...study,alternatives};
+  const routes:RouteTrial[]=alternatives.map(item=>({
+    revision:row.revision,frameId:study.image.id,mixId:"study:"+item.id,status:"conflict",
+    note:"Blocked",source:"Fixture",approach:outline,checks:[{p:outline[0],title:"Turn",text:"Verify clearance"}],
+  }));
+  const [site]=withMapStudies(catalog,[entry],{...sources,studyFor:()=>filed,routesFor:()=>routes}).sites;
+  assert.deepEqual(site.fieldStudy,{layouts:8,maximum:null});
+  const detail=mapDetail(site,row,visitAnalysis({...query,study:filed,routes}));
+  assert.equal(detail?.analysis?.fieldTest,undefined);
+  assert.equal(detail?.analysis?.cases.length,8);
+  assert.equal(detail?.analysis?.initial,"study:A");
+  for (const item of detail!.analysis!.cases) {
+    assert.equal(item.route?.status,"conflict");
+    assert.equal(item.ledger,undefined);
+    assert.equal(item.high,undefined);
+    assert.match(item.reason!,/Access conflict/);
+  }
+});

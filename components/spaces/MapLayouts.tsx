@@ -164,7 +164,7 @@ export function LayoutFacts({choice:c,pin,onPin,visible,saved,expanded,onChecks}
         "Use rights documented for "+c.item.rights+" of "+c.sketch.stalls.length+" · Conditional" : "Geometry test · Operating count unconfirmed"}</small>}</>}
     </>}
     {gap!=null && <small>Depot {dollars(c.benchmark)} · {gap===0 ? "Base at parity" : "Base "+dollars(Math.abs(gap)/100)+(gap<0?" below":" above")}</small>}
-    {route?.status==="conflict" && <p>Access is blocked. Recheck the path before pricing.</p>}
+    {route?.status==="conflict" && <p>Access is blocked. 0 conditional stalls. Redraw the path before pricing.</p>}
     {route?.status!=="conflict" && <p className={styles.next}>{!filedApproach(c.sketch).length ?
       "Entry, turns and exit still need a traced path." : route?.status==="partial" ?
       "Partial path. Verify the turns and exit on site." : "Proposed path. Confirm entry, turn clearance and exit."}</p>}

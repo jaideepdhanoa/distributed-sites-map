@@ -280,6 +280,7 @@ export default function MainMapSpaces({
   const layouts=useMemo(()=>whole && site && image && ready && (cases.length || review?.cases.length)
     ? mapLayouts(site,image,cases,review,trials,working,hold) : [],
     [whole,site,image,ready,cases,review,trials,working,hold]);
+  const allBlocked=!!site?.studyOnly && layouts.length>0 && layouts.every(c=>c.item?.route?.status==="conflict");
   const [checksFor,setChecksFor]=useState("");
   const [focus,setFocus]=useState<{key:string;pin?:number;area?:string}>();
   const scope=JSON.stringify([id,site?.revision,query]);
@@ -355,7 +356,7 @@ export default function MainMapSpaces({
     let version = 0;
     const refresh = () => {
       const request = ++version;
-      void readCatalog(AbortSignal.any([controller.signal,AbortSignal.timeout(25000)]))
+      void readCatalog(AbortSignal.any([controller.signal,AbortSignal.timeout(45000)]))
         .then((data) => {
           if (request === version && !controller.signal.aborted) {
             setCatalog(data);
@@ -725,7 +726,8 @@ export default function MainMapSpaces({
               <div className={styles.decision}>
               <small>{markets[site.market] || site.market} · {inSource ? "Source image" : "Map aligned"} · {layouts.filter(l=>l.sketch).length} layouts</small>
               <h3 data-testid="map-space-title">{site.name}</h3>
-              {site.studyOnly && <p role="status">Field study only · Read-only drawing. No editable area inventory.</p>}
+              {site.studyOnly && <p role="status">Field study only · Read-only drawings. {allBlocked ?
+                "Every approach is blocked. 0 conditional stalls. Costs withheld." : "No editable area inventory."}</p>}
               <LayoutPicker {...layoutControls}/>
               <LayoutComparison {...layoutControls}/>
               </div>

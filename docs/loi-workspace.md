@@ -29,3 +29,22 @@ Steps 1–5 are implemented. The reviewer opens an active charging pipeline reco
 - Test on a clean checkout with npm ci, npm test, node scripts/check_controls.mjs and npm run test:actions in the disposable database environment. Use the protected reference pack separately. Never put production inputs in the checkout, CI or logs.
 
 Resume step 6 by checking the latest commit on the PR, the desktop and phone actions scenarios and the deployment. Step 7 requires a signed-in readback on the merged release. Mark any missing access as unverified. Do not substitute a public login page for a successful readback.
+
+## Internal slide export
+
+The **Slide deck** preview, HTML download and print view use the selected offer
+option. Start with the cover, then review the site and visit, photographs, cost
+ledger, price or rent versus net power cost, utility evidence and offer limits.
+The appendix keeps other options, the full price evidence, assumptions, stress
+tests, conditions, decision history and sources. The decision memo and seller
+draft retain their existing formats.
+
+Use one selected layout and describe the visit date and observations in the
+visit field. Caption one local drawing with “Layout”, “Aerial” or “Site plan”
+at the start. If more than one matches, the drawings move to the appendix for
+review. Include source and date in photo captions. With five site photos the
+first becomes the cover image and four remain on the photo page. Links stay
+links, never remote image requests. Record the utility request, scope and date
+in the power source and follow-up in conditions. Power evidence alone does not
+confirm available capacity. A stress test with a different stall count stays
+separate from the opening case. No export authorizes an offer.

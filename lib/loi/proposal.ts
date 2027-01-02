@@ -199,6 +199,8 @@ export function toReport(p:Proposal,id:SiteIdentity,revision:string,provenance:s
   const prior=o.sent?"Prior issue on "+o.sent.date+" referenced revision "+o.sent.revision+". Confirm the original record.":"";
   const exposure=o.monthlyCarry!=null&&o.delayMonths!=null?"Delay exposure "+dollars(o.monthlyCarry*o.delayMonths)+" over "+o.delayMonths+" months.":"";
   return {...id,revision,asOf:p.asOf,base:o.base,downside:{...o.base,...o.stress},target:o.target,review:o.review,ask:q.ask,
+    siteReview:{layout:o.layout,fit:o.fit,control:o.control,visit:p.visit,loadKw:o.loadKw,
+      powerStatus:o.powerStatus,powerSource:o.powerSource,hasStress:Object.keys(o.stress).length>0},
     upgrades:powerGrid(o),otherPrices:o.quotes.flatMap(v=>v.amount!=null&&v.amount!==q.ask?[{label:v.scope||v.status,price:v.amount}]:[]),
     decision:p.decision,warnings,comparisons:includeSiblings?p.options.flatMap((_,i)=>i===p.selected?[]:[toReport({...p,selected:i},id,revision,provenance,false)]):[],rights:o.rights,priceEvidence:evidence,rationale:[o.rationale,o.cashBasis].filter(Boolean).join(" "),
     visit:[p.visit,o.fit,o.layout].filter(Boolean).join(" "),authority:[authority,prior].filter(Boolean).join(" "),expiry:o.expiry,

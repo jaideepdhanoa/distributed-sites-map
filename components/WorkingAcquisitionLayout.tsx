@@ -56,7 +56,7 @@ export function WorkingAcquisitionLayout({site, working, returnTo, header = fals
 }) {
   const priced = working.status === "priced";
   const support = working.support === "supported" ? "Supported fit" : working.support === "conditional" ? "Conditional fit" : "Drawn fit";
-  const drawingHref = workingDrawingHref(site, working.mixId, returnTo);
+  const drawingHref = workingDrawingHref(site, working.mixId, returnTo, working.layoutRevision);
   if (header) return <section className="record-charging working-acquisition-layout working-layout-header" aria-label="Shared acquisition layout">
     {working.drawingAvailable && <a className="working-layout-thumb" href={drawingHref} aria-label={"Open the " + working.stalls + "-stall drawing"}>
       <ParcelDrawing key={site + working.mixId} site={site} mix={working.mixId} stalls={working.stalls} thumbnail/></a>}

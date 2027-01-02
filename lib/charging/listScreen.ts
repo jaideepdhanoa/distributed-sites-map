@@ -106,7 +106,7 @@ export function listDrawingHref(deal: DealProps, screen: ReturnType<typeof listS
     return "/?" + params;
   }
   const saved = screen?.workingLayout;
-  return saved?.drawingAvailable ? workingDrawingHref(site, saved.mixId, origin) : null;
+  return saved?.drawingAvailable ? workingDrawingHref(site, saved.mixId, origin, saved.layoutRevision) : null;
 }
 
 /** A missing higher budget belongs to the same case as the base price. */

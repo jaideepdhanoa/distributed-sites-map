@@ -138,6 +138,7 @@ test("a preferred field test keeps its price, evidence and revision apart from t
   assert.match(listCostLines(trial, deal).higher, /List trial.*\+50% estimate/);
   const edited = new URL(listDrawingHref(deal, trial, origin)!, "https://example.org").searchParams;
   assert.equal(edited.get("mix"), working.mixId);
+  assert.equal(edited.get("spaceRevision"), working.layoutRevision);
   assert.equal(edited.has("spacePreview"), false);
 
   const [lead] = visitAlternatives(row);

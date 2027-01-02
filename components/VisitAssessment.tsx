@@ -125,7 +125,7 @@ export function VisitAssessment({row,recommendation:r,origin,showNextCheck=true,
     <section><h3>Charging economics</h3>
       {shared && <div><b>Shared acquisition layout</b> · {shared.stalls} {shared.drawingAvailable ? "drawn" : "filed"} stalls
         {shared.status==="priced" ? <> · {shared.support} fit · Base {shared.baseCost == null ? money(null,2) : <a className="text-link" href={sharedUrl}>{money(shared.baseCost,2)}</a>} / charge · Higher {money(shared.higherCost,2)} / charge{shared.higherEstimated && " (+50% utility estimate)"}</> : " · "+shared.reason}
-        <p>{shared.drawingAvailable && <><a className="text-link" href={workingDrawingHref(row.id,shared.mixId,origin)}>Open shared drawing</a>{" · "}</>}
+        <p>{shared.drawingAvailable && <><a className="text-link" href={workingDrawingHref(row.id,shared.mixId,origin,shared.layoutRevision)}>Open shared drawing</a>{" · "}</>}
           <a className="text-link" href={sharedUrl}>Shared purchase assumptions</a></p>
       </div>}
       {lead && <p><b>{lead===maximum ? "Recommended visit layout · largest measured" : "Recommended visit layout"}</b> · {lead.stalls} {lead.stalls===1?"stall":"stalls"} · {supportLabels[lead.support]}

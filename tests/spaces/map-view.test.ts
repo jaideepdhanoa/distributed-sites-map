@@ -23,3 +23,14 @@ test("mismatched, ambiguous or incomplete links never select a substitute",()=>{
   q.delete("spaceRevision");
   assert.equal(resolvePreview(q,[one],"rev"),undefined);
 });
+
+test("an older study link opens only its exact study and does not carry into another choice",()=>{
+  const q=new URLSearchParams({mix:two.key});
+  assert.equal(resolvePreview(q,[one,two],"rev"),two);
+  assert.equal(resolvePreview(q,[one],"rev"),undefined);
+  q.set("spaceRevision","old");
+  assert.equal(resolvePreview(q,[one,two],"rev"),undefined);
+  selectPreview(q,one,"rev");
+  assert.equal(q.has("mix"),false);
+  assert.equal(resolvePreview(q,[one,two],"rev"),one);
+});

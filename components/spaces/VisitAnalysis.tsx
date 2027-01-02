@@ -1,5 +1,6 @@
 "use client";
 
+import { publishedCost } from "@/lib/charging/costPerCharge";
 import { useState } from "react";
 import type { VisitAnalysis as Analysis } from "@/lib/spaces/visitAnalysis";
 import { type Aerial, type Zone, kinds, outlineDimensions } from "@/lib/spaces/options";
@@ -10,7 +11,7 @@ import { layoutLabel, layoutTitle } from "@/lib/decisionCopy";
 import type { GuideMode } from "@/lib/spaces/layoutAnnotations";
 
 type Layout=Analysis["cases"][number];
-const price=(n?:number|null)=>n==null ? "Pending" : "$"+n.toFixed(2);
+const price=(n?:number|null)=>publishedCost(n)==null ? "Pending" : "$"+publishedCost(n);
 const money=(n:number)=>n.toLocaleString("en-US",{style:"currency",currency:"USD",maximumFractionDigits:0});
 const count=(c:Layout)=>c.drawing.rows.reduce((sum,r)=>sum+r.count,0);
 
@@ -74,29 +75,38 @@ function AreaRegister({data}:{data:Analysis}) {
 
 function Cost({ledger,high}:{ledger:LedgerBasis;high?:number}) {
   const [changes,change]=useState<Changes>({});
+  const [empty,setEmpty]=useState<(keyof Changes)[]>([]);
+  const incomplete=empty.length>0;
   const v={...ledger.inputs,...changes};
   const upper=high ?? ledger.inputs.upgrade*1.5;
   const base=screenLedger(ledger,changes), stress=screenLedger(ledger,{...changes,upgrade:upper});
   const fields=ledger.terms==="purchase" ? ["conversion","displaced","cash","volume"] as const : ["conversion","volume"] as const;
   const labels={conversion:"Conversion ($)",displaced:"Lost margin ($/yr)",cash:"Wash or business cash before losses ($/yr)",volume:"Volume (%)"};
   return <div>
+    {incomplete ? <p role="status">Enter the missing values or reset this test to restore the estimate.</p> : <>
     <p aria-live="polite"><strong>{price(base.perCharge)} / {price(stress.perCharge)} per charge</strong>
       {ledger.proxy!=null && <> · Depot {price(ledger.proxy)}</>}</p>
     <p className="layer-meta">{ledger.hypothetical?"Scenario only · ":""}{ledger.terms==="purchase"?"Purchase":"Monthly rent"} {money(v.price)} · Utility {money(v.upgrade)} / {money(upper)}{high==null?" (+50% test)":""}</p>
-    <p className="layer-meta">Works {money(v.conversion)}{ledger.terms==="purchase" && <> · Cash {money(v.cash)}/yr · Lost margin {money(v.displaced)}/yr</>}</p>
+    <p className="layer-meta">Works {money(v.conversion)}{ledger.hypothetical && " assumed"}{ledger.terms==="purchase" && <> · Cash {money(v.cash)}/yr · Lost margin {ledger.hypothetical && !ledger.displacedRecorded && changes.displaced==null && !v.displaced ? "unpriced" : money(v.displaced)+"/yr"}</>}</p>
+    </>}
+    {ledger.hypothetical && ledger.terms==="purchase" && <small>Provisional purchase test. Confirm works and displaced income. Electricity and demand charges excluded.</small>}
     <details className="disclosure">
       <summary className="disclosure">Review costs and test lost income</summary>
       <p>{ledger.priceBasis}{!ledger.hypothetical && " · "+ledger.cashBasis}</p>
       {ledger.source?.startsWith("https://") && <a className="text-link" href={ledger.source} target="_blank" rel="noopener noreferrer">Source {ledger.date}</a>}
       <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,140px),1fr))",gap:8}}>
         {fields.map(k=><label key={k}>{labels[k]}
-          <input className="field" style={{display:"block",width:"100%",minWidth:0}} type="number" step="any" value={v[k]}
-            onChange={e=>{const n=e.currentTarget.value==="" ? 0 : e.currentTarget.valueAsNumber;if(validChange(k,n)) change(old=>({...old,[k]:n}));}}/>
+          <input className="field" style={{display:"block",width:"100%",minWidth:0}} type="number" step="any" value={empty.includes(k) ? "" : v[k]}
+            onChange={e=>{
+              const n=e.currentTarget.valueAsNumber;
+              if(e.currentTarget.value==="") setEmpty(old=>old.includes(k) ? old : [...old,k]);
+              else if(validChange(k,n)) {setEmpty(old=>old.filter(x=>x!==k));change(old=>({...old,[k]:n}));}
+            }}/>
         </label>)}
       </div>
-      <p>{Math.round(base.sessions).toLocaleString("en-US")} charges per year · {money(base.annualCost)} / {money(stress.annualCost)} annual cost</p>
-      {ledger.terms==="purchase" && ledger.inputs.cash>0 && <button className="paper-btn" type="button" onClick={()=>change(old=>({...old,cash:0}))}>Test zero income credit</button>}{" "}
-      <button className="text-link" type="button" onClick={()=>change({})}>Reset this test</button>
+      {!incomplete && <p>{Math.round(base.sessions).toLocaleString("en-US")} charges per year · {money(base.annualCost)} / {money(stress.annualCost)} annual cost</p>}
+      {ledger.terms==="purchase" && ledger.inputs.cash>0 && <button className="paper-btn" type="button" onClick={()=>{setEmpty(old=>old.filter(k=>k!=="cash"));change(old=>({...old,cash:0}));}}>Test zero income credit</button>}{" "}
+      <button className="text-link" type="button" onClick={()=>{setEmpty([]);change({});}}>Reset this test</button>
       <p className="layer-meta">Changes stay in this view. Confirm the refit budget and lost income for each layout.</p>
     </details>
   </div>;

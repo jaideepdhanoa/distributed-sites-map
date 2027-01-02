@@ -51,7 +51,7 @@ export default function SharedAcquisitionReview({data,error,retry,back,query}:{
             <p>{filed.condition}</p>
             {status==="needs-review" && <p><b>Needs review</b> · {reason}</p>}
             {row.visitHold && <p><b>Before booking</b> · {row.visitHold}</p>}
-            <p className="shared-review-links">{working?.drawingAvailable && <a className="text-link" href={workingDrawingHref(row.id,filed.mixId,from)}>Open parcel drawing</a>}
+            <p className="shared-review-links">{working?.drawingAvailable && <a className="text-link" href={workingDrawingHref(row.id,filed.mixId,from,working.layoutRevision)}>Open parcel drawing</a>}
               <a className="text-link" href={workingEconomicsHref(row.id,filed.mixId,from,working?.layoutRevision)}>View cost assumptions</a>
               <a className="text-link" href={filed.source} target="_blank" rel="noreferrer">Source · {filed.asOf} ↗</a></p>
           </article></li>;

@@ -148,7 +148,7 @@ export function LayoutFacts({choice:c,pin,onPin,visible,saved,expanded,onChecks}
   if(!c.sketch) return <p>Current use · Select a layout to see proposed stalls and access.</p>;
   return <div className={styles.facts} aria-live="polite">
     <div className={styles.note} data-blocked={route?.status==="conflict"}>
-      <small>{saved ? "Saved · Shared" : c.item?.zones ? "Provisional · "+c.label : c.label} · {status(c)}</small>
+      <small>{saved ? "Saved acquisition" : c.label==="Blocked" ? "Blocked" : c.item?.zones ? "Provisional · "+c.label : c.label} · {status(c)}</small>
       {!visible && <small>Overlays hidden</small>}
       <strong>{c.sketch ? layoutLabel(c.sketch.stalls.length, c.title) : c.title}</strong>
     </div>
@@ -159,8 +159,9 @@ export function LayoutFacts({choice:c,pin,onPin,visible,saved,expanded,onChecks}
         <div><small>Higher</small>{dollars(saved ? saved.high : c.high)}</div>
       </div>
       {saved ? <><small>Per charge · {saved.estimated ? "Higher utility estimated at +50%" : "Base and higher utility budgets"}</small>{saved.link}</> : <>
-      <small>{c.base!=null ? "Per charge · Base and higher utility budgets" : c.item?.reason || "No matched cost estimate"}</small>
-      <small>Conditional only · Operating count unconfirmed</small></>}
+      {route?.status!=="conflict" && <small>{c.base!=null ? "Per charge · Base and higher utility budgets" : c.item?.reason || "No matched cost estimate"}</small>}
+      {route?.status!=="conflict" && <small>{c.item?.zones ?
+        "Use rights documented for "+c.item.rights+" of "+c.sketch.stalls.length+" · Conditional" : "Geometry test · Operating count unconfirmed"}</small>}</>}
     </>}
     {gap!=null && <small>Depot {dollars(c.benchmark)} · {gap===0 ? "Base at parity" : "Base "+dollars(Math.abs(gap)/100)+(gap<0?" below":" above")}</small>}
     {route?.status==="conflict" && <p>Access is blocked. Recheck the path before pricing.</p>}

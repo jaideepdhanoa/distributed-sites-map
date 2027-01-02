@@ -167,12 +167,14 @@ export default function MainMapSpaces({
   // Render a checkbox immediately while the router commits the shareable URL.
   const pending=localMix?.site===id && localMix.from===query ? localMix : null;
   useEffect(()=>{setLocalMix(prev=>prev && (prev.site!==id || prev.from!==query) ? null : prev);},[id,query]);
-  const namedCase=pending?.name??params.get("mix");
+  const legacyStudy=!pending && params.get("mix")?.startsWith("study:");
+  const namedCase=legacyStudy ? null : pending?.name??params.get("mix");
   const exclusions=useMemo(()=>pending?.omitted??params.getAll("omit"),[pending,params]);
   const writeMix=(name:string, omitted:string[])=>{
     setLocalMix({site:id,from:query,name,omitted});
     const url=new URL(window.location.href);
     clearPreview(url.searchParams);
+    if (site) url.searchParams.set("spaceRevision",site.revision);
     url.searchParams.set("mix",name);
     url.searchParams.delete("omit");
     for(const label of omitted) url.searchParams.append("omit",label);
@@ -182,7 +184,7 @@ export default function MainMapSpaces({
   const headline = charging?.fitReview ? undefined : headlineLayout(estimate, charging?.utility?.key,charging?.decisionFootprint);
   const recommended = headline?.mixId;
   const working = charging?.workingLayout;
-  const preferred = charging?.decisionLayouts?.preferred?.id ?? working?.mixId ?? recommended ?? (charging?.selected && !charging.stale ? charging.selectedMix : undefined);
+  const preferred = working?.mixId ?? recommended ?? (charging?.selected && !charging.stale ? charging.selectedMix : undefined);
   const namedIndex=cases.findIndex(c=>c.mixId===namedCase || c.name===namedCase);
   const preferredIndex = cases.findIndex(c => c.mixId === preferred || c.name === preferred);
   const defaultIndex = namedCase ? namedIndex : Math.max(0, preferredIndex);
@@ -284,10 +286,11 @@ export default function MainMapSpaces({
   const native=layouts.find(l=>l.key===String(caseIndex));
   const first=layouts.find(l=>l.key===(review?.fieldTest?.first.id ?? review?.initial) &&
     l.item?.zones && l.item.route && l.item.route.status!=="conflict");
-  const hasPreview=whole && !pending && params.has("spacePreview");
+  const hasPreview=whole && !pending && (params.has("spacePreview") || !!legacyStudy);
   const requestedView=hasPreview && site && !exclusions.length ? resolvePreview(params,layouts,site.revision) : undefined;
   const invalidView=!!(ready && whole && ((hasPreview && !requestedView) || (site?.studyOnly &&
-    (namedCase || params.has("combine"))) || (namedCase && namedIndex<0)));
+    (namedCase || params.has("combine"))) || (namedCase && (namedIndex<0 ||
+    (!pending && params.has("spaceRevision") && params.get("spaceRevision")!==site?.revision)))));
   const initial=site?.studyOnly ? first ?? layouts.find(l=>l.item?.zones && l.key===review?.initial) ?? layouts.find(l=>l.item?.zones) :
     !namedCase && !exclusions.length && !site?.inspectionPaused && !uncertain ? first : undefined;
   const current=omitted.length || invalidView ? undefined : hasPreview ? requestedView : initial ?? native;
@@ -307,7 +310,7 @@ export default function MainMapSpaces({
       mapLedger?.mixId===current.item.id && mapLedger?.inputs.stalls===displayedSketch?.stalls.length ? mapLedger : undefined,
     high:studyHigh ?? undefined} : current?.item;
   const inSource=Boolean(displayedSite && (sourceView || !displayedSite.frame.bounds || failed || !map));
-  const showStrip=layouts.some(c=>c.key!=="none") && !omitted.length;
+  const showStrip=layouts.some(c=>c.key!=="none") && (!omitted.length || invalidView);
   const chooseLayout=(key:string)=>{
     setOverlays(true); setZoom(1); setFocus(undefined); setStudy("default");
     const candidate=cases[Number(key)];
@@ -338,7 +341,7 @@ export default function MainMapSpaces({
   };
   const approachProps={route,parcel:current?.parcel,pin:focused?.pin ?? (checksOpen ? -1 : undefined),onPin};
   const layoutControls={choices:layouts,value:selectedKey,choose:chooseLayout};
-  const compact=!!(current && !previewing && review);
+  const compact=!!(current && !previewing && (review || showingWorking));
   const sharedPrice=showingWorking && working?.status==="priced" && !conflict && !hold;
   const workingCost=site && working && sharedPrice ? <ChargingLink site={site.id} basis="working"
     workingMix={working.mixId} workingRevision={working.layoutRevision} returnTo={"/?" + query}>{amounts(working.baseCost,2)}</ChargingLink> : null;
@@ -560,6 +563,7 @@ export default function MainMapSpaces({
         draft={draft}
         image={displayedImage}
         workspace={open}
+        sheet={compactInspector ? "compact" : checksOpen ? "checks" : "default"}
         muted={blocked || (!enabled && !open) || inSource}
         layout={filter}
         mode={mode} guide={guide && !draft} sketch={displayedSketch} whole={filter==="all" && !area && !draft && !rowTrial}
@@ -690,7 +694,7 @@ export default function MainMapSpaces({
             <button type="button" className="text-link space-inspector-toggle" aria-controls="space-inspector-content"
               aria-expanded={!compactInspector || Boolean(discard)} disabled={Boolean(discard)} onClick={() => setCompactInspector(value => !value)}>
               {compactInspector && !discard ? "Show space details" : "Hide space details"}
-              {compactInspector && !discard && current?.sketch && <span aria-hidden="true"> · {current.label} · {current.sketch.stalls.length} stalls</span>}
+              {compactInspector && !discard && current?.sketch && <span aria-hidden="true"> · {current.sketch.stalls.length} stalls</span>}
             </button>
             {compactInspector && !discard && showStrip && current && <div className={styles.phone}>
               <LayoutComparison {...layoutControls}/>
@@ -713,6 +717,7 @@ export default function MainMapSpaces({
               <p role="alert">{imageError} <button className="text-link" type="button" onClick={()=>retry(n=>n+1)}>Retry</button></p> :
               <p role="status">Loading drawings for {site.name}…</p>)}
             {invalidView && <p role="alert">The requested drawing is unavailable or has changed. Choose a current layout to continue.</p>}
+            {whole && charging?.parcelGap && <p role="status">Parcel match required before pricing.</p>}
             {whole && working && !savedRevision && <p role="status">Saved drawing revision needs review. Costs withheld.</p>}
             {whole && uncertain && <p role="status">Confirm the parcel match before comparing alternatives.</p>}
             {whole && site?.inspectionPaused && <p role="status">Seller availability on hold. Keep this drawing for reference.</p>}
@@ -727,11 +732,11 @@ export default function MainMapSpaces({
               {current && <LayoutFacts choice={current} pin={focused?.pin} onPin={onPin} visible={overlays} expanded={checksOpen} onChecks={onChecks}
                 saved={compact && sharedPrice && working ? {base:workingCost,high:working.higherCost,estimated:working.higherEstimated,link:assumptions} : undefined}/>}
               {current?.trial && <TrialDetails reference={trials[0]} current={current.trial}/>}
-              {site.fieldStudy && site.assessed?.combinations && <small>Inventory up to {site.assessed.drawnMaximum ?? site.assessed.maximum} · Field study {site.fieldStudy.maximum==null ? "on hold" : "up to "+site.fieldStudy.maximum} · Separate drawings</small>}
+              {!!site.fieldStudy && !!site.assessed?.combinations && <small>Inventory up to {site.assessed.drawnMaximum ?? site.assessed.maximum} · Field study {site.fieldStudy.maximum==null ? "on hold" : "up to "+site.fieldStudy.maximum} · Separate drawings</small>}
               {review?.warnings.map(w=><p key={w} role="status">{w}</p>)}
               {review && !invalidView && !omitted.length && !current?.trial && <MapEvidence key={focusKey+":"+focused?.area}
                 data={review} image={image} item={evidence} mode={mode} area={focused?.area}/>}
-              {previewing && native && !invalidView && <small>Read-only preview. Build combinations from the site layout.</small>}
+              {previewing && native && !invalidView && <small>Preview only · Combine areas on the site layout.</small>}
               {previewing && native && !invalidView && <button type="button" className="text-link" style={{minHeight:44}}
                 onClick={()=>chooseLayout(native.key)}>Back to {showingWorking ? "shared" : "site"} layout · {native.sketch?.stalls.length} {native.sketch?.stalls.length===1?"stall":"stalls"}</button>}
             </>}
@@ -839,8 +844,9 @@ export default function MainMapSpaces({
                   onChange={(e) => setSearch(e.target.value)}
                 />
                 <p>
-                  {list.length} {list.length === 1 ? "site" : "sites"} · {footprintCount} inventory {footprintCount === 1 ? "space" : "spaces"}
-                  {list.some(s=>s.studyOnly) && " · "+list.filter(s=>s.studyOnly).length+" with field studies only"}
+                  {list.some(s=>s.studyOnly) ?
+                    <>{list.length} {list.length===1 ? "site" : "sites"} · {list.filter(s=>s.studyOnly).length} with field studies only</> :
+                    <>{footprintCount} {footprintCount===1 ? "space" : "spaces"} across {list.length} {list.length===1 ? "site" : "sites"}</>}
                 </p>
                 {list.length === 0 && <p>No analyzed spaces match this view.</p>}
                 <div className="space-map-list">
@@ -848,7 +854,7 @@ export default function MainMapSpaces({
                     <button className="menu-item" type="button" key={s.id} onClick={() => pick(s.id)}>
                       <strong>{s.name}</strong>
                       <small>
-                        {s.studyOnly ? "Field study only" : s.assessed?.combinations ? `Up to ${s.assessed.drawnMaximum ?? s.assessed.maximum} inventory stalls` : "No system combination"}
+                        {s.studyOnly ? "Field study only" : s.assessed?.combinations ? `Up to ${s.assessed.drawnMaximum ?? s.assessed.maximum} drawn stalls in inventory` : "No system combination"}
                         {s.fieldStudy && (s.fieldStudy.maximum==null ? " · Field fit on hold" : " · Up to "+s.fieldStudy.maximum+" in field studies")}
                         {!s.studyOnly && " · "+candidates(s).length+(candidates(s).length===1 ? " space" : " spaces")} ·{" "}
                         {s.frame.bounds ? "Map aligned" : "Source image"}
@@ -891,7 +897,7 @@ export default function MainMapSpaces({
                 <label>Stall angle<select aria-label="Stall angle" className="secondary" value={angle} onChange={e=>setAngle(Number(e.target.value) as Angle)}>{[90,60,45].map(a=><option key={a} value={a}>{a}°</option>)}</select></label></div>}
               {selectedCase && <div className="assessed-mix">
                 <strong>{omitted.length ? "Your combination" : showingWorking ? "Shared acquisition layout" : selectedCase.system ? "System drawing" : "Filed alternative"}</strong>
-                {parts.length>2 && !omitted.length ?
+                {(parts.length>2 || (compact && parts.length>1)) && !omitted.length ?
                   <details className="disclosure"><summary className="disclosure">Edit included areas · {parts.length}</summary>{includedAreas}</details>
                   : includedAreas}
                 {omitted.length>0 && <button type="button" className="text-link" onClick={()=>writeMix(selectedCase.mixId ?? selectedCase.name,[])}>Restore full combination</button>}

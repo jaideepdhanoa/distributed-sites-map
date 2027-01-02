@@ -98,7 +98,7 @@ export default function ShortlistCard({ row, review, option, origin }:Props) {
       </dl>}
     </header>
     {shared && <p className="shortlist-open-review"><b>{shared.status==="priced" ? shared.support+" fit" : "Needs review"}</b> · {shared.reason}{" · "}
-      {shared.drawingAvailable && <><a className="text-link" href={workingDrawingHref(row.id,shared.mixId,origin)}>Open parcel drawing</a>{" · "}</>}
+      {shared.drawingAvailable && <><a className="text-link" href={workingDrawingHref(row.id,shared.mixId,origin,shared.layoutRevision)}>Open parcel drawing</a>{" · "}</>}
       <a className="text-link" href={caseUrl}>Shared cost assumptions</a></p>}
     {!shared && fit?.groundFit && <p className="shortlist-open-review">Site-wide stall evidence · <a className="text-link" href={reviewedSpaceHref(row.id, origin)}>{fit.value}</a> · {fit.basis}</p>}
     <PhotoFitChecks checks={row.chargingSpace?.photoChecks}/>

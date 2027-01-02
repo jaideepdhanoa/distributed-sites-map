@@ -48,6 +48,7 @@ type Props = ApproachDetails & {
   draft: Point[] | null;
   image?: Aerial;
   workspace: boolean;
+  sheet?: "compact" | "checks" | "default";
   muted: boolean;
   edit: boolean;
   layout: Option|"all"; sketch?: import("@/lib/spaces/parcelLayout").Sketch|null; whole?:boolean;
@@ -80,7 +81,7 @@ export default function SpaceGeography(props: Props) {
           geometry: { type: "Point", coordinates: item.center },
           properties: {
             site: item.id,
-            count: item.zones.filter((zone) => zone.kind !== "clear").length,
+            count: item.studyOnly ? item.fieldStudy?.layouts ?? 0 : item.zones.filter((zone) => zone.kind !== "clear").length,
             aligned: Boolean(item.frame.bounds),
           },
         });
@@ -247,7 +248,7 @@ export default function SpaceGeography(props: Props) {
       : null;
   const selectedBounds = useMemo(() => {
     const points = whole && site ? [
-      ...site.zones.flatMap(z => z.points), ...(parcel ?? []), ...lines.flat(), ...(route?.band ?? []), ...(route?.obstacles?.flat() ?? []),
+      ...site.zones.flatMap(z => z.points), ...(parcel ?? []), ...lines.flat(), ...(route?.checks.map(check=>check.p) ?? []), ...(route?.band ?? []), ...(route?.obstacles?.flat() ?? []),
       ...(sketch?.aisles.flat() ?? []), ...(sketch?.stalls.flat() ?? []),
     ] : active?.points;
     if (!bounds || !points?.length) return bounds;
@@ -273,6 +274,8 @@ export default function SpaceGeography(props: Props) {
       const headerBottom = header ? header.bottom - canvasBox.top + 8 : 0;
       const top = Math.max(phone ? 76 : 86, Math.ceil(headerBottom));
       const inspector = stage?.querySelector(".space-map-inspector[data-placed]");
+      const sheet=phone && stage?.querySelector(".space-map-inspector")?.getBoundingClientRect();
+      const sheetRoom=sheet ? Math.ceil(canvasBox.bottom-sheet.top)+12 : Math.round(canvas.clientHeight*(site ? .42 : .54));
       const strip = !phone && stage?.querySelector(".space-layout-strip")?.getBoundingClientRect();
       const bottom = strip && strip.height ? Math.max(45, Math.ceil(canvasBox.bottom-strip.top)+8) : 45;
       const desktopPadding = inspector
@@ -288,7 +291,7 @@ export default function SpaceGeography(props: Props) {
           padding: phone
             ? {
                 top: Math.min(top, Math.floor(canvas.clientHeight * 0.42)),
-                bottom: Math.round(map.getContainer().clientHeight * (site ? 0.42 : 0.54)),
+                bottom: Math.min(sheetRoom, Math.floor(canvas.clientHeight*.55)),
                 left: 20,
                 right: 20,
               }
@@ -299,7 +302,7 @@ export default function SpaceGeography(props: Props) {
     }
     const frame = requestAnimationFrame(focus);
     return () => cancelAnimationFrame(frame);
-  }, [map, cameraBounds, Boolean(site), Boolean(route), Boolean(parcel), workspace, muted]);
+  }, [map, cameraBounds, Boolean(site), Boolean(route), Boolean(parcel), props.sheet, workspace, muted]);
   useEffect(() => {
     if (!map || !image?.bounds || !workspace || muted) return;
     const [w, n, e, s] = image.bounds,

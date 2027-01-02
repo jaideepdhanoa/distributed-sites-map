@@ -6,7 +6,10 @@ export function navigateSpaces(open: boolean, site?: string, area?: string, layo
   const url = new URL(window.location.href);
   const enteringFromMap = open && !url.searchParams.has("spaces");
   const sameSite = open && site && site === url.searchParams.get("spaceSite");
+  const revision=url.searchParams.get("spaceRevision");
   clearPreview(url.searchParams);
+  if (url.searchParams.get("mix")?.startsWith("study:")) url.searchParams.delete("mix");
+  if (sameSite && revision && url.searchParams.has("mix")) url.searchParams.set("spaceRevision",revision);
   if (!sameSite) url.searchParams.delete("spaceMode");
   // Inspecting another area of this site keeps the selected drawing and its exclusions.
   if (!sameSite) {

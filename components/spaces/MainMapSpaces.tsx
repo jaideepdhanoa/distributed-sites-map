@@ -719,6 +719,13 @@ export default function MainMapSpaces({
               <p role="alert">{imageError} <button className="text-link" type="button" onClick={()=>retry(n=>n+1)}>Retry</button></p> :
               <p role="status">Loading drawings for {site.name}…</p>)}
             {invalidView && <p role="alert">The requested drawing is unavailable or has changed. Choose a current layout to continue.</p>}
+            {invalidView && !site?.studyOnly && !hasPreview && namedCase && namedIndex<0 && areaPicker}
+            {site && whole && !assessment && imageError && !previewing && !hold && !namedCase && !exclusions.length &&
+              !params.has("spaceRevision") && !working && !charging?.fitReview && charging?.utility && screenBasis(charging)==="utility" &&
+              siteCost.amount!=null && <p className="layer-meta">
+                <b>Site utility estimate · Drawing unavailable</b> · {siteCost.value}/charge · {amounts(charging.utility.central)} central utility budget.{" "}
+                <ChargingLink site={site.id} basis="utility" returnTo={"/?"+query}>Compare assumptions</ChargingLink>
+              </p>}
             {whole && charging?.parcelGap && <p role="status">Parcel match required before pricing.</p>}
             {whole && working && !savedRevision && <p role="status">Saved drawing revision needs review. Costs withheld.</p>}
             {whole && uncertain && <p role="status">Confirm the parcel match before comparing alternatives.</p>}
